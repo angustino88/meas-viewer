@@ -232,6 +232,21 @@ A wheel may lose more than 30 % of its speed for 0.3 s at most. Then the ABS mus
 Wait until the brakes are colder than 100 °C before the next stop.
 `
 
+/** How this team works, which the assistant follows. The second one is not finished. */
+const TEAM_SKILL = {
+  kind: 'skill', title: 'Find out who brakes the car', area: 'recording',
+  when: 'The car brakes, and the question is whether the driver, the ACC or the AEB wants it, or what belongs to the braking.',
+  needs: 'LongAccel, BrakePedalPressure, BrakePressure and ACC_AccelRequest. Without BrakePedalPressure, nobody can rule out the driver.',
+  steps: '1. **Find signals** for the acceleration and the brakes.\n2. **What goes with it** while LongAccel is below -1 m/s²: which signal begins to change before the car slows down?\n3. **Usual values** of LongAccel and BrakePressure: does the car brake harder than on our other drives?',
+  decide: '- BrakePedalPressure rises first: the driver brakes.\n- ACC_AccelRequest falls first, and the pedal stays at 0 bar: the ACC brakes.\n- AEB_DecelRequest falls first: the AEB brakes. Then look for the object ahead.',
+  avoid: 'With the EBA, the car brakes harder than the pedal asks for. That is no fault.',
+}
+const DRAFT_SKILL = {
+  kind: 'skill', title: 'Compare a hard stop with the specification', area: 'recording', draft: true, tags: ['Model A'],
+  when: 'A brake test has to be compared with the brake test specification.',
+  steps: '1. **Search the knowledge** for the limits of the slip.\n2. **Search events** where a wheel loses more speed than the limit allows.',
+}
+
 /** Imports the invented software of a control unit, as the browser does it. Returns its ID. */
 async function software(ann, space, from, version) {
   const { id } = await ask(ann, 'POST', `/code?workspace=${space}`, { project: 'Driver assistance', version })
@@ -270,6 +285,7 @@ async function prepare(ann, page, ids, spaces) {
   const { id: solvedId } = await ask(ann, 'POST', `/knowledge${know}`, solved)
   await ask(ann, 'POST', `/knowledge${know}`, { kind: 'term', title: 'ABS and EBA', text: 'ABS: anti-lock braking system. It lets some of the pressure out when a wheel locks.\nEBA: emergency brake assist. It brakes harder when the driver is fast, but too weak.', start_here: true })
   await ask(ann, 'POST', `/knowledge${know}`, { kind: 'rule', title: 'Supply voltage', text: 'BatteryVoltage must stay between 11.5 V and 15 V while the engine runs.' })
+  for (const x of [TEAM_SKILL, DRAFT_SKILL]) await ask(ann, 'POST', `/knowledge${know}`, x)
   // Nobody has chosen a domain, so the AI does it.
   await until(async () => (await ask(ann, 'GET', `/knowledge/summary${know}`)).unsorted === 0, 'the domains')
   // Two recordings that are deleted below. Their answers stay.

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { CaseTexts, Draft, DraftEntry, Evidence, Group, KnowledgeEntry, KnowledgeInput, KnowledgeKind, KnowledgeText, NamedSearch, PatternChoice } from '../../api/types'
+import type { CaseTexts, Draft, DraftEntry, Evidence, Group, KnowledgeEntry, KnowledgeInput, KnowledgeKind, KnowledgeText, NamedSearch, PatternChoice, SkillArea, SkillTexts } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useAi } from '../analysis/ai'
@@ -12,6 +12,8 @@ import { DomainField, DomainSelect, useDomains } from './Domains'
 import { tagsIn } from './documents'
 import { count, TagInput } from './KnowledgeDialog'
 import { patternOfEvents } from './pattern'
+import { StepNames, useLetters } from './SkillPages'
+import { AREA_NAMES, AREAS, SKILL, withStep } from './skills'
 
 /** A document has a file instead of a text. */
 export type Fill = Omit<KnowledgeInput, 'kind'> & { kind: KnowledgeKind }
@@ -39,13 +41,13 @@ export const proposed = (more: DraftEntry[]): Proposal[] => more.map((x) => ({ .
 const linesOf = (text: string, least: number) => Math.min(Math.max(text.split('\n').reduce((n, x) => n + 1 + Math.floor(x.length / 75), 0), least), 14)
 
 /** A field that is as high as its text. The hint stays readable while somebody types. */
-function LongText({ label, hint, value, set, least = 2, needed }: { label: string; hint: string; value: string; set: (text: string) => void; least?: number; needed?: boolean }) {
+function LongText({ label, hint, value, set, least = 2, needed, most = 10_000, box }: { label: string; hint: string; value: string; set: (text: string) => void; least?: number; needed?: boolean; most?: number; box?: RefObject<HTMLTextAreaElement | null> }) {
   const id = useId()
   return (
     <div className="long-text">
       <label htmlFor={id}>{label}{needed && <span className="muted"> (needed)</span>}</label>
       <p id={`${id}h`} className="muted small">{hint}</p>
-      <textarea id={id} aria-describedby={`${id}h`} rows={linesOf(value, least)} maxLength={10_000} value={value} onChange={(e) => set(e.target.value)} />
+      <textarea ref={box} id={id} aria-describedby={`${id}h`} rows={linesOf(value, least)} maxLength={most} value={value} onChange={(e) => set(e.target.value)} />
     </div>
   )
 }
@@ -117,6 +119,40 @@ export function Proposals({ space, list, set }: { space: string; list: Proposal[
   )
 }
 
+const MOST_WHEN = 400 // letters
+const OF_SKILL: Partial<Record<keyof SkillTexts, number>> = { steps: 8, decide: 4 } // lines at least
+
+/** How the assistant finds the reason for one kind of problem. */
+function SkillFields({ space, now, change }: { space: string; now: Fill; change: (what: Partial<Fill>) => void }) {
+  const steps = useRef<HTMLTextAreaElement>(null)
+  const { told, over } = useLetters(space, now)
+  const area = now.area ?? 'recording'
+  const add = (name: string) => {
+    const field = steps.current, text = now.steps ?? ''
+    // Before somebody has clicked into the field, the end of the text is the right place.
+    const next = withStep(text, field && document.activeElement !== field && !field.selectionEnd ? text.length : (field?.selectionEnd ?? text.length), name)
+    change({ steps: next.text })
+    requestAnimationFrame(() => { field?.focus(); field?.setSelectionRange(next.at, next.at) })
+  }
+  return (
+    <>
+      <div className="long-text skill-text">
+        <label htmlFor="skill-area">What it is for</label>
+        <p id="skill-area-hint" className="muted small">{AREAS[area].about}</p>
+        <select id="skill-area" aria-describedby="skill-area-hint" value={area} onChange={(e) => change({ area: e.target.value as SkillArea })}>{AREA_NAMES.map((x) => <option key={x} value={x}>{AREAS[x].title}</option>)}</select>
+      </div>
+      {SKILL.map(([key, label, hint]) => (
+        <div key={key} className="skill-text">
+          <LongText label={label} hint={hint} least={OF_SKILL[key]} needed={key === 'when' || key === 'steps'} most={key === 'when' ? MOST_WHEN : undefined} box={key === 'steps' ? steps : undefined} value={now[key] ?? ''} set={(value) => change({ [key]: value })} />
+          {key === 'steps' && <StepNames space={space} code={area === 'code'} add={add} />}
+        </div>
+      ))}
+      <p className={over ? 'error-text small' : 'muted small'}>{told && `${told}. The AI reads all of it again and again, so short skills work better.`}</p>
+      <label className="check"><input type="checkbox" checked={now.draft ?? false} onChange={(e) => change({ draft: e.target.checked })} /> <span>Draft: the assistant only uses it when somebody chooses it for a question</span></label>
+    </>
+  )
+}
+
 type Link = Pick<Fill, 'measurement_id' | 'analysis_id'>
 /** One after the other. Each leaves the list when it is saved, so that nothing is there twice after an error. */
 async function saveProposals(space: string, list: Proposal[], link: Link, tags: string[], saved: (id: number) => void) {
@@ -127,7 +163,7 @@ async function saveProposals(space: string, list: Proposal[], link: Link, tags: 
 }
 const complete = (list: Proposal[]) => list.every((x) => !x.keep || (x.title.trim() && x.text.trim()))
 
-const TITLES: Record<KnowledgeKind, string> = { rule: 'Voltage of the 12 V system', term: 'BMS', case: 'Engine stalls at a cold start, because the battery is weak', document: '' }
+const TITLES: Record<KnowledgeKind, string> = { rule: 'Voltage of the 12 V system', term: 'BMS', case: 'Engine stalls at a cold start, because the battery is weak', skill: 'Find out why the pedal feels soft', document: '' }
 
 /** `leave`: without saving. `touched`: something was typed, which would be lost. */
 export function EntryForm({ space, old, fill, patterns = [], recording, groups, done, leave, touched }: { space: string; old?: Old; fill: Fill; patterns?: PatternChoice[]; recording: string; groups: Group[]; done: (x: KnowledgeEntry) => void; leave: () => void; touched: (on: boolean) => void }) {
@@ -140,7 +176,8 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
   const [more, setMore] = useState<Proposal[]>([])
   const saved = useRef(old?.id) // the case, when only one of the proposals could not be saved
   const [here] = useState((): PatternChoice[] => [...(old?.pattern ? [{ why: 'As it is now', pattern: old.pattern }] : []), ...patterns, ...(recording && fill.kind === 'case' ? patternOfEvents(groups) : [])])
-  const isCase = now.kind === 'case'
+  const isCase = now.kind === 'case', isSkill = now.kind === 'skill'
+  const { over } = useLetters(space, isSkill ? now : null)
   const answer = isCase ? ((old ? old.answer : now.analysis_id) ?? undefined) : undefined
   const which = (old ? old.cause : now.cause_number) ?? null // of its causes
   const change = (what: Partial<Fill>) => { touched(true); setNow((x) => ({ ...x, ...what })) }
@@ -178,6 +215,7 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
   })
   const text = (key: keyof CaseTexts | 'text', label: string, hint: string, least = 2, needed = false) => <LongText key={key} label={label} hint={hint} least={least} needed={needed} value={now[key] ?? ''} set={(value) => change({ [key]: value })} />
   const missing = !now.title.trim() ? 'a title' : isCase && !now.symptom?.trim() ? 'the symptom' : isCase && !now.cause?.trim() ? 'the cause'
+    : isSkill && !now.when?.trim() ? 'when to use it' : isSkill && !now.steps?.trim() ? 'how to do it'
     : (now.kind === 'rule' || now.kind === 'term') && !now.text?.trim() ? 'a text' : complete(more) ? '' : 'a title and a text for each rule and term'
   const busy = draft.isPending || save.isPending
   const offered = answer ? steps.data : (old?.evidence ?? undefined) // what the knowledge says about others is not offered, although a cause can name it
@@ -192,7 +230,7 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
     </>
   )
   return (
-    <form className={`knowledge-form entry-form ${isCase ? 'case-form' : ''}`} onSubmit={(e: FormEvent) => { e.preventDefault(); if (!missing && !busy) save.mutate() }}>
+    <form className={`knowledge-form entry-form ${isCase ? 'case-form' : ''}`} onSubmit={(e: FormEvent) => { e.preventDefault(); if (!missing && !over && !busy) save.mutate() }}>
       <header>
         <h3>{old ? `Change this ${now.kind}` : `New ${now.kind}`}</h3>
         {answer && ai && <button type="button" title="The AI reads the whole conversation with all of its steps, and what you have written here. Nothing is saved before you do it" disabled={busy} onClick={() => draft.mutate()}><Icon name="spark" /> Write it with AI</button>}
@@ -221,7 +259,8 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
           </div>
         ) : (
           <>
-            {now.kind === 'rule' ? text('text', 'Rule', 'What must be true and when, such as: BatteryVoltage stays above 9 V while EngineState is Cranking.', 4)
+            {isSkill ? <SkillFields space={space} now={now} change={change} />
+              : now.kind === 'rule' ? text('text', 'Rule', 'What must be true and when, such as: BatteryVoltage stays above 9 V while EngineState is Cranking.', 4)
               : now.kind === 'term' && text('text', 'What it means', 'In words that a new colleague knows, such as: Battery management system. It watches the cells of the battery.', 3)}
             {rest}
           </>
@@ -238,10 +277,11 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
         <p className="small">
           {save.error ? <span className="error-text" role="alert">{save.error.message}</span>
             : missing ? <span className="muted">To save it, enter {missing}.</span>
+            : over ? <span className="error-text">To save it, write it shorter, or make two skills of it.</span>
             : <span className="muted">{[now.measurement_id ? `Linked to ${recording === now.measurement_id ? 'this recording' : 'the recording of the question'}.` : !old && answer && 'Linked to the answer in the archive.', keeps && `Saved with ${keeps}.`].filter(Boolean).join(' ')}</span>}
         </p>
         <button type="button" disabled={save.isPending} onClick={leave}>Cancel</button>
-        <button type="submit" className="primary" disabled={!!missing || busy}>Save</button>
+        <button type="submit" className="primary" disabled={!!missing || over || busy}>Save</button>
       </footer>
     </form>
   )

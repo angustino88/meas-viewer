@@ -35,3 +35,10 @@ it('does not cut the names of signals while there is room', () => {
   expect(legendLayout(30, 2, null, 900, 5000).legend).toBeLessThanOrEqual(580)
   expect(legendLayout(30, 2, null, 380, 200).legend).toBe(400) // as before in a small window
 })
+
+it('leaves more for the curves when the source code is next to them', () => {
+  const { legend } = legendLayout(60, 1, null, 270, 90, 200)
+  expect(legend).toBeGreaterThanOrEqual(200)
+  expect(legend).toBeLessThanOrEqual(270)
+  expect(legendLayout(60, 1, 500, 270, 90, 200).legend).toBe(500) // what the user has dragged counts
+})

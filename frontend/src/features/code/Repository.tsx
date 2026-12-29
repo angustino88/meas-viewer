@@ -10,6 +10,7 @@ import { FileTree } from './FileTree'
 import { filesIn, nameOfPath, type Paths, serviceOf, services, topOf, treeOf, useHosts } from './folders'
 import { addressesIn, forgetAddress, namesIn, remember, setUsed, useUsed } from './history'
 import { fitting, isImported, patternsIn, typesOf } from './patterns'
+import { FileBadge, kindColor } from './TreeIcon'
 
 const MOST_FILES = 50_000 // of a version, as on the server
 const MOST_TYPES = 10
@@ -98,7 +99,7 @@ function Choose({ space, x, token, change, done }: { space: string; x: CodeRepos
             <span>File types</span>
             {types.slice(0, MOST_TYPES).map(({ pattern, files: n }) => {
               const on = !rules.exclude.includes(pattern)
-              return <button key={pattern} type="button" className="toggle" aria-pressed={on} title={on ? `Exclude all ${pattern}` : `Include ${pattern} again`} onClick={() => setExcluded(pattern, on)}>{pattern.slice(1)} <span className="small">{formatCount(n)}</span></button>
+              return <button key={pattern} type="button" style={kindColor(pattern)} aria-pressed={on} title={on ? `Exclude all ${pattern}` : `Include ${pattern} again`} onClick={() => setExcluded(pattern, on)}><FileBadge name={pattern} /><span className="type">{pattern.slice(1)}</span><span className="small">{formatCount(n)}</span></button>
             })}
           </div>}
           <label>Project<input required maxLength={100} value={name} onChange={(e) => setProject(e.target.value)} /></label>

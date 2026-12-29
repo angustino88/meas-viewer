@@ -1613,6 +1613,8 @@ With [your own token](#ai-token), leave the recording open. Only your browser ca
 
 All questions about this recording are in the list on the left. When a long question does not fit, drag the line between the list and the question to make the list wider, or hold the mouse on the question to read all of it.
 
+With source code, the line above **Ask the assistant** says that **parts of the source code go to the AI of this server**. The text below it says what else the AI gets.
+
 The assistant knows which signals are in your graph and which time you look at. So zoom to the interesting place before you ask.
 
 ::: tip
@@ -1620,6 +1622,8 @@ The assistant finds signals by their names and comments. When the names say litt
 :::
 
 With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your vehicle and its version. The assistant then only uses knowledge that has all of them, and what has no tag at all. This choice stays for your next questions in this workspace. You only see it if the knowledge has tags.
+
+With **Skill** you say how the assistant works. A [skill](#knowledge-skills) is a method for one kind of problem, such as **Faults in the communication on the bus**. You do not have to choose one: with **The assistant chooses**, it takes the skills that fit to your question. Choose one yourself when you know which method is right, or to try a new one. The assistant then only uses this one. **What it says** shows its text. A skill for source code is only in the list when you have chosen a version under **Source code**.
 
 ## See how far it is {#assistant-progress}
 
@@ -1659,6 +1663,8 @@ In the list on the left, a conversation is one line, with the number of its ques
 This cannot be undone. You can delete your own questions. Who can edit the workspace can also delete those of others. A [case](#knowledge-case) that was written for an answer stays.
 
 ## Read the answer {#assistant-answer}
+
+An answer is often longer than the panel. Click **More room for this panel** at the top right of the panel. The panel becomes larger, and a small graph stays above it. **Back to the usual size** goes back. This works for all panels below the graph.
 
 | Part | What it says |
 |---|---|
@@ -1805,7 +1811,7 @@ Files that are no source code stay on your computer, and so do files whose names
 2. Copy the address of the repository from your browser into **Address of the repository**. The address to clone it works too. The link of a folder works too: this folder is then already ticked.
 3. For another version, enter **Branch, tag or commit**. For a private repository, enter a **Token**.
 4. Click **Show the folders**.
-5. Click a folder to open it, and tick the folders or files of your control unit. A tick also takes everything inside, and you can take single folders and files out again. Tick folders with shared headers too. **Find a file or folder** searches in a large repository.
+5. Click a folder to open it, and tick the folders or files of your control unit. For a file, a click on its name is enough. A tick also takes everything inside, and you can take single folders and files out again. Tick folders with shared headers too. **Find a file or folder** searches in a large repository.
 6. Leave out what you do not need, for example tests: point at a folder or file and click **Exclude**. See below for rules.
 7. Check **Project** and **Version**, and click **Import**. Keep the page open until it says that the version was imported.
 
@@ -1821,7 +1827,7 @@ Only you see this list, and it is the same on every PC. Tokens are never in it, 
 
 - **Include only:** only files that fit are imported, for example `*.c, *.h`. Empty means all files.
 - **Exclude:** files that fit are left out, for example `test, *.xml`. This is stronger than **Include only**.
-- **File types:** click a type to leave out all its files. Click it again to take them back.
+- **File types:** click a type to leave out all its files. Click it again to take them back. Each type has the same color and letters as in the tree.
 
 | You write | It fits to |
 |---|---|
@@ -1933,11 +1939,33 @@ Meadas does not see everything that sets a variable: a value that is written thr
 - When a variable was not recorded, or a message was lost, Meadas says for how long it is **not known**. This is never counted as a fault.
 - Very short differences are left out, because the bus always tells of a decision a bit later.
 
-**Read the code yourself:** click **Source code** and a version. Search for a signal, a function or the ID of a message, such as `FCW_Status`, `Fcw_*` or `0x501`. Functions that write the signal come first, and are marked with **writes**. This also works without an AI.
+**Read the code yourself:** click **Source code** and a version. Search for a signal, a function or the ID of a message, such as `FCW_Status`, `Fcw_*` or `0x501`. Functions that write the signal come first, and are marked with **writes**. What you have searched is marked in the list and in the code. This also works without an AI.
+
+Without a search, you see the files in their folders. Click a folder to open it, and a file to read it. Letters and colors show what a file is:
+
+| Letters | Color | Files |
+|---|---|---|
+| **C**, **C+** | blue, pink | Code in C and in C++ |
+| **H**, **H+**, **I** | purple | Headers and other files that the code includes |
+| **<>**, **DB**, **A2** | green | Descriptions: XML, DBC and A2L |
+| **{}**, **Y**, **=** | yellow | Settings: JSON, YAML, INI and CFG |
+| **PY**, **M**, **S**, **RS**, **J**, **C#** | orange | Other languages: Python, MATLAB, assembler, Rust, Java and C# |
+| **MK**, **LD** | red | Files that build the software, such as `Makefile` |
+| **T** | grey | Texts |
 
 ![The search in the source code](code-search.png)
 
+**The code next to the graph:** click **Show it next to the graph** at the top right of the window. Now you see the curves, the answer of the assistant and the code at the same time. Move P1, and the values in the code change with it. Drag the line between the graph and the code to change the width.
+
+![The code next to the graph](code-beside.png)
+
+- Meadas remembers this choice. **Show it in a window** goes back to the window.
+- This needs a window of the browser that is at least 1,100 pixels wide. In a narrow one, the code is over the graph as before.
+- The keys belong to the part that you have clicked last: the graph or the code.
+
 **More room for the code:** click **Full screen** at the top right of the window. `Esc` or the same button goes back, and the window stays open.
+
+**Go on where you were:** close the window whenever you want. **Source code** opens it at the same place again, until you close Meadas or load it again. **All versions** goes to the list with the other versions.
 
 The code has colors, as in an editor. Move through it like this:
 
@@ -1946,8 +1974,12 @@ The code has colors, as in an editor. Move through it like this:
 | See what a name is | Click it. On the left, you see where it is defined, and each line that uses it. All of them are marked in the code |
 | Go to the definition | Hold `Ctrl` (`⌘` on a Mac) and click the name |
 | Go back | Click the arrow above the code. The other arrow goes forward again |
+| Find a text in this file | Press `Ctrl` `F` (`⌘` `F` on a Mac), or click the magnifying glass above the code. `Enter` goes to the next place, and `Shift` `Enter` to the one before. `Esc` closes the search |
+| Go to a line | Press `Ctrl` `F`, and enter a colon and the number, such as `:120`. Then press `Enter` |
 | Go to a function of this file | Choose it in the list above the code |
 | Search again | Click the cross next to the name |
+| Copy code | Mark it with the mouse, and press `Ctrl` `C`. `Ctrl` `A` marks the whole file. The numbers of the lines are not copied |
+| Work without a mouse | Press `Tab` until the code has a frame. The arrow keys then go from name to name. `Enter` shows where it is used, and `Ctrl` `Enter` goes to its definition |
 | Read long paths in the list | Drag the line between the list and the code. Double-click it for the usual width. Meadas keeps the width, also for **Compare** |
 
 ![A name in the code, with its definition and its uses](code-names.png)
@@ -2007,6 +2039,7 @@ The bin deletes a version. The answers stay, but without the code in them.
 
 It chooses from these steps, at most 12 for a question:
 
+- use a [skill](#knowledge-skills): the method for this kind of problem. This does not count as one of the 12 steps, and a question can use up to 3 skills
 - search the knowledge of the workspace
 - find signals by their names, messages and comments
 - read a solved case with the steps that have proved it, and do the same steps in your recording
@@ -2025,11 +2058,11 @@ It chooses from these steps, at most 12 for a question:
 
 ![The step “What goes with it” has found that the ACC brakes, and not the driver](assistant-together.png)
 
-In this picture, the question was what else is different whenever the car brakes. The step has compared the 4 times with the rest of the drive. The first lines say which signals fit best, and which of them begin before the car slows down. What goes together is no proof: it says where to look next.
+In this picture, the question was what else is different whenever the car brakes. The step has compared the 4 times with the rest of the drive. The first lines say which signals fit best, and which of them begin before the car slows down. Step **E1** says that the assistant has worked with a skill of the team. What goes together is no proof: it says where to look next.
 
 After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of a solved case, these are also the steps that prove it. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. **Never** curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. **Never** curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
 
@@ -2048,11 +2081,36 @@ Open it with **Knowledge** in **AI Assistant**, or with **Knowledge** under **Sh
 | **New case** | A solved problem: what happened, why, and how you know it, see [A good case](#knowledge-case) |
 | **New rule** | A limit or something that is good to know, such as “The supply voltage must stay above 11 V” |
 | **New term** | An abbreviation or a word that a new colleague does not know, such as “EBA” |
+| **Skills**, then **New skill** | How your team looks for the reason of a kind of problem, see [Skills](#knowledge-skills) |
+
+Not sure which one? See [Case, rule or skill](#knowledge-which).
 
 - Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. **All entries** goes back to the list.
-- Click **Documents**, **Cases**, **Rules** or **Terms** above the list to see only these. The first row has the [domains](#knowledge-domains), such as **Chassis and brakes**. **Not checked** shows the cases whose text nobody has read yet.
+- Click **Documents**, **Cases**, **Rules**, **Terms** or **Skills** in the row with the numbers to see only these. The first row has the [domains](#knowledge-domains), such as **Chassis and brakes**. **Not checked** shows the cases whose text nobody has read yet.
 - The pencil in an entry changes it, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
 - While you write, **Cancel** goes back without saving. Meadas asks before something that you have typed is lost.
+
+## Case, rule or skill: which one? {#knowledge-which}
+
+| | Case | Rule | Skill |
+|---|---|---|---|
+| **It says** | What the cause **was** | What is **normal**, or must be true | How to **find** a cause |
+| **You write** | One solved problem: what happened, why, and how you know it | One fact, such as a limit | A method: the steps in their order, and how to decide |
+| **Example** | “One front wheel locks before the other: the tire was worn” | “The supply voltage must stay above 11 V” | “Find out who brakes the car: look at the pedal, the ACC and the AEB, and which of them begins first” |
+| **The assistant** | Searches for it, and names it as a source | Searches for it, and names it as a source | Works as it says, but never takes it as proof |
+| **Used from** | The moment when you save it | The moment when you save it | The click on **Use it for everybody**. Before, it is a **Draft** |
+
+**Which one do you write?**
+
+- You have solved a problem, and it can come back: write a [case](#knowledge-case). With a [pattern](#knowledge-pattern), Meadas finds it again in new recordings, also without an AI.
+- You know a limit, a normal value, or how signals depend on each other: write a rule.
+- You know how to look for the reason, but the cause can be another one each time: write a [skill](#knowledge-skills).
+
+**They work together.** Somebody asks why the car has braked. The skill says what to look at, and in which order. A rule says which values are normal. A case says that the same thing has happened before, and why. The assistant then checks this in the recording, and its answer names the steps that show it.
+
+::: tip
+Write a limit that counts for many problems as a rule, not into each skill. Then you only change it in one place.
+:::
 
 ## Overview: start here {#knowledge-overview}
 
@@ -2137,11 +2195,92 @@ You have no time for this now? The [overview](#knowledge-overview) of the knowle
 The AI can be wrong here too. What you keep is used in every next question of the workspace, so only take what you are sure of. Nothing is saved when you click **Cancel**.
 :::
 
+## Skills: how to look for the reason {#knowledge-skills}
+
+A case says what the cause **was**. A skill says how to **find** it: what to look at, in which order, and which result means what. An experienced colleague knows this. When they write it down as a skill, the assistant works like them, for everybody in the workspace.
+
+Meadas comes with 16 skills: 11 for recordings, such as a function that switches off or a trouble code, and 5 for [source code](#assistant-code), such as why the software has decided something, or what a new version has changed. You can add your own.
+
+Click **Skills** above the entries of **Knowledge**. **All skills** next to **Skill** in a new question opens the same list.
+
+![The skills of a workspace](skills.png)
+
+- **Comes with Meadas** is the same in every workspace. The others are from your team.
+- The line below the title says when the assistant uses it. Click a skill to read all of it.
+- **used in 1 answer** says how often it was used. In the skill you also see for how many of these answers people have said what the cause was, and how often the assistant had named it.
+- Under **What the assistant did** you see which skills an answer has used, and why. Click the step to read the text, and click the name of the skill to open it.
+
+![A skill of a team](skill.png)
+
+**Write a skill**
+
+Everybody who can edit the workspace can do this.
+
+1. Click **Skills**, and then **New skill**.
+2. Enter a **Title** that says what the problem is, such as “Find out who brakes the car”.
+3. Choose **For recordings** or **For source code** under **What it is for**. The assistant only uses a skill for source code when the question has some.
+4. Fill in the fields. Only **When to use it** and **How to do it** are needed.
+5. Click **Save**. The skill is a **Draft** at first: the assistant only uses it when somebody chooses it for a question.
+6. Open a recording whose cause you know. Open the skill there, and click **Try it in this recording**. Write your question, and click **Ask the assistant**. Does it do the right steps, and find the cause? If not, correct the skill with the pencil.
+7. Click **Use it for everybody**. From now on, the assistant chooses it when it fits. **Back to draft** takes this back.
+
+![The form of a skill](skill-form.png)
+
+| Field | What to write |
+|---|---|
+| **When to use it** | What people notice or ask, not the cause. The assistant chooses a skill only by this and the title |
+| **What it needs** | Signals, messages or files, and what to do when one is missing |
+| **How to do it** | One step in each line, in the right order. Click a name next to **Put in a step of the assistant**, such as **Search events**, so that it knows exactly what you mean |
+| **How to decide** | Which result means which cause, with your limits. Also what rules a cause out |
+| **What to watch out for** | What looks like a fault but is none |
+
+::: tip
+Keep it short. The AI reads all of it again with each step, so 1,000 to 2,000 letters work better than a long text. 6,000 are the limit. Names of your signals and your limits help most.
+:::
+
+**Write a skill as a file**
+
+You can also write a skill in an editor, without Meadas. This helps colleagues who do not work with it, or when you want to keep your skills with your source code.
+
+1. Click **Skills**, and then **Download template**. You get a Markdown file (.md) with all parts of a skill, what to write into each, and the names of all steps of the assistant.
+2. Open it in any text editor, and replace the texts. Keep the headings. The lines at the top that begin with `#` are only for you: Meadas leaves them out.
+3. Click **Skills**, then **Import files**, and choose the file. You can choose several at once.
+4. Each one is a **Draft**. Read it, try it as above, and click **Use it for everybody**.
+
+Files with the name `SKILL.md` from other AI tools work too. Only their text is taken, not the scripts that some of them have.
+
+**Change a skill that comes with Meadas**
+
+You cannot change it, but you can have your own version, for example with the names of your signals.
+
+1. Open the skill, and click **Make an own version**.
+2. Change the texts, and click **Save**. It is a draft, so nothing is different yet.
+3. Try it, and click **Use it for everybody**. The assistant now uses your version, and the other one is **Replaced**. When you delete your version, or set it **Back to draft**, the other one is used again.
+
+A skill does not fit to your work at all? Open it and click **Switch off**. This is for the whole workspace. **Switch on** takes it back.
+
+**Take a skill to another workspace**
+
+1. Open the skill, and click **Save as file**. You get a Markdown file (.md).
+2. In the other workspace, click **Skills**, then **Import files**, and choose one or more files.
+3. Each one is a draft there. Read it before you click **Use it for everybody**.
+
+**Good to know**
+
+- **Tags:** when you choose [tags](#knowledge-tags) under **Knowledge for**, the assistant only uses the skills of your team that have all of them, and those without a tag.
+- **Outdated:** the assistant does not use the skill any more, and nobody can choose it. You still find it.
+- A skill only says how to look. It is no proof: each cause must still name the steps that show it in your recording. And a skill cannot do more than [the steps of the assistant](#assistant-steps). It changes nothing.
+
+::: note
+The assistant follows a skill in every question that it fits to. So a wrong limit in a skill gives wrong answers to everybody. Let a colleague read it before you click **Use it for everybody**, and test it with [standard questions](#knowledge-standard).
+:::
+
 ## What is saved, and what the assistant learns from {#knowledge-saved}
 
 | What | How long | Does the assistant use it for other questions? |
 |---|---|---|
 | Documents, cases, rules and terms | Until somebody deletes them | Yes, except what is **Outdated** |
+| [Skills](#knowledge-skills) | Until somebody deletes them | Yes, as the way to work. Not what is a **Draft**, **Switched off** or **Outdated** |
 | The steps and signals that prove a case | As long as the case, also when the recording is deleted | Yes. For a similar problem, it does the same steps |
 | Your questions, all steps with their results, and the answers | As long as the recording, then in the [archive](#knowledge-archive) | No, only when you [ask more](#assistant-talk) in the same conversation |
 | The curves | As long as the recording | No |
@@ -2198,6 +2337,8 @@ Some colleagues do not work with Meadas, or have no connection to it. They can w
 ::: note
 You can also add the filled in file with **Add documents**. Then the search and the assistant find its text, but it is a document: it has no pattern, so Meadas does not suggest it by itself. Delete the examples first.
 :::
+
+For [skills](#knowledge-skills), there is another template: click **Skills**, and then **Download template**. Meadas can import it, so nobody has to copy the texts.
 
 ## Add many documents {#knowledge-many}
 
@@ -2313,7 +2454,7 @@ An answer comes into the archive when its recording is deleted for good. When yo
 
 ## Test the assistant with standard questions {#knowledge-standard}
 
-Is the assistant better after you have added documents, or with another AI model? Do not guess: test it with problems whose cause you know.
+Is the assistant better after you have added documents or a skill, or with another AI model? Do not guess: test it with problems whose cause you know.
 
 ![The standard questions of a workspace, and the tests with them](standard-questions.png)
 
@@ -2520,6 +2661,7 @@ The installation, the login and all settings of the server are described in the 
 | Answers in the [archive](#knowledge-archive) | No limit |
 | Knowledge of a workspace | 5,000 entries with 150 million letters together, about 60,000 pages |
 | Cases with a pattern in a workspace | 200 |
+| Own [skills](#knowledge-skills) of a workspace | 50, each with 6,000 letters |
 | Domains of a workspace | 20, and **General** |
 | Steps and signals that prove a case | 12 steps and 20 signals |
 | A document in the knowledge | 50 MB, 5,000 pages |

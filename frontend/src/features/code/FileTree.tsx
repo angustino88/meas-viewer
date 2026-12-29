@@ -3,6 +3,7 @@ import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 
 import { formatCount } from '../../shared/format'
 import { Icon, IconButton } from '../../shared/ui'
 import { count } from './code'
+import { TreeIcon } from './TreeIcon'
 import { above, countIn, filesIn, type Folder, type Paths, type Row, rowsOf } from './folders'
 import { fitting, isImported, patternFor, type Rules } from './patterns'
 
@@ -68,7 +69,7 @@ export function FileTree({ root, name, start, ticked, tick, rules, exclude, modu
     else if (e.key === 'ArrowRight') { if (row.folder && !isOpen) turn(row, true); else go(at + 1) }
     else if (e.key === 'ArrowLeft') { if (isOpen) turn(row, false); else { let up = at - 1; while (up > 0 && rows[up]!.depth >= row.depth) up--; go(up) } }
     else if (e.key === ' ') toggle(row)
-    else if (e.key === 'Enter') turn(row)
+    else if (e.key === 'Enter') { if (row.folder) turn(row); else toggle(row) }
     else if (e.key === 'Delete' && row.path) { const p = patternFor(row.path); exclude(p, !rules.exclude.includes(p)) }
     else return
     e.preventDefault()
@@ -96,11 +97,11 @@ export function FileTree({ root, name, start, ticked, tick, rules, exclude, modu
             const module = folder && [path, ...above(path)].slice(0, row.name.split('/').length).find((p) => modules.has(p)) // one line can have several folders
             return (
               <div key={path} id={`${id}-${index}`} role="treeitem" aria-level={depth + 1} aria-expanded={folder ? isOpen : undefined} aria-checked={partly ? 'mixed' : checked} aria-label={row.name} aria-disabled={!total}
-                className={`code-row${total ? '' : ' left-out'}${index === at ? ' active' : ''}`} style={{ transform: `translateY(${y}px)` }} title={path || name} onClick={() => { setActive(path); if (folder) turn(row) }}>
+                data-folder={!!folder || undefined} className={`code-row${total ? '' : ' left-out'}${index === at ? ' active' : ''}`} style={{ transform: `translateY(${y}px)` }} title={path || name} onClick={() => { setActive(path); if (folder) turn(row); else toggle(row) }}>
                 <span className="guides" style={{ width: depth * STEP }} />
                 <span className="turn">{folder && <Icon name={isOpen ? 'down' : 'right'} size={14} />}</span>
                 <input type="checkbox" tabIndex={-1} aria-label={`Import ${row.name}`} disabled={!total} checked={checked} ref={(x) => { if (x) x.indeterminate = partly }} onClick={(e) => { e.stopPropagation(); setActive(path) }} onChange={() => toggle(row)} />
-                <Icon name={folder ? 'folder' : 'file'} size={15} />
+                <TreeIcon name={row.name} folder={!!folder} open={isOpen} />
                 <span className="name"><Marked name={row.name} text={text} /></span>
                 {module && <span className="tag" title={`A repository of its own: ${modules.get(module)}`}>submodule</span>}
                 <span className="row-actions" onClick={(e) => e.stopPropagation()}>
@@ -110,7 +111,7 @@ export function FileTree({ root, name, start, ticked, tick, rules, exclude, modu
                 </span>
                 {rule ? <span className="tag" title={`The rule ${rule} leaves it out`}>Excluded{rule !== own && <> by {rule}</>}</span>
                   : !total ? <span className="tag" title={folder ? 'The rules leave out all files in it' : 'It does not fit to “Include only”'}>{folder ? 'Nothing left' : 'Not included'}</span>
-                    : folder && <span className="amount">{partly ? `${formatCount(some)} of ${count(total, 'file')}` : count(total, 'file')}</span>}
+                    : folder && <span className={`amount${some ? ' some' : ''}`}>{partly ? `${formatCount(some)} of ${count(total, 'file')}` : count(total, 'file')}</span>}
               </div>
             )
           })}

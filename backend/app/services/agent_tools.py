@@ -16,7 +16,7 @@ import math
 import re
 import tempfile
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from itertools import groupby
@@ -64,6 +64,7 @@ from app.services import (
     knowledge,
     learned,
     names,
+    skills,
     source_code,
 )
 from app.services.ai_signals import Text
@@ -191,6 +192,8 @@ class Tools:
         read: Collection[tuple[str, int, int]] = (),
         listed: Collection[str] = (),
         beside: Collection[Beside] = (),
+        offered: Sequence[skills.Skill] = (),
+        methods: Sequence[dict] = (),
     ):
         self.s, self.m, self.storage, self.memo = s, m, storage, memo
         self.workspace_id = workspace_id  # None: this user cannot see what else is in it
@@ -201,6 +204,8 @@ class Tools:
         self.has_read = read  # which lines of it the AI has seen
         self.listed = listed  # names whose places it knows
         self._links: list[code_links.Link] | None = None  # of its variables
+        self.offered = offered  # skills that the AI can choose
+        self.methods = {y["id"]: x for x in methods for y in x["sources"]}  # steps with a skill
         # In a test, a case from this recording would tell the answer
         self.without = m.id if testing else None
         self.where, self.may_see, self.known = where, ai_signals.allowed(where), known
@@ -1186,6 +1191,25 @@ class Tools:
         return Result("\n".join(lines), ranges=ranges[:MOST_EVENTS])
 
     # ------------------------------------------------------------ the knowledge
+
+    def use_skill(self, text: str, actions: Mapping[str, str], room: int) -> Result:
+        """All of the skill with this title. `actions`: that the AI has, by their titles. `room`:
+        letters for all skills of the question"""
+        x = skills.called(self.offered, text)
+        if x is None:
+            raise ServiceError(400, "There is no such skill. Use a title of the list, or work "
+                                    "without one.")  # fmt: skip
+        if x.id in self.methods:
+            return Result(f"You have this skill already, see {self.methods[x.id]['id']}.")
+        told = skills.whole(x, actions)
+        room -= sum(len(y["text"]) for y in self.methods.values())
+        if self.methods and (len(self.methods) >= skills.MOST_AT_ONCE or len(told) > room):
+            return Result("There is no room for another skill. Go on with those that you have.")
+        if len(told) > room:
+            told = f"{told[:room]}\n… (cut off, because it is too long)"
+        source = {"name": "Skill", "id": x.id, "kind": KnowledgeKind.SKILL, "title": x.title,
+                  "page": None, "part": 0, "builtin": x.entry is None}  # fmt: skip
+        return Result(told, sources=[source])
 
     def search_knowledge(self, text: str, domain: str = "") -> Result:
         """`domain`: whose passages come first"""

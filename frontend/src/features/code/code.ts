@@ -13,13 +13,30 @@ import { serviceOf } from './folders'
 /** A name in the code, and where somebody has clicked it: each function can have its own `i` */
 export interface Named { name: string; path: string; line: number }
 
-/** What the window shows: all versions, files that were chosen, a repository to choose from, a version, with a place in it, or what has changed since the version `before`. `end`: the last marked line, `text`: to search for, `named`: to show what it is */
-export type CodeView = { show: 'list' } | { show: 'add'; files: File[] } | { show: 'repository' } | { show: 'code'; id: string; name?: string; path?: string; line?: number; end?: number; text?: string; named?: Named } | { show: 'compare'; id: string; before?: string }
+/** What the window shows: what was open `last`, all versions, files that were chosen, a repository to choose from, a version, with a place in it, or what has changed since the version `before`. `end`: the last marked line, `text`: to search for, `named`: to show what it is */
+export type CodeView = { show: 'last' } | { show: 'list' } | { show: 'add'; files: File[] } | { show: 'repository' } | { show: 'code'; id: string; name?: string; path?: string; line?: number; end?: number; text?: string; named?: Named } | { show: 'compare'; id: string; before?: string }
 export type OpenCode = ((view: CodeView) => void) | null
 
-/** The window with the code next to the open recording, which several parts of the page can open. `place`: null if there is no code for this user */
-export const useCodeWindow = create<{ view: CodeView | null; place: { recording: string; workspace: string } | null }>()(() => ({ view: null, place: null }))
-export const openCode = (view: CodeView) => useCodeWindow.setState({ view })
+/** The window with the code of the open recording, which several parts of the page can open. `beside`: next to the graph and not over it. `opened`: how often, because the same view can be opened again. `place`: null if there is no code for this user */
+export const useCodeWindow = create<{ view: CodeView | null; opened: number; beside: boolean; place: { recording: string; workspace: string } | null }>()(() => ({ view: null, opened: 0, beside: readSetting('code-beside') === true, place: null }))
+onSetting('code-beside', () => useCodeWindow.setState({ beside: readSetting('code-beside') === true }))
+export const openCode = (view: CodeView) => useCodeWindow.setState((x) => ({ view, opened: x.opened + 1 }))
+
+/** Where somebody reads. `top`: how far it was scrolled, in px */
+export interface Mark { path: string; line: number; end: number; top?: number }
+/** What somebody has searched and opened, to go on there. `top` and `folders`: how far the file is scrolled now, and what is open in the tree */
+export interface Kept { view: CodeView; before: CodeView; reading?: { text: string; marks: Mark[]; at: number; named: Named | null }; top?: number; folders?: ReadonlySet<string> }
+/** By the workspace, until Meadas is closed or loaded again */
+export const keptPlaces = new Map<string, Kept>()
+/** What the window shows at this moment */
+export const showing: { view: CodeView } = { view: { show: 'list' } }
+/** Next to the graph, or over it. What was open stays open. */
+export function putBeside(beside: boolean) {
+  const { view } = showing
+  useCodeWindow.setState({ beside })
+  saveSetting('code-beside', beside)
+  openCode(view.show === 'code' || view.show === 'compare' ? { show: 'last' } : view)
+}
 
 const codeKey = (workspace: string) => ['code', workspace]
 export const useCode = (workspace: string, enabled = true) => useQuery({ queryKey: codeKey(workspace), queryFn: () => api.code(workspace), staleTime: 0, enabled })

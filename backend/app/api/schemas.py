@@ -34,6 +34,7 @@ from app.processing.vocabulary import AROUND
 from app.query.events import Operator
 from app.services.cleanup import expires_at
 from app.services.notifications import Topic
+from app.services.skills import State as SkillState
 from app.services.workspaces import Access, FolderColor, Role
 
 
@@ -1099,12 +1100,15 @@ KnowledgeIds = Annotated[list[Annotated[str, Field(max_length=32)]], Field(max_l
 
 
 DomainName = Annotated[str, Field(max_length=40)]
+SkillArea = Literal["recording", "code"]
+# Of the entry in the knowledge, or the name of one that comes with Meadas
+SkillId = Annotated[str, Field(max_length=100)]
 
 
 class KnowledgeIn(BaseModel):
-    """A case, a rule or a term. The fields of a document come from its file."""
+    """A case, a rule, a term or a skill. The fields of a document come from its file."""
 
-    kind: Literal[KnowledgeKind.CASE, KnowledgeKind.RULE, KnowledgeKind.TERM]
+    kind: Literal[KnowledgeKind.CASE, KnowledgeKind.RULE, KnowledgeKind.TERM, KnowledgeKind.SKILL]
     title: str = Field(max_length=200)
     symptom: Paragraphs = ""  # of a case
     cause: Paragraphs = ""
@@ -1113,6 +1117,14 @@ class KnowledgeIn(BaseModel):
     fix: Paragraphs = ""
     lesson: Paragraphs = ""  # what to do or to look at the next time
     text: Paragraphs = ""  # of a rule or a term
+    when: Paragraphs = ""  # of a skill, see services/skills.py. The AI chooses it by this
+    needs: Paragraphs = ""
+    steps: Paragraphs = ""
+    decide: Paragraphs = ""
+    avoid: Paragraphs = ""
+    area: SkillArea = "recording"
+    draft: bool = False  # the assistant only uses it when a person chooses it
+    replaces: SkillId | None = None  # the skill of Meadas that it was made from
     pattern: NamedSearch | None = None  # of a case, to find it in new recordings
     measurement_id: str | None = None  # where the case was found
     analysis_id: str | None = None  # the question to the assistant that it answers
@@ -1276,6 +1288,7 @@ class KnowledgeMarks(BaseModel):
     domain: DomainName | None = None
     outdated: bool | None = None
     read: bool = False  # a person has read the texts of these cases, and they are right
+    draft: bool | None = None  # of skills
 
 
 class KnowledgeChosen(BaseModel):
@@ -1370,6 +1383,59 @@ class KnowledgeText(KnowledgeOut):
 
 class KnowledgeHit(PassageOut):
     entry: KnowledgeOut
+
+
+class SkillTexts(BaseModel):
+    when: str
+    needs: str
+    steps: str
+    decide: str
+    avoid: str
+
+
+class SkillOut(BaseModel):
+    """A method that the assistant can follow, see services/skills.py"""
+
+    id: SkillId
+    title: str
+    builtin: bool  # it comes with Meadas. False: it is an entry of the knowledge
+    area: SkillArea
+    state: SkillState
+    replaces: str | None
+    tags: list[str]
+    domain: str | None
+    texts: SkillTexts
+    by: str | None  # None: it comes with Meadas
+    updated_at: datetime | None
+    answers: int  # that have used it
+    solved: int  # of them, about which people have said what it was
+    named: int  # of these, in which the assistant had named the cause
+
+
+class SkillAction(BaseModel):
+    """What the assistant can do, with the name that a skill uses"""
+
+    title: str
+    code: bool  # only with source code
+
+
+class SkillsOut(BaseModel):
+    skills: list[SkillOut]
+    actions: list[SkillAction]
+    most: int  # own ones of a workspace
+    most_letters: int  # of one
+    most_when: int  # letters that say when to use it
+
+
+class SkillSwitch(BaseModel):
+    on: bool
+
+
+class SkillFile(BaseModel):
+    """To keep it somewhere else, or for another workspace"""
+
+    name: str
+    text: str
 
 
 class KnownProblem(BaseModel):
@@ -1576,6 +1642,7 @@ class AnalysisIn(BaseModel):
     code: str | None = Field(default=None, max_length=32)  # source code that the AI may read
     more_code: list[Annotated[str, Field(max_length=32)]] = Field(default=[], max_length=10)
     tags: KnowledgeTags = []  # only entries of the knowledge with all of them, or with none
+    skill: SkillId | None = None  # that the assistant has to use. None: it chooses itself
     question: str = Field(max_length=2000)
     # What the user looks at: the signals in the graph, and the time if only a part is shown
     signals: list[str] = Field(default=[], max_length=500)

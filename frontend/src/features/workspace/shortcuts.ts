@@ -315,7 +315,7 @@ export function useShortcuts() {
       const target = e.target as HTMLElement
       const command = e.metaKey && e.key === 'k' ? COMMANDS.palette : commandFor(e) // Cmd K on a Mac
       if (!command || (e.metaKey && command !== COMMANDS.palette)) return
-      if (target.closest('input, select, textarea, [role=grid]') && command !== COMMANDS.palette) return
+      if (target.closest('input, select, textarea, [role=grid], .code-pane') && command !== COMMANDS.palette) return
       if (document.querySelector('dialog[open]') && !(useLayout.getState().help && command === COMMANDS.help)) return
       // On a focused button, Tab and Space keep their meaning for people who work without a mouse.
       const own = command === COMMANDS.next || command === COMMANDS.previous || command === COMMANDS.toggle

@@ -29,7 +29,7 @@ import { VehiclePanel } from '../analysis/VehiclePanel'
 import { VideoPanel } from '../analysis/VideoPanel'
 import { XyPanel } from '../analysis/XyPanel'
 import { resetAssistant, useAnalyses, useAssistantSteps } from '../assistant/assistant'
-import { CodeWindow } from '../code/CodeWindow'
+import { CodePane, CodeWindow, useCodeBeside } from '../code/CodeWindow'
 import { AssistantPanel } from '../assistant/AssistantPanel'
 import { KnownProblems } from '../assistant/KnownProblems'
 import { FeedbackButton } from '../feedback/FeedbackButton'
@@ -65,7 +65,9 @@ import { type BottomPanel, hint, isMoving, openRecording, run, useLayout, useSho
 import { type Removed, useWorkspace } from './store'
 
 const TALL = new Set<BottomPanel>(['table', 'histogram', 'spectrum', 'xy', 'vehicle', 'video', 'diagnostics', 'assistant'])
-const sizes = { list: 264, tall: 45 } // px and %. As they were in the file before
+const sizes = { list: 264, tall: 45, code: 480 } // px, % and px. As they were in the file before
+const GRAPH = 220 // px, its least height
+const STRIP = 30 // px, the list of signals when it is closed
 const TABS: { panel: BottomPanel; name: string; can?: true }[] = [ // `can`: only for CAN logs
   { panel: 'trace', name: 'Trace', can: true }, { panel: 'statistics', name: 'Statistics P1 to P2' }, { panel: 'events', name: 'Events' },
   { panel: 'table', name: 'Table' }, { panel: 'histogram', name: 'Histogram' }, { panel: 'spectrum', name: 'Spectrum' }, { panel: 'xy', name: 'XY plot' },
@@ -116,7 +118,11 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   useShortcuts()
   // The list can be collapsed with a command, and by dragging its edge.
   const browser = usePanelRef()
-  useEffect(() => { if (list) browser.current?.expand(); else browser.current?.collapse() }, [list, browser, canLog])
+  useEffect(() => {
+    if (!list) return browser.current?.collapse()
+    const width = sizes.list // expanding alone gives it the least width when it was closed from the beginning
+    if (browser.current?.isCollapsed()) { browser.current.expand(); browser.current.resize(width) }
+  }, [list, browser, canLog])
   // These need more height than a short list.
   const bottomPanel = usePanelRef()
   const tall = bottom !== null && TALL.has(bottom)
@@ -127,8 +133,33 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
     return () => cancelAnimationFrame(frame)
   }, [tall, bottomPanel, canLog])
 
+  const code = useCodeBeside()
+
+  // As much of the panel as there is, with a small graph above it, for example to read a long answer
+  const [large, setLarge] = useState(false)
+  const usual = useRef(45)
+  const enlarge = () => {
+    const panel = bottomPanel.current!
+    if (large) return panel.resize(`${usual.current}%`)
+    usual.current = panel.getSize().asPercentage
+    panel.resize('100%')
+  }
+
   // Only read when a panel appears: a panel whose default changes is registered again, which would end the drag that has changed it.
-  const width = useMemo(() => sizes.list, [id])
+  const before = useMemo(() => ({ list: useLayout.getState().list, width: sizes.list }), [id, code])
+  const width = before.list ? before.width : STRIP
+  // When the code comes or goes, the panes get the sizes that they had with the same panes before. The list stays as it is now.
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) { first.current = false; return }
+    const frame = requestAnimationFrame(() => {
+      if (!browser.current) return
+      if (before.list) { browser.current.expand(); browser.current.resize(before.width) } else browser.current.collapse()
+      useLayout.setState({ list: before.list })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [code])
+  const codeWidth = useMemo(() => sizes.code, [id, code])
   const height = useMemo(() => (tall ? `${sizes.tall}%` : canLog ? '40%' : '24%'), [id, tall, canLog, bottom === null])
 
   const sources = useMemo((): Source[] => [{ recording: null, letter: null, groups: channels.data ?? [] }, ...compared.map((c, i) => ({ recording: c.id, letter: c.letter, groups: others[i]?.data ?? [] }))],
@@ -191,7 +222,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
       {m.workspace_id && <CodeWindow key={`code-${id}`} recording={id} workspace={m.workspace_id} groups={groups} mine={m.mine} />}
       {m.workspace_id && <KnownProblems key={id} measurementId={id} workspace={m.workspace_id} groups={groups} mine={m.mine} />}
       <PanelGroup orientation="horizontal" className="body">
-        <Panel id="browser" panelRef={browser} defaultSize={width} minSize={190} maxSize="80%" collapsible collapsedSize={30}
+        <Panel id="browser" panelRef={browser} defaultSize={width} minSize={190} maxSize="80%" collapsible collapsedSize={STRIP}
           onResize={(size, _id, before) => { if (!before) return; const list = !browser.current!.isCollapsed(); if (list) sizes.list = size.inPixels; useLayout.setState({ list }) }}>
           {!list && (
             <button type="button" className="browser-strip" aria-expanded={false} title={hint('list')} onClick={() => run('list')}>
@@ -212,7 +243,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
         <Separator className="separator vertical" />
         <Panel id="main" minSize={480}>
           <PanelGroup orientation="vertical">
-            <Panel id="graph" minSize={220}>{graph}</Panel>
+            <Panel id="graph" minSize={GRAPH} onResize={({ inPixels }) => setLarge(inPixels < GRAPH + 2)}>{graph}</Panel>
             {bottom && (
               <>
                 <Separator className="separator horizontal" />
@@ -224,6 +255,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
                       {bottom === 'statistics' && <StatisticsTools measurementId={id} filename={m.filename} />}
                       {bottom === 'trace' && <OutButton />}
                       {isMoving(bottom) && <button type="button" className="toggle" aria-pressed={together} title={hint('together')} onClick={() => run('together')}>Side by side</button>}
+                      <IconButton icon={large ? 'small' : 'full'} label={large ? 'Back to the usual size' : 'More room for this panel'} onClick={enlarge} />
                       <IconButton icon="close" label="Close panel" onClick={() => setBottom(null)} />
                     </div>
                     {canLog && <div className="tab-body" hidden={bottom !== 'trace'}>{away ? <TraceIsAway /> : <TracePanel m={m} groups={groups} shown={bottom === 'trace'} />}</div>}
@@ -254,6 +286,14 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
             )}
           </PanelGroup>
         </Panel>
+        {code && m.workspace_id && (
+          <>
+            <Separator className="separator vertical" />
+            <Panel id="code" defaultSize={codeWidth} minSize={340} onResize={({ inPixels }) => { sizes.code = inPixels }}>
+              <CodePane recording={id} workspace={m.workspace_id} groups={groups} mine={m.mine} />
+            </Panel>
+          </>
+        )}
       </PanelGroup>
       {canLog && <TraceWindow title={`Trace of ${m.filename}`}><TracePanel m={m} groups={groups} shown /><Toast /></TraceWindow>}
       <Toast />

@@ -943,7 +943,7 @@ export const SCENES = {
     return t.dialog()
   },
   'assistant-ask': async (t) => {
-    await t.size(1240, 760)
+    await t.size(1240, 800)
     await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
     await higher(t, 360)
     await t.button('New question').click()
@@ -995,16 +995,16 @@ export const SCENES = {
     await t.page.locator('.answer-report section', { hasText: 'Rule and recording' }).evaluate((x) => x.scrollIntoView())
   },
   'examples-code': async (t) => {
-    await t.size(1240, 780)
+    await t.size(1240, 880)
     await t.open('sample', { lanes: ['FCW_Status', 'AEB_TTC'], view: [48, 60], p1: 53.71, bottom: 'assistant', list: false })
     await higher(t, 360)
     await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Driver assistance 2.4.1' })
     await t.page.fill('#assistant-question', PLACE_QUESTION)
-    await t.page.locator('.assistant-ask b', { hasText: 'parts of the source code' }).waitFor()
+    await t.page.locator('.ask-row b', { hasText: 'Parts of the source code' }).waitFor()
     return t.around('.bottom', 0)
   },
   'assistant-projects': async (t) => {
-    await t.size(1240, 780)
+    await t.size(1240, 960)
     await t.page.route('**/api/v1/code?*', async (route) => {
       const response = await route.fetch(), all = await response.json()
       await route.fulfill({ response, json: [...all, { ...all[0], id: 'b'.repeat(32), project: 'Radar control', version: '1.8' }, { ...all[0], id: 'c'.repeat(32), project: 'Brake control', version: '5.2' }] })
@@ -1013,8 +1013,10 @@ export const SCENES = {
     await higher(t, 360)
     await t.button('New question').click()
     await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Driver assistance 2.4.1' })
-    await t.page.getByLabel('Add another project').selectOption({ label: 'Radar control 1.8' })
-    await t.page.getByLabel('Source code 2').waitFor()
+    // Meadas remembers the choice, so it is there already when this picture is taken again.
+    const second = t.page.getByLabel('Source code 2')
+    if (!(await second.count())) await t.page.getByLabel('Add another project').selectOption({ label: 'Radar control 1.8' })
+    await second.waitFor()
     await t.page.fill('#assistant-question', 'Why does the FCW report a fault from 60 s on? Is the reason in the radar or in the driver assistance?')
     return t.around('.bottom', 0)
   },
@@ -1029,6 +1031,21 @@ export const SCENES = {
     await t.page.locator('.code-line [data-name="Fcw_State_en"]').first().click()
     await t.page.locator('.code-hits h4', { hasText: 'use it' }).waitFor()
     await t.page.locator('.code-hits > button', { hasText: 'Fcw/Fcw.c:30' }).click()
+  },
+  'code-beside': async (t) => {
+    await t.size(1440, 900)
+    await t.open('country_road', { lanes: ['FCW_Status', ['Radar_Fail', 'Cam_Fail'], 'AEB_TTC'], view: [54, 72], p1: 61, bottom: 'assistant', list: false })
+    await t.page.waitForLoadState('networkidle')
+    await t.page.locator('.assistant-list li button', { hasText: 'The camera works' }).first().click()
+    await t.page.locator('.code-place', { hasText: 'Fcw.c:10' }).first().click()
+    await t.page.locator('.code-line.marked').waitFor()
+    // Meadas would remember this choice, but the other pictures show the code in a window.
+    await t.page.route('**/api/v1/settings/code-beside', (route) => route.fulfill({ status: 204 }))
+    await t.page.getByLabel('Show it next to the graph').click()
+    await t.page.evaluate(() => localStorage.removeItem('code-beside'))
+    await t.page.fill('.code-pane .code-find input', 'Fcw_State_en')
+    await t.page.locator('.code-pane .code-hits > button', { hasText: 'Fcw_MainFunction' }).click()
+    await t.page.locator('.code-pane .code-value', { hasText: 'Fault' }).first().waitFor()
   },
   'code-values': async (t) => {
     await t.size(1240, 860)
@@ -1134,7 +1151,7 @@ export const SCENES = {
     } }))
     await button('Source code').click()
     await button('Import from GitHub or Bitbucket').click()
-    await page.getByLabel('Address of the repository').fill('https://github.com/example/vehicle-software/tree/main/projects/driver-assistance')
+    await page.getByRole('combobox', { name: 'Address of the repository' }).fill('https://github.com/example/vehicle-software/tree/main/projects/driver-assistance')
     await button('Show the folders').click()
     const row = (name) => page.getByRole('treeitem', { name, exact: true })
     await row('libs').click()
@@ -1212,7 +1229,31 @@ export const SCENES = {
     await t.open('motorway', { lanes: ['LongAccel', 'ACC_AccelRequest', 'BrakePressure'], view: [55, 75], bottom: 'assistant', list: false })
     await higher(t, 400)
     await analyzed(t)
-    await t.page.locator('[data-step=E2] summary').click()
+    await t.page.locator('[data-step=E3] summary').click()
+  },
+  skills: async (t) => {
+    await knowledge(t, 760)
+    await t.button('Skills').click()
+    await t.page.waitForSelector('.skills li')
+    await t.page.mouse.move(2, 2)
+    return t.around('.knowledge-dialog', 0)
+  },
+  skill: async (t) => {
+    await t.size(1240, 900)
+    await t.open('motorway', { lanes: ['LongAccel', 'BrakePressure'], bottom: 'assistant', list: false })
+    await t.button('New question').click()
+    await t.page.getByLabel('Skill', { exact: true }).selectOption({ label: 'Find out who brakes the car' })
+    await t.button('What it says').click()
+    await t.page.waitForSelector('.knowledge-entry .text h4')
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'skill-form': async (t) => {
+    await knowledge(t, 860)
+    await t.button('Skills').click()
+    await t.page.locator('.skills .entry', { hasText: 'Find out who brakes the car' }).click()
+    await t.button('Change this skill').click()
+    await t.page.waitForSelector('[aria-label="Steps of the assistant"]')
+    return t.around('.knowledge-dialog', 0)
   },
   'knowledge-case': async ({ page, around, ...t }) => {
     await knowledge({ page, ...t }, 1100)

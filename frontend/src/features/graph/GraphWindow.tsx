@@ -11,6 +11,7 @@ import { isResting, lanesInOrder, lockedIn, type Pane, useWorkspace } from '../w
 import { useAreaZoom } from './area'
 import { RIGHT } from './Chart'
 import { run, useLayout } from '../workspace/shortcuts'
+import { useCodeBeside } from '../code/CodeWindow'
 import { axisWidth, legendLayout, tableWidth, textWidth } from './fit'
 import { Lane } from './Lane'
 import { DRAG_TYPE } from './LegendRow'
@@ -52,6 +53,7 @@ export function GraphWindow({ measurementId, canLog, needsDbc, mine }: { measure
   const lanes = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const column = useLayout((s) => s.legend)
+  const beside = useCodeBeside()
   const letters = useWorkspace((s) => (s.compared.length ? 22 : 0)) // room for them
   const [target, setTarget] = useState<string | null>(null)
   const { values, current } = useProbeValues(measurementId, allPanes.flatMap((p) => p.signals).filter((id) => !locked.has(id)))
@@ -59,7 +61,7 @@ export function GraphWindow({ measurementId, canLog, needsDbc, mine }: { measure
   const texts = [...values.values()].flatMap((r) => (r.status === 'ready' ? [r.p1.text, r.p2.text] : [])).map((text) => (text ? textWidth(text) : 0))
   const longest = Math.max(0, ...texts, ...allPanes.flatMap((p) => p.signals).map((id) => tableWidth(signals[id]!.value_table)))
   const names = Math.max(0, ...allPanes.flatMap((p) => p.signals).map((id) => textWidth(signals[id]!.name) + (signals[id]!.unit ? 6 + textWidth(signals[id]!.unit) : 0)))
-  const { legend: narrow, value } = legendLayout(longest, probeCount, column, size.width * 0.5, names)
+  const { legend: narrow, value } = legendLayout(longest, probeCount, column, size.width * (beside ? 0.4 : 0.5), names, beside ? 200 : undefined)
   const legend = narrow + letters
 
   useEffect(() => {

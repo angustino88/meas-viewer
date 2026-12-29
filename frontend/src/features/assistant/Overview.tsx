@@ -30,7 +30,7 @@ export function Overview({ space, edit, recording, go, close }: { space: string;
       <section>
         <h4>Start here</h4>
         <p className="muted small">What a new colleague reads first.</p>
-        {x.start.length > 0 ? <ul className="knowledge-list">{x.start.map((y) => row(y, factsOf(y), y.details.text ?? y.details.cause))}</ul>
+        {x.start.length > 0 ? <ul className="knowledge-list">{x.start.map((y) => row(y, factsOf(y), y.details.text ?? y.details.cause ?? y.details.when))}</ul>
           : <p className="empty">{edit ? 'Nothing is chosen yet. Open an entry, change it, and tick “Start here”.' : 'Nothing is chosen yet.'}</p>}
       </section>
       <section>

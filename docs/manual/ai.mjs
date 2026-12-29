@@ -188,6 +188,7 @@ const HOW_FAST = {
 /** A question about what goes together. The numbers are really calculated. */
 const TOGETHER = {
   steps: [
+    () => ({ action: 'use_skill', text: 'Find out who brakes the car', why: 'The team has a method for this kind of question.' }),
     () => ({ action: 'find_signals', text: 'acceleration brake', why: 'Which signal shows that the car brakes?' }),
     (S) => ({ action: 'what_goes_with', conditions: [{ signal: S('LongAccel'), operator: '<', value: '-1' }], why: 'What is different in these moments than in the rest of the drive?' }),
     (S) => ({ action: 'usual_values', signals: [S('LongAccel'), S('BrakePressure')], why: 'Is this much for our drives?' }),

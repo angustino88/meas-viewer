@@ -88,7 +88,7 @@ def ask(measurement_id: str, body: AnalysisIn, s: Db, user: CurrentUser) -> Anal
         s, user, m, body.question, body.where, body.tags, body.signals, body.start_ns, body.end_ns,
         [x for x in (body.code, *body.more_code) if x],
         agent.beside(s, user, m, [x.model_dump() for x in body.beside]), after,
-        agent_runs.possible(s, user),
+        agent_runs.possible(s, user), body.skill,
     )  # fmt: skip
     s.commit()
     agent_runs.begin(a)

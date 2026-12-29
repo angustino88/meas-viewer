@@ -554,7 +554,32 @@ export interface AiInput { input: string; name: string; count: number }
 export interface AiVehicle { signals: Record<string, string>; found: AiInput[]; listed: number; of: number }
 
 /** What a workspace knows, for the assistant and for people. A document is a file, whose text was taken over. */
-export type KnowledgeKind = 'document' | 'case' | 'rule' | 'term'
+export type KnowledgeKind = 'document' | 'case' | 'rule' | 'term' | 'skill'
+/** Of a skill of the assistant. when: it chooses the skill by this, decide: what the results mean, avoid: what can go wrong */
+export interface SkillTexts { when?: string; needs?: string; steps?: string; decide?: string; avoid?: string }
+/** What a skill is about. The latter needs source code */
+export type SkillArea = 'recording' | 'code'
+/** draft: only used when a person chooses it, replaces: the skill of Meadas that it was made from */
+export interface SkillDetails extends SkillTexts { area?: SkillArea; draft?: boolean; replaces?: string | null }
+/** One that comes with Meadas (`builtin`), or an entry of the knowledge with the same ID. replaced: the workspace has an own version of it. The last ones: how many answers have used it, about how many of them people have said what it was, and in how many of these the assistant had named the cause */
+export interface Skill {
+  id: string
+  title: string
+  builtin: boolean
+  area: SkillArea
+  state: 'on' | 'draft' | 'outdated' | 'off' | 'replaced'
+  replaces: string | null
+  tags: string[]
+  domain: string | null
+  texts: Required<SkillTexts>
+  by: string | null
+  updated_at: string | null
+  answers: number
+  solved: number
+  named: number
+}
+/** `actions`: what the assistant can do, with the names that a skill uses. `code`: only with source code */
+export interface Skills { skills: Skill[]; actions: { title: string; code: boolean }[]; most: number; most_letters: number; most_when: number }
 /** Of a case. proof: how the cause was proved, not_it: what was ruled out and why, lesson: what to do the next time */
 export interface CaseTexts { symptom?: string; cause?: string; proof?: string; not_it?: string; fix?: string; lesson?: string }
 export interface KnowledgeEntry {
@@ -564,7 +589,7 @@ export interface KnowledgeEntry {
   filename: string | null // of a document
   pages: number | null
   size: number // letters
-  details: CaseTexts & { text?: string; recording?: { id: string; filename: string } } // what was typed
+  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string } } // what was typed
   pattern: NamedSearch | null // of a case, to find it in new recordings
   tags: string[]
   domain: string | null // the part of the vehicle. null: nobody has sorted it yet
@@ -608,7 +633,7 @@ export interface KnowledgeText extends KnowledgeEntry {
 }
 export interface KnowledgeHit extends Passage { entry: KnowledgeEntry }
 /** `cause_number`: which cause of the answer `analysis_id` it was. `evidence`: the steps that prove the case, such as E4 */
-export interface KnowledgeInput extends CaseTexts { kind: Exclude<KnowledgeKind, 'document'>; title: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; cause_number?: number; evidence?: string[]; tags?: string[]; domain?: string | null; outdated?: boolean; start_here?: boolean }
+export interface KnowledgeInput extends CaseTexts, SkillDetails { kind: Exclude<KnowledgeKind, 'document'>; title: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; cause_number?: number; evidence?: string[]; tags?: string[]; domain?: string | null; outdated?: boolean; start_here?: boolean }
 /** Its tags, its domains with the last one for all parts of the vehicle, and how many entries can still be sorted. `waiting`: documents that nobody has read yet */
 export interface KnowledgeSummary { waiting: number; sets: { tags: string[]; count: number }[]; domains: { name: string; count: number }[]; unsorted: number; sort_at_once: number }
 /** Solved cases whose pattern is in a recording. */
@@ -642,7 +667,7 @@ export interface AnalysisStep {
   signals: string[]
   ranges: TimeRange[]
   search?: (EventSearch & { total: number }) | null // of a search for events, which can become the pattern of a case
-  sources: { name: string; id: string; kind: KnowledgeKind; title: string; page: number | null; part: number }[]
+  sources: { name: string; id: string; kind: KnowledgeKind; title: string; page: number | null; part: number; builtin?: boolean }[] // builtin: a skill that comes with Meadas
   recordings: { name: string; id: string; filename: string }[]
   places?: CodePlace[] // lines of the source code that it has found or read
   logic?: LogicCheck[]
@@ -750,7 +775,7 @@ export interface KnowledgeOverview {
   named: number // in how many of them the assistant had named the cause
 }
 /** `after`: goes on with the conversation of this question, and with its settings */
-export interface AnalysisInput { after?: string; question: string; where: string; code?: string; more_code?: string[]; tags: string[]; signals: string[]; beside?: { id: string; letter: string; offset_ns: number }[]; start_ns?: number; end_ns?: number }
+export interface AnalysisInput { after?: string; question: string; where: string; skill?: string; code?: string; more_code?: string[]; tags: string[]; signals: string[]; beside?: { id: string; letter: string; offset_ns: number }[]; start_ns?: number; end_ns?: number }
 export type Match =
   | { status: 'found'; how: 'same' | 'link'; signal: MatchedSignal }
   | { status: 'question'; suggestions: MatchedSignal[]; likely?: boolean }

@@ -15,19 +15,22 @@ import { draw } from './assistant'
 import { SomethingElse, useConfirm } from './Collect'
 import { DomainField, Domains, DomainSelect, useDomains, useSummary } from './Domains'
 import { Overview } from './Overview'
+import { BuiltIn, OwnSkill, SkillList, SkillText, useTry } from './SkillPages'
 import { Standard, StandardForm, TestResult } from './Standard'
 import { byDomain, choices, closeSending, type Filter, filtered, foldersOf, isUnsorted, sendDocuments, stopSending, tagsIn, TYPES, usable, useSending } from './documents'
 import { CASE, EntryForm, type Fill, Learn, type Old } from './EntryForm'
 import template from './knowledge-template.docx?url'
 
-/** What the window shows: all entries, one of them, the overview, answers of deleted recordings, files that were chosen, what the knowledge could not answer, the standard questions, the domains, a form, or what can be learned from an answer. */
+/** What the window shows: all entries, one of them, the overview, answers of deleted recordings, files that were chosen, what the knowledge could not answer, the standard questions, the domains, the skills of the assistant, one of those that come with Meadas, a form, or what can be learned from an answer. */
 export type KnowledgeView =
   | { show: 'list'; kind?: KnowledgeKind; domain?: string }
   | { show: 'domains'; sort?: boolean }
   | { show: 'overview' }
   | { show: 'archive' }
   | { show: 'archived'; id: string }
-  | { show: 'entry'; id: string; part?: number }
+  | { show: 'entry'; id: string; part?: number; skill?: boolean } // skill: from the list of the skills
+  | { show: 'skills' }
+  | { show: 'skill'; id: string }
   | { show: 'add'; files: File[] }
   | { show: 'questions' }
   | { show: 'standard' }
@@ -36,8 +39,8 @@ export type KnowledgeView =
   | { show: 'form'; old?: Old; fill: Fill; patterns?: PatternChoice[] }
   | { show: 'learn'; from: { analysis_id: string; measurement_id?: string }; tags: string[] }
 
-const KINDS: Record<KnowledgeKind, string> = { document: 'Document', case: 'Case', rule: 'Rule', term: 'Term' }
-export const MANY: Record<KnowledgeKind, string> = { document: 'Documents', case: 'Cases', rule: 'Rules', term: 'Terms' }
+const KINDS: Record<KnowledgeKind, string> = { document: 'Document', case: 'Case', rule: 'Rule', term: 'Term', skill: 'Skill' }
+export const MANY: Record<KnowledgeKind, string> = { document: 'Documents', case: 'Cases', rule: 'Rules', term: 'Terms', skill: 'Skills' }
 const NONE: Group[] = []
 /** The AI can still be busy with what was saved a moment ago */
 const isFresh = (x: KnowledgeEntry) => Date.now() - Date.parse(x.updated_at) < WRITING
@@ -50,7 +53,7 @@ export const date = (text: string) => new Date(text).toLocaleDateString('en-GB',
 export const factsOf = (x: KnowledgeEntry) => [KINDS[x.kind], x.domain, x.pages && `${formatCount(x.pages)} page${x.pages === 1 ? '' : 's'}`, x.by, date(x.updated_at)].filter(Boolean).join(' · ')
 const placeOf = ({ page, heading }: Passage) => [page && `Page ${page}`, heading].filter(Boolean).join(' · ')
 
-/** Documents, solved cases, rules and terms of a workspace. Everybody there can read them, and who can edit can change them. */
+/** Documents, solved cases, rules, terms and skills of a workspace. Everybody there can read them, and who can edit can change them. */
 export function KnowledgeDialog({ space, edit, open, onClose, start = LIST, recording = '', groups = NONE }: { space: { id: string; name: string }; edit: boolean; open: boolean; onClose: () => void; start?: KnowledgeView; recording?: string; groups?: Group[] }) {
   const touched = useRef(false) // something was typed that is not saved yet
   const mayClose = () => {
@@ -77,26 +80,32 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
   const [text, setText] = useState('') // of the search, which is still there after an entry was read
   const [searched, setSearched] = useState<ArchiveSearch>({ text: '', outcome: null }) // the same in the archive
   const back = () => { if (mayLeave()) setView(LIST) }
-  const cancel = () => { if (mayLeave()) { if (view === start) close(); else setView(view.show === 'form' && view.old ? { show: 'entry', id: view.old.id } : LIST) } }
+  const skills = () => { if (mayLeave()) setView({ show: 'skills' }) }
+  const ofSkill = view.show === 'form' && view.fill.kind === 'skill'
+  const cancel = () => { if (mayLeave()) { if (view === start) close(); else setView(view.show === 'form' && view.old ? { show: 'entry', id: view.old.id, skill: ofSkill } : ofSkill ? { show: 'skills' } : LIST) } }
   const standard = () => setView({ show: 'standard' })
+  const test = useTry(recording, close)
   return (
     <>
       {view.show === 'test' || view.show === 'standard-form' ? <button type="button" className="link small" onClick={standard}><Icon name="back" size={13} /> Standard questions</button>
         : view.show === 'archived' ? <button type="button" className="link small" onClick={() => setView({ show: 'archive' })}><Icon name="back" size={13} /> Archive</button>
+          : view.show === 'skill' || ofSkill || (view.show === 'entry' && view.skill) ? <button type="button" className="link small" onClick={skills}><Icon name="back" size={13} /> Skills</button>
           : view.show !== 'list' && <button type="button" className="link small" onClick={back}><Icon name="back" size={13} /> All entries</button>}
       {view.show === 'list' ? <List space={space} edit={edit} kind={view.kind} domain={view.domain} text={text} setText={setText} go={setView} />
         : view.show === 'domains' ? <Domains space={space} edit={edit} sort={view.sort} touched={touched} go={(to) => { if (mayLeave()) setView(to) }} />
         : view.show === 'overview' ? <Overview space={space} edit={edit} recording={recording} go={setView} close={close} />
+        : view.show === 'skills' ? <SkillList space={space} edit={edit} go={setView} />
+        : view.show === 'skill' ? <BuiltIn key={view.id} space={space} id={view.id} edit={edit} go={setView} test={test} />
         : view.show === 'archive' ? <Archive space={space} search={searched} setSearch={setSearched} go={setView} />
         : view.show === 'archived' ? <Archived key={view.id} space={space} id={view.id} edit={edit} go={setView} />
-        : view.show === 'entry' ? <Entry key={view.id} space={space} id={view.id} part={view.part} edit={edit} go={setView} groups={groups} close={close} search={recording ? (pattern) => { close(); showPattern(pattern, groups) } : null} />
+        : view.show === 'entry' ? <Entry key={view.id} space={space} id={view.id} part={view.part} edit={edit} go={setView} groups={groups} close={close} test={test} search={recording ? (pattern) => { close(); showPattern(pattern, groups) } : null} />
           : view.show === 'add' ? <Add space={space} files={view.files} done={back} />
             : view.show === 'questions' ? <Questions space={space} edit={edit} go={setView} />
               : view.show === 'standard' ? <Standard space={space} edit={edit} recording={recording} go={setView} />
                 : view.show === 'standard-form' ? <StandardForm space={space} old={view.old} fill={view.fill} done={standard} />
                   : view.show === 'test' ? <TestResult space={space} id={view.id} edit={edit} />
                     : view.show === 'learn' ? <Learn space={space} from={view.from} tags={view.tags} touched={touched} leave={cancel} done={back} />
-                      : <EntryForm space={space} old={view.old} fill={view.fill} patterns={view.patterns} recording={recording} groups={groups} touched={touched} leave={cancel} done={(x) => setView({ show: 'entry', id: x.id })} />}
+                      : <EntryForm space={space} old={view.old} fill={view.fill} patterns={view.patterns} recording={recording} groups={groups} touched={touched} leave={cancel} done={(x) => setView({ show: 'entry', id: x.id, skill: x.kind === 'skill' })} />}
     </>
   )
 }
@@ -154,6 +163,7 @@ function List({ space, edit, kind = null, domain = null, text, setText, go }: { 
       <p className="knowledge-more">
         <button type="button" className="link" title="What to read first, which problems happen often, and what was learned" onClick={() => go({ show: 'overview' })}>Overview</button>
         {!!overview?.archived && <button type="button" className="link" title="Answers of the assistant whose recording was deleted" onClick={() => go({ show: 'archive' })}>Archive · {formatCount(overview.archived)}</button>}
+        <button type="button" className="link" title="How the assistant finds the reason for a kind of problem. You can write your own" onClick={() => go({ show: 'skills' })}>Skills</button>
         {!!questions?.length && <button type="button" className="link" title="Questions to the assistant that this knowledge could not answer" onClick={() => go({ show: 'questions' })}>Open questions · {formatCount(questions.length)}</button>}
         <button type="button" className="link" title="The parts of the vehicle, such as the brakes or the battery" onClick={() => go({ show: 'domains' })}>Domains</button>
         <button type="button" className="link" title="Questions with a confirmed answer, to test how good the assistant is" onClick={() => go({ show: 'standard' })}>Standard questions</button>
@@ -225,6 +235,7 @@ export const Marks = ({ of }: { of: KnowledgeEntry }) => (
     {of.state === 'waiting' && <span className="tag">Not read yet</span>}
     {of.unread && <span className="tag" title="Somebody has said what the cause was. Nobody has checked the text yet">Not checked</span>}
     {of.start_here && <span className="tag">Start here</span>}
+    {of.details.draft && !of.outdated && <span className="tag" title="The assistant only uses it when somebody chooses it for a question">Draft</span>}
     {of.outdated && <span className="tag outdated">Outdated</span>}
     {of.tags.map((x) => <span key={x} className="tag">{x}</span>)}
   </>
@@ -387,7 +398,7 @@ function Proof({ of, groups, close }: { of: Evidence; groups: Group[]; close: ()
 }
 
 /** `search`: looks for the pattern in the open recording */
-function Entry({ space, id, part, edit, go, search, groups, close }: { space: string; id: string; part?: number; edit: boolean; go: (view: KnowledgeView) => void; search: ((pattern: NamedSearch) => void) | null; groups: Group[]; close: () => void }) {
+function Entry({ space, id, part, edit, go, search, groups, close, test }: { space: string; id: string; part?: number; edit: boolean; go: (view: KnowledgeView) => void; search: ((pattern: NamedSearch) => void) | null; groups: Group[]; close: () => void; test: ((id: string) => void) | null }) {
   const client = useQueryClient()
   const wanted = useRef<HTMLElement>(null)
   const ai = useAi()
@@ -420,13 +431,15 @@ function Entry({ space, id, part, edit, go, search, groups, close }: { space: st
       {x.unread && <Notice tone="warning">Somebody has said that this was the cause. The text is from the answer of the AI, and nobody has checked it yet.{edit && <> <button type="button" className="link" disabled={right.isPending} onClick={() => right.mutate({ read: true })}>The text is right</button> · <button type="button" className="link" onClick={change}>Correct it</button></>}</Notice>}
       {x.error && <Notice tone="error">{x.error}</Notice>}
       {edit && x.kind === 'case' && recording && x.recording_there && <p><button type="button" className="link small" title="To test whether the assistant finds this cause by itself" onClick={() => go({ show: 'standard-form', fill: { measurement_id: recording.id, question: of.symptom ?? '', expected: of.cause ?? '', tags: x.tags } })}>Use as standard question</button></p>}
+      {x.kind === 'skill' && <OwnSkill space={space} id={id} edit={edit} go={go} test={test} />}
       <div className="text">
         {x.kind === 'document' ? x.parts.map((p) => (
           <section key={p.number} ref={p.number === part ? wanted : undefined} className={p.number === part ? 'wanted' : ''}>
             {placeOf(p) && <h4 className="muted small">{placeOf(p)}</h4>}
             <p className="lines">{p.text}</p>
           </section>
-        )) : x.kind !== 'case' ? <p className="lines">{text}</p>
+        )) : x.kind === 'skill' ? <SkillText of={of} />
+          : x.kind !== 'case' ? <p className="lines">{text}</p>
           : CASE.filter(([key]) => of[key]).map(([key, name]) => <section key={key}><h4 className="muted small">{name}</h4><p className="lines">{of[key]}</p></section>)}
         {!!x.evidence?.steps.length && <Proof of={x.evidence} groups={groups} close={close} />}
         {x.pattern && (

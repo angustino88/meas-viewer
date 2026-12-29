@@ -6,7 +6,10 @@ const colorsOf = (selector: string) => {
   return Object.fromEntries([...css.slice(from, css.indexOf('\n}', from)).matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]))
 }
 const light = colorsOf(':root {')
-const themes: Record<string, Record<string, string>> = { light, dark: { ...light, ...colorsOf(":root[data-theme='dark']") } }
+/** As color-mix in styles.css, for the marked line of the source code */
+const mixed = (a: string, b: string, part: number) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * part + parseInt(b.slice(i, i + 2), 16) * (1 - part)).toString(16).padStart(2, '0')).join('')}`
+const withMarked = (x: Record<string, string | undefined>) => ({ ...x, marked: mixed(x['on-soft']!, x.plot!, Number(/--marked: color-mix\(in srgb, var\(--on-soft\) (\d+)%/.exec(css)![1]) / 100) }) as Record<string, string>
+const themes: Record<string, Record<string, string>> = { light: withMarked(light), dark: withMarked({ ...light, ...colorsOf(":root[data-theme='dark']") }) }
 
 const luminance = (color: string) => [1, 3, 5]
   .map((i) => parseInt(color.slice(i, i + 2), 16) / 255)
@@ -22,6 +25,7 @@ const contrast = (a: string, b: string) => {
 const SERIES = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `series-${n}`)
 const PEOPLE = [1, 2, 3, 4, 5, 6].map((n) => `person-${n}`)
 const FOLDERS = ['grey', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'].map((x) => `folder-${x}`)
+const TYPES = ['grey', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'].map((x) => `type-${x}`)
 /** [color, on what] */
 const TEXT: [string, string][] = [
   ...['text', 'text-2'].flatMap((x) => ['plot', 'chrome', 'raised', 'page', 'select'].map((on): [string, string] => [x, on])),
@@ -33,11 +37,13 @@ const TEXT: [string, string][] = [
   ...['state-new', 'state-planned', 'state-declined', 'on-text'].map((x): [string, string] => ['on-state', x]),
   ...['feature', 'improvement', 'support'].map((x): [string, string] => [`kind-${x}`, `kind-${x}-soft`]),
   ...SERIES.map((x): [string, string] => [`${x}-text`, 'plot']),
+  ...[1, 2, 3, 4, 6, 7].map((n): [string, string] => [`series-${n}-text`, 'marked']), ['text-2', 'marked'], ['text', 'warning-soft'], ['plot', 'warning'], ...TYPES.map((x): [string, string] => ['on-type', x]), // the source code
 ]
 const SHAPES: [string, string][] = [
   ...['on', 'edge', 'focus'].flatMap((x) => ['plot', 'chrome'].map((on): [string, string] => [x, on])),
   ...['state-new', 'state-planned', 'state-declined', 'on-text', 'good'].map((x): [string, string] => [x, 'raised']), // the columns of the board
   ['live', 'page'], ['live', 'chrome'], ...[...PEOPLE, ...SERIES, ...FOLDERS].map((x): [string, string] => [x, 'plot']), ...FOLDERS.map((x): [string, string] => [x, 'chrome']),
+  ...[...TYPES, 'tree-folder-edge'].flatMap((x) => ['plot', 'on-soft', 'select'].map((on): [string, string] => [x, on])), // the tree of the source code
 ]
 
 it.each(Object.entries(themes))('has colors that can be read in the %s theme', (_, colors) => {

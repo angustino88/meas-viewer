@@ -10,14 +10,17 @@ import { Browse, type Recording } from './Browse'
 import { Compare } from './Compare'
 import { Repository } from './Repository'
 import { services, useHosts } from './folders'
-import { bringCode, byProject, chooseCode, closeImport, type CodeView, count, guess, importCode, isZip, MOST_ZIP, nameIn, nameOf, projectOf, stopImport, usable, useCode, useElsewhere, useImporting, versionsBefore, whyNoCode } from './code'
+import { bringCode, byProject, chooseCode, closeImport, type CodeView, count, guess, importCode, isZip, type Kept, keptPlaces, MOST_ZIP, nameIn, nameOf, projectOf, putBeside, showing, stopImport, usable, useCode, useElsewhere, useImporting, versionsBefore, whyNoCode } from './code'
 
 const LIST: CodeView = { show: 'list' }
 
 /** The source code of the control units in a workspace, for people who can edit it, and that of the examples for everybody. The assistant can read it, and so can they. `edit`: import, link and delete. `recording`: the open one, whose values are next to the code */
 export function CodeDialog({ space, edit = true, open, onClose, start = LIST, recording }: { space: { id: string; name: string }; edit?: boolean; open: boolean; onClose: () => void; start?: CodeView; recording?: Recording }) {
   return (
-    <Dialog title={`Source code of “${space.name}”`} open={open} onClose={onClose} className="code-dialog" actions={document.fullscreenEnabled && <FullScreen />}>
+    <Dialog title={`Source code of “${space.name}”`} open={open} onClose={onClose} className="code-dialog" actions={<span className="code-full">
+      {recording && <IconButton icon="sidebar" className="to-side" label="Show it next to the graph" onClick={() => putBeside(true)} />}
+      {document.fullscreenEnabled && <FullScreen />}
+    </span>}>
       <Content space={space.id} name={space.name} edit={edit} start={start} recording={recording} />
     </Dialog>
   )
@@ -35,17 +38,22 @@ function FullScreen() {
     return () => { document.removeEventListener('fullscreenchange', changed); if (isOn()) void document.exitFullscreen() } // when it closes, for example to show a signal in the graph
   }, [])
   return (
-    <span ref={button} className="code-full">
+    <span ref={button}>
       <IconButton icon={on ? 'small' : 'full'} label={on ? 'Leave the full screen (Esc)' : 'Full screen'} onClick={(e) => { if (on) void document.exitFullscreen(); else void e.currentTarget.closest('dialog > div')!.requestFullscreen() }} />
     </span>
   )
 }
 
-function Content({ space, name, edit, start, recording }: { space: string; name: string; edit: boolean; start: CodeView; recording?: Recording }) {
-  const [view, setView] = useState(start)
-  const [before, setBefore] = useState<CodeView>(LIST) // the comparison that a place was opened from
+export function Content({ space, name, edit, start = LIST, recording }: { space: string; name: string; edit: boolean; start?: CodeView; recording?: Recording }) {
+  const [last] = useState(() => (start.show === 'last' ? keptPlaces.get(space) : undefined))
+  const [view, setView] = useState(start.show === 'last' ? last?.view ?? LIST : start)
+  const [before, setBefore] = useState<CodeView>(last?.before ?? LIST) // the comparison that a place was opened from
   const versions = useCode(space).data
-  const back = () => { setView(before); setBefore(LIST) }
+  const back = () => { if (before.show === 'list') keptPlaces.delete(space); setView(before); setBefore(LIST) }
+  const place = useMemo((): Kept => (last?.view === view ? last : { view, before }), [view])
+  useEffect(() => { showing.view = view; if (view.show === 'code' || view.show === 'compare') keptPlaces.set(space, place) }, [space, view, place])
+  // Somebody can have deleted the version meanwhile.
+  useEffect(() => { if (last && last.view === view && 'id' in view && versions && !versions.some((x) => x.id === view.id)) back() }, [versions])
   return (
     <>
       {view.show !== 'list' && <button type="button" className="link small" onClick={back}><Icon name="back" size={13} /> {before.show === 'compare' ? 'Back to the changes' : 'All versions'}</button>}
@@ -53,7 +61,7 @@ function Content({ space, name, edit, start, recording }: { space: string; name:
         : view.show === 'add' ? <Add space={space} files={view.files} done={back} />
         : view.show === 'repository' ? <Repository space={space} done={back} />
           : view.show === 'compare' ? (versions ? <Compare view={view} versions={versions} recording={recording} go={(to) => { if (to.show === 'code') setBefore(view); setView(to) }} /> : <Spinner label="Loading" />)
-          : <Browse key={view.id} view={view} edit={!!versions?.find((x) => x.id === view.id)?.can_edit} recording={recording} />}
+          : view.show === 'code' && <Browse key={view.id} view={view} edit={!!versions?.find((x) => x.id === view.id)?.can_edit} recording={recording} place={place} />}
     </>
   )
 }
@@ -76,9 +84,9 @@ function List({ space, name, edit, go }: { space: string; name: string; edit: bo
       <p className="muted small">{edit ? 'Only people who can edit this workspace see the code, and those who can edit a workspace that it is shared with.' : 'This software is invented, and fits to the recordings here. Everyone can read it. Import your own software in a workspace that you can edit.'}</p>
       {why && <Notice tone="warning">{why} You can still {edit ? 'import, search and read' : 'search and read'} the code here.</Notice>}
       {edit && <div className="learned-tools">
-        <button type="button" title="The folder with the project, with all folders inside of it" disabled={running} onClick={() => pick(true)}><Icon name="folder" /> Import a folder</button>
-        <button type="button" title={`A ZIP file with the project, at most ${MOST_ZIP / 1e6} MB`} disabled={running} onClick={() => pick(false)}><Icon name="upload" /> Import a ZIP file</button>
-        {hosts.length > 0 && <button type="button" title="The address of a repository. You choose the folders that you need" disabled={running} onClick={() => go({ show: 'repository' })}><Icon name="download" /> Import from {services(hosts)}</button>}
+        <button type="button" title="The folder with the project, with all folders inside of it" disabled={running} onClick={() => pick(true)}><Icon name="folderIn" /> Import a folder</button>
+        <button type="button" title={`A ZIP file with the project, at most ${MOST_ZIP / 1e6} MB`} disabled={running} onClick={() => pick(false)}><Icon name="zip" /> Import a ZIP file</button>
+        {hosts.length > 0 && <button type="button" title="The address of a repository. You choose the folders that you need" disabled={running} onClick={() => go({ show: 'repository' })}><Icon name="branch" /> Import from {services(hosts)}</button>}
         {others.length > 0 && <select aria-label="Use from another workspace" title="It is there already, so there is no second import" value="" disabled={bring.isPending} onChange={(e) => bring.mutate(others.find((x) => x.id === e.target.value)!)}>
           <option value="" disabled>Use from another workspace</option>
           {others.map((x) => <option key={x.id} value={x.id}>{nameIn(x, space)}</option>)}
@@ -147,7 +155,7 @@ function Version({ space, x, open, compare }: { space: string; x: CodeVersion; o
   return (
     <li>
       <button type="button" className="entry" title="Search and read the code" onClick={open}>
-        <b>{x.version}</b>
+        <b>{nameOf(x)}</b>
         <span className="muted small block">{[count(x.files, 'file'), count(x.lines, 'line'), count(x.functions, 'function'), formatBytes(x.size_bytes), x.by, new Date(x.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })].join(' · ')}</span>
         {skipped.length > 0 && <span className="muted small block">Left out: {skipped.map(([why, n]) => `${formatCount(n)} ${why}`).join(', ')}</span>}
         {remove.error && <span className="error-text small block">{remove.error.message}</span>}

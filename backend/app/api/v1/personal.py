@@ -15,6 +15,7 @@ router = APIRouter(tags=["personal"])
 Key = Literal[
     "signal-styles", "trace-columns", "bus-missing-frames", "search", "ai-where", "grid",
     "assistant-tags", "assistant-code", "table-columns", "column-widths", "code-repositories",
+    "code-beside",
 ]  # fmt: skip
 
 

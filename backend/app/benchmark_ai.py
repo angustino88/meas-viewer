@@ -12,6 +12,8 @@ the tool, with the same steps and limits. There are three kinds of questions:
   line of the right file. With --without-code the AI does not get the code, which shows how much it
   helps.
 
+The AI has the skills that come with the tool. --without-skills shows how much they help.
+
 Another AI does not judge the answers.
 
 It has a database and files of its own, which are deleted at the end. Nothing of the server is
@@ -50,7 +52,7 @@ from app.domain.models import (
     WorkspaceMember,
     new_id,
 )
-from app.services import agent, ai, examples, jobs, source_code
+from app.services import agent, ai, examples, jobs, skills, source_code
 from app.services.errors import ServiceError
 from app.storage.local import get_storage
 
@@ -295,7 +297,7 @@ def ask(q: Question, with_code: bool = True) -> Tried:
     return Tried(right, answer, told, problem, steps, seconds, *(int(x or 0) for x in tokens))
 
 
-def prepare(folder: Path) -> None:
+def prepare(folder: Path, with_skills: bool = True) -> None:
     """Reads the sample recordings and the source code"""
     software = examples.FOLDER / examples.SOFTWARE / SOFTWARE
     files = folder / "examples"
@@ -318,10 +320,10 @@ def prepare(folder: Path) -> None:
         if not names or not states or time.monotonic() > until:
             raise RuntimeError("The sample recordings could not be read.")
         time.sleep(SOON)
-    _own_workspace(software)
+    _own_workspace(software, with_skills)
 
 
-def _own_workspace(software: Path) -> None:
+def _own_workspace(software: Path, with_skills: bool) -> None:
     """As people have it: an own one, with the recordings and the source code"""
     with session_scope() as s:
         user = User(id=WORKSPACE, display_name="Benchmark", tenant_id="", object_id=WORKSPACE,
@@ -329,6 +331,8 @@ def _own_workspace(software: Path) -> None:
         s.add(user)
         s.flush()
         w = Workspace(id=WORKSPACE, owner_id=user.id, name="Benchmark")
+        if not with_skills:
+            w.skills_off = sorted(skills.built_in())
         s.add(w)
         s.flush()
         s.execute(update(Measurement).values(workspace_id=w.id))
@@ -407,7 +411,7 @@ def main(given: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="python -m app.benchmark_ai",
         description="Asks the AI questions about the sample recordings, and counts the right "
-        "answers. This costs tokens: up to 13 requests to the AI for each question, and 17 with "
+        "answers. This costs tokens: up to 16 requests to the AI for each question, and 20 with "
         "source code.",
     )
     p.add_argument("--list", action="store_true", help="show the questions and ask nothing")
@@ -417,6 +421,8 @@ def main(given: list[str] | None = None) -> int:
                    )  # fmt: skip
     p.add_argument("--without-code", action="store_true",
                    help="do not give the source code to the AI")  # fmt: skip
+    p.add_argument("--without-skills", action="store_true",
+                   help="do not give the skills that come with the tool to the AI")  # fmt: skip
     p.add_argument(
         "--repeat",
         type=int,
@@ -457,7 +463,7 @@ def main(given: list[str] | None = None) -> int:
             print(f"Model: {s.ai_model}\nReading the sample recordings", flush=True)
             Base.metadata.create_all(get_engine())
             try:
-                prepare(folder)
+                prepare(folder, not x.without_skills)
                 return run(questions, x.repeat, x.at_once, not x.without_code)
             finally:
                 _stop_jobs()
