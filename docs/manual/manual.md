@@ -1845,6 +1845,8 @@ Meadas does not see everything that sets a variable: a value that is written thr
 
 ![The search in the source code](code-search.png)
 
+**More room for the code:** click **Full screen** at the top right of the window. `Esc` or the same button goes back, and the window stays open.
+
 The code has colors, as in an editor. Move through it like this:
 
 | To do this | Do this |

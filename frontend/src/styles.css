@@ -2200,6 +2200,15 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 
 /* Source code */
 .code-dialog { width: 1080px; }
+.code-full { margin-left: auto; }
+.code-dialog > div:fullscreen { display: flex; flex-direction: column; overflow: auto; background: var(--chrome); }
+.code-dialog > div:fullscreen > * { flex: none; }
+.code-dialog > div:fullscreen > .link { align-self: flex-start; }
+.code-dialog > div:fullscreen > .code-browse { flex: 1 0 300px; height: auto; min-height: 0; }
+@media (min-width: 801px) {
+  .code-dialog > div:fullscreen > .code-repository { flex: 1 0 420px; display: flex; flex-direction: column; min-height: 0; }
+  .code-dialog > div:fullscreen .code-choose { flex: 1; height: auto; min-height: 0; }
+}
 .code-dialog h3 { margin: 4px 0 6px; font-size: 15px; }
 .code-dialog .block { display: block; }
 .code-dialog .code-add { display: grid; align-items: stretch; gap: 10px; max-width: 520px; margin-top: 8px; }

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useMemo, useState } from 'react'
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { CodeVersion } from '../../api/types'
 import { formatBytes, formatCount } from '../../shared/format'
@@ -17,9 +17,27 @@ const LIST: CodeView = { show: 'list' }
 /** The source code of the control units in a workspace, for people who can edit it, and that of the examples for everybody. The assistant can read it, and so can they. `edit`: import, link and delete. `recording`: the open one, whose values are next to the code */
 export function CodeDialog({ space, edit = true, open, onClose, start = LIST, recording }: { space: { id: string; name: string }; edit?: boolean; open: boolean; onClose: () => void; start?: CodeView; recording?: Recording }) {
   return (
-    <Dialog title={`Source code of “${space.name}”`} open={open} onClose={onClose} className="code-dialog">
+    <Dialog title={`Source code of “${space.name}”`} open={open} onClose={onClose} className="code-dialog" actions={document.fullscreenEnabled && <FullScreen />}>
       <Content space={space.id} name={space.name} edit={edit} start={start} recording={recording} />
     </Dialog>
+  )
+}
+
+/** The window on the whole screen, for more code at once. Esc ends it, and does not close the window. */
+function FullScreen() {
+  const button = useRef<HTMLSpanElement>(null)
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    const window = button.current!.closest('dialog > div') // a dialog itself cannot be on the whole screen
+    const isOn = () => document.fullscreenElement === window
+    const changed = () => setOn(isOn())
+    document.addEventListener('fullscreenchange', changed)
+    return () => { document.removeEventListener('fullscreenchange', changed); if (isOn()) void document.exitFullscreen() } // when it closes, for example to show a signal in the graph
+  }, [])
+  return (
+    <span ref={button} className="code-full">
+      <IconButton icon={on ? 'small' : 'full'} label={on ? 'Leave the full screen (Esc)' : 'Full screen'} onClick={(e) => { if (on) void document.exitFullscreen(); else void e.currentTarget.closest('dialog > div')!.requestFullscreen() }} />
+    </span>
   )
 }
 

@@ -2105,6 +2105,7 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
   - Submodules are in the tree at their place, also those inside of others, up to 100. Meadas reads the commit that the repository uses, from the address in `.gitmodules`, and loads only the submodules with chosen files. The servers in `GITHUB_HOSTS` count for them too. The token is only sent to
     the server that it was entered for, so a private submodule needs a token that can read both repositories, and cannot be on another server. The window says which submodules could not be read, and why.
   - The server has to reach github.com or bitbucket.org, if needed through the [proxy](#company-proxy). For a server inside of the company, add it to `BACKEND_NO_PROXY`.
+- **Full screen:** the window with the code, the comparison and the import can fill the whole screen. The button is only there when the browser allows it. A question of the browser, such as before a version is deleted, can end it.
 - **Languages:** functions and constants are found in C and C++, also with the macros of AUTOSAR such as `FUNC(void, BRK_CODE)`. This is a scanner and no compiler: it does not know which `#if` was built, and a function that is made by a macro is not found.
   Other texts, such as A2L, XML, Python and Markdown, can be searched and read.
 - **Speed:** in a test, the server read 76 MB of C and C++ (5,600 files) in 14 s, and a search in them took 0.4 to 1.7 s. All places of a variable took 0.3 s, and 3 to 6 s for a name that is in very many files, such as `status_`.
