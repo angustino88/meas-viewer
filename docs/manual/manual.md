@@ -1744,8 +1744,10 @@ Press Enter or type a comma after each rule. The number next to it says how many
 
 As **Version**, Meadas suggests the tag, or else the day and the number of the commit. The next version is a new import: enter its tag under **Branch, tag or commit**, and tick the same folders. Enter the same rules again too.
 
+**Submodules:** some folders of a repository are repositories of their own. In the tree they say **submodule**, and you use them like other folders. Meadas takes the version that the repository uses. If one could not be read, a message below the tree says why. For private submodules, the token must be able to read them too.
+
 ::: tip
-**How to get a token:** in GitHub, create a **fine-grained personal access token** in your settings, for this repository only, with **Contents: Read-only**. In Bitbucket, create an **API token** with the scope `read:repository:bitbucket`, or an access token of the repository. App passwords do not work. Meadas uses the token for this import only, and does not keep it.
+**How to get a token:** in GitHub, create a **fine-grained personal access token** in your settings, for this repository and its submodules only, with **Contents: Read-only**. In Bitbucket, create an **API token** with the scope `read:repository:bitbucket`, or an access token of the repository if it has no private submodules. App passwords do not work. Meadas uses the token for this import only, and does not keep it.
 :::
 
 You do not see the button? Then your server does not allow it. Repositories in Bitbucket Data Center, on a server of your company, cannot be read: import a folder or a ZIP file instead.

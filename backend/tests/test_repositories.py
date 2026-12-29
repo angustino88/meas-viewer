@@ -71,9 +71,9 @@ def server(monkeypatch, repository):
     seen = []
 
     class Local(git.Git):
-        def __init__(self, address, user, token, work):
+        def __init__(self, address, user, token, work, whole=None):
             seen.append((address, user, token))
-            super().__init__(f"file://{repository[0]}", user, token, work)
+            super().__init__(f"file://{repository[0]}", user, token, work, whole)
 
     monkeypatch.setattr(git, "_PROTOCOL", "file")
     monkeypatch.setattr(repositories, "Git", Local)
@@ -112,7 +112,9 @@ def test_the_folders_of_a_repository(client, server, repository):
     x = listed(client, f"{GITHUB}/tree/feature/x/projects/brake/src", token=" very-secret ")
     assert server == [(f"{GITHUB}.git", "x-access-token", "very-secret")]
     assert (x["ref"], x["commit"]) == ("feature/x", repository[1]["feature/x"])
-    assert (x["folder"], x["others"]) == ("projects/brake/src", ["libs/other"])
+    assert x["folder"] == "projects/brake/src"
+    assert [(m["path"], m["address"]) for m in x["modules"]] == [("libs/other", "")]
+    assert ".gitmodules" in x["modules"][0]["why"]
     assert (x["project"], x["version"]) == ("name", f"2026-03-04 {x['commit'][:8]}")
     there = {f["path"]: f["files"] for f in x["folders"]}
     assert there[""] == ["README.md"] and "projects/brake" not in there
@@ -254,6 +256,96 @@ def test_branches_tags_and_commits():
         found("gone/x")
     with pytest.raises(ServiceError, match="empty"):
         repositories.resolve(Refs(), repositories.Repository("h", "o", "n"), "")
+
+
+@pytest.fixture
+def modules(monkeypatch, tmp_path):
+    """owner/name has submodules in several places. Returns what was asked for: {address: tokens}"""
+    kept = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    names = [f"GIT_{a}_{b}" for a in ("AUTHOR", "COMMITTER") for b in ("NAME", "EMAIL")]
+    kept |= dict.fromkeys(names, "test") | {"GIT_CONFIG_GLOBAL": os.devnull}
+
+    def make(name, files, inside=()):
+        root = tmp_path / name
+
+        def run(*words):
+            done = subprocess.run(["git", *words], cwd=root, env=kept, check=True,
+                                  capture_output=True)  # fmt: skip
+            return done.stdout.decode().strip()
+
+        root.mkdir(parents=True)
+        run("init", "--quiet", "--initial-branch=main")
+        run("config", "uploadpack.allowFilter", "true")
+        run("config", "uploadpack.allowAnySHA1InWant", "true")
+        for path, text in files.items():
+            (root / path).write_text(text)
+        about = (f'[submodule "the.{p}"]\n\tpath = {p}\n\turl = {url}\n' for p, url, _ in inside)
+        (root / ".gitmodules").write_text("".join(about))
+        run("add", ".")
+        for path, _, commit in inside:
+            run("update-index", "--add", "--cacheinfo", f"160000,{commit},{path}")
+        run("commit", "--quiet", "-m", "one")
+        commit = run("rev-parse", "HEAD")
+        (root / "later.c").write_text("int later;")  # not in the commit that is used
+        run("add", "later.c")
+        run("commit", "--quiet", "-m", "two")
+        return commit
+
+    hub, bucket = "github.com/owner", "bitbucket.org/team"
+    deep = make(f"{bucket}/deep.git", {"deep.c": "int Deep(void) { return 1; }"})
+    common = make(f"{hub}/common.git", {"common.h": "#define COMMON 1"},
+                  [("ext/deep", "git@bitbucket.org:team/deep.git", deep)])  # fmt: skip
+    make(f"{hub}/name.git", {"main.c": "int Main(void) { return 0; }"}, [
+        ("libs/common", "../common.git", common),
+        ("libs/gone", "https://github.com/owner/gone", common),
+        ("libs/inside", "http://127.0.0.1/a/b.git", common),
+        ("libs/old", "../common.git", "c" * 40),
+    ])  # fmt: skip
+    seen: dict[str, list[str]] = {}
+
+    class Local(git.Git):
+        def __init__(self, address, user, token, work, whole=None):
+            seen.setdefault(address.removeprefix("https://"), []).append(token)
+            if token and "common" in address:  # as with a token for one repository only
+                raise git.GitError("Authentication failed")
+            place = tmp_path / address.removeprefix("https://")
+            super().__init__(f"file://{place}", user, token, work, whole)
+
+    monkeypatch.setattr(git, "_PROTOCOL", "file")
+    monkeypatch.setattr(repositories, "Git", Local)
+    return seen
+
+
+def test_submodules_are_in_the_tree(client, modules):
+    x = listed(client, GITHUB, token="secret")
+    assert set(inside(x, "")) == {
+        "main.c", "later.c", "libs/common/common.h", "libs/common/ext/deep/deep.c",
+    }, "each one in the commit that the repository uses"  # fmt: skip
+    found = {m["path"]: m for m in x["modules"]}
+    assert found["libs/common"]["address"] == "https://github.com/owner/common"
+    assert found["libs/common/ext/deep"]["why"] == found["libs/common"]["why"] == ""
+    assert "token" in found["libs/gone"]["why"] or "cannot be read" in found["libs/gone"]["why"]
+    assert "Only repositories on" in found["libs/inside"]["why"]
+    assert "commit any more" in found["libs/old"]["why"]
+    asked = sorted(modules["github.com/owner/common.git"])  # for two submodules
+    assert asked == ["", "", "secret", "secret"], "with the token, and then without"
+    assert modules["bitbucket.org/team/deep.git"] == [""], "the token is not for this server"
+
+
+def test_files_of_submodules_are_imported(client, modules, monkeypatch):
+    x = listed(client, GITHUB)
+    modules.clear()
+    done = load(client, x, ["main.c", "later.c"]).json()
+    assert done["files"] == 2 and list(modules) == ["github.com/owner/name.git"], "only if needed"
+    done = load(client, x, inside(x, "libs"), "libs/common", "2").json()
+    assert client.get(f"{API}/code/{done['id']}/paths").json() == ["common.h", "ext/deep/deep.c"]
+    assert not any("gone" in address for address in modules)
+    assert load(client, x, inside(x, ""), "", "3").json()["files"] == 4
+    r = load(client, x, ["libs/gone/a.c"], "", "4")
+    assert r.status_code == 400 and "The submodule libs/gone cannot be read" in r.json()["detail"]
+    monkeypatch.setattr(repositories, "MOST_MODULES", 1)
+    why = {m["path"]: m["why"] for m in listed(client, GITHUB)["modules"]}
+    assert why["libs/common"] == "" and "Only 1 submodules" in why["libs/common/ext/deep"]
 
 
 def test_too_much_text_says_what_is_large(client, server, monkeypatch):

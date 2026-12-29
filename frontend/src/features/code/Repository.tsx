@@ -48,6 +48,7 @@ const allOf = (x: Patterns) => [...new Set([...x.list, ...patternsIn(x.draft)])]
 function Choose({ space, x, token, change, done }: { space: string; x: CodeRepository; token: string; change: () => void; done: () => void }) {
   const root = useMemo(() => treeOf(x.folders), [x])
   const everything = useMemo(() => filesIn(root), [root])
+  const modules = useMemo(() => new Map(x.modules.map((m) => [m.path, m.address])), [x])
   // The folder of the link, with all that is in it
   const [ticked, setTicked] = useState<Paths>(() => new Set(x.folder ? everything.filter((f) => f.startsWith(`${x.folder}/`)) : []))
   const [include, setInclude] = useState(NONE)
@@ -73,11 +74,12 @@ function Choose({ space, x, token, change, done }: { space: string; x: CodeRepos
   }
   const left = ticked.size - files.length
   const skipped = Object.entries(x.skipped)
+  const missing = x.modules.filter((m) => m.why)
   return (
     <form className="code-repository" onSubmit={submit}>
       <p className="code-from"><b>{x.address.replace(/^https:\/\//, '')}</b> <span className="tag">{x.ref === x.commit ? 'commit' : x.ref}</span> <span className="muted" title={x.commit}>{x.commit.slice(0, 8)}</span> <button type="button" className="link small" onClick={change}>Change</button></p>
       <div className="code-choose">
-        <FileTree root={root} name={x.project} start={x.folder} ticked={ticked} tick={setTicked} rules={rules} exclude={setExcluded} />
+        <FileTree root={root} name={x.project} start={x.folder} ticked={ticked} tick={setTicked} rules={rules} exclude={setExcluded} modules={modules} />
         <div className="code-options">
           <PatternList label="Include only" placeholder="All files, or for example *.c, *.h" x={include} set={setInclude} files={ticked} />
           <PatternList label="Exclude" placeholder="For example test, *.xml, docs/old" x={exclude} set={setExclude} files={ticked} />
@@ -99,7 +101,10 @@ function Choose({ space, x, token, change, done }: { space: string; x: CodeRepos
         </div>
       </div>
       {skipped.length > 0 && <p className="muted small">Not listed: {skipped.map(([why, n]) => `${count(n, 'file')} (${why})`).join(', ')}.</p>}
-      {x.others.length > 0 && <p className="muted small">These folders are repositories of their own (submodules), and are not loaded: {x.others.slice(0, 5).join(', ')}{x.others.length > 5 && ` and ${x.others.length - 5} more`}.</p>}
+      {missing.length > 0 && <Notice tone="warning">
+        {count(missing.length, 'submodule')} could not be read, so {missing.length === 1 ? 'its' : 'their'} files are not in the tree:
+        <ul className="code-missing">{missing.map((m) => <li key={m.path}><b>{m.path}</b>{m.address && ` (${m.address.replace(/^https:\/\//, '')})`}: {m.why}</li>)}</ul>
+      </Notice>}
     </form>
   )
 }

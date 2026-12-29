@@ -1228,6 +1228,14 @@ class CodeFolder(BaseModel):
     files: list[str]  # names of the source files directly in it
 
 
+class CodeModule(BaseModel):
+    """A folder that is a repository of its own (submodule)"""
+
+    path: str
+    address: str  # empty if it is not known
+    why: str  # it cannot be read, or empty
+
+
 class CodeRepository(BaseModel):
     """The source files of a repository, to choose from"""
 
@@ -1239,7 +1247,7 @@ class CodeRepository(BaseModel):
     folder: str
     folders: list[CodeFolder]
     skipped: dict[str, int]  # why files are not listed, and how many
-    others: list[str]  # repositories inside of it (submodules), which are not loaded
+    modules: list[CodeModule]
 
 
 class CodeRepositoryLoad(BaseModel):

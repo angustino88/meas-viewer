@@ -1075,7 +1075,7 @@ export const SCENES = {
     }
     await page.route('**/code/repository/folders*', (route) => route.fulfill({ json: {
       address: 'https://github.com/example/vehicle-software', ref: 'main', commit: '4be1c7d2'.repeat(5), project: 'vehicle-software', version: '2026-03-04 4be1c7d2',
-      folder: 'projects/driver-assistance', folders: Object.entries(folders).map(([path, files]) => ({ path, files })), skipped: { 'no source files': 48 }, others: [],
+      folder: 'projects/driver-assistance', folders: Object.entries(folders).map(([path, files]) => ({ path, files })), skipped: { 'no source files': 48 }, modules: [{ path: 'libs/com-stack', address: 'https://github.com/example/com-stack', why: '' }],
     } }))
     await button('Source code').click()
     await button('Import from GitHub or Bitbucket').click()
