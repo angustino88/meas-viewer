@@ -1403,9 +1403,12 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 
 .assistant-list { display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 8px; }
 .assistant-list ul { flex: 1; min-height: 0; margin: 0 -8px; padding: 0 8px; overflow: auto; list-style: none; }
-.assistant-list li button { display: grid; justify-content: stretch; gap: 0; width: 100%; height: auto; padding: 4px 8px; background: none; border-color: transparent; text-align: left; font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
+.assistant-list li { position: relative; }
+.assistant-list li > .icon-button { position: absolute; top: 3px; right: 3px; opacity: 0; }
+.assistant-list li > .icon-button:focus-visible, .assistant-list li:hover > .icon-button, .assistant-list [aria-pressed='true'] + .icon-button { opacity: 1; }
+.assistant-list li button:not(.icon-button) { display: grid; justify-content: stretch; gap: 0; width: 100%; height: auto; padding: 4px 34px 4px 8px; background: none; border-color: transparent; text-align: left; font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
 .assistant-list li .name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; }
-.assistant-list li button:hover { background: var(--raised); }
+.assistant-list li button:not(.icon-button):hover { background: var(--raised); }
 .assistant-list [aria-pressed='true'], .assistant-list li [aria-pressed='true']:hover { background: var(--select); }
 .assistant-ask { display: grid; align-content: start; gap: 8px; max-width: 760px; padding: 12px 16px; }
 .assistant-ask p { margin: 0; }
@@ -1414,14 +1417,23 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .examples { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .ask-row { display: flex; align-items: center; gap: 12px; }
 .ask-row .ai-where { flex: 1; margin: 0; }
-.assistant-answer { display: flex; flex-direction: column; height: 100%; }
-.answer-head { display: flex; align-items: center; gap: 8px; flex: none; min-height: 38px; padding: 4px 8px 4px 16px; }
+.conversation { display: flex; flex-direction: column; height: 100%; }
+.talk-answers { flex: 1; min-height: 0; overflow: auto; container-type: size; }
+.assistant-answer + .assistant-answer { border-top: 1px solid var(--line); }
+.answer-head { position: sticky; z-index: 1; top: 0; display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 4px 8px 4px 16px; background: var(--plot); }
+.answer-short { max-width: 760px; margin: 0; padding: 0 16px 10px; }
+.ask-next { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; flex: none; padding: 8px 16px; border-top: 1px solid var(--line); }
+.ask-next > .notice { flex-basis: 100%; }
+.ask-next textarea { flex: 1; min-width: 160px; max-width: 760px; min-height: 32px; max-height: 160px; field-sizing: content; }
 .answer-tags { margin: 0; padding: 0 16px 6px; }
-.answer-head h3 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
-.answer-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); flex: 1; min-height: 0; border-top: 1px solid var(--grid); }
+.answer-head h3 { display: -webkit-box; flex: 1; min-width: 0; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 15px; line-height: 20px; overflow-wrap: anywhere; }
+.answer-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); border-top: 1px solid var(--grid); }
 .answer-body.alone { grid-template-columns: minmax(0, 1fr); }
-.answer-body > * { padding: 8px 16px 14px; overflow: auto; }
-.answer-report + .answer-steps { border-left: 1px solid var(--line); }
+.answer-body > * { min-width: 0; padding: 8px 16px 14px; }
+/* Beside a long report, the steps stay in view and scroll on their own. */
+.answer-report + .answer-steps { position: sticky; top: 48px; align-self: start; max-height: calc(100cqh - 48px); overflow: auto; }
+.answer-report:not(:last-child) { border-right: 1px solid var(--line); }
+.answer-body section { scroll-margin-top: 48px; }
 .answer-body h4 { margin: 14px 0 4px; }
 .answer-steps h4 { margin-top: 0; }
 .answer-body p { margin: 2px 0; }
@@ -2200,6 +2212,15 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 
 /* Source code */
 .code-dialog { width: 1080px; }
+.code-full { margin-left: auto; }
+.code-dialog > div:fullscreen { display: flex; flex-direction: column; overflow: auto; background: var(--chrome); }
+.code-dialog > div:fullscreen > * { flex: none; }
+.code-dialog > div:fullscreen > .link { align-self: flex-start; }
+.code-dialog > div:fullscreen > .code-browse { flex: 1 0 300px; height: auto; min-height: 0; }
+@media (min-width: 801px) {
+  .code-dialog > div:fullscreen > .code-repository { flex: 1 0 420px; display: flex; flex-direction: column; min-height: 0; }
+  .code-dialog > div:fullscreen .code-choose { flex: 1; height: auto; min-height: 0; }
+}
 .code-dialog h3 { margin: 4px 0 6px; font-size: 15px; }
 .code-dialog .block { display: block; }
 .code-dialog .code-add { display: grid; align-items: stretch; gap: 10px; max-width: 520px; margin-top: 8px; }

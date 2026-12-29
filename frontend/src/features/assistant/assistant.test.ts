@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { Analysis, Group, Offer, SignalInfo } from '../../api/types'
+import type { Analysis, AnalysisRow, Group, Offer, SignalInfo } from '../../api/types'
 import { useEvents } from '../analysis/events'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { accept, caseOf, lookingAt, offerText, readable } from './assistant'
+import { accept, canForget, caseOf, conversations, lookingAt, offerText, readable, stateOf } from './assistant'
 
 vi.mock('../../api/client', () => ({ api: {}, ApiError: Error }))
 
@@ -56,7 +56,7 @@ it('starts with what the user looks at', () => {
 })
 
 const analysis: Analysis = {
-  id: 'x', question: 'Why <b>slow</b>?', state: 'done', by: 'Ann', mine: true, created_at: '2026-12-01T10:00:00Z', tags: ['ID.4', '<b>'], where: 'ESP*, <b>', outcome: 'open', case: null, cause: null, code: null, error: null, most_steps: 12, ruled_out: { 1: { by: 'Bob', note: 'The <i>pump</i> is new', at: '2026-12-02T10:00:00Z' } },
+  id: 'x', question: 'Why <b>slow</b>?', thread: 'x', begins: '', state: 'done', by: 'Ann', mine: true, created_at: '2026-12-01T10:00:00Z', tags: ['ID.4', '<b>'], where: 'ESP*, <b>', outcome: 'open', case: null, cause: null, code: null, error: null, most_steps: 12, ruled_out: { 1: { by: 'Bob', note: 'The <i>pump</i> is new', at: '2026-12-02T10:00:00Z' } },
   steps: [{ id: 'E1', title: 'Statistics', why: 'To see it', detail: 'EngineSpeed', state: 'done', text: '<script>alert(1)</script>', signals: ['a'], ranges: [], sources: [], recordings: [{ name: 'R1', id: 'm2', filename: 'b&b.blf' }] }],
   result: {
     summary: 'It is "slow".', open: [], offers: [events],
@@ -75,4 +75,16 @@ it('starts a case with what was confirmed', () => {
   expect([found.proof, found.not_it]).toEqual(['Statistics: EngineSpeed (found 3 times)', ''])
   const sources = [{ name: 'K1', id: 'k', kind: 'case' as const, title: 'Air leak', page: null, part: 0 }]
   expect(caseOf({ ...analysis, steps: [{ ...analysis.steps[0]!, sources }] }, 0).proof).toBe('') // of another vehicle
+})
+
+it('puts the questions of a conversation together', () => {
+  const row = (id: string, thread: string, more: Partial<AnalysisRow> = {}): AnalysisRow => ({ id, thread, begins: '', question: id, state: 'done', by: 'Ann', mine: true, created_at: '', outcome: 'settled', ...more })
+  // From the server, the newest first
+  const all = conversations([row('a2', 'a', { outcome: 'open' }), row('b', 'b'), row('a1', 'a', { mine: false })])
+  expect(all.map((x) => x.map((y) => y.id))).toEqual([['a1', 'a2'], ['b']])
+  expect(all.map(stateOf)).toEqual(['Not confirmed', ''])
+  expect(stateOf([row('x', 'x', { outcome: 'confirmed' }), row('y', 'x', { outcome: 'open' })])).toBe('Confirmed')
+  expect(stateOf([row('x', 'x', { outcome: 'open' }), row('y', 'x', { state: 'running', outcome: null })])).toBe('Working')
+  expect(canForget(all[0]!, false).map((x) => x.id)).toEqual(['a2'])
+  expect(canForget(all[0]!, true)).toHaveLength(2)
 })

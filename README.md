@@ -143,12 +143,39 @@ is built, see [docs/manual/README.md](docs/manual/README.md).
    AAD_CLIENT_ID=<application (client) ID>
    BIND_ADDRESS=0.0.0.0
    CERTS_PATH=/srv/meas-viewer-certs
+   SERVER_NAME=meadas.example.com # the domain name, only the name
    COMPOSE_FILE=docker-compose.prod.yml
    ```
 
 4. `docker compose up --build -d`
 
 The browser and the backend both need to reach `login.microsoftonline.com`.
+
+### New domain name or certificate
+
+The certificate has to be for the domain name. Its file begins with the certificate of the server, and the certificates of the authorities in between follow. The key has no password.
+
+1. **DNS:** the name has to lead to the server.
+2. **Check the files.** The first command has to show the name, and the other two have to show the same text:
+
+   ```bash
+   openssl x509 -in server.crt -noout -ext subjectAltName -enddate
+   ```
+
+   ```bash
+   openssl x509 -in server.crt -noout -pubkey | openssl sha256
+   ```
+
+   ```bash
+   openssl pkey -in server.key -pubout | openssl sha256
+   ```
+
+3. **Copy both files** into the folder of `CERTS_PATH`.
+4. **Entra ID:** add the redirect URI `https://<new name>/` to the app registration. Without it, nobody can sign in. Remove the old one later.
+5. **`.env`:** set `SERVER_NAME` to the new name, and `PUBLIC_URL` to `https://<new name>` for the links in e-mails.
+6. Run `docker compose up --build -d`. When only the certificate is new, `docker compose restart web` is enough.
+
+With `SERVER_NAME`, the old name and the IP address lead to the new one, so old links still work. With HTTPS, a browser warns before that if the new certificate is not for the old name too. Everybody signs in again at the new address, and what a browser itself keeps, such as an upload that is not finished, stays at the old one.
 
 ### Company proxy
 
@@ -2050,7 +2077,10 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
   without scripts and without anything from other servers. Its only link to a server is the one that opens the recording in Meadas. The curves are up to 4 pictures with up to 8 signals each: first the signals that the AI wants to show,
   then the events that a cause relies on, if they are not visible yet. They are read when the report is opened, for at most 60 s, and the AI does not get them. If they cannot be read, the report says why.
 - The browser asks for each step, so the assistant works while the recording is open in a tab. When it is closed, it goes on the next time that the person who asked opens the recording.
-- Everybody in the workspace can read the questions. Only who asked can stop and continue. Who asked, and who can edit the workspace, can delete.
+- Everybody in the workspace can read the questions. Only who asked can stop and continue. Who asked, and who can edit the workspace, can delete a question, or a whole conversation. Of a conversation, others then only delete their own questions if they cannot edit the workspace.
+- **Conversations:** a question can go on with another one. Each is an answer of its own, with its causes, report and case, and knows its conversation by the ID of the first question, also when that one was deleted. The AI gets the earlier questions and answers, and the results of their steps, each up to a fifth of `AI_LIST_CHARS`
+  and the newest in full. The short names of the signals and the numbers of the steps go on, so an answer can rely on `E4` of the answer before. Such a step is kept with the new answer too. The settings (knowledge, source code, **Look only in**) are those of the conversation, because the AI is told again what was found with them.
+  Source code that was deleted, or that the person who asks may not see, is left out. There is one question at a time, and each counts for the 100 of a recording.
 - A recording has up to 100 questions. When it is deleted for good, the answers go into the [archive](#knowledge) of the workspace as text.
 - **Not confirmed:** an answer with causes waits until somebody writes a case for it, rules out all causes, or clicks **No case needed**. Until then the list of files says so for people who can edit,
   and the overview of the knowledge lists it. The case and the answer are linked. When the case is deleted, the answer waits again.
@@ -2097,14 +2127,18 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
   not change between choosing and loading. Repositories with up to 200,000 source files can be shown.
   - Rules leave out ticked files: **Include only** and **Exclude** take names with `*`, `?` and `**`. Without a `/`, a rule fits to a file or folder anywhere, else from the top of the repository. Upper and lower case are the same. **Exclude** is stronger.
     The browser applies them (`features/code/patterns.ts`) and sends the list of files. They are not saved: the next version needs them again.
-  - `GITHUB_HOSTS` in `.env` has the servers that are allowed, `["github.com", "bitbucket.org"]` if not set. For GitHub Enterprise, add its name. `[]` switches it off. All others are refused, so that nobody can reach addresses in the own network with it. Bitbucket Data Center cannot be read.
+  - `GITHUB_HOSTS` in `.env` has the servers that are allowed, `["github.com", "bitbucket.org"]` if not set. For GitHub Enterprise, add its name. `[]` switches it off. All others are refused, so that nobody can reach addresses in the own network with it.
+  - **Bitbucket Data Center,** on a server of the company: add its name, for example `GITHUB_HOSTS=["github.com", "bitbucket.org", "bitbucket.example.com"]`, with the port if the address of its web pages has one other than 443 (`"bitbucket.example.com:8443"`). It needs HTTPS. Meadas takes the address to
+    clone (`https://bitbucket.example.com/scm/project/name.git`, also `ssh://git@...:7999/project/name.git`, which it then reads with HTTPS) and the links of the browser (`/projects/PROJECT/repos/name/browse/folder?at=branch`), also when the server has a path before them. Versions before 7.13, and those where an
+    administrator has switched partial clones off, send all files of the commit. These have to fit into the 500 MB below. The server is usually in the own network, see `BACKEND_NO_PROXY` below and [`COMPANY_CA_FILE`](#company-proxy) for its certificate.
   - The last 100 addresses and versions that somebody has listed are in a dropdown list of the two fields. The server keeps them with the settings of the user, for this user only. A name or token inside an address is taken out before.
-  - A private repository needs a token that can read its contents: for GitHub a fine-grained one with **Contents: Read-only**, for Bitbucket an API token with the scope `read:repository:bitbucket`, or an access token of the repository. When the organization uses single sign-on, a classic token
+  - A private repository needs a token that can read its contents: for GitHub a fine-grained one with **Contents: Read-only**, for Bitbucket an API token with the scope `read:repository:bitbucket`, or an access token of the repository, and for Bitbucket Data Center an HTTP access token with **Repository read**. When the organization uses single sign-on, a classic token
     of GitHub has to be allowed for it. The token is only in the memory for the two requests, never on the disk, in the log or in a command, and it does not follow a redirect to another address.
   - `git` can load up to 500 MB (compressed) in 9 minutes for one import. When the files have more text than a version can have, the message names the largest folders and types. Each process of the API reads 3 repositories at once. Links and files of Git LFS are not loaded.
   - Submodules are in the tree at their place, also those inside of others, up to 100. Meadas reads the commit that the repository uses, from the address in `.gitmodules`, and loads only the submodules with chosen files. The servers in `GITHUB_HOSTS` count for them too. The token is only sent to
     the server that it was entered for, so a private submodule needs a token that can read both repositories, and cannot be on another server. The window says which submodules could not be read, and why.
   - The server has to reach github.com or bitbucket.org, if needed through the [proxy](#company-proxy). For a server inside of the company, add it to `BACKEND_NO_PROXY`.
+- **Full screen:** the window with the code, the comparison and the import can fill the whole screen. The button is only there when the browser allows it. A question of the browser, such as before a version is deleted, can end it.
 - **Languages:** functions and constants are found in C and C++, also with the macros of AUTOSAR such as `FUNC(void, BRK_CODE)`. This is a scanner and no compiler: it does not know which `#if` was built, and a function that is made by a macro is not found.
   Other texts, such as A2L, XML, Python and Markdown, can be searched and read.
 - **Speed:** in a test, the server read 76 MB of C and C++ (5,600 files) in 14 s, and a search in them took 0.4 to 1.7 s. All places of a variable took 0.3 s, and 3 to 6 s for a name that is in very many files, such as `status_`.
@@ -2119,6 +2153,9 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
   A list has up to 2,000 changes. In a test with 5,600 files, of which 917 were different, it took 1 s. Lines of files with more than 6,000 lines are not compared.
 - **Nothing of it is ever built or run**, and names of files are never used as paths. Each version is one SQLite file in `DATA_DIR/code`, which is in the backup.
 - **Choosing it:** the question lists the software of the workspace, and that of all others where the person can edit. Choosing one of those shares its project with this workspace, after a question. When the AI may not read code, the line says why, and an administrator has to set `AI_SOURCE_CODE`
+- **Several projects in one question:** up to 5, each in one version. `services/code_files.py` opens them together, each in a folder with the name of its project, without a copy. So a search, the callers of a function and the values of constants go over all of them. Which signal a variable is only counts in its own project,
+  because two control units can have the same name for something else. A step takes as long as for all of them one after the other: in a test with 125 MB each, **Where it is set** took 1.7 s for one and 5.6 s for three. The steps of a question stay the same. When somebody may not see one of the projects any more, or it is
+  deleted, the code of all of them is gone from the answer.
 - **In several workspaces:** a project can be shared with up to 50 other workspaces, by who can edit both. All of its versions can be used there, also later ones, without a second copy. Who can edit the other workspace can search, read, compare and ask, but not import, delete, link signals or
   share it again. Both sides can stop it. Then, or while the workspace of the code is among the deleted ones, nobody from the other one sees the code any more, also not in old answers. It counts for the storage of the workspace where it was imported. When the last version of a project is deleted, it is not shared any more.
 - **Who can see it:** only who can edit the workspace, or one that it is shared with. The one exception is the invented software in **Examples**, for everybody. Others can read the answers, but instead of the code in the steps they see why it is not there. **Save report**, the archive and the comparison of standard questions have no code. The AI can speak about the code in its own texts, and everybody
@@ -2514,7 +2551,7 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 
 ## Not included yet
 
-- Source code from Bitbucket Data Center or GitLab, or the code of several control units in one question. Warnings when the version of the code is not the one in the recording
+- Source code from GitLab. Warnings when the version of the code is not the one in the recording
 - Several videos of one recording, for example from more than one camera, and their sound
 - Files other than pictures in the feedback
 - Parking sensors that send one distance for each zone, such as ultrasonic ones. A warning of them can be shown

@@ -101,6 +101,7 @@ jobs:
           CERTS_PATH: ./certs
           CERT_FILE: company.pem
           CERT_KEY_FILE: company.key
+          SERVER_NAME: localhost
           COMPOSE_FILE: docker-compose.prod.yml
         run: |
           mkdir certs
@@ -110,5 +111,6 @@ jobs:
           curl -k --retry 10 --retry-delay 1 --retry-all-errors --fail --silent --show-error https://localhost/ > /dev/null # as above
           test "$(curl -k -s -o /dev/null -w '%{http_code}' https://localhost/api/v1/measurements)" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)" = 301
+          test "$(curl -k -s -o /dev/null -w '%{redirect_url}' -H 'Host: old.example' https://localhost/a?b)" = 'https://localhost/a?b'
       - if: failure()
         run: docker compose -p meas-viewer logs --tail 80

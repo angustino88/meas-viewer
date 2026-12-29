@@ -51,4 +51,9 @@ it('names the servers', () => {
   expect(services(['github.example.com'])).toBe('GitHub')
   expect(['https://ann@bitbucket.org/a/b', 'git clone https://bitbucket.org/a/b.git', 'bitbucket.org/a/b'].map(serviceOf)).toEqual(['Bitbucket', 'Bitbucket', 'Bitbucket'])
   expect(serviceOf('https://github.com/a/bitbucket.org')).toBe('GitHub')
+  // On a server of the company
+  expect(services(['github.com', 'bitbucket.example.com'])).toBe('GitHub or Bitbucket')
+  expect(services(['git.example.com'])).toBe('GitHub or Bitbucket')
+  expect(['https://git.example.com/scm/ecu/brake.git', 'https://git.example.com/x/projects/ECU/repos/brake/browse', 'https://bitbucket.example.com:8443/x'].map(serviceOf)).toEqual(['Bitbucket', 'Bitbucket', 'Bitbucket'])
+  expect(serviceOf('https://git.example.com/owner/name')).toBe('GitHub')
 })

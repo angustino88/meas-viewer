@@ -1,0 +1,38 @@
+# When the container starts, nginx writes the values of infra/https.yml in here: the names with MEADAS_.
+limit_req_zone $binary_remote_addr zone=login:1m rate=20r/m;
+limit_req_zone $binary_remote_addr zone=aitoken:1m rate=10r/m;
+
+# The address of the tool: SERVER_NAME, or without it the name that somebody has used.
+map "${MEADAS_SERVER_NAME}" $public_name {
+    default "${MEADAS_SERVER_NAME}";
+    "" $host;
+}
+map "${MEADAS_HTTPS_PORT}" $public_port {
+    default ":${MEADAS_HTTPS_PORT}";
+    443 "";
+}
+# An old name or the IP address. The login only works with the address that Entra ID knows.
+map "${MEADAS_SERVER_NAME}|$host" $other_name {
+    default 1;
+    "${MEADAS_SERVER_NAME}|${MEADAS_SERVER_NAME}" 0;
+    ~^\| 0; # without SERVER_NAME, every name is right
+}
+
+server {
+    listen 80;
+    server_tokens off;
+    return 301 https://$public_name$public_port$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    ssl_certificate /etc/nginx/certs/server.crt;
+    ssl_certificate_key /etc/nginx/certs/server.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:tls:2m;
+    if ($other_name) {
+        return 301 https://$public_name$public_port$request_uri;
+    }
+    include /etc/nginx/app.inc;
+}

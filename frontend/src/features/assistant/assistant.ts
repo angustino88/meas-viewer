@@ -23,9 +23,10 @@ const oneKey = (measurementId: string, id: string) => ['analysis', measurementId
 interface AssistantState {
   shown: string | null // the analysis on the right side, null: a new question
   question: string // as typed
+  next: Record<string, string> // the next question of a conversation, as typed
   problem: string | null // why the next step did not come. It is tried again
 }
-const initial: AssistantState = { shown: null, question: '', problem: null }
+const initial: AssistantState = { shown: null, question: '', next: {}, problem: null }
 export const useAssistant = create<AssistantState>()(() => initial)
 export const resetAssistant = () => useAssistant.setState(initial)
 
@@ -55,16 +56,38 @@ export const useAnalysis = (measurementId: string, id: string) => useQuery({
   refetchInterval: (q) => (ofOthers(q.state.data) ? 3000 : false),
 })
 
-const rowOf = ({ id, question, state, by, mine, created_at, outcome }: Analysis): AnalysisRow => ({ id, question, state, by, mine, created_at, outcome })
+const rowOf = ({ id, question, thread, begins, state, by, mine, created_at, outcome }: Analysis): AnalysisRow => ({ id, question, thread, begins, state, by, mine, created_at, outcome })
 /** Takes over what the server says about one of them, and into the list. */
 export function keep(measurementId: string, now: Analysis) {
   queryClient.setQueryData(oneKey(measurementId, now.id), now)
   queryClient.setQueryData<AnalysisRow[]>(listKey(measurementId), (rows = []) => (rows.some((x) => x.id === now.id) ? rows.map((x) => (x.id === now.id ? rowOf(now) : x)) : [rowOf(now), ...rows]))
 }
-export async function forget(measurementId: string, id: string) {
-  await api.removeAnalysis(measurementId, id)
-  if (useAssistant.getState().shown === id) useAssistant.setState({ shown: null })
-  queryClient.setQueryData<AnalysisRow[]>(listKey(measurementId), (rows = []) => rows.filter((x) => x.id !== id))
+/** The questions that belong together, the oldest first. The conversation that was used last is at the top. */
+export function conversations(rows: AnalysisRow[]): AnalysisRow[][] {
+  const all = new Map<string, AnalysisRow[]>()
+  for (const x of rows) all.set(x.thread, [x, ...(all.get(x.thread) ?? [])]) // they come with the newest first
+  return [...all.values()]
+}
+/** What to say about a conversation as a whole: that it works, that a cause is confirmed, or that somebody still has to say it. */
+export function stateOf(all: AnalysisRow[]): string {
+  const last = all.at(-1)!
+  if (last.state !== 'done') return STATES[last.state]
+  const outcome = (['confirmed', 'open'] as const).find((o) => all.some((x) => x.outcome === o))
+  return outcome ? OUTCOMES[outcome] : ''
+}
+/** `mine`: this person can edit the workspace, so also questions of others */
+export const canForget = (all: AnalysisRow[], mine: boolean) => all.filter((x) => mine || x.mine)
+
+/** Deletes a question, or all of its conversation that this person may delete. What is left of it is shown next. */
+export async function forget(measurementId: string, x: AnalysisRow, whole = false, mine = false) {
+  await api.removeAnalysis(measurementId, x.id, whole)
+  const rows = queryClient.getQueryData<AnalysisRow[]>(listKey(measurementId)) ?? []
+  const gone = new Set(whole ? canForget(rows.filter((r) => r.thread === x.thread), mine).map((r) => r.id) : [x.id])
+  const left = rows.filter((r) => !gone.has(r.id))
+  if (gone.has(useAssistant.getState().shown ?? '')) useAssistant.setState({ shown: left.find((r) => r.thread === x.thread)?.id ?? null })
+  queryClient.setQueryData(listKey(measurementId), left)
+  void queryClient.invalidateQueries({ queryKey: ['knowledge'] }) // the lists of what is open
+  void queryClient.invalidateQueries({ queryKey: ['measurements'] })
 }
 
 const SOON = 1500 // ms, while signals are read or the AI is busy
@@ -109,11 +132,18 @@ export function lookingAt(): Pick<AnalysisInput, 'signals' | 'beside' | 'start_n
   return { signals: ids, ...beside, ...(part && { start_ns: start, end_ns: end }) }
 }
 
-export async function askAssistant(measurementId: string, workspace: string | null, question: string, code?: string) {
+export async function askAssistant(measurementId: string, workspace: string | null, question: string, code: string[] = []) {
   const tags = (workspace && useAssistantTags.getState()[workspace]) || []
-  const now = await api.startAnalysis(measurementId, { question: question.trim(), where: useAiWhere.getState().where, tags, ...(code && { code }), ...lookingAt() })
+  const now = await api.startAnalysis(measurementId, { question: question.trim(), where: useAiWhere.getState().where, tags, ...(code.length > 0 && { code: code[0], more_code: code.slice(1) }), ...lookingAt() })
   keep(measurementId, now)
   useAssistant.setState({ shown: now.id, question: '' })
+}
+
+/** Goes on with a conversation. The server takes its settings from there. */
+export async function askNext(measurementId: string, after: AnalysisRow, question: string) {
+  const now = await api.startAnalysis(measurementId, { after: after.id, question: question.trim(), where: '', tags: [], ...lookingAt() })
+  keep(measurementId, now)
+  useAssistant.setState(({ next: { [after.thread]: _, ...next } }) => ({ shown: now.id, next }))
 }
 
 export const LIKELIHOOD: Record<'high' | 'medium' | 'low', string> = { high: 'Likely', medium: 'Possible', low: 'Less likely' }
@@ -198,12 +228,12 @@ export function openAnswer(measurementId: string, id: string | null, openNow: st
 }
 
 /** The start of a case for the knowledge, with what was looked at and what was ruled out. The user corrects it: only what was really the cause helps the next time. The AI reads it later, so it has no names of people. */
-export function caseOf({ question, steps, ruled_out, ...x }: Pick<Analysis, 'question' | 'steps' | 'ruled_out' | 'result'>, cause: number): KnowledgeInput {
+export function caseOf({ question, begins, steps, ruled_out, ...x }: Pick<Analysis, 'question' | 'steps' | 'ruled_out' | 'result'> & { begins?: string }, cause: number): KnowledgeInput {
   const result = x.result!
   const { title, why, evidence } = result.causes[cause]!
   // What the knowledge says about other vehicles is no proof for this one.
   const proof = steps.filter((s) => evidence.includes(s.id) && !s.sources.length).map((s) => `${s.title}${s.detail && `: ${s.detail}`}${s.search ? ` (found ${formatCount(s.search.total)} time${s.search.total === 1 ? '' : 's'})` : ''}`)
   const others = result.causes.flatMap((c, i) => (ruled_out[i] && i !== cause ? [`${c.title}${ruled_out[i].note && `: ${ruled_out[i].note}`}`] : []))
   const fixes = result.advice.filter((x) => x.kind === 'fix').map((x) => x.text)
-  return { kind: 'case', title: title.slice(0, 200), symptom: question, cause: [title, why].filter(Boolean).join('\n'), proof: proof.join('\n'), not_it: others.join('\n'), fix: fixes.join('\n'), cause_number: cause }
+  return { kind: 'case', title: title.slice(0, 200), symptom: [begins, question].filter(Boolean).join('\n'), cause: [title, why].filter(Boolean).join('\n'), proof: proof.join('\n'), not_it: others.join('\n'), fix: fixes.join('\n'), cause_number: cause }
 }

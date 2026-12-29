@@ -25,7 +25,8 @@ export function Repository({ space, done }: { space: string; done: () => void })
     mutationFn: () => { control.current = new AbortController(); return api.codeFolders(space, from, control.current.signal) },
     onSuccess: (x) => {
       setFound(x)
-      setUsed(remember(useUsed.getState().all, { ...from, name: x.ref }))
+      const address = /^\s*(git clone\s+)?ssh:/i.test(from.address) ? x.address : from.address // the port of ssh:// is not that of the web pages
+      setUsed(remember(useUsed.getState().all, { ...from, address, name: x.ref }))
     },
   })
   const used = useUsed((s) => s.all)
@@ -79,7 +80,7 @@ function Choose({ space, x, token, change, done }: { space: string; x: CodeRepos
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!ready) return
-    void importRepository(space, { address: x.address, commit: x.commit, files, top, token }, { project: name.trim(), version: version.trim() }).then((v) => { if (v) chooseCode(space, v.id) })
+    void importRepository(space, { address: x.address, commit: x.commit, files, top, token }, { project: name.trim(), version: version.trim() }).then((v) => { if (v) chooseCode(space, v) })
     done()
   }
   const left = ticked.size - files.length

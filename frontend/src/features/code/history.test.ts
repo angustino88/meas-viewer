@@ -18,6 +18,14 @@ it('has each address and each version once, the latest first', () => {
   expect(namesIn(all, '')).toEqual([])
 })
 
+it('knows the repositories of Bitbucket Data Center', () => {
+  const server = 'https://git.example.com'
+  expect(plain(`git clone ${server}/scm/ecu/brake.git`)).toBe('git.example.com/scm/ecu/brake')
+  const used = remember(remember([], { address: `${server}/scm/ecu/brake.git`, ref: '', name: 'main' }), { address: `${server}/scm/ecu/gateway.git`, ref: '', name: 'v2' })
+  expect(namesIn(used, `${server}/projects/ECU/repos/brake/browse/src?at=refs%2Fheads%2Fmain`)).toEqual(['main'])
+  expect(namesIn(remember([], { address: `${server}/x/scm/~ann/brake.git`, ref: '', name: 'v1' }), `${server}/x/users/ann/repos/brake`)).toEqual(['v1'])
+})
+
 it('forgets an address', () => {
   expect(addressesIn(forgetAddress(all, 'https://github.com/a/b')).map((x) => x.address)).toEqual(['https://github.com/c/d', 'https://github.com/a/b/tree/main/src'])
   let many: Used[] = []

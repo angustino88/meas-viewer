@@ -292,7 +292,7 @@ export const api = {
   nextStep: (id: string, analysis: string) => send<Analysis & { wait: boolean }>('POST', `${m(id)}/ai/analyses/${analysis}/next`),
   stopAnalysis: (id: string, analysis: string) => send<Analysis>('POST', `${m(id)}/ai/analyses/${analysis}/stop`),
   continueAnalysis: (id: string, analysis: string) => send<Analysis>('POST', `${m(id)}/ai/analyses/${analysis}/continue`),
-  removeAnalysis: (id: string, analysis: string) => send<void>('DELETE', `${m(id)}/ai/analyses/${analysis}`),
+  removeAnalysis: (id: string, analysis: string, conversation = false) => send<void>('DELETE', `${m(id)}/ai/analyses/${analysis}${conversation ? '?conversation=true' : ''}`),
   ruleOut: (id: string, analysis: string, cause: number, body: { ruled_out: boolean; note?: string }) => send<Analysis>('PUT', `${m(id)}/ai/analyses/${analysis}/causes/${cause}`, body),
   settle: (id: string, analysis: string, settled: boolean) => send<Analysis>('PUT', `${m(id)}/ai/analyses/${analysis}/settled`, { settled }),
   archive: (workspace: string, text: string, outcome: Outcome | null) => request<KeptList>(`/kept-analyses?${new URLSearchParams({ workspace, text, ...(outcome && { outcome }) })}`),

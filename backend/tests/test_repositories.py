@@ -230,6 +230,95 @@ def test_addresses_of_bitbucket(text, rest):
     assert found.user == "x-token-auth"
 
 
+OWN = "bitbucket.example.com"  # Bitbucket Data Center, on a server of the company
+
+
+@pytest.fixture
+def own(monkeypatch):
+    hosts = ["github.com", "bitbucket.org", OWN, "git.example.com:8443"]
+    monkeypatch.setattr(get_settings(), "github_hosts", hosts)
+
+
+@pytest.mark.parametrize("text, path, rest", [
+    (f"https://{OWN}/scm/ecu_x/brake_1.git", "scm/ecu_x/brake_1", ""),
+    (f"git clone https://ann@{OWN}/scm/~ann/brake.git", "scm/~ann/brake", ""),
+    (f"https://{OWN}/bitbucket/scm/ecu/brake", "bitbucket/scm/ecu/brake", ""),
+    (f"https://{OWN}/projects/ECU/repos/brake", "scm/ECU/brake", ""),
+    (f"https://{OWN}/projects/ECU/repos/brake/browse", "scm/ECU/brake", ""),
+    (f"https://{OWN}/users/ann/repos/brake/browse/src/x", "scm/~ann/brake", "HEAD/src/x"),
+    (f"https://{OWN}/x/projects/ECU/repos/brake/browse/src?at=refs%2Fheads%2Ffeature%2Fy",
+     "x/scm/ECU/brake", "feature/y/src"),
+    (f"https://{OWN}/projects/ECU/repos/brake/browse?at=v1", "scm/ECU/brake", "v1"),
+    (f"https://{OWN}/projects/ECU/repos/brake/commits/{'c' * 40}", "scm/ECU/brake", "c" * 40),
+    (f"https://{OWN}/projects/ECU/repos/brake/pull-requests", "scm/ECU/brake", ""),
+    (f"ssh://git@{OWN}:7999/ecu/brake.git", "scm/ecu/brake", ""),
+])  # fmt: skip
+def test_addresses_of_bitbucket_data_center(own, text, path, rest):
+    found = repositories.find(text)
+    assert (found.address, found.rest) == (f"https://{OWN}/{path}", rest)
+    assert found.user == "" and repositories.find(found.address).address == found.address
+
+
+def test_the_port_of_a_server_counts(own):
+    found = repositories.find("https://git.example.com:8443/scm/ecu/brake.git")
+    assert found.address == "https://git.example.com:8443/scm/ecu/brake"
+    assert repositories.find("ssh://git@git.example.com:7999/ecu/brake.git") == found
+    for text in ("https://git.example.com/scm/a/b.git", "https://github.com:8443/a/b",
+                 f"https://{OWN}/../scm/a/b.git", f"https://{OWN}/scm/~../b.git"):  # fmt: skip
+        with pytest.raises(ServiceError):
+            repositories.find(text)
+    # A name of GitHub Enterprise stays one, also with these words in it.
+    assert repositories.find(f"https://{OWN}/owner/name/tree/main/scm/a/b").owner == "owner"
+    assert repositories.find(f"https://{OWN}/owner/scm/tree/main").name == "scm"
+    assert repositories.find("https://github.com/scm/a/tree/x").path == "scm/a"
+
+
+@pytest.mark.parametrize("address, there", [
+    ("../common.git", "x/scm/ecu/common"), ("../../bsw/common.git", "x/scm/bsw/common"),
+    (f"ssh://git@{OWN}:7999/bsw/common.git", "x/scm/bsw/common"),
+    (f"ssh://git@{OWN}/bsw/common.git", "x/scm/bsw/common"),
+    (f"https://{OWN}/x/scm/bsw/common.git", "x/scm/bsw/common"),
+])  # fmt: skip
+def test_submodules_in_bitbucket_data_center(own, address, there):
+    class Fake:
+        def addresses(self, _number):
+            return {"libs/common": address}
+
+    tree = git.Tree([(".gitmodules", "1")], [("libs/common", "c" * 40)])
+    main = repositories.find(f"https://{OWN}/x/scm/ecu/brake.git")
+    [module] = repositories._modules(repositories._Part("", main, Fake(), tree))
+    assert (module.why, module.address) == ("", f"https://{OWN}/{there}")
+
+
+def test_a_folder_of_the_usual_branch(client, server, own):
+    link = f"https://{OWN}/projects/ECU/repos/brake/browse/projects/brake"
+    x = listed(client, f"{link}?at=refs%2Fheads%2Ffeature%2Fx", token="secret")
+    assert (x["ref"], x["folder"], x["project"]) == ("feature/x", "projects/brake", "brake")
+    assert server == [(f"https://{OWN}/scm/ECU/brake.git", "", "secret")]
+    done = load(client, x, inside(x, "projects/brake"), "projects/brake", token="secret").json()
+    assert done["files"] == 3 and server[-1] == server[0]
+    x = listed(client, link)  # without a branch: this folder is not in main
+    assert (x["ref"], x["folder"]) == ("main", "")
+
+
+def test_a_server_that_cannot_leave_out_files(client, server, repository, monkeypatch):
+    """Old ones of Bitbucket, or when an administrator does not want it"""
+    config = repository[0] / ".git" / "config"
+    before = config.read_text()
+    words = []
+    real = subprocess.Popen
+    monkeypatch.setattr(subprocess, "Popen", lambda c, **k: (words.append(c), real(c, **k))[1])
+    try:
+        config.write_text(before.replace("allowFilter = true", "allowFilter = false"))
+        x = listed(client, GITHUB, "feature/x")
+        words.clear()
+        done = load(client, x, inside(x, "projects/brake"), "projects/brake").json()
+    finally:
+        config.write_text(before)
+    assert done["files"] == 3
+    assert sum("fetch" in c for c in words) == 1, "all is there already"
+
+
 @pytest.mark.parametrize(
     "text",
     ["https://evil.example/owner/name", "http://169.254.169.254/latest/meta", "github.com/a",
@@ -386,12 +475,12 @@ def test_the_token_goes_to_one_address_only(tmp_path, monkeypatch):
     real = subprocess.Popen
     monkeypatch.setattr(subprocess, "Popen", lambda c, **k: (commands.append(c), real(c, **k))[1])
 
-    def refused(token):
+    def refused(token, user="x-access-token"):
         work = tmp_path / f"work{len(commands)}"
         work.mkdir()
         with pytest.raises(git.GitError) as error:
             address = f"http://127.0.0.1:{web.server_port}/owner/name.git"
-            git.Git(address, "x-access-token", token, work).refs()
+            git.Git(address, user, token, work).refs()
         assert not any(b"secret" in p.read_bytes() for p in work.rglob("*") if p.is_file())
         return git.explain(str(error.value), "github.com", token).message
 
@@ -399,6 +488,8 @@ def test_the_token_goes_to_one_address_only(tmp_path, monkeypatch):
         assert "needs a token" in refused("") and seen[-1][1] is None
         assert "the token may not read it" in refused("secret")
         assert seen[-1][1].startswith("Basic ") and "secret" not in str(commands)
+        assert "the token may not read it" in refused("secret", "")
+        assert seen[-1][1] == "Bearer secret" and "secret" not in str(commands)
         status[0] = 302
         assert "another address now" in refused("secret")
         assert not any(path.startswith("/elsewhere") for path, _ in seen)

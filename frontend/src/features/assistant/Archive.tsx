@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import type { KeptAnalysis, Outcome } from '../../api/types'
 import { formatCount, formatSeconds, formatStart } from '../../shared/format'
-import { nameOf } from '../code/code'
+import { namesOf } from '../code/code'
 import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { groupsOf } from './archived'
@@ -42,7 +42,7 @@ export function Archive({ space, search, setSearch, go }: { space: string; searc
           {data.rows.map((x) => (
             <li key={x.id}>
               <button type="button" className="entry" onClick={() => go({ show: 'archived', id: x.id })}>
-                <b>{x.question}</b> <span className="muted small">{[x.filename, x.by, date(x.created_at)].join(' · ')}</span>
+                <b>{x.begins && `${x.begins} › `}{x.question}</b> <span className="muted small">{[x.filename, x.by, date(x.created_at)].join(' · ')}</span>
                 <span className="tag">{OUTCOMES[x.outcome]}</span>{x.outdated && <span className="tag outdated">Outdated</span>}{x.tags.map((t) => <span key={t} className="tag">{t}</span>)}
                 <span className="small excerpt">{x.summary}</span>
               </button>
@@ -86,7 +86,8 @@ export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }
         {(edit || x.mine) && <IconButton icon="trash" label="Delete this answer" disabled={remove.isPending} onClick={() => { if (confirm('Delete this answer from the archive for everyone? It cannot be restored.')) remove.mutate() }} />}
       </header>
       <p className="muted small">{factsOf(x)}</p>
-      {x.code && <p className="muted small">Source code {nameOf(x.code)}</p>}
+      {x.begins && <p className="muted small">Goes on with the question: {x.begins}</p>}
+      {x.code && <p className="muted small">Source code {namesOf(x.code)}</p>}
       <p className="knowledge-marks"><OutcomeTag outcome={outcome} />{x.outdated && <span className="tag outdated">Outdated</span>}{x.tags.map((t) => <span key={t} className="tag">{t}</span>)}</p>
       {failed && <Notice tone="error">{failed.message}</Notice>}
       {x.again && <p className="small">The same file is here again: <a href={`#/m/${x.again.id}`}>{x.again.filename}</a></p>}

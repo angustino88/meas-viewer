@@ -160,12 +160,40 @@ function judge(question) {
   const number = cause < 0 ? 0 : Number(given.split('\n')[cause][0])
   return { cause: number, summary: false, why: number ? `Cause ${number} says the same in other words.` : 'No cause names the confirmed one.' }
 }
+/** A conversation: a question, and one that only makes sense after it. */
+const HARDEST = {
+  steps: [
+    () => ({ action: 'find_signals', text: 'acceleration brake pressure', why: 'These signals show how hard the car brakes.' }),
+    (S) => ({ action: 'statistics', signals: [S('LongAccel'), S('BrakePressure')], why: 'When are both at their limits?' }),
+    () => ({ action: 'finish', why: 'The results answer the question.' }),
+  ],
+  report: {
+    summary: 'At 60.4 s. The car slows down with 8.5 m/s² there, and the brake pressure reaches 88 bar at 60.6 s.',
+    causes: [], advice: [], offers: [{ kind: 'signals', title: 'The hardest braking', signals: ['LongAccel', 'BrakePressure'], start_s: 58, end_s: 63 }], open: [],
+  },
+}
+const HOW_FAST = {
+  steps: [
+    () => ({ action: 'find_signals', text: 'vehicle speed', why: 'How fast the car was is not known yet.' }),
+    (S) => ({ action: 'statistics', signals: [S('VehicleSpeed')], start_s: 59, end_s: 62, why: 'The speed right before this braking, and until the car stands still.' }),
+    () => ({ action: 'finish', why: 'The results answer the question.' }),
+  ],
+  report: {
+    summary: 'The car drove 30 km/h. It begins to brake at about 59.9 s and stands still at about 61.4 s, so it needed 1.5 s.',
+    causes: [], advice: [], offers: [], open: [],
+  },
+}
 function assistant(question, reporting) {
   // After somebody has written a rule about it, the answer is another one.
   if (question.split('\n')[1].includes('vibrate') && question.includes('flat spot')) return reporting ? KNOWN : UNKNOWN.steps[1]
   if (question.split('\n')[1].includes('vibrate')) return reporting ? UNKNOWN.report : UNKNOWN.steps[question.match(/^E\d+: /gm)?.length ?? 0]
   const known = question.match(/^Signals so far: (.*)$/m)?.[1] ?? ''
   const S = (name) => known.match(new RegExp(`(S\\d+) ${name}\\b`))?.[1] ?? name
+  if (question.split('\n')[1].includes('hardest') || question.includes('The conversation so far:')) {
+    const { report, steps } = question.includes('The conversation so far:') ? HOW_FAST : HARDEST
+    const own = question.split('That was before.').at(-1).match(/^E\d+: /gm)?.length ?? 0
+    return reporting ? { ...report, offers: report.offers.map((x) => ({ ...x, signals: x.signals.map(S) })) } : steps[own](S)
+  }
   if (question.split('\n')[1].includes('both files')) return reporting ? BOTH_FILES.report : BOTH_FILES.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (question.split('\n')[1].includes('Which place')) return reporting ? WHICH_PLACE.report : WHICH_PLACE.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (question.split('\n')[1].includes('ever report')) return reporting ? ALWAYS.report : ALWAYS.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)

@@ -1615,6 +1615,32 @@ The assistant finds signals by their names and comments. When the names say litt
 
 With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your vehicle and its version. The assistant then only uses knowledge that has all of them, and what has no tag at all. This choice stays for your next questions in this workspace. You only see it if the knowledge has tags.
 
+## Ask more {#assistant-talk}
+
+You can go on as in a chat, for example “How do you know that?”, “What about the rear wheels?” or “Are you sure?”.
+
+1. Write into the field below the answer.
+2. Press `Enter`, or click **Ask**. `Shift` `Enter` begins a new line.
+
+![A second question about the same answer](assistant-talk.png)
+
+The assistant knows the questions and answers before, and all of its steps. So it does not have to find everything again, and you can write “it” or “there”. When it relies on a step of an earlier answer, this step says **from an earlier question**.
+
+- The next question uses the same knowledge, the same source code and the same **Look only in**. To change them, click **New question**.
+- It sees which signals and which time you look at now. So you can zoom to another place and ask “And here?”.
+- Of the answers before, you see the short text. **Show the whole answer** opens the causes and the steps.
+- Wait for an answer, or click **Stop**, before you ask the next question.
+- For another topic, click **New question**. A long conversation costs more tokens, and the assistant only gets the newest parts of it in full.
+
+In the list on the left, a conversation is one line, with the number of its questions.
+
+## Delete questions {#assistant-delete}
+
+- **One question:** click the bin next to the question. The others of the conversation stay.
+- **The whole conversation:** point at it in the list on the left, and click its bin.
+
+This cannot be undone. You can delete your own questions. Who can edit the workspace can also delete those of others. A [case](#knowledge-case) that was written for an answer stays.
+
 ## Read the answer {#assistant-answer}
 
 | Part | What it says |
@@ -1640,7 +1666,7 @@ Next to the question, you see whether people have checked the answer: **Not conf
 The assistant can be wrong and still sound sure. Check the steps before you change something on a vehicle.
 :::
 
-Everybody who can open the workspace can read the questions and answers of a recording. Only the person who asked can stop or continue. The bin deletes a question: this can be done by the person who asked, and by everyone who can edit the workspace.
+Everybody who can open the workspace can read the questions and answers of a recording. Every member can go on with a conversation. Only the person who asked can stop or continue a question.
 
 ## Make a report {#assistant-report}
 
@@ -1682,6 +1708,8 @@ Now the cause says **This was it**, with a link to the case. The next question f
 - The list of files says **1 answer not confirmed** next to the recording, for everyone who can edit the workspace. Click it to open the answers.
 - The [overview](#knowledge-overview) of the knowledge lists these answers.
 
+When you confirm a cause, the other answers of the same conversation do not wait any more.
+
 Was the answer not about a problem? Then click **No case needed** above the causes. **Undo** takes it back. When somebody deletes the case, the answer is not confirmed again.
 
 ## When a cause is wrong {#assistant-wrong}
@@ -1694,7 +1722,7 @@ You have checked a cause, and it was not the reason? Say so. Then the next quest
 
 ![A cause was wrong](assistant-wrong.png)
 
-The cause is crossed out, with your name and your reason, also in the [report](#assistant-report). **Undo** takes it back. Then ask again: click **New question**. The assistant only knows this for the same recording, because the same cause can be right in another one.
+The cause is crossed out, with your name and your reason, also in the [report](#assistant-report). **Undo** takes it back. Then ask again, below the answer or with **New question**. The assistant only knows this for the same recording, because the same cause can be right in another one.
 
 When all causes are wrong, the question goes to the [open questions](#knowledge-questions). Everybody who can edit the workspace can rule out causes.
 
@@ -1718,7 +1746,7 @@ Files that are no source code stay on your computer, and so do files whose names
 **Import it from GitHub or Bitbucket:** a repository often has the projects of many control units. You choose only the folders and files that you need.
 
 1. Click **Source code**, and then **Import from GitHub or Bitbucket**.
-2. Copy the address of the repository from your browser into **Address of the repository**. The link of a folder works too: this folder is then already ticked.
+2. Copy the address of the repository from your browser into **Address of the repository**. The address to clone it works too. The link of a folder works too: this folder is then already ticked.
 3. For another version, enter **Branch, tag or commit**. For a private repository, enter a **Token**.
 4. Click **Show the folders**.
 5. Click a folder to open it, and tick the folders or files of your control unit. A tick also takes everything inside, and you can take single folders and files out again. Tick folders with shared headers too. **Find a file or folder** searches in a large repository.
@@ -1753,10 +1781,12 @@ As **Version**, Meadas suggests the tag, or else the day and the number of the c
 **Submodules:** some folders of a repository are repositories of their own. In the tree they say **submodule**, and you use them like other folders. Meadas takes the version that the repository uses. If one could not be read, a message below the tree says why. For private submodules, the token must be able to read them too.
 
 ::: tip
-**How to get a token:** in GitHub, create a **fine-grained personal access token** in your settings, for this repository and its submodules only, with **Contents: Read-only**. In Bitbucket, create an **API token** with the scope `read:repository:bitbucket`, or an access token of the repository if it has no private submodules. App passwords do not work. Meadas uses the token for this import only, and does not keep it.
+**How to get a token:** in GitHub, create a **fine-grained personal access token** in your settings, for this repository and its submodules only, with **Contents: Read-only**. In Bitbucket, create an **API token** with the scope `read:repository:bitbucket`, or an access token of the repository if it has no private submodules. App passwords do not work. In a Bitbucket on a server of your company, create an **HTTP access token** with **Repository read**. Meadas uses the token for this import only, and does not keep it.
 :::
 
-You do not see the button? Then your server does not allow it. Repositories in Bitbucket Data Center, on a server of your company, cannot be read: import a folder or a ZIP file instead.
+**A Bitbucket on a server of your company** (Bitbucket Data Center) works in the same way. Its addresses look like `https://bitbucket.example.com/scm/project/name.git`. An administrator has to allow this server once.
+
+You do not see the button? Then your server does not allow it. If a message says **Only repositories on ... can be read**, ask your administrator to allow the other server. Until then, import a folder or a ZIP file instead.
 
 **Change a name:** click the pencil next to a project or a version, enter the new name, and click **Rename**. A project gets the new name in all its versions. It stays shared, and the variables keep their signals. Older answers of the assistant still show the old name. You must be able to edit the workspace where it was imported.
 
@@ -1787,6 +1817,12 @@ Now everybody who can edit the other workspace can read the code there, and ask 
 2. Open **Assistant**, and choose the version under **Source code**. The software is not in the list? Click **Import other software**.
 3. Say what you have seen and when, for example “The camera works. Why does the FCW report a fault from 60 s on?”.
 4. Click **Ask the assistant**.
+
+**More than one project:** a problem can be between two control units, or the software is in several repositories. Choose the first project under **Source code**, and then the next one under **Add another project**. A question can use up to 5 projects, with one version of each. Choose **Do not use it** to take one out again.
+
+![Two projects for one question](assistant-projects.png)
+
+The assistant searches all of them. In the answer, each place begins with the name of its project, for example `Radar_control/Radar.c:14`. Only add what the question needs: more code makes the search slower, and the AI has to find the right place in it.
 
 ![The answer with the conditions of the code](assistant-code.png)
 
@@ -1844,6 +1880,8 @@ Meadas does not see everything that sets a variable: a value that is written thr
 **Read the code yourself:** click **Source code** and a version. Search for a signal, a function or the ID of a message, such as `FCW_Status`, `Fcw_*` or `0x501`. Functions that write the signal come first, and are marked with **writes**. This also works without an AI.
 
 ![The search in the source code](code-search.png)
+
+**More room for the code:** click **Full screen** at the top right of the window. `Esc` or the same button goes back, and the window stays open.
 
 The code has colors, as in an editor. Move through it like this:
 

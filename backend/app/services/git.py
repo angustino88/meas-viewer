@@ -2,7 +2,8 @@
 There is never a checkout, so nothing of a repository is run here, and no name in it becomes a path.
 
 First come the commit and its folders, without what is in the files ("blob:none"). Then git asks for
-the files by their numbers, many at once. The tool doc-parse does it in the same way.
+the files by their numbers, many at once. The tool doc-parse does it in the same way. A server that
+cannot leave them out, such as an old Bitbucket Data Center, sends all files of the commit.
 """
 
 import base64
@@ -55,6 +56,7 @@ class Git:
         self.measured: Path = whole.measured if whole else work
         self.end: float = whole.end if whole else time.monotonic() + LONGEST
         self.environment = _environment(user, token, work)
+        self.complete = False  # all files are loaded
         self._run("init", "--quiet", "--bare", str(self.repository), there=False)
         self._run("remote", "add", "origin", address)
 
@@ -73,8 +75,9 @@ class Git:
 
     def fetch(self, commit: str) -> None:
         """The commit with its folders, without what is in the files"""
-        self._run("fetch", "--quiet", "--no-tags", "--depth=1", "--filter=blob:none", "origin",
-                  commit)  # fmt: skip
+        said = self._run("fetch", "--quiet", "--no-tags", "--depth=1", "--filter=blob:none",
+                         "origin", commit)  # fmt: skip
+        self.complete = "filtering not recognized" in said
 
     def day(self, commit: str) -> str:
         """2026-12-29, when it was committed"""
@@ -113,7 +116,7 @@ class Git:
 
     def load(self, numbers: Iterable[str]) -> None:
         """What is in these files, from the server"""
-        numbers = list(dict.fromkeys(numbers))
+        numbers = [] if self.complete else list(dict.fromkeys(numbers))
         for start in range(0, len(numbers), _AT_ONCE):
             with self._list(numbers[start : start + _AT_ONCE]) as asked:
                 self._run(
@@ -163,8 +166,9 @@ class Git:
         )  # fmt: skip
 
     def _run(self, *words: str, there: bool = True, given=None, out=None,
-             seconds: float = math.inf) -> None:  # fmt: skip
-        """Waits for git, and stops it when it takes too long or loads too much."""
+             seconds: float = math.inf) -> str:  # fmt: skip
+        """Waits for git, and stops it when it takes too long or loads too much. Returns what it
+        has said beside its output, such as warnings."""
         end = min(self.end, time.monotonic() + seconds)
         with tempfile.TemporaryFile(dir=self.work) as errors:
             process = self._start(*words, there=there, given=given, out=out, errors=errors)
@@ -180,9 +184,11 @@ class Git:
             finally:
                 _stop(process)
             self._check_size()
+            errors.seek(0)
+            said = errors.read().decode("utf-8", "replace")
             if code:
-                errors.seek(0)
-                raise GitError(errors.read().decode("utf-8", "replace"))
+                raise GitError(said)
+            return said
 
     def _output(self, *words: str, given=None, seconds: float = math.inf) -> IO[bytes]:
         out = tempfile.TemporaryFile(dir=self.work)
@@ -234,7 +240,8 @@ def _environment(user: str, token: str, work: Path) -> dict[str, str]:
     }  # fmt: skip
     if token:
         login = base64.b64encode(f"{user}:{token}".encode()).decode()
-        settings["http.extraHeader"] = f"Authorization: Basic {login}"
+        login = f"Basic {login}" if user else f"Bearer {token}"
+        settings["http.extraHeader"] = f"Authorization: {login}"
     if certificates := tls_bundle(work / "certificates.pem"):
         settings["http.sslCAInfo"] = str(certificates)
     kept = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}

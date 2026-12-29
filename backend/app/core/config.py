@@ -116,8 +116,9 @@ class Settings(BaseSettings):
 
     # Servers whose repositories people can import as source code. All others are refused, so that
     # nobody can use this server to reach addresses in the own network. For GitHub Enterprise:
-    # '["github.com", "github.example.com"]'. Bitbucket Cloud is "bitbucket.org", and Bitbucket
-    # Data Center cannot be read. Empty: none. The name is that of doc-parse.
+    # '["github.com", "github.example.com"]'. Bitbucket Cloud is "bitbucket.org". For Bitbucket Data
+    # Center, the name of the server, such as "bitbucket.example.com", with ":8443" if its address
+    # has a port. Empty: none. The name is that of doc-parse.
     github_hosts: list[str] = ["github.com", "bitbucket.org"]
 
     @property

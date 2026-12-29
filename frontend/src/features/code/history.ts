@@ -12,13 +12,18 @@ const MOST = 100
 
 /** The same text for each way to write an address, and without the name or token that can be in it */
 export function plain(address: string): string {
-  const text = address.trim().replace(/^git clone\s+/, '').replace(/^git@([^:/]+):/, '$1/').replace(/^[a-z][a-z+.-]*:\/\//i, '').replace(/^[^/]*@/, '').replace(/^www\./i, '').replace(/#.*/, '')
+  const text = address.trim().replace(/^git clone\s+/, '').replace(/^git@([^:/]+):/, '$1/').replace(/^[a-z][a-z+.-]*:\/\//i, '').replace(/^[^/]*@/, '').replace(/^www\./i, '').replace(/#.*/, '').replace(/(\/scm\/[^/]+\/[^/]+)\.git\/?$/, '$1')
   const [path = '', query = ''] = text.split('?')
   const [host = '', owner, name, ...rest] = path.split('/').filter(Boolean)
   const branch = new URLSearchParams(query).get('at') // how Bitbucket shows one
   return [host.toLowerCase(), owner, name?.replace(/\.git$/, ''), ...rest].filter(Boolean).join('/') + (branch && rest.length ? `?at=${encodeURIComponent(branch)}` : '')
 }
-const repositoryOf = (address: string) => plain(address).split('?')[0]!.split('/').slice(0, 3).join('/').toLowerCase()
+/** In Bitbucket Data Center, /scm/project/name and /projects/project/repos/name are the same one. */
+function repositoryOf(address: string): string {
+  const path = plain(address).split('?')[0]!.toLowerCase()
+  const own = /^(github\.com|bitbucket\.org)\//.test(path) ? null : /^(.+?)\/(?:scm\/([^/]+)|(projects|users)\/([^/]+)\/repos)\/([^/]+)/.exec(path)
+  return own ? `${own[1]}/scm/${own[3] === 'users' ? '~' : ''}${own[2] ?? own[4]}/${own[5]}` : path.split('/').slice(0, 3).join('/')
+}
 
 export const remember = (all: Used[], { address, ref, name }: Used): Used[] => {
   const now = { address: `https://${plain(address)}`, ref: ref.trim(), name }

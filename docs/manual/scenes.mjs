@@ -917,6 +917,15 @@ export const SCENES = {
     await higher(t, 400)
     await analyzed(t)
   },
+  'assistant-talk': async (t) => {
+    await t.size(1240, 800)
+    await t.open('city', { lanes: ['LongAccel', 'BrakePressure'], view: [57, 64], bottom: 'assistant', list: false })
+    await higher(t, 440)
+    await analyzed(t)
+    await t.page.locator('.assistant-answer').nth(1).locator('.answer-report').waitFor()
+    await t.page.locator('.ask-next textarea').fill('Did the ABS help?')
+    return t.around('.bottom', 0)
+  },
   'assistant-report': async (t) => {
     await t.size(1240, 1500)
     await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
@@ -984,6 +993,21 @@ export const SCENES = {
     await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Driver assistance 2.4.1' })
     await t.page.fill('#assistant-question', PLACE_QUESTION)
     await t.page.locator('.assistant-ask b', { hasText: 'parts of the source code' }).waitFor()
+    return t.around('.bottom', 0)
+  },
+  'assistant-projects': async (t) => {
+    await t.size(1240, 780)
+    await t.page.route('**/api/v1/code?*', async (route) => {
+      const response = await route.fetch(), all = await response.json()
+      await route.fulfill({ response, json: [...all, { ...all[0], id: 'b'.repeat(32), project: 'Radar control', version: '1.8' }, { ...all[0], id: 'c'.repeat(32), project: 'Brake control', version: '5.2' }] })
+    })
+    await t.open('country_road', { lanes: ['FCW_Status', ['Radar_Fail', 'Cam_Fail']], view: [54, 72], p1: 61, bottom: 'assistant', list: false })
+    await higher(t, 360)
+    await t.button('New question').click()
+    await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Driver assistance 2.4.1' })
+    await t.page.getByLabel('Add another project').selectOption({ label: 'Radar control 1.8' })
+    await t.page.getByLabel('Source code 2').waitFor()
+    await t.page.fill('#assistant-question', 'Why does the FCW report a fault from 60 s on? Is the reason in the radar or in the driver assistance?')
     return t.around('.bottom', 0)
   },
   'code-names': async (t) => {

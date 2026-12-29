@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.domain.models import Analysis, Gap, Measurement, Outcome, Status, User, utcnow
 from app.services.errors import ServiceError
-from app.services.kept_analyses import all_wrong
+from app.services.kept_analyses import all_wrong, asked
 from app.services.workspaces import Access
 
 MOST_SHOWN = 100
@@ -101,7 +101,7 @@ def listed(s: Session, workspace_id: str) -> list[dict]:
     return [
         {
             "id": a.id, "measurement_id": a.measurement_id, "filename": filename,
-            "question": a.question, "by": a.user.display_name, "created_at": a.created_at,
+            "question": asked(a), "by": a.user.display_name, "created_at": a.created_at,
             "why": a.gap, "ruled_out": _wrong(a),
             "searched": _searched(a.steps), "tags": a.context.get("tags", []),
         }

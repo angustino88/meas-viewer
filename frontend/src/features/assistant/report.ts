@@ -1,6 +1,6 @@
 import type { Analysis, AnalysisStep, Cause, Group, KeptAnalysis, LogicCheck, Rule, Setters } from '../../api/types'
 import { formatSeconds, formatStart } from '../../shared/format'
-import { AREAS, KINDS, left, LOGIC, nameOf, ORIGINS, ruleSays, setName, SETTERS, whyUnknown } from '../code/code'
+import { AREAS, KINDS, left, LOGIC, namesOf, ORIGINS, ruleSays, setName, SETTERS, whyUnknown } from '../code/code'
 import { LIKELIHOOD, OFFERS, offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
 import { escape as e } from './html'
 import { partsOf } from './results'
@@ -74,12 +74,13 @@ export function reportPage(x: Analysis, about: About, groups: Group[], curves: s
     ['Recording', about.filename],
     ['Measured', about.start_time_ns && formatStart(about.start_time_ns, about.format !== 'blf' && about.format !== 'asc')],
     ['Length', about.duration_ns !== null && `${formatSeconds(about.duration_ns, 1)} s`],
+    ['Goes on with', x.begins],
     ['Asked by', x.by],
     ['Asked on', day(x.created_at)],
     ['About', kept && kept.start_ns !== null && kept.end_ns !== null && timeOf({ start: kept.start_ns, end: kept.end_ns })],
     ['Knowledge for', x.tags.join(', ')],
     ['Look only in', x.where],
-    ['Source code', x.code && nameOf(x.code)],
+    ['Source code', x.code && namesOf(x.code)],
   ]
   const rank = (i: number) => (i === confirmed ? 0 : x.ruled_out[i] ? 2 : 1)
   const cause = ([c, i]: [Cause, number]) => {

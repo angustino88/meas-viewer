@@ -17,6 +17,7 @@ def _base(x: KeptAnalysis, user: User) -> dict:
     return {
         "id": x.id,
         "question": x.question,
+        "begins": x.context.get("begins", ""),
         "by": x.user.display_name,
         "mine": x.user_id == user.id,
         "created_at": x.created_at,

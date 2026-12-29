@@ -76,6 +76,7 @@ MOST_SHOWN = 20  # signals of the graph, and bookmarks, that it knows from the s
 MOST_KNOWN = 5  # solved cases that it is told, because their pattern is there
 MOST_NOTES = 2000  # letters
 SHORTENED = 600  # letters of an old result, when all together are too long
+OF_TALK = 5  # so much of the question is for earlier answers, and as much for their steps
 OF_ONE = 5  # one result can have this part of the question
 GIVE_UP = timedelta(minutes=10)  # so long a step waits for signals or a job
 
@@ -392,6 +393,24 @@ explains the question.
 - In the report, say for each important signal which file it is from."""
 
 
+_TALK = """
+
+The question goes on with a conversation: the earlier questions and answers are below, and words \
+such as "it", "there" or "the second one" can mean something in them.
+- Work on the new question only. If the earlier answers and steps are enough for it, use finish \
+at once.
+- Do not repeat an earlier step only to see its result again. You can rely on it with its number.
+- Earlier answers can be wrong. If the user doubts one, check it anew instead of defending it."""
+
+_WRITE_TALK = """
+
+The question goes on with a conversation, and the user has read the earlier answers below.
+- `summary` answers only the new question. Do not repeat the earlier answers.
+- `causes` only has causes if the new question asks for them, or if they are different now. Else \
+it is empty.
+- `evidence` can also have the numbers of earlier steps. If an earlier answer was wrong, say it."""
+
+
 # ---------------------------------------------------------------- questions
 
 
@@ -405,9 +424,12 @@ def start(
     shown: list[str],
     start_ns: int | None,
     end_ns: int | None,
-    code: str | None = None,
+    code: list[str] | None = None,
     beside: list[Beside] | None = None,
+    after: Analysis | None = None,
 ) -> Analysis:
+    """`after`: goes on with the conversation of this question, with its settings. What the AI has
+    seen before is told to it again, so it may not see more than before."""
     if not ai.available():
         raise ServiceError(404, "No AI is set up on this server.")
     if not (question := question.strip()):
@@ -415,6 +437,11 @@ def start(
     count = select(func.count()).where(Analysis.measurement_id == m.id, Analysis.test_id.is_(None))
     if s.scalar(count) >= MOST:
         raise ServiceError(409, f"A recording can have {MOST} analyses. Delete one first.")
+    talk: list[Analysis] = []
+    if after:
+        talk = _open_talk(s, user, m, after)
+        where, tags = talk[-1].context["where"], talk[-1].context.get("tags", [])
+        code = source_code.still_there(s, user, talk[-1].context)
     beside = beside or []
     ids = [m.id, *(x.m.id for x in beside)]
     _check_where(s, ids, where)
@@ -424,10 +451,7 @@ def start(
             {"id": x.m.id, "letter": x.letter, "offset_ns": x.offset_ns} for x in beside
         ]
     if code:
-        x = source_code.for_ai(s, user, code)
-        if not source_code.is_in(s, x, [m.workspace_id]):
-            raise ServiceError(400, "This source code belongs to another workspace.")
-        context["code"] = {"id": x.id, "project": x.project, "version": x.version}
+        context["code"] = source_code.for_question(s, user, code, m.workspace_id)
     a = Analysis(
         measurement_id=m.id,
         user_id=user.id,
@@ -446,10 +470,50 @@ def start(
     )
     there = {x.id for x in rows if may_see(x.group.name, x.group.source, x.origin)}
     chosen = [i for i in dict.fromkeys(shown) if i in there][:MOST_SHOWN]
-    a.signals = {f"S{n}": i for n, i in enumerate(chosen, 1)}
+    known = dict(talk[-1].signals) if talk else {}  # the earlier steps use their short names
+    new = [i for i in chosen if i not in known.values()]
+    first = max((int(n[1:]) for n in known), default=0) + 1
+    a.signals = known | {f"S{n}": i for n, i in enumerate(new, first)}
+    if talk:
+        a.context |= {
+            "thread": thread_of(talk[0]),
+            "begins": talk[0].context.get("begins") or talk[0].question,
+            "shown": chosen,
+            "steps_before": max((int(x["id"][1:]) for y in talk for x in y.steps), default=0),
+        }
     s.add(a)
     s.flush()
     return a
+
+
+def thread_of(a: Analysis) -> str:
+    """Of a conversation: the ID of its first question, also when that was deleted"""
+    return a.context.get("thread") or a.id
+
+
+def _talk(s: Session, user: User, m: Measurement, thread: str) -> list[Analysis]:
+    """All questions of a conversation that this user can see, the oldest first"""
+    rows = s.scalars(
+        select(Analysis)
+        .where(
+            Analysis.measurement_id == m.id,
+            Analysis.test_id.is_(None),
+            or_(Analysis.id == thread, Analysis.context["thread"].as_string() == thread),
+            _visible(s, user, m),
+        )
+        .order_by(Analysis.created_at, Analysis.id)
+    )
+    return list(rows)
+
+
+def _open_talk(s: Session, user: User, m: Measurement, after: Analysis) -> list[Analysis]:
+    talk = _talk(s, user, m, thread_of(after))
+    if not talk:
+        raise ServiceError(404, "This analysis does not exist or was deleted.")
+    if any(x.state == AnalysisState.RUNNING for x in talk):
+        raise ServiceError(409, "The assistant still works on the question before. Wait for it, "
+                                "or stop it.")  # fmt: skip
+    return talk
 
 
 def beside(s: Session, user: User, m: Measurement, given: Iterable[dict]) -> list[Beside]:
@@ -533,16 +597,28 @@ def find(s: Session, user: User, m: Measurement, analysis_id: str, own: bool = F
     return a
 
 
-def remove(s: Session, user: User, m: Measurement, analysis_id: str) -> None:
+def remove(s: Session, user: User, m: Measurement, analysis_id: str, whole: bool = False) -> None:
+    """`whole`: with all other questions of its conversation. Those of others stay if this user
+    cannot edit the workspace."""
     a = find(s, user, m, analysis_id)
-    if a.user_id != user.id and not Access(s, user).can_edit(m.workspace_id):
+    all_of_them = Access(s, user).can_edit(m.workspace_id)
+    wanted = _talk(s, user, m, thread_of(a)) if whole and a.test_id is None else [a]
+    ids = [x.id for x in wanted if all_of_them or x.user_id == user.id]
+    if not ids:
         raise ServiceError(403, "Only the person who asked can do this.")
-    s.execute(delete(Analysis).where(Analysis.id == a.id))
+    s.execute(delete(Analysis).where(Analysis.id.in_(ids)))
 
 
 def stop(s: Session, a: Analysis) -> None:
     if a.state == AnalysisState.RUNNING:
         a.state = AnalysisState.STOPPED
+
+
+def resume(s: Session, user: User, m: Measurement, a: Analysis) -> None:
+    """Only the last question of a conversation: the ones after it do not know of more steps."""
+    if a.test_id is None and _talk(s, user, m, thread_of(a))[-1].id != a.id:
+        raise ServiceError(409, "The conversation has gone on. Ask again at its end.")
+    go_on(s, a)
 
 
 def go_on(s: Session, a: Analysis) -> None:
@@ -612,45 +688,50 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
     testing = a.test_id is not None
 
     # Checked in each step: it can have been deleted, or be not allowed any more.
-    chosen = a.context.get("code")
-    code = source_code.for_ai(s, user, chosen["id"]) if chosen else None
-    path = storage.code_path(code.id) if code else None
+    code = [(x.get("folder", ""), source_code.for_ai(s, user, x["id"]))
+            for x in source_code.chosen(a.context)]  # fmt: skip
     others = beside(s, user, m, a.context.get("beside", ()))
+    talk = [] if testing or "thread" not in a.context else [
+        x for x in _talk(s, user, m, a.context["thread"]) if x.id != a.id
+    ]  # fmt: skip
+    earlier = _steps_of(s, user, a, talk)
 
     def tools(memo: dict) -> Tools:
         tags = a.context.get("tags", ())
-        read = _read_lines(steps)
-        listed = {" ".join(x["asked"]["text"].split()) for x in steps
+        read = _read_lines([*earlier, *steps])
+        listed = {" ".join(x["asked"]["text"].split()) for x in [*earlier, *steps]
                   if x["action"] == "where_set" and x.get("places")}  # fmt: skip
-        return Tools(s, m, storage, place, where, known, memo, tags, testing, path, read, listed,
-                     code, others)  # fmt: skip
+        return Tools(s, m, storage, place, where, known, memo, tags, testing, code, read, listed,
+                     others)  # fmt: skip
 
     asker = ai.asker(user, "assistant")
     if not steps or steps[-1]["state"] != "waiting":
         about = _about(s, m, a, tools({}))
+        room = get_settings().ai_list_chars
+        if talk:
+            before = _told_before(talk, earlier)
+            about, room = f"{about}\n\n{before}", room - len(before)
         s.commit()  # gives the connection to the database back while the AI thinks
         left = most_steps(a) - len(steps)
         action = None
         if left > 0 and sum(x.get("repeated", False) for x in steps) < MOST_REPEATED:
-            question = f"{about}\n\n{_told(steps)}\n\nActions left before the report: {left}"
+            question = f"{about}\n\n{_told(steps, room)}\n\nActions left before the report: {left}"
             rules, answer = _to_choose(bool(code), bool(others))
-            action = ask_twice(rules, question, answer, asker)
+            action = ask_twice(rules + _TALK * bool(talk), question, answer, asker)
         if action is None or action.action == "finish":
-            question = f"{about}\n\n{_told(steps)}"
-            report = (
-                ask_twice(_WRITE_CODE, question, _CodeReport, asker)
-                if code
-                else ask_twice(_WRITE, question, _Report, asker)
-            )
-            result = _checked(report, steps, tools({}), m)
-            gap = open_questions.gap_of(steps, result) if place and not testing else None
+            question = f"{about}\n\n{_told(steps, room)}"
+            rules, form = (_WRITE_CODE, _CodeReport) if code else (_WRITE, _Report)
+            report = ask_twice(rules + _WRITE_TALK * bool(talk), question, form, asker)
+            result = _checked(report, steps, tools({}), m, earlier)
+            alone = place and not testing and not talk
+            gap = open_questions.gap_of(steps, result) if alone else None
             outcome = None if testing else kept_analyses.at_first(result)
             _save(
                 s, analysis_id, state=AnalysisState.DONE, result=result, signals=known, gap=gap,
-                outcome=outcome,
+                outcome=outcome, steps=[*_relied_on(result, earlier), *steps],
             )  # fmt: skip
             return False
-        steps.append(_new_step(action, steps))
+        steps.append(_new_step(action, steps, a.context.get("steps_before", 0)))
     step = steps[-1]
     if step["state"] == "waiting":
         _carry_out(step, tools(step["memo"]))
@@ -689,10 +770,11 @@ def ask_twice[T: ai.Answer](rules: str, question: str, answer: type[T], asker: a
         return ai.ask(rules, question, answer, asker)
 
 
-def _new_step(x: _Action, steps: list[dict]) -> dict:
+def _new_step(x: _Action, steps: list[dict], before: int) -> dict:
+    """`before`: how many the conversation has had. Each number is there once."""
     asked = x.model_dump(exclude={"notes", "why"})
     step = {
-        "id": f"E{len(steps) + 1}", "action": x.action, "why": x.why.strip()[:500],
+        "id": f"E{before + len(steps) + 1}", "action": x.action, "why": x.why.strip()[:500],
         "notes": x.notes.strip()[:MOST_NOTES],
         "asked": asked, "title": ACTIONS.get(x.action, x.action[:40]), "state": "waiting",
         "since": utcnow().isoformat(), "memo": {}, **asdict(Result("")),
@@ -834,15 +916,24 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
         lines.append("No DBC or ARXML file is attached, so there are no signals.")
     if hidden := tools.hidden():
         lines.append(hidden)
-    if code := a.context.get("code"):
-        lines.append(f"Source code: {code['project']}, version {code['version']}.")
-        if tools.version and (others := code_changes.before(s, tools.version)):
-            some = ", ".join(x.version for x in others[:10])
+    if len(tools.versions) > 1:
+        lines.append(
+            f"The source code has {len(tools.versions)} projects, such as those of several control "
+            "units. The files of each are in an own folder, which is the first part of each path. "
+            "The same name can mean something else in another project."
+        )
+    for folder, x in tools.versions:
+        lines.append(f"Source code: {x.project}, version {x.version}"
+                     f"{f', in the folder {folder}/' if folder else ''}.")  # fmt: skip
+        if others := code_changes.before(s, x):
+            some = ", ".join(f"{folder} {y.version}".strip() for y in others[:10])
             lines.append(f"Other versions of it, the one right before first: {some}.")
     view = a.context["start_ns"], a.context["end_ns"]
     if None not in view:
         lines.append(f"The user looks at the time from {seconds(view[0])} to {seconds(view[1])}.")
-    at_first = [i for n, i in a.signals.items() if int(n[1:]) <= MOST_SHOWN] if a.signals else []
+    at_first = a.context.get("shown")
+    if at_first is None:
+        at_first = [i for n, i in a.signals.items() if int(n[1:]) <= MOST_SHOWN]
     shown = _signals(s, tools.ids, at_first)
     if shown and not a.steps:
         lines.append(f"Signals in the graph of the user: {', '.join(map(tools.named, shown))}")
@@ -869,7 +960,7 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
     if tools.workspace_id and not testing and (wrong := open_questions.told(s, m, a)):
         lines.append("Causes that people have ruled out for this recording:")
         lines += wrong
-    if a.steps:
+    if a.steps or "thread" in a.context:
         named = _signals(s, tools.ids, a.signals.values())
         lines.append(f"Signals so far: {', '.join(map(tools.named, named))[:8000] or 'none'}")
     return "\n".join(lines)
@@ -921,11 +1012,76 @@ def _signals(s: Session, files: list[str], ids: Iterable[str]) -> list[Signal]:
     return sorted(rows, key=lambda x: order[x.id])
 
 
-def _told(steps: list[dict]) -> str:
+def _steps_of(s: Session, user: User, a: Analysis, talk: list[Analysis]) -> list[dict]:
+    """The earlier steps of a conversation, each once: an answer also keeps those of others that it
+    relies on. Without the code if the question may not use the same."""
+
+    def versions(x: Analysis) -> list:
+        return [(y["id"], y.get("folder", "")) for y in source_code.chosen(x.context)]
+
+    found: dict[str, dict] = {}
+    for x in talk:
+        steps = [y for y in x.steps if y["state"] == "done" and not y.get("repeated")]
+        if source_code.hidden(s, user, x) or versions(x) != versions(a):
+            why = "This step has used source code that this question cannot use."
+            steps = [y | {"places": []} for y in source_code.without_code(steps, why)]
+        for y in steps:
+            found.setdefault(y["id"], y)
+    return list(found.values())
+
+
+def _told_before(talk: list[Analysis], steps: list[dict]) -> str:
+    """The conversation so far. The newest parts are complete, as far as there is room."""
+    room = get_settings().ai_list_chars // OF_TALK
+    turns = []
+    for n, x in reversed(list(enumerate(talk, 1))):
+        said = f"Question {n}: {x.question}\nAnswer {n}: {_said(x)}"
+        if len(said) > room and turns:
+            said = f"{said[:SHORTENED]}\n… (shortened)"
+        turns.append(said)
+        if (room := room - len(said)) <= 0 and n > 1:
+            turns.append("Older questions are left out.")
+            break
+    room, results = get_settings().ai_list_chars // OF_TALK, []
+    for x in reversed(steps):
+        text = x["text"] if len(x["text"]) <= room else f"{x['text'][:SHORTENED]}\n… (shortened)"
+        if len(text) > room:
+            results.append("Older steps are left out.")
+            break
+        room -= len(text)
+        results.append(f"{x['id']}: {x.get('title', '')} ({x.get('detail', '')})\nResult:\n{text}")
+    return "\n\n".join([
+        "The conversation so far:", *reversed(turns), "Its steps:", *reversed(results),
+        "That was before. Now the new question, as above.",
+    ])  # fmt: skip
+
+
+def _said(a: Analysis) -> str:
+    if not a.result:
+        return "None, because it was stopped or could not be finished."
+    lines = [a.result["summary"]]
+    for n, x in enumerate(a.result["causes"]):
+        by = f" ({', '.join(x['evidence'])})" if x["evidence"] else ""
+        wrong = " People have ruled this out." if str(n) in a.ruled_out else ""
+        true = " People have confirmed this." if a.case_id and a.cause == n else ""
+        title = f"- Cause {n + 1}, {x['likelihood']}: {x['title']}."
+        lines.append(f"{title} {x['why']}{by}{wrong}{true}")
+    lines += [f"- {x['kind']}: {x['text']} {x['why']}".rstrip() for x in a.result["advice"]]
+    lines += [f"- Still open: {x}" for x in a.result["open"]]
+    return "\n".join(lines)
+
+
+def _relied_on(result: dict, earlier: list[dict]) -> list[dict]:
+    """Kept with the answer, so that it can be checked when the earlier question was deleted"""
+    used = {e for x in [*result["causes"], *result["advice"]] for e in x["evidence"]}
+    return [x | {"earlier": True} for x in earlier if x["id"] in used]
+
+
+def _told(steps: list[dict], room: int) -> str:
     """All steps, the newest ones in full. Of older ones only the beginning if there is no room."""
     if not steps:
         return "No steps so far."
-    room, parts = get_settings().ai_list_chars, []
+    parts = []
     for x in reversed(steps):
         text = x["text"]
         if len(text) > room and len(text) > SHORTENED:
@@ -940,10 +1096,14 @@ def _told(steps: list[dict]) -> str:
 # ---------------------------------------------------------------- the report
 
 
-def _checked(r: _Report, steps: list[dict], tools: Tools, m: Measurement) -> dict[str, Any]:
-    """What of the report is right in itself: evidence that exists, and proposals that work."""
-    done = {x["id"] for x in steps if not x.get("repeated")}
-    recordings = {y["name"]: y["filename"] for x in steps for y in x["recordings"]}
+def _checked(
+    r: _Report, steps: list[dict], tools: Tools, m: Measurement, earlier: list[dict]
+) -> dict[str, Any]:
+    """What of the report is right in itself: evidence that exists, and proposals that work.
+    `earlier`: steps of the conversation before."""
+    every = [*earlier, *steps]
+    done = {x["id"] for x in every if not x.get("repeated")}
+    recordings = {y["name"]: y["filename"] for x in every for y in x["recordings"]}
     by_id = {x.id: x.name for x in _signals(tools.s, tools.ids, tools.known.values())}
     names = {k: by_id[i] for k, i in tools.known.items() if i in by_id}
 
@@ -975,7 +1135,8 @@ def _checked(r: _Report, steps: list[dict], tools: Tools, m: Measurement) -> dic
     if isinstance(r, _CodeReport):
         for key in ("logic", "setters", "rule"):
             there = [x for x in steps if x.get(key)]
-            best = next((x for x in there if x["id"] in proof([r.logic])), there and there[-1])
+            named = (x for x in every if x.get(key) and x["id"] in proof([r.logic]))
+            best = next(named, there and there[-1])
             logic[key] = best[key] if best else ([] if key == "logic" else None)
     offers = []
     for x in r.offers[:5]:

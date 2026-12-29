@@ -40,6 +40,7 @@ from app.parsers.zip_file import UnpackError, ZipReader
 from app.processing import code_scan, code_writes, names
 from app.processing.passages import words_of
 from app.services import ai_tokens, uploads
+from app.services.code_files import MOST_TOGETHER, Code, Database, open_code
 from app.services.errors import ServiceError
 from app.services.workspaces import EXAMPLES, Access, Role
 from app.services.workspaces import find as find_workspace
@@ -437,9 +438,11 @@ def remove(s: Session, storage: LocalStorage, x: CodeVersion) -> None:
 def forget_in_answers(s: Session, x: CodeVersion) -> None:
     """Also in those of other workspaces that it is shared with"""
     of_project = select(CodeVersion.id).where(CodeVersion.workspace_id == x.workspace_id)
-    used = Analysis.context["code"]["id"].as_string().in_(of_project)
+    code = Analysis.context["code"]
+    others = [code["others"].as_string().contains(i) for i in s.scalars(of_project)]
+    used = or_(code["id"].as_string().in_(of_project), *others)
     for a in s.scalars(select(Analysis).where(used)):
-        if a.context["code"]["id"] == x.id:
+        if x.id in [y["id"] for y in chosen(a.context)]:
             a.steps = without_code(a.steps, DELETED)
             if a.result:
                 a.result = without_logic(a.result)
@@ -494,14 +497,19 @@ def without_logic(x: dict) -> dict:
     return x | left
 
 
+def chosen(context: dict) -> list[dict]:
+    """The versions of a question: ID, project, version, and the folder if there are several"""
+    code = context.get("code")
+    return [code, *code.get("others", ())] if code else []
+
+
 def hidden(s: Session, user: User, a: Analysis) -> str:
-    """Why this user does not see the code that an analysis has read, or nothing"""
-    if not (code := a.context.get("code")):
-        return ""
-    x = s.get(CodeVersion, code["id"])
-    if x is None:
+    """Why this user does not see the code that an analysis has read, or nothing. With several
+    versions, all have to be visible: a result can have lines of each."""
+    versions = [s.get(CodeVersion, x["id"]) for x in chosen(a.context)]
+    if None in versions:
         return DELETED
-    if can_see(s, user, x):
+    if all(can_see(s, user, x) for x in versions):
         return ""
     m = s.get(Measurement, a.measurement_id)
     return NOT_SHARED if m and Access(s, user).can_edit(m.workspace_id) else NOT_YOURS
@@ -521,6 +529,36 @@ def for_ai(s: Session, user: User, version_id: str) -> CodeVersion:
             "AI, or ask without source code.",
         )
     return find(s, user, version_id)
+
+
+def still_there(s: Session, user: User, context: dict) -> list[str]:
+    """Which versions of a question the next one of the same conversation can use"""
+    versions = [s.get(CodeVersion, x["id"]) for x in chosen(context)]
+    return [x.id for x in versions if x is not None and can_see(s, user, x)]
+
+
+def for_question(s: Session, user: User, ids: list[str], workspace_id: str | None) -> dict | None:
+    """What a question keeps of the versions that somebody has chosen for it"""
+    ids = list(dict.fromkeys(ids))
+    if len(ids) > MOST_TOGETHER:
+        raise ServiceError(400, f"A question can use {MOST_TOGETHER} projects. Choose fewer.")
+    versions = [for_ai(s, user, i) for i in ids]
+    if not all(is_in(s, x, [workspace_id]) for x in versions):
+        raise ServiceError(400, "This source code belongs to another workspace.")
+    if len({(x.workspace_id, x.project) for x in versions}) < len(versions):
+        raise ServiceError(400, "Choose one version of each project. The assistant can compare it "
+                                "with the others.")  # fmt: skip
+    rows = [{"id": x.id, "project": x.project, "version": x.version} for x in versions]
+    if len(rows) > 1:
+        taken: set[str] = set()
+        for row in rows:
+            # Without spaces, so that it can be a part of a place such as Brake/src/Abs.c:120
+            name = re.sub(r"[^\w.-]+", "_", row["project"]).strip("_.") or "Code"
+            free = [name, *(f"{name}_{n}" for n in range(2, MOST_TOGETHER + 1))]
+            row["folder"] = next(x for x in free if x.casefold() not in taken)
+            taken.add(row["folder"].casefold())
+        rows[0]["others"] = rows[1:]
+    return rows[0] if rows else None
 
 
 # ---------------------------------------------------------------- the search
@@ -557,10 +595,11 @@ class Passage:
     others: list[str] = field(default_factory=list)  # places with the same function
 
 
-def _open(path: Path) -> closing[sqlite3.Connection]:
-    if not path.exists():
+def _open(code: Code) -> closing[Database]:
+    paths = [code] if isinstance(code, Path) else [path for _, path in code.parts]
+    if not all(path.exists() for path in paths):
         raise ServiceError(404, DELETED)
-    return closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True))
+    return open_code(code)
 
 
 def _wanted(text: str) -> list[str]:
@@ -581,13 +620,13 @@ def _pattern(word: str) -> re.Pattern[str]:
 class _Files:
     """The functions of each file, read when they are needed"""
 
-    def __init__(self, db: sqlite3.Connection):
+    def __init__(self, db: Database):
         self._db, self._known = db, dict[int, list[tuple[str, int, int]]]()
 
     def function(self, file: int, line: int) -> tuple[str, int, int] | None:
         if file not in self._known:
-            rows = "SELECT name, start, stop FROM functions WHERE file = ? ORDER BY start"
-            self._known[file] = self._db.execute(rows, (file,)).fetchall()
+            rows = self._db.in_file("name, start, stop", "functions", file, "ORDER BY start")
+            self._known[file] = rows.fetchall()
         return next((f for f in self._known[file] if f[1] <= line <= f[2]), None)
 
     def all(self, file: int) -> list[tuple[str, int, int]]:
@@ -595,8 +634,8 @@ class _Files:
         return self._known[file]
 
     def constants(self, file: int, name: str) -> list[int]:
-        rows = "SELECT line FROM constants WHERE file = ? AND name = ?"
-        return [line for (line,) in self._db.execute(rows, (file, name))]
+        rows = self._db.in_file("line", "constants", file, "AND name = ?", name)
+        return [line for (line,) in rows]
 
     def has(self, file: int, name: str) -> bool:
         """Whether a function or a constant with this name is in this file"""
@@ -605,7 +644,7 @@ class _Files:
         )
 
 
-def search(path: Path, text: str, most: int = MOST_PLACES) -> Found:
+def search(path: Code, text: str, most: int = MOST_PLACES) -> Found:
     """The functions, or lines outside of them, that fit best to these names or words. A name is
     also found inside of longer ones, because generated code has some around it."""
     if not (wanted := _wanted(text)):
@@ -622,18 +661,19 @@ def search(path: Path, text: str, most: int = MOST_PLACES) -> Found:
         return found
 
 
-def _similar(db: sqlite3.Connection, word: str) -> list[str]:
+def _similar(db: Database, word: str) -> list[str]:
     """Names with the same words: "Aeb_State_en" for "AEB_Status" """
     words = names.words(word.replace("*", ""))
     if len(words) < 2:
         return []
-    query = "SELECT name FROM names WHERE " + " AND ".join(["instr(words, ?) > 0"] * len(words))
+    fitting = " AND ".join(["instr(words, ?) > 0"] * len(words))
+    query = f"SELECT DISTINCT name FROM names WHERE {fitting}"
     rows = db.execute(f"{query} ORDER BY length(name), name LIMIT ?",
                       (*(f" {w} " for w in words), MOST_SIMILAR))  # fmt: skip
     return [name for (name,) in rows]
 
 
-def _search(db: sqlite3.Connection, wanted: list[str], most: int) -> Found:
+def _search(db: Database, wanted: list[str], most: int) -> Found:
     patterns = [_pattern(w) for w in wanted]
     files = _Files(db)
     count = [0] * len(wanted)
@@ -729,7 +769,7 @@ class Setters:
     similar: list[str] = field(default_factory=list)
 
 
-def setters(path: Path, text: str, value: str = "", calls: bool = True) -> Setters:
+def setters(path: Code, text: str, value: str = "", calls: bool = True) -> Setters:
     """Every place that sets a name, such as "Fcw_State_en", or only those in one file: "State in
     Fcw/Fcw.c". `value`: a constant of the code or a number."""
     asked = re.fullmatch(r"\s*[`\"'“]*([A-Za-z_]\w*)[`\"'”]*(?:\s+in\s+(\S+))?\s*", text)
@@ -785,7 +825,7 @@ def _short(name: str) -> str:
     return name.rpartition("::")[2].lstrip("~")
 
 
-def _calls(db: sqlite3.Connection, names: list[str]) -> list[tuple[str, code_writes.Call]]:
+def _calls(db: Database, names: list[str]) -> list[tuple[str, code_writes.Call]]:
     """At most some for each function, those with conditions first"""
     left = set(names[:MOST_CALLED])
     found: dict[str, list[tuple[str, code_writes.Call]]] = {}
@@ -818,7 +858,7 @@ def _number(text: str) -> float | None:
     return float(int(m[1], 16)) if "x" in m[1].lower() else float(m[1])
 
 
-def _numbers(db: sqlite3.Connection, text: str, deep: int = 3) -> set[float] | None:
+def _numbers(db: Database, text: str, deep: int = 3) -> set[float] | None:
     """What a constant can be, by the build. None: it is no constant."""
     text = code_writes.plain(text)
     if not _CONSTANT.fullmatch(text):
@@ -833,7 +873,7 @@ def _numbers(db: sqlite3.Connection, text: str, deep: int = 3) -> set[float] | N
     return {n for v in {v for (v,) in rows} for n in _numbers(db, v, deep - 1) or ()}
 
 
-def _compare_values(db: sqlite3.Connection, rows: list[Setter], value: str) -> None:
+def _compare_values(db: Database, rows: list[Setter], value: str) -> None:
     wanted = code_writes.plain(value)
     numbers = _numbers(db, wanted)
     if numbers is None:
@@ -851,11 +891,10 @@ def _compare_values(db: sqlite3.Connection, rows: list[Setter], value: str) -> N
 # ---------------------------------------------------------------- reading
 
 
-def _file(db: sqlite3.Connection, name: str) -> tuple[int, str, str]:
+def _file(db: Database, name: str) -> tuple[int, str, str]:
     name = _clean(name)
-    row = db.execute("SELECT id, path, text FROM files WHERE path = ?", (name,)).fetchone()
-    if row:
-        return row
+    if row := db.execute("SELECT id, path FROM files WHERE path = ?", (name,)).fetchone():
+        return *row, db.in_file("text", "files", row[0]).fetchone()[0]
     # Without the folders, if there is only one with this name
     end = "/" + name.casefold()
     rows = db.execute("SELECT id, path FROM files WHERE lower(path) LIKE ?", (f"%{name.lower()}",))
@@ -863,10 +902,10 @@ def _file(db: sqlite3.Connection, name: str) -> tuple[int, str, str]:
     if len(fitting) != 1:
         some = f" Which one: {', '.join(p for _, p in fitting[:5])}?" if fitting else ""
         raise ServiceError(404, f"There is no file “{name}”.{some}")
-    return db.execute("SELECT id, path, text FROM files WHERE id = ?", fitting[0][:1]).fetchone()
+    return *fitting[0], db.in_file("text", "files", fitting[0][0]).fetchone()[0]
 
 
-def read(path: Path, what: str, letters: int) -> Passage:
+def read(path: Code, what: str, letters: int) -> Passage:
     """A function by its name, or the one around a place such as "Aeb/Aeb.c:120", with at most this
     many letters"""
     what = what.strip().strip("`\"'()“” ")
@@ -878,8 +917,8 @@ def read(path: Path, what: str, letters: int) -> Passage:
             function = _Files(db).function(file, line)
         else:
             rows = db.execute(
-                "SELECT file, name, start, stop, path FROM functions JOIN files ON id = file "
-                "WHERE name = ? OR name LIKE ? ORDER BY name = ? DESC, stop - start DESC",
+                "SELECT file, name, start, stop FROM functions WHERE name = ? OR name LIKE ? "
+                "ORDER BY name = ? DESC, stop - start DESC",
                 (what, f"%::{what}", what),
             ).fetchall()
             if not rows:
@@ -887,10 +926,10 @@ def read(path: Path, what: str, letters: int) -> Passage:
                     404, f"There is no function “{what[:100]}”. Search the code, or name a place, "
                          "such as Brake/Abs.c:120.",
                 )  # fmt: skip
-            file, *function, name = rows[0]
+            file, *function = rows[0]
             line = function[1]
-            others = [f"{p}:{start}" for *_, start, _, p in rows[1:6]]
-            _, name, text = _file(db, name)
+            others = [f"{db.path_of(f)}:{start}" for f, _, start, _ in rows[1:6]]
+            _, name, text = _file(db, db.path_of(file))
         every = text.split("\n")
         if line > len(every):
             raise ServiceError(404, f"{name} has only {len(every)} lines.")
@@ -928,25 +967,24 @@ def _around(lines: list[str], line: int, function, letters: int) -> tuple[int, i
     return first, last
 
 
-def _constants(
-    db: sqlite3.Connection, shown: set[str], file: int
-) -> Iterator[tuple[str, str, str]]:
+def _constants(db: Database, shown: set[str], file: int) -> Iterator[tuple[str, str, str]]:
     wanted, seen = sorted(shown), set()
     for i in range(0, len(wanted), 500):
         some = wanted[i : i + 500]
         # The one of the same file counts before those of others.
-        rows = db.execute(
-            "SELECT c.name, c.value, f.path, c.line FROM constants c JOIN files f ON f.id = c.file "
-            f"WHERE c.name IN ({','.join('?' * len(some))}) ORDER BY c.file = ? DESC, f.path",
-            (*some, file),
-        )
-        for name, value, path, line in rows:
+        found = db.execute(
+            "SELECT name, value, file, line FROM constants "
+            f"WHERE name IN ({','.join('?' * len(some))})", some,
+        ).fetchall()  # fmt: skip
+        paths = {f: db.path_of(f) for f in {f for _, _, f, _ in found}}
+        rows = sorted((f != file, paths[f], name, line, value) for name, value, f, line in found)
+        for _, path, name, line, value in rows:
             if (name, value) not in seen:  # two values: it depends on the build
                 seen.add((name, value))
                 yield name, value, f"{path}:{line}"
 
 
-def _callers(db: sqlite3.Connection, name: str) -> list[tuple[str, str]]:
+def _callers(db: Database, name: str) -> list[tuple[str, str]]:
     call = re.compile(rf"\b{re.escape(name)}\s*\(")
     files, found = _Files(db), []
     for file, path, text in db.execute(
@@ -1074,7 +1112,7 @@ def _uses(
     return list(found.values())
 
 
-def line_of(path: Path, name: str, line: int) -> str:
+def line_of(path: Code, name: str, line: int) -> str:
     with _open(path) as db:
         lines = _file(db, name)[2].split("\n")
     return lines[line - 1].strip()[:300] if 0 < line <= len(lines) else ""
