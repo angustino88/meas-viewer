@@ -471,6 +471,9 @@ export interface ProbeValue {
   sample_t_ns: number | null
   next_t_ns: number | null
 }
+/** Where another recording belongs, and the signals that say so. `fit`: 1 is the same shape. */
+export interface Aligned { status: 'ready'; offset_ns: number; signals: { a: string; b: string; fit: number }[] }
+
 export type ProbeResult =
   | { id: string; status: 'ready'; method: Method; p1: ProbeValue; p2: ProbeValue; delta: number | string | null }
   | NotReady
@@ -670,7 +673,7 @@ export interface Rule {
 }
 export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; logic?: LogicCheck[]; setters?: Setters | null; rule?: Rule | null }
 /** code.hidden: why this user cannot see it, or nothing */
-export interface Analysis extends AnalysisRow { tags: string[]; where: string; code: { id: string; project: string; version: string; hidden: string } | null; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }>; case: { id: string; title: string } | null; cause: number | null }
+export interface Analysis extends AnalysisRow { beside?: { letter: string; filename: string | null }[]; tags: string[]; where: string; code: { id: string; project: string; version: string; hidden: string } | null; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }>; case: { id: string; title: string } | null; cause: number | null }
 
 /** Answers of the assistant whose recording was deleted. */
 export interface KeptRow { id: string; question: string; filename: string; by: string; mine: boolean; created_at: string; outcome: Outcome; outdated: boolean; tags: string[]; summary: string }
@@ -700,7 +703,7 @@ export interface KnowledgeOverview {
   solved: number // answers that people have checked: a cause was right, or all were wrong
   named: number // in how many of them the assistant had named the cause
 }
-export interface AnalysisInput { question: string; where: string; code?: string; tags: string[]; signals: string[]; start_ns?: number; end_ns?: number }
+export interface AnalysisInput { question: string; where: string; code?: string; tags: string[]; signals: string[]; beside?: { id: string; letter: string; offset_ns: number }[]; start_ns?: number; end_ns?: number }
 export type Match =
   | { status: 'found'; how: 'same' | 'link'; signal: MatchedSignal }
   | { status: 'question'; suggestions: MatchedSignal[]; likely?: boolean }

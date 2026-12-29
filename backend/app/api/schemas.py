@@ -624,6 +624,12 @@ class SignalQuery(BaseModel):
     max_points: int = Field(default=2000, ge=10)
 
 
+class AlignmentIn(BaseModel):
+    other_id: str = Field(pattern="^[0-9a-f]{32}$")
+    # Signals of this and of the other recording that show the same, although their names differ
+    pairs: list[tuple[str, str]] = Field(default=[], max_length=8)
+
+
 class ProbeQuery(BaseModel):
     signal_ids: list[str] = Field(min_length=1, max_length=500)
     p1_ns: int
@@ -1326,7 +1332,21 @@ class CodeName(BaseModel):
     within: str  # the function or the file where it has this meaning, or nothing: everywhere
 
 
+class BesideIn(BaseModel):
+    """Another file in the same window"""
+
+    id: str = Field(pattern="^[0-9a-f]{32}$")
+    letter: Literal["B", "C", "D"]
+    offset_ns: int = Field(ge=-(2**62), le=2**62)  # when it begins in the open recording
+
+
+class BesideOut(BaseModel):
+    letter: str
+    filename: str | None  # None: deleted, or this user cannot open it any more
+
+
 class AnalysisIn(BaseModel):
+    beside: list[BesideIn] = Field(default=[], max_length=3)
     where: AiWhere = ""
     code: str | None = Field(default=None, max_length=32)  # source code that the AI may read
     tags: KnowledgeTags = []  # only entries of the knowledge with all of them, or with none
@@ -1411,6 +1431,7 @@ class AnalysisCode(BaseModel):
 
 
 class AnalysisOut(AnalysisRow):
+    beside: list[BesideOut] = []  # files that were in the window with this one, and could be read
     tags: list[str]  # of the knowledge that was used, empty: all
     where: str  # the messages and channels that the AI was allowed to see, empty: all
     code: AnalysisCode | None  # the source code that the AI could read

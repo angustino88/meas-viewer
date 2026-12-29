@@ -123,6 +123,23 @@ const ALWAYS = {
     offers: [], open: ['Both sensors never failed together in this drive, so this case was not tested.'], logic: 'E3',
   },
 }
+/** A question about a bus log and a file from inside a control unit, in one window */
+const BOTH_FILES = {
+  steps: [
+    () => ({ action: 'compare_files', why: 'Which signals are in both files, and are they the same?' }),
+    () => ({ action: 'find_signals', text: 'AEB decel request status', why: 'What belongs to the request to brake, on the bus and inside?' }),
+    (S) => ({ action: 'statistics', signals: [S('AEB_DecelRequest'), S('Aeb_DecelRequest_f32')], start_s: 59, end_s: 63, why: 'How hard does each of them ask the car to brake?' }),
+    () => ({ action: 'finish', why: 'The results answer the question.' }),
+  ],
+  report: {
+    summary: 'The speed and the states are the same in both files. The request to brake is not: inside the control unit, the AEB asks for -9 m/s² from 59.9 s on, but only -8.5 m/s² is sent on the bus.',
+    causes: [
+      { title: 'The request is limited before it is sent', likelihood: 'medium', why: 'The value inside is right until then, and the one on the bus stays at -8.5 m/s² the whole time. A limit in the software or in the DBC file would look like this.', evidence: ['E1', 'E3'] },
+    ],
+    advice: [{ kind: 'test', text: 'Record the variable that is written into the message with XCP too.', why: 'It shows whether the value is changed in the software or when it is sent.', evidence: ['E3'] }],
+    offers: [], open: ['Which of both values the requirement asks for.'],
+  },
+}
 /** A question that the knowledge cannot answer, for the list of open questions. */
 const UNKNOWN = {
   steps: [{ action: 'search_knowledge', text: 'steering wheel vibration', why: 'Has the team seen this before?' }, { action: 'finish', why: 'The knowledge has nothing about it.' }],
@@ -149,6 +166,7 @@ function assistant(question, reporting) {
   if (question.split('\n')[1].includes('vibrate')) return reporting ? UNKNOWN.report : UNKNOWN.steps[question.match(/^E\d+: /gm)?.length ?? 0]
   const known = question.match(/^Signals so far: (.*)$/m)?.[1] ?? ''
   const S = (name) => known.match(new RegExp(`(S\\d+) ${name}\\b`))?.[1] ?? name
+  if (question.split('\n')[1].includes('both files')) return reporting ? BOTH_FILES.report : BOTH_FILES.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (question.split('\n')[1].includes('Which place')) return reporting ? WHICH_PLACE.report : WHICH_PLACE.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (question.split('\n')[1].includes('ever report')) return reporting ? ALWAYS.report : ALWAYS.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (question.split('\n')[1].includes('FCW')) return reporting ? IN_CODE.report : IN_CODE.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)

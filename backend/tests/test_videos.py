@@ -107,6 +107,17 @@ def test_a_waiting_video_goes_to_a_recording_with_a_new_name(client, space, samp
     assert state_of(client, mid)["video"]["id"] == vid
 
 
+def test_of_two_files_of_a_drive_the_bus_log_gets_the_video(client, space, samples, avi):
+    log = send(client, "drive.asc", (samples / "sample.asc").read_bytes(), workspace_id=space)
+    status(client, log, "READY")
+    ecu = send(client, "drive.mf4", (samples / "sample.mf4").read_bytes(), workspace_id=space)
+    status(client, ecu, "READY")
+    vid = send(client, "drive.avi", avi, workspace_id=space)
+    status(client, vid, "GONE")
+    assert state_of(client, log)["video"]["id"] == vid
+    assert state_of(client, ecu)["video"] is None
+
+
 def test_a_waiting_video_can_be_given_to_a_recording(client, space, samples, avi):
     mid = send(client, "one.asc", (samples / "sample.asc").read_bytes(), workspace_id=space)
     status(client, mid, "READY")

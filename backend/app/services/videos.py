@@ -16,7 +16,7 @@ from app.core.db import session_scope
 from app.domain.models import Job, Measurement, Status, Video, new_id
 from app.parsers import video
 from app.parsers.video import VideoError
-from app.processing.ingest import Report
+from app.processing.ingest import Report, is_bus_log
 from app.services import jobs
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
@@ -50,7 +50,8 @@ def find_recording(s: Session, v: Measurement) -> Measurement | None:
     found = s.scalars(select(Measurement).where(Measurement.id.in_(ids))).all()
 
     def fits(m: Measurement):
-        return m.video is None, m.folder_id == v.folder_id, m.created_at
+        # Of a bus log and an MF4 file with this name, the log is the one that is opened first
+        return m.video is None, m.folder_id == v.folder_id, is_bus_log(m.format), m.created_at
 
     return max(found, key=fits, default=None)
 

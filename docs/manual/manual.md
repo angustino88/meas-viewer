@@ -17,6 +17,8 @@ You need a current browser, such as Edge, Chrome or Firefox, and your company ac
 | See your first curves in five minutes | [First steps](#first-steps) |
 | Upload, sort and share recordings | [Recordings and workspaces](#recordings) |
 | Watch the video of a recording | [Watch the video](#watch) |
+| Analyze a bus log and the file of a control unit together | [Bus log and measurement file together](#two-files) |
+| Move a file in time until it fits to another one | [Match the time of two files](#move) |
 | Zoom, measure and compare signals | [The graph](#graph), [Values of a signal](#values), [Several recordings](#several) |
 | Find something | [Computed signals](#computed), [Events](#events) |
 | Keep a view, or give results to others | [Keep and share your work](#keep) |
@@ -658,12 +660,41 @@ The button with the numbers, for example **3 / 10**, says that the third of ten 
 - Up to 20 files can be open. When you open more, the oldest tabs close.
 - Each window of the browser has its own tabs.
 
+## Bus log and measurement file together {#two-files}
+
+Often one drive has two files: a bus log (BLF or ASC), and a measurement file (MF4) with the signals from inside a control unit. Open both in one window. Then the signals of both are on one time axis, and the [assistant](#assistant) reads both.
+
+1. Tick both files in the list.
+2. Click **Open in one window**.
+
+![Both files are ticked. The small button in a row does the same with one click](two-files-list.png)
+
+When both files have the same name, such as `city.blf` and `city.mf4`, it is one click: **Open with city.mf4** next to the name.
+
+The bus log is A, and the measurement file is B. Click A or B above the list of signals to see the signals of this file, and draw what you need. Put a signal of each file into the same lane to compare them.
+
+![The request to brake on the bus (A) and inside the control unit (B)](two-files.png)
+
+**The files stay as they are.** Nothing is merged, and you can still open each file alone. When you open the log again, the other file is there too. The cross next to its name takes it out of the window.
+
+**The time.** Meadas puts the measurement file at the right place by itself. It uses the start times of both files, or, when they do not help, the signals that are in both. Is it not right? Click B, then **Automatic** or **By hand**, see [Match the time of two files](#move).
+
+**Ask the assistant.** Open **Assistant** and ask your question. It finds signals in both files, and it can compare them: does the control unit say the same as the bus, how late is the bus, and where are they different? For example, ask “Do both files say the same, and what is the reason for a difference?”. The answer says which files it could read.
+
+![The assistant has compared both files](two-files-answer.png)
+
+::: note
+**Trace**, **Bus health**, **Diagnostics**, **Events** and the other panels below the graph show only file A. This is why the bus log is A. For the panels of the other file, open it alone. The [automatic checks](#checks) look at each file by itself.
+:::
+
+You can open up to four files in one window. The assistant reads only files that are in the same workspace.
+
 ## Compare in one graph {#compare}
 
 **Compare**, or `Shift` `A`, draws the signals of up to three other recordings into the same lanes. The open recording is A, the others are B, C and D. MF4 files and bus logs can be mixed.
 
 1. Click **Compare**.
-2. Click the recording that you want to add. With the tick at **Draw the signals of the graph from it too**, its signals with the same names are drawn at once.
+2. Click the recording that you want to add. When both were recorded at the same time, it is put at the right place in time. With the tick at **Draw the signals of the graph from it too**, its signals with the same names are drawn at once.
 
 ![The window to choose a recording. Its last line leads to the tabs](compare-window.png)
 
@@ -671,16 +702,33 @@ Do you want to see one file at a time, and switch between them? Click **Open as 
 
 ![The speed and acceleration of two drives in the same lanes](comparison.png)
 
-Click a recording above the list of signals to move it in time:
+Events, table, histogram, spectrum, XY plot and trace always show only the open recording.
+
+## Match the time of two files {#move}
+
+Every device has its own clock. One file begins at 0 s, another one at 5000 s, and some have the real date and time. So the same event can be at different times in two files. Move B until both fit. The files are not changed.
+
+1. Click B above the list of signals.
+2. Click **Automatic**.
+
+![Automatic has found the place where the signals of both files fit](move-recording.png)
+
+**Automatic** compares signals that have the same name in both files, such as the speed. It does not matter where the clocks begin, and which units the signals have. Below the buttons you see which signals fit, and how well. **Move back** puts B where it was before.
+
+When Meadas says that nothing fits, the names are often different. Draw a signal of A and one of B that show the same in one lane, and click **Automatic** again.
+
+To do it yourself, click **By hand**, then drag the curves of B sideways in the graph with the left mouse button. `Esc` stops a drag. Another click on **By hand**, or `Esc` again, ends it, and the left button zooms as before.
 
 | Move B | How |
 |---|---|
+| Until the signals fit | **Automatic** |
+| With the mouse | **By hand**, then drag the curves |
 | By some seconds | Type the number, or use the arrow keys in the field |
-| To the same start | **Same start** |
-| To where it was in reality | **Real time**, from the start times in the files |
+| To the same start | **Same start**. The first samples of both files are at the same time then |
+| To where it was in reality | **Real time**, from the start times in the files. For a bus log and a measurement file, Meadas finds the time zone if only one fits |
 | Until an event matches | Put P1 on the event in A and P2 on the same event in B, then click **P2 to P1** |
 
-Events, table, histogram, spectrum, XY plot and trace always show only the open recording.
+Meadas remembers the place, and the assistant uses it too. Only B, C and D can be moved, because all times are those of A.
 
 # Keep and share your work {#keep}
 
@@ -1827,6 +1875,7 @@ It chooses from these steps, at most 12 for a question:
 - search events, and read the values of other signals during them
 - calculate with signals, and compare one with another: when is a wheel 8 km/h slower than the car?
 - search for the same in up to 10 other recordings of the workspace
+- with [several files in the window](#two-files): find signals in all of them, and compare whether two files say the same, also with other units and with a delay
 - read **Bus health** and the trouble codes of **Diagnostics**
 - with [source code](#assistant-code): search the code, read functions, check their conditions with the recording, find out which of several places has set a state, and compare it with an older version. A question can then have 16 steps
 
@@ -2333,7 +2382,7 @@ Meadas has recordings to try everything. They are invented, so you can use them 
 
 Nobody can change, move or delete the examples, not even an administrator. They have no date in **Deleted on**, and do not count for your storage. To change something, for example to add bookmarks, download a recording with the arrow in its row and upload it to your own workspace.
 
-The first six recordings have a video. It shows the same drive through the windscreen:
+The drives with a BLF file have a video. It shows the same drive through the windscreen:
 
 1. Open the recording and press `Shift` `P`. The car is on the left, and the video on the right.
 2. Move P1 to one of the times below, or click the play button.
@@ -2344,6 +2393,7 @@ The videos are made by a computer. They show no real places and no real people.
 |---|---|
 | `vehicle.blf` | Hard stop for a pedestrian, and a wheel locks (65 to 68). Parking backwards, while a car crosses behind (77 to 87) |
 | `city.blf` | A child runs onto the road, and the car brakes by itself (59 to 62). Red light and green arrow (28 to 35). Electric car |
+| `city.mf4` | The same drive from inside the control unit of the driver assistance. Click **Open with city.mf4** next to `city.blf`. At 60, the software asks for -9 m/s², but the bus says -8.5 |
 | `motorway.blf` | A car cuts in (37). A car in the blind spot (11). End of a traffic jam (60) |
 | `country_road.blf` | Overtaking (28). Fog (38 to 48). Deer on the road (54). Low sun (86 to 93). A train crosses (114). Faults of the camera and the radar (40 to 66) |
 | `roadworks.blf` | The car steers around a lost box (57 to 60). Leaves the lane (46). A car behind brakes late (94) |

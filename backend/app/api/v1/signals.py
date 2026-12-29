@@ -8,11 +8,18 @@ from sqlalchemy.orm import joinedload
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
 from app.api.reads import Read, shared
-from app.api.schemas import EventQuery, ProbeQuery, SignalQuery, StatisticsQuery, StepQuery
+from app.api.schemas import (
+    AlignmentIn,
+    EventQuery,
+    ProbeQuery,
+    SignalQuery,
+    StatisticsQuery,
+    StepQuery,
+)
 from app.core.config import get_settings
 from app.domain.models import ChannelGroup, Signal
 from app.query import series, unpacked
-from app.services import conversion, event_search, roles
+from app.services import alignment, conversion, event_search, roles
 
 router = APIRouter(prefix="/measurements/{measurement_id}", tags=["signals"])
 MAX_EVENTS = 5000  # in one answer
@@ -131,6 +138,49 @@ def _views(
     result = list(result.values())
     pending = any(r["status"] == "pending" for r in result)
     return _json({"duration_ns": duration_ns, "signals": result}, 202 if pending else 200)
+
+
+@router.get("/begin")
+def begin(measurement_id: str, s: Db, user: CurrentUser, storage: Storage) -> Response:
+    """When the first sample is. Not every file counts its time from 0."""
+    at = alignment.begin(s, storage, ready_measurement(s, measurement_id, user))
+    return _json({"status": "pending" if at is None else "ready", "begin_ns": at})
+
+
+@router.post("/alignment")
+@shared
+def align(
+    measurement_id: str, body: AlignmentIn, s: Db, user: CurrentUser, storage: Storage
+) -> Response | Read:
+    """By how much another recording of the same drive has to be moved, so that the signals that are
+    in both fit. The clocks of both files can begin anywhere."""
+    m = ready_measurement(s, measurement_id, user)
+    other = ready_measurement(s, body.other_id, user)
+    if other.id == m.id:
+        raise HTTPException(400, "These are not two recordings.")
+    here = {x.id: x for x in _signals(s, m.id, [a for a, _ in body.pairs])}
+    there = {x.id: x for x in _signals(s, other.id, [b for _, b in body.pairs])}
+    drawn = [(here[a], there[b]) for a, b in dict.fromkeys(body.pairs)]
+    pairs = alignment.pairs_of(s, m, other, drawn)
+    if not pairs:
+        raise HTTPException(
+            409,
+            "No signal has the same name in both files. Draw a signal of each file that show the "
+            "same in one lane and try again, or move the recording by hand.",
+        )
+    signals = [x for pair in pairs for x in pair]
+    conversion.request(s, signals)
+    if any(conversion.state_of(x) == "pending" for x in signals):
+        return _json({"status": "pending"}, 202)
+    pairs = [p for p in pairs if all(x.file is not None and x.kind == "numeric" for x in p)]
+    if not pairs:
+        raise HTTPException(409, "The signals that are in both files could not be read.")
+    samples = sum(x.group.sample_count for pair in pairs for x in pair)
+    return Read(
+        ("alignment", *(f for pair in pairs for x in pair for f in _facts(x))),
+        min(samples, alignment.MOST_SAMPLES) * 40 + 100_000_000,
+        lambda: _json(alignment.find(storage, pairs)),
+    )
 
 
 def _probe_out(p: series.Probe, x: Signal) -> dict:

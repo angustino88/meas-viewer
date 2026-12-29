@@ -40,6 +40,12 @@ def _row(a: Analysis, user: User) -> dict:
     }
 
 
+def _beside(s: Db, m: Measurement, a: Analysis, user: User) -> list[dict]:
+    given = a.context.get("beside", [])
+    there = {x.letter: x.m.filename for x in agent.beside(s, user, m, given)}
+    return [{"letter": x["letter"], "filename": there.get(x["letter"])} for x in given]
+
+
 def _whole(s: Db, m: Measurement, a: Analysis, user: User) -> dict:
     steps, result, code = a.steps, a.result, a.context.get("code")
     if why := source_code.hidden(s, user, a):
@@ -50,6 +56,7 @@ def _whole(s: Db, m: Measurement, a: Analysis, user: User) -> dict:
         "tags": a.context.get("tags", []),
         "where": a.context.get("where", "").strip(),
         "error": a.error,
+        "beside": _beside(s, m, a, user),
         "code": code and {**code, "hidden": why},
         "steps": steps,
         "most_steps": agent.most_steps(a),
@@ -73,7 +80,7 @@ def ask(measurement_id: str, body: AnalysisIn, s: Db, user: CurrentUser) -> Anal
     m = ready_measurement(s, measurement_id, user)
     a = agent.start(
         s, user, m, body.question, body.where, body.tags, body.signals, body.start_ns, body.end_ns,
-        body.code,
+        body.code, agent.beside(s, user, m, [x.model_dump() for x in body.beside]),
     )  # fmt: skip
     s.commit()
     return AnalysisOut(**_whole(s, m, a, user))

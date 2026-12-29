@@ -10,7 +10,7 @@ import { useAiWhere } from '../analysis/ai'
 import { showBookmark } from '../analysis/bookmarks'
 import { OPERATORS, toQuery, useEvents } from '../analysis/events'
 import { aliasOf } from '../analysis/formula'
-import { signalsOf } from '../workspace/compare'
+import { comparedSources, signalsOf } from '../workspace/compare'
 import { type FormulaDraft, useLayout } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
 import { openWith } from '../workspace/session'
@@ -97,15 +97,16 @@ export function useAssistantSteps(measurementId: string, enabled: boolean) {
   }, [measurementId, running, enabled])
 }
 
-/** What the user looks at: the signals of this recording in the graph, and the time, if only a part is shown. */
-export function lookingAt(): Pick<AnalysisInput, 'signals' | 'start_ns' | 'end_ns'> {
-  const { signals, view, full } = useWorkspace.getState()
-  const ids = Object.values(signals).filter((x) => !x.recording).map((x) => x.id).slice(0, 500)
-  if (!view || !full) return { signals: ids }
+/** What the user looks at: the signals in the graph, the other files of the window, and the time, if only a part is shown. */
+export function lookingAt(): Pick<AnalysisInput, 'signals' | 'beside' | 'start_ns' | 'end_ns'> {
+  const { signals, view, full, compared } = useWorkspace.getState()
+  const ids = Object.keys(signals).slice(0, 500)
+  const beside = compared.length > 0 && { beside: compared.map(({ id, letter, offset }) => ({ id, letter, offset_ns: Math.round(offset) })) }
+  if (!view || !full) return { signals: ids, ...beside }
   const start = Math.max(Math.round(view.start), 0)
   const end = Math.min(Math.round(view.end), Math.round(full.end))
   const part = end > start && end - start < (full.end - full.start) * 0.99
-  return { signals: ids, ...(part && { start_ns: start, end_ns: end }) }
+  return { signals: ids, ...beside, ...(part && { start_ns: start, end_ns: end }) }
 }
 
 export async function askAssistant(measurementId: string, workspace: string | null, question: string, code?: string) {
@@ -135,10 +136,18 @@ export function readable({ title, formula, unit, inputs }: Extract<Offer, { kind
   return { name: aliasOf(title).slice(0, 60), unit, formula: formula.replace(/(?<![\w.])[A-Za-z_]\w*/g, (word) => (Object.hasOwn(names, word) ? names[word]! : word)), inputs: chosen }
 }
 
+/** A signal of another file in the window */
+function besideOf(id: string) {
+  for (const { recording, groups } of comparedSources()) {
+    const found = signalsOf(groups).get(id)
+    if (found) return { ...found, recording }
+  }
+}
+
 /** What an offer does, for people to read before they click. */
 export function offerText(offer: Offer, groups: Group[]): string {
   const known = signalsOf(groups)
-  const nameOf = (id: string) => known.get(id)?.signal.name ?? 'a signal that is not there any more'
+  const nameOf = (id: string) => (known.get(id) ?? besideOf(id))?.signal.name ?? 'a signal that is not there any more'
   switch (offer.kind) {
     case 'signals': return offer.signals.map(nameOf).join(', ') + (offer.start_ns !== undefined && offer.end_ns !== undefined ? `, ${timeOf({ start: offer.start_ns, end: offer.end_ns })}` : '')
     case 'events': {
@@ -157,7 +166,7 @@ export const OFFERS: Record<Offer['kind'], string> = { signals: 'Show in graph',
 /** Puts signals into the graph. */
 export function draw(ids: string[], groups: Group[]) {
   const known = signalsOf(groups)
-  useWorkspace.getState().addMany(ids.flatMap((id) => known.get(id) ?? []))
+  useWorkspace.getState().addMany(ids.flatMap((id) => known.get(id) ?? besideOf(id) ?? []))
 }
 /** Puts P1 on a time, or P1 and P2 around it. */
 export const goTo = (range: { start_ns: number; end_ns: number }) => showBookmark({ ...range, id: '', text: '', updated_at: '' })

@@ -200,10 +200,11 @@ def _signals(s: Session, m: Measurement, a: Analysis) -> list[dict]:
         ids |= dict.fromkeys([*x.get("signals", ()), *x.get("inputs", {}).values()])
     ids |= dict.fromkeys(searched)
     order = {i: n for n, i in enumerate(ids)}
+    files = [m.id, *(x["id"] for x in a.context.get("beside", ()))]
     rows = s.scalars(
         select(Signal)
         .join(ChannelGroup)
-        .where(ChannelGroup.measurement_id == m.id, Signal.id.in_(order))
+        .where(ChannelGroup.measurement_id.in_(files), Signal.id.in_(order))
         .options(joinedload(Signal.group))
     )
     return [

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from app import samples_car, samples_functions, samples_sensors, samples_video
+from app import samples_car, samples_ecu, samples_functions, samples_sensors, samples_video
 from app.samples import (
     BUMPER,
     CAMERA,
@@ -914,6 +914,7 @@ PARKING = Scenario(
     car=samples_car.PARKING,
 )  # fmt: skip
 
+WITH_ECU = ("city",)  # there is also a file from inside the control unit
 SCENARIOS = {
     "motorway": MOTORWAY,
     "city": CITY,
@@ -956,6 +957,8 @@ def write_scenario(path: Path, plan: Scenario) -> None:
 def _write_both(folder: Path, name: str) -> None:
     plan = SCENARIOS[name]
     write_scenario(folder / f"{name}.blf", plan)
+    if name in WITH_ECU:
+        samples_ecu.write_ecu(folder / f"{name}.mf4", Trip(plan))
     samples_video.write_video(folder / f"{name}.mp4", scene(name, Trip(plan)))
 
 

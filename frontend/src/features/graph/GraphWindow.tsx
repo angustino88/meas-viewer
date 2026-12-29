@@ -16,6 +16,7 @@ import { Lane } from './Lane'
 import { DRAG_TYPE } from './LegendRow'
 import { Overview } from './Overview'
 import { Player } from './Player'
+import { useMoveByHand } from './moveByHand'
 import { usePan } from './pan'
 import { ProbeLayer } from './ProbeLayer'
 import { SampleTip } from './SampleTip'
@@ -90,6 +91,7 @@ export function GraphWindow({ measurementId, canLog, needsDbc, mine }: { measure
   useNavigation(lanes, left, plot)
   useAreaZoom(lanes, left, plot)
   usePan(lanes, plot)
+  useMoveByHand(lanes, plot)
 
   function onDrop(e: DragEvent, paneId: string | null) {
     const data = e.dataTransfer.getData(DRAG_TYPE)

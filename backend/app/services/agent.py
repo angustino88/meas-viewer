@@ -33,6 +33,7 @@ from app.domain.models import (
     KnowledgeKind,
     Measurement,
     Signal,
+    Status,
     User,
     utcnow,
 )
@@ -49,6 +50,7 @@ from app.services import (
 )
 from app.services.agent_tools import (
     FUNCTION_NAMES,
+    Beside,
     CodeCheck,
     Condition,
     Result,
@@ -85,6 +87,7 @@ ACTIONS = {
     "what_changed": "What changed",
     "find_events": "Search events",
     "other_recordings": "Search other recordings",
+    "compare_files": "Compare the files",
     "bus_findings": "Bus health",
     "trouble_codes": "Trouble codes",
     "find_in_code": "Search the code",
@@ -97,6 +100,7 @@ ACTIONS = {
     "finish": "Write the report",
 }
 _OF_CODE = source_code.STEPS
+_OF_FILES = ("compare_files",)  # only when several files are in the window
 AREAS = ("software", "calibration", "vehicle", "bus", "design")  # where a cause is
 
 
@@ -117,12 +121,15 @@ Match = Annotated[str, BeforeValidator(lambda x: "any" if x == "any" else "all")
                   Field(json_schema_extra={"enum": ["all", "any"]})]  # fmt: skip
 
 
+def _choices(*without: Iterable[str]) -> Any:
+    names = [x for x in ACTIONS if not any(x in some for some in without)]
+    return Field(json_schema_extra={"enum": names})
+
+
 class _Action(ai.Answer):
     notes: Text = ""  # first, so that it thinks before it chooses
     why: Text = ""
-    action: Annotated[
-        Text, Field(json_schema_extra={"enum": [x for x in ACTIONS if x not in _OF_CODE]})
-    ]
+    action: Annotated[Text, _choices(_OF_CODE, _OF_FILES)]
     text: Text = ""
     signals: Texts = []
     conditions: Conditions = []
@@ -138,9 +145,17 @@ Checks = Annotated[list[CodeCheck], BeforeValidator(_list)]
 class _CodeAction(_Action):
     """With source code. Without it, the AI is not told of these fields."""
 
-    action: Annotated[Text, Field(json_schema_extra={"enum": list(ACTIONS)})]
+    action: Annotated[Text, _choices(_OF_FILES)]
     checks: Checks = []
     value: Text = ""
+
+
+class _FilesAction(_Action):
+    action: Annotated[Text, _choices(_OF_CODE)]
+
+
+class _FilesCodeAction(_CodeAction):
+    action: Annotated[Text, _choices()]
 
 
 class _Cause(ai.Answer):
@@ -355,6 +370,27 @@ only as sure when it is the only one that is left.
 - What check_logic, who_set or check_rule could not calculate goes into `advice` as a "test": say \
 which variable to record."""
 
+_FILES = """
+
+Several files are in the window, on one time axis: the open recording is A, and signals with [B], \
+[C] or [D] come from the other ones. All times are those of A. One more action:
+- compare_files: whether two files say the same, with units and delays taken into account. \
+`signals` with two signals of different files, which can have other names, or leave it empty to \
+compare all signals that have the same name in A and in another file. Then `text` can say which \
+ones.
+How to work with a bus log and a measurement file of the same drive, which is often from inside a \
+control unit:
+- Use both. The bus shows what the control unit was told and what it has said, and the signals \
+from inside show what it has made of it. Follow the problem from one to the other: was the input \
+on the bus wrong, was it calculated wrong inside, or was a right result sent wrong or late?
+- Find signals of both for the topic, and use compare_files for those that must be the same.
+- A short delay on the bus is normal. If many signals are apart by the same time, the files are \
+not aligned exactly. That is no fault of the vehicle: say it, and do not read an order of events \
+from such short times.
+- If the files are of different drives, differences are normal. Then look for the one that \
+explains the question.
+- In the report, say for each important signal which file it is from."""
+
 
 # ---------------------------------------------------------------- questions
 
@@ -370,6 +406,7 @@ def start(
     start_ns: int | None,
     end_ns: int | None,
     code: str | None = None,
+    beside: list[Beside] | None = None,
 ) -> Analysis:
     if not ai.available():
         raise ServiceError(404, "No AI is set up on this server.")
@@ -378,8 +415,14 @@ def start(
     count = select(func.count()).where(Analysis.measurement_id == m.id, Analysis.test_id.is_(None))
     if s.scalar(count) >= MOST:
         raise ServiceError(409, f"A recording can have {MOST} analyses. Delete one first.")
-    _check_where(s, m, where)
+    beside = beside or []
+    ids = [m.id, *(x.m.id for x in beside)]
+    _check_where(s, ids, where)
     context = {"where": where, "tags": clean_tags(tags), "start_ns": start_ns, "end_ns": end_ns}
+    if beside:
+        context["beside"] = [
+            {"id": x.m.id, "letter": x.letter, "offset_ns": x.offset_ns} for x in beside
+        ]
     if code:
         x = source_code.for_ai(s, user, code)
         if not source_code.is_in(s, x, [m.workspace_id]):
@@ -398,7 +441,7 @@ def start(
     rows = s.scalars(
         select(Signal)
         .join(ChannelGroup)
-        .where(ChannelGroup.measurement_id == m.id, Signal.id.in_(shown), Signal.kind == "numeric")
+        .where(ChannelGroup.measurement_id.in_(ids), Signal.id.in_(shown), Signal.kind == "numeric")
         .options(joinedload(Signal.group))
     )
     there = {x.id for x in rows if may_see(x.group.name, x.group.source, x.origin)}
@@ -409,13 +452,30 @@ def start(
     return a
 
 
-def _check_where(s: Session, m: Measurement, where: str) -> None:
+def beside(s: Session, user: User, m: Measurement, given: Iterable[dict]) -> list[Beside]:
+    """The other files of the window that the AI may read. Only of the same workspace, because
+    everybody who can open it can read the answer."""
+    access, found = Access(s, user), []
+    for x in given:
+        other = s.get(Measurement, x["id"])
+        if (
+            other
+            and other.id != m.id
+            and other.status == Status.READY
+            and other.workspace_id == m.workspace_id
+            and access.can_open(other)
+        ):
+            found.append(Beside(x["letter"], other, x["offset_ns"]))
+    return found
+
+
+def _check_where(s: Session, ids: list[str], where: str) -> None:
     """It is kept for all recordings, so it is often from another one. Then the AI would find
     nothing in all of its steps."""
     may_see = agent_tools.ai_signals.allowed(where)
     groups = s.execute(
         select(ChannelGroup.name, ChannelGroup.source)
-        .where(ChannelGroup.measurement_id == m.id, ChannelGroup.sample_count > 0)
+        .where(ChannelGroup.measurement_id.in_(ids), ChannelGroup.sample_count > 0)
         .distinct()
     ).all()
     if not groups or any(may_see(*x) for x in groups):
@@ -423,14 +483,14 @@ def _check_where(s: Session, m: Measurement, where: str) -> None:
     origins = s.execute(
         select(ChannelGroup.name, ChannelGroup.source, Signal.origin)
         .join(Signal)
-        .where(ChannelGroup.measurement_id == m.id, Signal.origin != "")
+        .where(ChannelGroup.measurement_id.in_(ids), Signal.origin != "")
         .where(ChannelGroup.sample_count > 0)
         .distinct()
     )
     if any(may_see(*x) for x in origins):
         return
     # A question about a bus without a DBC file needs no signals.
-    of = FrameIdSummary.measurement_id == m.id
+    of = FrameIdSummary.measurement_id.in_(ids)
     channels = s.scalars(select(FrameIdSummary.can_channel).where(of).distinct())
     if not any(may_see("", buses.channel_name(x)) for x in channels):
         raise ServiceError(
@@ -555,6 +615,7 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
     chosen = a.context.get("code")
     code = source_code.for_ai(s, user, chosen["id"]) if chosen else None
     path = storage.code_path(code.id) if code else None
+    others = beside(s, user, m, a.context.get("beside", ()))
 
     def tools(memo: dict) -> Tools:
         tags = a.context.get("tags", ())
@@ -562,7 +623,7 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         listed = {" ".join(x["asked"]["text"].split()) for x in steps
                   if x["action"] == "where_set" and x.get("places")}  # fmt: skip
         return Tools(s, m, storage, place, where, known, memo, tags, testing, path, read, listed,
-                     code)  # fmt: skip
+                     code, others)  # fmt: skip
 
     asker = ai.asker(user, "assistant")
     if not steps or steps[-1]["state"] != "waiting":
@@ -572,11 +633,8 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         action = None
         if left > 0 and sum(x.get("repeated", False) for x in steps) < MOST_REPEATED:
             question = f"{about}\n\n{_told(steps)}\n\nActions left before the report: {left}"
-            action = (
-                ask_twice(_WORK_CODE, question, _CodeAction, asker)
-                if code
-                else ask_twice(_WORK, question, _Action, asker)
-            )
+            rules, answer = _to_choose(bool(code), bool(others))
+            action = ask_twice(rules, question, answer, asker)
         if action is None or action.action == "finish":
             question = f"{about}\n\n{_told(steps)}"
             report = (
@@ -599,6 +657,14 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         s.rollback()
     _save(s, analysis_id, steps=steps, signals=known)
     return step["state"] == "waiting"
+
+
+def _to_choose(code: bool, files: bool) -> tuple[str, type[_Action]]:
+    """Nobody is told of actions that are not possible."""
+    rules = _WORK_CODE if code else _WORK
+    if files:
+        return rules + _FILES, _FilesCodeAction if code else _FilesAction
+    return rules, _CodeAction if code else _Action
 
 
 def most_steps(a: Analysis) -> int:
@@ -681,6 +747,8 @@ def _run(x: _CodeAction, tools: Tools) -> Result:
             return tools.find_events(x.conditions, x.match, least, x.signals)
         case "other_recordings":
             return tools.other_recordings(x.conditions, x.match, least)
+        case "compare_files":
+            return tools.compare_files(x.signals, x.text)
         case "bus_findings":
             return tools.bus_findings()
         case "trouble_codes":
@@ -739,7 +807,7 @@ def _detail(x: _CodeAction, tools: Tools) -> str:
         )
     if x.signals:
         parts.append(", ".join(map(name, x.signals)))
-    if x.action == "what_changed" and x.text.strip():
+    if x.action in ("what_changed", "compare_files") and x.text.strip():
         parts.append(x.text.strip())
     if x.action in ("statistics", "state_changes", "what_changed") and (
         x.start_s is not None or x.end_s is not None
@@ -753,7 +821,7 @@ def _detail(x: _CodeAction, tools: Tools) -> str:
 
 
 def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
-    count, groups, _ = tools.signal_counts
+    count, groups, _ = tools.counts([m.id])
     lines = [
         f"Question of the user:\n{a.question}",
         "",
@@ -761,6 +829,7 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
         f"{count} signals in {groups} groups or messages"
         + (f", {m.frame_count} frames of a bus." if m.frame_count else ", no frames of a bus."),
     ]
+    lines += [_about_file(x, tools) for x in tools.beside.values()]
     if m.frame_count and not count:
         lines.append("No DBC or ARXML file is attached, so there are no signals.")
     if hidden := tools.hidden():
@@ -774,7 +843,7 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
     if None not in view:
         lines.append(f"The user looks at the time from {seconds(view[0])} to {seconds(view[1])}.")
     at_first = [i for n, i in a.signals.items() if int(n[1:]) <= MOST_SHOWN] if a.signals else []
-    shown = _signals(s, m, at_first)
+    shown = _signals(s, tools.ids, at_first)
     if shown and not a.steps:
         lines.append(f"Signals in the graph of the user: {', '.join(map(tools.named, shown))}")
     checked = s.get(CheckResult, m.id)
@@ -801,9 +870,22 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
         lines.append("Causes that people have ruled out for this recording:")
         lines += wrong
     if a.steps:
-        named = _signals(s, m, a.signals.values())
+        named = _signals(s, tools.ids, a.signals.values())
         lines.append(f"Signals so far: {', '.join(map(tools.named, named))[:8000] or 'none'}")
     return "\n".join(lines)
+
+
+def _about_file(x: Beside, tools: Tools) -> str:
+    kind = "a bus log" if x.m.frame_count else "a measurement file"
+    count, groups, _ = tools.counts([x.m.id])
+    begins = f"{seconds(abs(x.offset_ns))} {'before' if x.offset_ns < 0 else 'after'} the start of"
+    if not x.offset_ns:
+        begins = "at the same time as"
+    return (
+        f"Also in the window, [{x.letter}]: {kind}, {x.m.format.upper()}, "
+        f"{agent_tools.length_of(x.m)}, {count} signals in {groups} groups or messages. The user "
+        f"has placed it so that it begins {begins} A, which can be not exact."
+    )
 
 
 def _known(s: Session, m: Measurement, a: Analysis, tools: Tools) -> list[str]:
@@ -828,12 +910,12 @@ def _known(s: Session, m: Measurement, a: Analysis, tools: Tools) -> list[str]:
     return lines
 
 
-def _signals(s: Session, m: Measurement, ids: Iterable[str]) -> list[Signal]:
+def _signals(s: Session, files: list[str], ids: Iterable[str]) -> list[Signal]:
     order = {i: n for n, i in enumerate(ids)}
     rows = s.scalars(
         select(Signal)
         .join(ChannelGroup)
-        .where(ChannelGroup.measurement_id == m.id, Signal.id.in_(order))
+        .where(ChannelGroup.measurement_id.in_(files), Signal.id.in_(order))
         .options(joinedload(Signal.group))
     )
     return sorted(rows, key=lambda x: order[x.id])
@@ -862,7 +944,7 @@ def _checked(r: _Report, steps: list[dict], tools: Tools, m: Measurement) -> dic
     """What of the report is right in itself: evidence that exists, and proposals that work."""
     done = {x["id"] for x in steps if not x.get("repeated")}
     recordings = {y["name"]: y["filename"] for x in steps for y in x["recordings"]}
-    by_id = {x.id: x.name for x in _signals(tools.s, m, tools.known.values())}
+    by_id = {x.id: x.name for x in _signals(tools.s, tools.ids, tools.known.values())}
     names = {k: by_id[i] for k, i in tools.known.items() if i in by_id}
 
     def written(text: str) -> str:
@@ -944,6 +1026,7 @@ def _offer(x: _Offer, tools: Tools, m: Measurement) -> dict[str, Any]:
             conditions = tools.conditions(x.conditions, read=False)
             if tools.formulas:
                 raise ServiceError(400, "The event search has no formulas.")
+            tools.only_open(c.signal for c in conditions if c.signal)
             return {
                 "kind": x.kind,
                 "conditions": [

@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
 import type { BulkAction, Folder, Measurement, StorageUsage, Workspace } from '../../api/types'
@@ -37,6 +37,8 @@ import { filterFiles, isFiltered, NO_FILTER, noFile } from './filter'
 import { MoveSelect, type Target } from './MoveSelect'
 import { toggle } from './select'
 import { SelectionBar } from './SelectionBar'
+import { partners } from '../workspace/compare'
+import { openInOneWindow } from '../workspace/session'
 import { type Sorting, sortFiles } from './sort'
 import { offerUndo, recordings, refreshFiles, restore, TrashDialog, UndoBar } from './Trash'
 import { UploadList, useMeasurements } from './UploadList'
@@ -106,6 +108,7 @@ export function FilesPage({ at }: { at: Place | null }) {
   const shown = rows && !(space && folders.isPending) ? listed(folders.data ?? [], fitting!, { open: folder, tag, search, filtered }) : undefined
   const found = shown && sortFiles(shown.files, sorting)
 
+  const together = useMemo(() => partners(files.data ?? []), [files.data])
   const [chosenIds, setChosenIds] = useState<ReadonlySet<string>>(new Set())
   const last = useRef<string | null>(null)
   useEffect(() => { setChosenIds(new Set()); last.current = null }, [space?.id, folder?.id])
@@ -227,7 +230,7 @@ export function FilesPage({ at }: { at: Place | null }) {
             <tbody>
               {found.map((m) => {
                 const home = folders.data?.find((f) => f.id === m.folder_id)
-                return <FileRow key={m.id} m={m} space={space} folders={folders.data?.filter((f) => f !== home) ?? []} home={home} open={home && home !== folder ? () => { setSearch(''); setTag(null); go(home) } : null} targets={targets} choose={choose} chosen={chosenIds.has(m.id)} select={select}
+                return <FileRow key={m.id} m={m} partner={together.get(m.id)} space={space} folders={folders.data?.filter((f) => f !== home) ?? []} home={home} open={home && home !== folder ? () => { setSearch(''); setTag(null); go(home) } : null} targets={targets} choose={choose} chosen={chosenIds.has(m.id)} select={select}
                   dragged={editable ? () => (chosenIds.has(m.id) ? selected.map((x) => x.id) : [m.id]) : null} newFolder={() => setMaking({ of: 'new', ids: [m.id] })} />
               })}
               {found.length === 0 && (search || filtered) && <tr><td colSpan={9} className="empty">{noFile(search, filtered)}</td></tr>}
@@ -331,6 +334,7 @@ function Capacity({ usage, space }: { usage: StorageUsage; space: Workspace | nu
 /** `space` is null for a recording that is shared with everyone, without its workspace. */
 interface RowProps {
   m: Measurement
+  partner: Measurement | undefined // the bus log or measurement file with the same name
   space: Workspace | null
   home: Folder | undefined // that it is in
   open: (() => void) | null // this folder, when it is not the open one
@@ -342,7 +346,7 @@ interface RowProps {
   dragged: (() => string[]) | null // what goes along when this row is dragged
   newFolder: () => void
 }
-function FileRow({ m, space, home, open: openHome, folders, targets, choose, chosen, select, dragged, newFolder }: RowProps) {
+function FileRow({ m, partner, space, home, open: openHome, folders, targets, choose, chosen, select, dragged, newFolder }: RowProps) {
   const [confirming, setConfirming] = useState(false)
   const [moving, setMoving] = useState(false)
   const [renaming, setRenaming] = useState(false)
@@ -362,6 +366,7 @@ function FileRow({ m, space, home, open: openHome, folders, targets, choose, cho
             ? <a className="link" href={`#/m/${m.id}`} draggable={false} title="Open it in a tab. With Ctrl, in a new tab of the browser" onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); openFile(m) }}>{m.filename}</a>
             : <span>{m.filename}</span>}
           {m.video && <span className="tag" title={`${m.video.filename}. It is in the Video tab of the recording`}><Icon name="video" size={13} /> Video</span>}
+          {partner && <button type="button" className="tag partner" title={`Open it together with ${partner.filename}, in one window with one time axis`} onClick={() => openInOneWindow([m, partner])}><Icon name="compare" size={13} /> Open with {partner.filename}</button>}
           {home && openHome && <FolderTag of={home} open={openHome} />}
           {space && m.shared && <span className="tag shared">Shared with everyone</span>}
           {m.live.length > 0 && <a className="tag live" href={liveAddress(m.id)} title={`${m.live.join(', ')} ${m.live.length === 1 ? 'works' : 'work'} on this recording now. Click to work together`}><Icon name="live" size={13} /> Collaborating: {m.live.length > 2 ? `${m.live.length} people` : m.live.join(', ')}</a>}

@@ -21,7 +21,8 @@ export interface Compared {
   filename: string
   start_time_ns: string | null
   canLog: boolean
-  duration: number | null
+  duration: number | null // its last time
+  first?: number // its first time, once it is known. Some files do not count from 0
   offset: number // time in the graph = time in this recording + offset
 }
 /** Signals that were removed from the graph together, and what they stood in. */
@@ -72,6 +73,7 @@ interface WorkspaceState extends Scaling {
   setDuration: (ns: number, recording?: string) => void
   compare: (recording: Omit<Compared, 'letter' | 'offset'>, offset?: number, letter?: string) => void
   shift: (recording: string, offset: number) => void
+  setFirst: (recording: string, first: number) => void
   uncompare: (recording: string) => void
   setView: (view: Range) => void
   setSpans: (spans: Record<string, Range>) => void
@@ -175,7 +177,7 @@ const withProbe = (count: ProbeCount, name: ProbeName): ProbeCount => (name === 
 /** New lengths or offsets change the whole time, and keep the view and the probes inside it. */
 function lay(s: WorkspaceState, change: Partial<Pick<WorkspaceState, 'duration' | 'compared'>>): Partial<WorkspaceState> {
   const { duration, compared } = { ...s, ...change }
-  const spans = compared.flatMap((c) => (c.duration === null ? [] : [{ start: c.offset, end: c.offset + c.duration }]))
+  const spans = compared.flatMap((c) => (c.duration === null ? [] : [{ start: c.offset + Math.min(c.first ?? 0, c.duration - MIN_SPAN), end: c.offset + c.duration }]))
   if (duration !== null) spans.push({ start: 0, end: duration })
   if (!spans.length) return change
   const full = { start: Math.min(...spans.map((x) => x.start)), end: Math.max(...spans.map((x) => x.end)) }
@@ -287,6 +289,7 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
       return lay(s, { compared })
     }),
   shift: (recording, offset) => set((s) => lay(s, { compared: s.compared.map((c) => (c.id === recording ? { ...c, offset: Math.round(offset) } : c)) })),
+  setFirst: (recording, first) => set((s) => lay(s, { compared: s.compared.map((c) => (c.id === recording ? { ...c, first } : c)) })),
   uncompare: (recording) =>
     set((s) => ({ ...lay(s, { compared: s.compared.filter((c) => c.id !== recording) }), ...without(s, (id) => s.signals[id]!.recording === recording) })),
   setView: (view) => set((s) => (s.full ? change(s, { view: clampRange(view, s.full) }) : s)),

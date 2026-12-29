@@ -208,7 +208,7 @@ def list_links(
     """Which variables are signals of a recording"""
     x = source_code.find(s, user, version_id)
     m = ready_measurement(s, measurement_id, user)
-    found = code_links.of_recording(s, x, storage.code_path(x.id), m.id)
+    found = code_links.of_recording(s, x, storage.code_path(x.id), [m.id])
     return [CodeLinkOut.model_validate(link, from_attributes=True) for link in found]
 
 
