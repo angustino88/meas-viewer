@@ -3,10 +3,12 @@ import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'rea
 import { api } from '../../api/client'
 import type { CodeRepository } from '../../api/types'
 import { formatCount } from '../../shared/format'
+import { HistoryField } from '../../shared/HistoryField'
 import { Icon, Notice, Spinner } from '../../shared/ui'
 import { chooseCode, count, importRepository, useImporting } from './code'
 import { FileTree } from './FileTree'
 import { filesIn, nameOfPath, type Paths, serviceOf, services, topOf, treeOf, useHosts } from './folders'
+import { addressesIn, forgetAddress, namesIn, remember, setUsed, useUsed } from './history'
 import { fitting, isImported, patternsIn, typesOf } from './patterns'
 
 const MOST_FILES = 50_000 // of a version, as on the server
@@ -21,16 +23,24 @@ export function Repository({ space, done }: { space: string; done: () => void })
   useEffect(() => () => control.current.abort(), [])
   const read = useMutation({
     mutationFn: () => { control.current = new AbortController(); return api.codeFolders(space, from, control.current.signal) },
-    onSuccess: setFound,
+    onSuccess: (x) => {
+      setFound(x)
+      setUsed(remember(useUsed.getState().all, { ...from, name: x.ref }))
+    },
   })
+  const used = useUsed((s) => s.all)
+  const addresses = useMemo(() => addressesIn(used).map((x) => ({ value: x.address, more: x.name })), [used])
+  const names = useMemo(() => namesIn(used, from.address).map((value) => ({ value })), [used, from.address])
   if (found) return <Choose space={space} x={found} token={from.token} change={() => setFound(null)} done={done} />
   const set = (some: Partial<typeof from>) => setFrom({ ...from, ...some })
   const submit = (e: FormEvent) => { e.preventDefault(); if (!read.isPending) read.mutate() }
   return (
     <form className="code-add" onSubmit={submit}>
-      <label>Address of the repository<input required autoFocus maxLength={2000} value={from.address} placeholder={`https://${hosts[0] ?? 'github.com'}/owner/name`} onChange={(e) => set({ address: e.target.value })} /></label>
-      <p className="muted small">It can also be the link of a folder or a branch, as the browser shows it.</p>
-      <label>Branch, tag or commit<input maxLength={300} value={from.ref} placeholder="The usual branch" onChange={(e) => set({ ref: e.target.value })} /></label>
+      <HistoryField label="Address of the repository" required autoFocus maxLength={2000} value={from.address} placeholder={`https://${hosts[0] ?? 'github.com'}/owner/name`} set={(address) => set({ address })}
+        before={addresses} pick={(address) => set({ address, ref: used.find((x) => x.address === address)?.ref ?? '' })} forget={(address) => setUsed(forgetAddress(used, address))}>
+        <p className="muted small">It can also be the link of a folder or a branch, as the browser shows it.</p>
+      </HistoryField>
+      <HistoryField label="Branch, tag or commit" maxLength={300} value={from.ref} placeholder="The usual branch" set={(ref) => set({ ref })} before={names} />
       <label>Token, for a private repository<input type="password" autoComplete="off" maxLength={4000} value={from.token} onChange={(e) => set({ token: e.target.value })} /></label>
       <p className="muted small">The token only needs the right to read the contents of the repository. Meadas uses it for this import, and does not keep it.</p>
       {read.error && <Notice tone="error">{read.error.message}</Notice>}
