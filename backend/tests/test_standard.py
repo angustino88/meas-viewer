@@ -105,6 +105,7 @@ def test_nothing_tells_the_answer(client, blf, endpoint):
     assert kept.status_code == 201, kept.text
     question(client, mid)
     rule = {"kind": "rule", "title": "Grip", "text": "It is less when wet", "evidence": ["E1"]}
+    endpoint.asked.clear()  # to which domain the cases belong
     endpoint.says(SEARCH, FINISH, report(learned=[rule]), judged())
     done = run(client, start(client))
     assert [a["verdict"] for a in done["answers"]] == ["wrong"]

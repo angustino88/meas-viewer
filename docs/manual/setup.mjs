@@ -270,6 +270,8 @@ async function prepare(ann, page, ids, spaces) {
   const { id: solvedId } = await ask(ann, 'POST', `/knowledge${know}`, solved)
   await ask(ann, 'POST', `/knowledge${know}`, { kind: 'term', title: 'ABS and EBA', text: 'ABS: anti-lock braking system. It lets some of the pressure out when a wheel locks.\nEBA: emergency brake assist. It brakes harder when the driver is fast, but too weak.', start_here: true })
   await ask(ann, 'POST', `/knowledge${know}`, { kind: 'rule', title: 'Supply voltage', text: 'BatteryVoltage must stay between 11.5 V and 15 V while the engine runs.' })
+  // Nobody has chosen a domain, so the AI does it.
+  await until(async () => (await ask(ann, 'GET', `/knowledge/summary${know}`)).unsorted === 0, 'the domains')
   // Two recordings that are deleted below. Their answers stay.
   const lost = [await upload(ann, spaces.drives, join(EXAMPLE, 'vehicle.blf'), 'brake_test_3.blf'), await upload(ann, spaces.drives, join(EXAMPLE, 'motorway.blf'), 'old_wheels.blf')]
   for (const id of lost) await attach(ann, spaces.drives, id, [[join(EXAMPLE, 'vehicle.dbc'), 1, 'vehicle.dbc']])

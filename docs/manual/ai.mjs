@@ -26,9 +26,10 @@ function lineOf(list, name) {
   return line && { signal: name, number: Number(line.split('|')[0]) }
 }
 
+const BRAKES = 'Chassis and brakes'
 /** What the assistant does in its picture, step by step. The results are real: the tool calculates them. */
 const STEPS = [
-  () => ({ action: 'search_knowledge', text: 'wheel locks ABS slip braking', why: 'Has the team seen this before, and how much slip is allowed?' }),
+  () => ({ action: 'search_knowledge', text: 'wheel locks ABS slip braking', domain: BRAKES, why: 'Has the team seen this before, and how much slip is allowed?' }),
   () => ({ action: 'find_signals', text: 'wheel speed', why: 'The speeds of all wheels show which one locks.' }),
   () => ({ action: 'find_signals', text: 'brake pressure', why: 'The pressure shows how hard the car brakes.' }),
   (S) => ({
@@ -58,7 +59,7 @@ const REPORT = (S) => ({
     { kind: 'formula', title: 'Slip front left', formula: `100 * (1 - ${S('WheelSpeedFL')} / max(${S('WheelSpeedFR')}, 1))`, unit: '%' },
   ],
   open: ['The recording has no signal for the state of the road.'],
-  learned: [LESSONS[0], LESSONS[2]],
+  domain: BRAKES, learned: [LESSONS[0], LESSONS[2]],
 })
 /** A question about a fault in the invented software of docs/example/software. Its conditions are really calculated on the recording. */
 const PLACE = 'Fcw/Fcw.c:10'
@@ -81,7 +82,7 @@ const IN_CODE = {
       { kind: 'fix', text: 'Use && instead of || in Fcw_HasFault.', why: 'Then the FCW goes on when one of the sensors works.', evidence: ['E4'] },
       { kind: 'test', text: 'Repeat the drive with a covered radar, and then with a covered camera.', why: 'The FCW must not report a fault in either of them.', evidence: [] },
     ],
-    offers: [], open: ['The recording does not say why the radar has failed.'], logic: 'E5',
+    domain: 'ADAS', offers: [], open: ['The recording does not say why the radar has failed.'], logic: 'E5',
   },
 }
 /** A question about a state that three scenarios set, each at its own place */
@@ -106,7 +107,7 @@ const WHICH_PLACE = {
     summary: 'Three places in the software can make the FCW active. Only one is left for 53.7 s: the scenario in which somebody runs onto the road from the side. Nothing was ahead in the own lane, and the car did not turn. To be sure, record PathIsCrossed, because it has started this warning.',
     causes: [{ title: 'The scenario for somebody from the side has set it', likelihood: 'medium', area: 'design', places: ['Fcw/Fcw.c:49'], why: 'It is the only place that the recording does not rule out. It does not use the time to the object ahead, so that one can be empty.', evidence: ['E2', 'E3'] }],
     advice: [{ kind: 'test', text: 'Record PathIsCrossed with XCP, and repeat the drive.', why: 'The recording does not have this result of the sensor fusion.', evidence: ['E3'] }],
-    offers: [], open: ['Whether somebody was really at the side of the road.'], logic: 'E3',
+    domain: 'ADAS', offers: [], open: ['Whether somebody was really at the side of the road.'], logic: 'E3',
   },
 }
 /** The same fault, found without its time */
@@ -121,7 +122,7 @@ const ALWAYS = {
     summary: 'Yes, once: from 60 s to 66 s, the FCW reports a fault although only the front radar has failed. The requirement FCW-12 says that both sensors must have failed.',
     causes: [{ title: 'The fault check has “or” instead of “and”', likelihood: 'high', area: 'software', places: [PLACE], why: 'The comment above the function says that the warning works with one of the sensors. The code already reports a fault when one of them has failed.', evidence: ['E2', 'E3'] }],
     advice: [{ kind: 'fix', text: 'Use && instead of || in Fcw_HasFault.', why: 'Then the FCW goes on when one of the sensors works.', evidence: ['E2'] }],
-    offers: [], open: ['Both sensors never failed together in this drive, so this case was not tested.'], logic: 'E3',
+    domain: 'ADAS', offers: [], open: ['Both sensors never failed together in this drive, so this case was not tested.'], logic: 'E3',
   },
 }
 /** A question about a bus log and a file from inside a control unit, in one window */
@@ -143,10 +144,10 @@ const BOTH_FILES = {
 }
 /** A question that the knowledge cannot answer, for the list of open questions. */
 const UNKNOWN = {
-  steps: [{ action: 'search_knowledge', text: 'steering wheel vibration', why: 'Has the team seen this before?' }, { action: 'finish', why: 'The knowledge has nothing about it.' }],
+  steps: [{ action: 'search_knowledge', text: 'steering wheel vibration', domain: BRAKES, why: 'Has the team seen this before?' }, { action: 'finish', why: 'The knowledge has nothing about it.' }],
   report: {
     summary: 'The recording does not show why the steering wheel vibrates.',
-    causes: [{ title: 'A front wheel is not balanced', likelihood: 'low', why: 'This is a usual cause at this speed.', evidence: [] }], advice: [], offers: [], open: [],
+    causes: [{ title: 'A front wheel is not balanced', likelihood: 'low', why: 'This is a usual cause at this speed.', evidence: [] }], advice: [], offers: [], open: [], domain: BRAKES,
   },
 }
 const KNOWN = {
@@ -204,7 +205,7 @@ const DRAFT = {
   cause: 'The tire at the front left had less grip than the other one. Both wheels got the same BrakePressure, so only this one lost its speed, and the ABS had to let the pressure out.',
   proof: 'Search for WheelSpeedFL < 10 km/h and WheelSpeedFR > 12 km/h: 2 times in this drive, and never in the other drives.\nCompare BrakePressure in these moments: it was the same for both wheels.',
   not_it: '', fix: 'Compare the tread of both front tires, and replace them together. This is a proposal, nobody has done it yet.',
-  lesson: 'When only one wheel locks, look at its tire before you look at the brakes.', evidence: ['E4', 'E5', 'E6'],
+  lesson: 'When only one wheel locks, look at its tire before you look at the brakes.', domain: BRAKES, evidence: ['E4', 'E5', 'E6'],
 }
 const RULE_DRAFT = {
   title: 'The FCW reports a fault although only one sensor has failed',
@@ -212,16 +213,16 @@ const RULE_DRAFT = {
   cause: 'The function Fcw_HasFault checks both sensors with “or”. The requirement FCW-12 says that it is only a fault when both have failed, so it has to be “and”.',
   proof: 'Rule and recording: from 60 s to 66 s the condition of the code was true, and the one of the requirement was not.\nRead the code: Fcw/Fcw.c, line 10.',
   not_it: '', fix: 'Use && instead of || in Fcw_HasFault. This is a proposal, nobody has tested it yet.',
-  lesson: 'When a function reports a fault too early, compare its condition with the requirement first.', evidence: ['E2', 'E3'],
+  lesson: 'When a function reports a fault too early, compare its condition with the requirement first.', domain: 'ADAS', evidence: ['E2', 'E3'],
 }
 const RULE_LESSONS = [
-  { kind: 'rule', title: 'When the FCW may report a fault', text: 'FCW_Status is only “Fault” when Radar_Fail and Cam_Fail are both 1. With one of the sensors, the warning has to work (FCW-12).', evidence: ['E3'] },
-  { kind: 'term', title: 'Radar_Fail and Cam_Fail', text: 'What the front radar and the front camera say about themselves. 1 means that the sensor has failed.', evidence: ['E1'] },
+  { kind: 'rule', title: 'When the FCW may report a fault', text: 'FCW_Status is only “Fault” when Radar_Fail and Cam_Fail are both 1. With one of the sensors, the warning has to work (FCW-12).', domain: 'ADAS', evidence: ['E3'] },
+  { kind: 'term', title: 'Radar_Fail and Cam_Fail', text: 'What the front radar and the front camera say about themselves. 1 means that the sensor has failed.', domain: 'ADAS', evidence: ['E1'] },
 ]
 const LESSONS = [
-  { kind: 'rule', title: 'How to find a wheel that locks', text: 'Search for a WheelSpeed signal below 10 km/h while the wheel on the other side has more than 12 km/h. In a turn the difference is smaller, so this finds only wheels that lock.', evidence: ['E4', 'E6'] },
-  { kind: 'rule', title: 'Time until the ABS ends the locking of a wheel', text: 'The ABS lets a wheel turn again after 0.2 s at most. If a WheelSpeed signal stays near 0 km/h for longer while the car drives, look at the ABS.', evidence: ['E4'] },
-  { kind: 'term', title: 'WheelSpeedFL, FR, RL and RR', text: 'The speeds of the four wheels: front left, front right, rear left and rear right.', evidence: ['E2'] },
+  { kind: 'rule', title: 'How to find a wheel that locks', text: 'Search for a WheelSpeed signal below 10 km/h while the wheel on the other side has more than 12 km/h. In a turn the difference is smaller, so this finds only wheels that lock.', domain: BRAKES, evidence: ['E4', 'E6'] },
+  { kind: 'rule', title: 'Time until the ABS ends the locking of a wheel', text: 'The ABS lets a wheel turn again after 0.2 s at most. If a WheelSpeed signal stays near 0 km/h for longer while the car drives, look at the ABS.', domain: BRAKES, evidence: ['E4'] },
+  { kind: 'term', title: 'WheelSpeedFL, FR, RL and RR', text: 'The speeds of the four wheels: front left, front right, rear left and rear right.', domain: BRAKES, evidence: ['E2'] },
 ]
 
 function assistant(question, reporting) {
@@ -244,7 +245,14 @@ function assistant(question, reporting) {
   return STEPS[question.match(/^E\d+: /gm)?.length ?? 0](S)
 }
 
+/** Words in an entry of the knowledge → its domain. The first one that fits. The title counts more than the text */
+const DOMAINS = [[/FCW|radar|camera/i, 'ADAS'], [/brake|wheel|tire/i, BRAKES], [/battery|voltage/i, 'Battery and charging']]
+const sorted = (question) => ({
+  entries: question.split('\n\n').filter((x) => /^K\d+: /.test(x)).map((x) => ({ entry: x.split(':')[0], domain: [x.split('\n')[0], x].map((text) => DOMAINS.find(([words]) => words.test(text))?.[1]).find(Boolean) ?? 'General' })),
+})
+
 function answer(question, instructions) {
+  if (instructions.includes('to which domain it')) return sorted(question)
   if (instructions.startsWith('You compare the answer')) return judge(question)
   if (instructions.includes('Write the case.')) return question.includes('ever report') ? { ...RULE_DRAFT, more: RULE_LESSONS } : { ...DRAFT, more: LESSONS }
   if (instructions.includes('Say what is worth keeping.')) return { more: LESSONS }

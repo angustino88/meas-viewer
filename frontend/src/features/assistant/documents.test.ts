@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { KnowledgeEntry, KnowledgeKind } from '../../api/types'
-import { choices, closeSending, filtered, foldersOf, sendDocuments, stopSending, tagsIn, usable, useSending } from './documents'
+import { byDomain, choices, closeSending, filtered, foldersOf, sendDocuments, stopSending, tagsIn, usable, useSending } from './documents'
 
 const { api, ApiError } = vi.hoisted(() => ({
   api: { addDocument: vi.fn(), knownDocuments: vi.fn() },
@@ -33,7 +33,7 @@ it('sends all, and goes on after a file that is refused', async () => {
   api.addDocument.mockImplementation((_, f: File) => (f.name === 'b.pdf' ? Promise.reject(new ApiError(400, 'Broken')) : Promise.resolve({ new: f.name !== 'c.pdf' })))
   await sendDocuments('w', ['S/x/a.pdf', 'S/b.pdf', 'S/c.pdf', 'S/d.pdf'].map((x) => file(x)), ['T'], true)
   expect(now()).toMatchObject({ files: 4, sent: 2, known: 1, failed: [{ name: 'b.pdf', why: 'Broken' }], stopped: null, running: false })
-  expect(api.addDocument.mock.calls.map(([, f, tags]) => [(f as File).name, tags])).toContainEqual(['a.pdf', ['T', 'x']])
+  expect(api.addDocument.mock.calls.map(([, f, tags, domain]) => [(f as File).name, tags, domain])).toContainEqual(['a.pdf', ['T', 'x'], null])
 })
 
 it('does not send a large file that is there already', async () => {
@@ -65,8 +65,17 @@ it('filters by tags, however they are written', () => {
   expect(tagsIn(entries)).toEqual([{ tag: 'ID.4', count: 2 }, { tag: 'R9', count: 1 }, { tag: 'R10', count: 1 }])
   expect(choices(entries, ['R10'])).toEqual([{ tag: 'id.4', count: 1 }, { tag: 'R10', count: 1 }])
   expect(choices([{ tags: ['A'], count: 3 }, { tags: ['A', 'B'], count: 0 }], ['Gone', 'A'])).toEqual([{ tag: 'Gone', count: 0 }, { tag: 'A', count: 0 }])
-  const ids = (tags: string[], only: 'outdated' | 'failed' | 'unread' | null = null, kind: KnowledgeKind | null = null) => filtered(entries, { tags, only, kind }).map((x) => x.id).join('')
+  const ids = (tags: string[], only: 'outdated' | 'failed' | 'unread' | null = null, kind: KnowledgeKind | null = null) => filtered(entries, { tags, only, kind, domain: null }).map((x) => x.id).join('')
   expect([ids([]), ids(['ID.4']), ids(['r10', 'ID.4']), ids([], 'outdated'), ids(['ID.4'], 'failed')]).toEqual(['abc', 'ab', 'b', 'a', 'b'])
   expect(ids([], null, 'term')).toBe('')
-  expect(filtered([...entries, { ...entries[0]!, id: 'd', unread: true }], { tags: [], only: 'unread', kind: null }).map((x) => x.id)).toEqual(['d'])
+  expect(filtered([...entries, { ...entries[0]!, id: 'd', unread: true }], { tags: [], only: 'unread', kind: null, domain: null }).map((x) => x.id)).toEqual(['d'])
+})
+
+it('filters by domain, and knows what nobody has sorted', () => {
+  const entry = (id: string, domain: string | null, state = 'ready') => ({ id, tags: [], domain, state }) as unknown as KnowledgeEntry
+  const entries = [entry('a', 'Brakes'), entry('b', null), entry('c', 'Battery'), entry('d', 'Brakes'), entry('e', null, 'waiting')]
+  const ids = (domain: string | null, only: 'unsorted' | null = null) => filtered(entries, { tags: [], only, kind: null, domain }).map((x) => x.id).join('')
+  expect([ids('Brakes'), ids('Radar'), ids(null), ids(null, 'unsorted')]).toEqual(['ad', '', 'abcde', 'b']) // a document has to be read first
+  const groups = byDomain(entries, (x) => x.domain, ['Battery', 'Radar', 'Brakes'])
+  expect(groups.map((x) => [x.domain, x.of.map((y) => y.id).join('')])).toEqual([['Battery', 'c'], ['Brakes', 'ad']])
 })

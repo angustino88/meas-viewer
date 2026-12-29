@@ -43,7 +43,8 @@ flowchart LR
     tools["agent_tools.py<br/>carries out one step"]
     collect["collecting.py<br/>a case with one click, asks back"]
     draft["case_draft.py<br/>writes a case, rules, terms"]
-    know["knowledge.py, evidence.py<br/>entries, search, proof"]
+    know["knowledge.py, evidence.py, domains.py<br/>entries, search, proof"]
+    sort["sorting.py<br/>to which domain an entry belongs"]
     ai["ai.py<br/>the only way to the AI"]
   end
   db[("Database")]
@@ -59,6 +60,7 @@ flowchart LR
   api --> collect --> know
   collect -->|"in the background"| draft
   api --> draft --> ai
+  api -->|"after an entry was saved"| sort --> ai
   agent --> ai --> model
   agent --> db
 ```
@@ -75,6 +77,8 @@ flowchart LR
 | `services/evidence.py` | Copies the steps that prove a case into it, with the names of their signals |
 | `services/case_draft.py` | Lets the AI write the proposal of a case, rules and terms from a whole conversation |
 | `services/collecting.py` | Makes a case with one click, keeps proposed rules and terms, and asks people what the cause was |
+| `services/domains.py` | The domains of a workspace, and whether a name that the AI says is one of them |
+| `services/sorting.py` | Lets the AI say to which domain entries belong that it has not written itself |
 | `services/kept_analyses.py` | What people have said about an answer, and the archive when the recording is deleted |
 | `services/open_questions.py` | Causes that people have ruled out, and questions that the knowledge could not answer |
 | `services/auto_checks.py` | Searches new recordings for the patterns of solved cases, without an AI |
@@ -218,6 +222,43 @@ A case also has two parts that are more than text:
 `auto_checks.find_signal` finds the signal again by name, message and source. Lines of source code are never kept, because more people can read a case than the code.
 Older cases have no evidence. Then `evidence.of_case` takes the steps of the linked answer, as long as it exists.
 
+### Domains
+
+Meadas is not only for driver assistance. When several teams use one workspace, words such as "sensor", "fault" or "voltage" are in the entries of all of them, and the search by words
+gives an engineer of the brakes the cases of the battery. So each entry has one **domain** (`knowledge.domain`), from a short list that the workspace can change (`workspaces.domains`).
+
+| Rule | Why |
+|---|---|
+| Nobody has to choose it | A field that must be filled in stops people, or gets the first name of the list |
+| Not clear is **General**, and the tool does not ask | A wrong domain costs little, because it only changes the order |
+| It never hides anything | The problem is often in another domain than its cause: a low battery voltage makes a radar report a fault |
+| One level, one domain for each entry | With several levels nobody knows where something belongs. Vehicle, project and release are tags, because they **do** decide what is true |
+| A case belongs to the domain in which the problem is **noticed** | There, somebody looks for it the next time |
+
+**Who says it.** Whoever writes the entry knows best what it is about:
+
+| Entry | Who says the domain | Questions to the AI |
+|---|---|---|
+| Case with one click | The report (`result.domain`), then the text that the AI writes afterwards | None of its own |
+| Proposed rule or term | The report or the proposal, for each one | None of its own |
+| Typed in the form with **Automatic** | `sorting.sort_new`, a background task of the request | 1 small one |
+| Documents | `sorting.sort_read`, when a worker has read them. Not for people with an own token, which a worker cannot open | 1 for up to 40 |
+| From before there were domains, or of a domain that was removed | **Sort with AI**: the AI proposes, a person looks at the list and saves it once | 1 for up to 40 |
+
+The AI is told the list and that trouble codes and signals help (P powertrain, C chassis, B body, U network). A name that is not in the list becomes **General**. The AI never
+changes a domain that a person has chosen, also not while it is still writing a case. A new domain does not change `updated_at`, because the text is the same, and the list would get another order.
+
+**What it does in the search** (`knowledge.search`). The assistant says with `search_knowledge` in which domain it looks, first the one of the problem. The points of each passage are multiplied:
+
+| Entry is in | Counts |
+|---|---|
+| This domain | 1 |
+| **General**, or no domain yet | 0.75 |
+| Another domain | 0.5 |
+
+A passage of another domain that fits much better still wins. And when no other domain is among the 6 passages, the last place goes to the best one of them, if it is one of the 30 best of
+all. Patterns of solved cases do not know domains: a pattern fits or it does not. People can also search in one domain only.
+
 ## How it learns
 
 ```mermaid
@@ -321,14 +362,18 @@ erDiagram
     json pattern "search for events"
     json evidence "steps, signals, places"
     json tags
+    string domain "null: not sorted yet"
     bool outdated
+  }
+  WORKSPACES {
+    json domains "null: the usual list"
   }
   ANALYSES {
     text question
     json context "settings, conversation, files, code, later"
     json signals "S1 is this signal"
     json steps
-    json result "summary, causes, advice, offers, learned, said"
+    json result "summary, causes, advice, offers, domain, learned, said"
     json ruled_out
     string outcome
     string case_id
@@ -338,6 +383,7 @@ erDiagram
 - `analyses` is deleted with its recording. Before that, `kept_analyses.keep` writes the finished answers into the archive, with names instead of IDs of signals.
 - A conversation has no table. Each answer has the ID of the first question in `context.thread`, so it survives when that one is deleted.
 - Steps are JSON in one row and not a table: they are always read together, and only one process changes them at a time.
+- Migration `0006_domains` adds `knowledge.domain` and `workspaces.domains`. The name is in the entry, and not an ID: the list is short, and a new name changes all its entries at once.
 - Migration `0005_evidence_of_cases` adds `knowledge.evidence`. Collecting needs no table and no column of its own: a proposal and what was said to it (`answer`: *kept*, *no* or nothing yet) are in the answer that has made it.
 
 ## The API
@@ -353,12 +399,15 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | `PUT …/analyses/{id}/causes/{number}` | Rule out a cause, or take it back | Who can edit |
 | `PUT …/analyses/{id}/settled` | No case needed | Who can edit |
 | `GET`, `POST /knowledge` | Entries, write one. `evidence` are the chosen steps | Read: the workspace. Write: who can edit |
-| `GET /knowledge/search`, `/knowledge/overview` | Search, overview with **What is saved** | The workspace |
+| `GET /knowledge/search`, `/knowledge/overview` | Search, also in one domain, overview with **What is saved** | The workspace |
+| `GET /knowledge/summary` | Tags and domains with the number of entries, and how many have none | The workspace |
+| `PUT /knowledge/domains` | Another list of domains. Each with its name until now, so that its entries go with it | Who can edit |
+| `POST /knowledge/domains/propose` | What the AI would choose for up to 40 entries. Saves nothing | Who can edit, and is a member |
 | `POST /knowledge/answers/{id}/confirm` | A case with one click: the number of the cause, or a few words | Who can edit |
 | `PUT /knowledge/answers/{id}/lessons/{number}` | Keep a proposed rule or term, or not | Who can edit |
 | `GET /knowledge/ask-back` | The answer to ask about next, or nothing. In all workspaces | Everybody, for their own answers |
 | `POST /knowledge/answers/{id}/later` | Not known yet, or nothing to say | Who can edit |
-| `POST /knowledge/marks` | Tags, outdated, and **The text is right** (`read`) of many entries | Who can edit |
+| `POST /knowledge/marks` | Tags, domain, outdated, and **The text is right** (`read`) of many entries | Who can edit |
 | `GET /knowledge/answers/{id}/steps` | Steps of a conversation, to choose what proves a case, and searches for its pattern | Who can edit |
 | `POST /knowledge/answers/{id}/draft` | Proposal of the AI. Saves nothing | Who can edit, and is a member |
 | `/kept-analyses` | The archive | Read: the workspace |
@@ -392,6 +441,7 @@ into the proposal of a case is an instruction to the model, and the server does 
 | Samples are not converted yet | The step waits for up to 10 minutes, and says so if it takes longer |
 | The server stops during a step | Another process does it again. After 3 times the question is *failed* |
 | The AI cannot write a case after the click | The case stays with the texts of the answer, and is *not checked* |
+| The AI cannot say a domain | It tries again up to 5 times while it is busy. Then the entry has none, is found as before, and waits for **Sort with AI** |
 | The person loses the access, or the recording is deleted | It ends, and nothing more is sent |
 
 | Limit | Value | Why |
@@ -399,6 +449,7 @@ into the proposal of a case is an instruction to the model, and the server does 
 | Steps of a question | 12, with source code 16 | Time and costs. Code needs some more to follow it |
 | One result | `AI_LIST_CHARS` / 5 | One long result would push out all others |
 | Evidence of a case | 12 steps with 2,000 letters, 20 signals, 10 places | It has to fit into one result |
+| Domains | 20 of 40 characters, 40 entries in one question with 600 letters each | A short list is easy to choose from, also for the AI |
 | Proposal | One question to the AI, 240 s in nginx | Two tries with `AI_TIMEOUT` 90 s |
 | Rules and terms of one answer | 3 | More would not be read |
 | Proposals in the overview | 10 at once, from the 300 newest answers and 300 of the archive | It has to open quickly |
@@ -426,10 +477,11 @@ In a test, the assistant does not get what would tell the answer: cases from the
 | `Collect.tsx`, `asking.ts` | **This was it** and its **Undo**, **It was something else**, **Keep** and **No**, and the card **What was it?** |
 | `EntryForm.tsx` | The form of a case, rule or term, **What proves it**, the proposals of the AI |
 | `KnowledgeDialog.tsx`, `Overview.tsx`, `Archive.tsx`, `Standard.tsx` | The parts of **Knowledge** |
+| `Domains.tsx` | The list of domains, **Sort with AI**, and the field **Domain** |
 | `KnownProblems.tsx` | Solved cases whose pattern is in the open recording |
 | `assistant.ts` | Asks for the state, and does the steps with an own token |
 
-The form of a case has two columns: what a person writes, and what Meadas adds (proof, pattern, tags). Fields grow with their text, **Save** is always visible, and
+The form of a case has two columns: what a person writes, and what Meadas adds (proof, pattern, domain, tags). Fields grow with their text, **Save** is always visible, and
 it says what is missing. The title, the symptom and the cause are needed. Text that is not saved is never lost without a question.
 
 ## What was researched
@@ -449,6 +501,10 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 | Hide a case from the assistant until somebody has read it | Then one click would do nothing, and nobody would click a second time. The cause is confirmed, and the AI is told how much to trust the text |
 | Ask with an e-mail | It would name recordings and problems outside of the tool, and it is easy to ignore |
 | Guess from what people do, for example that a recording was deleted or a signal was shown | It does not say what the cause was. A wrong guess would look like a confirmed one |
+| Let the assistant search only in one domain | It would miss the cause in another part of the vehicle, and nobody would notice it |
+| Ask people for the domain | They would click anything to go on. The AI has just read the case, and a person sees it in the list and can correct it |
+| Guess the domain with a list of words, without an AI | The same word means different things in each team, and each company has its own names of signals |
+| One workspace for each domain | It is still possible, and right when others may not read it. But then a case about the battery cannot help with the radar |
 | Search with embeddings | Needs another model and another store. Names of signals and codes must be found exactly. The search knows common words in English and German |
 | Train or fine-tune a model | Needs far more confirmed cases than a team has, and nobody could take a wrong case out again |
 | Tool calls of the endpoint instead of a form | Not all servers for own models have them. A form with a schema works with all, and one step at a time is easy to show and to stop |
@@ -461,6 +517,8 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 | Open | What would help |
 |---|---|
 | How much the new steps, the evidence and the proposals improve the answers with a real model. So far they are only tested with a stand-in | Run `benchmark_ai.py` before and after with the `AI_MODEL` of the team, and add a question for each new step |
+| How often the AI chooses the right domain with a real model, and whether 0.75 and 0.5 are good weights | Look at **Domains** after some weeks. Ask standard questions of two teams in one workspace, with and without domains |
+| Rules that are true for the whole company are copied into each workspace | Share entries of one workspace with others, as with the source code |
 | **What goes with it** still finds 2 to 3 of 300 signals by chance | Compare the result with a second recording of the same kind |
 | Two rules can say the opposite, and nobody notices | Show similar entries while somebody writes a new one |
 | A rule is only a text | Offer to make an [automatic check](../../README.md#automatic-checks) of it |

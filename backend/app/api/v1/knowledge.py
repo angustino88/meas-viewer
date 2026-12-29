@@ -17,6 +17,8 @@ from app.api.deps import (
 from app.api.schemas import (
     AskBack,
     ConfirmIn,
+    DomainOut,
+    DomainsIn,
     DraftIn,
     DraftOut,
     FrequentCase,
@@ -59,6 +61,7 @@ from app.services import (
     auto_checks,
     case_draft,
     collecting,
+    domains,
     evidence,
     jobs,
     kept_analyses,
@@ -66,6 +69,7 @@ from app.services import (
     open_questions,
     overview,
     roles,
+    sorting,
     workspaces,
 )
 from app.services.cleanup import expires_at
@@ -79,7 +83,7 @@ MOST_SIGHTINGS = 20
 
 def _out(x: Knowledge) -> dict:
     fields = ("id", "kind", "title", "filename", "pages", "size", "details", "updated_at")
-    fields += ("pattern", "tags", "outdated", "start_here", "state", "error")
+    fields += ("pattern", "tags", "domain", "outdated", "start_here", "state", "error")
     details = {k: y for k, y in x.details.items() if k != knowledge.UNREAD}
     return {
         **{k: getattr(x, k) for k in fields}, "by": x.added_by.display_name, "details": details,
@@ -132,18 +136,43 @@ def list_knowledge(s: Db, w: OpenWorkspace) -> list[KnowledgeOut]:
 
 @router.get("/search")
 def search(
-    text: str, s: Db, w: OpenWorkspace, tag: Annotated[list[str] | None, Query()] = None
-) -> list[KnowledgeHit]:
-    """The search of the assistant, but also with what is outdated"""
-    hits = knowledge.search(s, w.id, text[:500], MOST_HITS, tag or ())
+    text: str, s: Db, w: OpenWorkspace, tag: Annotated[list[str] | None, Query()] = None,
+    domain: str | None = None,
+) -> list[KnowledgeHit]:  # fmt: skip
+    """The search of the assistant, but also with what is outdated. `domain`: only this one"""
+    hits = knowledge.search(
+        s, w.id, text[:500], MOST_HITS, tag or (), domain=domain, only=domain is not None
+    )
     return [KnowledgeHit(**_passage(x.part), entry=KnowledgeOut(**_out(x.entry))) for x in hits]
 
 
 @router.get("/summary")
 def summary(s: Db, w: OpenWorkspace) -> KnowledgeSummary:
-    waiting, together = knowledge.summary(s, w.id)
+    waiting, together, of = knowledge.summary(s, w.id)
     sets = [KnowledgeSet(tags=list(tags), count=n) for tags, n in together.items()]
-    return KnowledgeSummary(waiting=waiting, sets=sets)
+    return KnowledgeSummary(
+        waiting=waiting, sets=sets, unsorted=of[None], sort_at_once=sorting.AT_ONCE,
+        domains=[DomainOut(name=x, count=of[x]) for x in domains.of(w)],
+    )  # fmt: skip
+
+
+@router.put("/domains", status_code=204)
+def change_domains(body: DomainsIn, s: Db, w: EditWorkspace) -> None:
+    """Another list for this workspace. Entries keep their domain when it gets a new name."""
+    s.refresh(w, with_for_update=True)  # two people can do it at the same time
+    domains.change(s, w, [(x.name, x.was) for x in body.domains])
+    s.commit()
+
+
+# The proxy in front waits longer for this one too.
+@router.post("/domains/propose", dependencies=[needs(roles.Feature.AI)])
+def propose_domains(
+    body: KnowledgeChosen, s: Db, w: EditWorkspace, user: CurrentUser
+) -> dict[str, str]:
+    """What the AI would choose for these entries, by their IDs. Nothing is saved."""
+    if len(body.ids) > sorting.AT_ONCE:
+        raise HTTPException(400, f"At most {sorting.AT_ONCE} entries at once.")
+    return sorting.propose(s, user, w, body.ids)
 
 
 @router.get("/overview")
@@ -187,7 +216,7 @@ def known(body: KnowledgeFiles, s: Db, w: OpenWorkspace) -> list[str]:
 
 @router.post("/marks", status_code=204)
 def mark(body: KnowledgeMarks, s: Db, w: EditWorkspace) -> None:
-    knowledge.mark(s, w.id, body.ids, body.add, body.remove, body.outdated, body.read)
+    knowledge.mark(s, w.id, body.ids, body.add, body.remove, body.outdated, body.read, body.domain)
     s.commit()
 
 
@@ -204,6 +233,7 @@ def add_document(
     user: CurrentUser,
     storage: Storage,
     tag: Annotated[list[str] | None, Form()] = None,
+    domain: Annotated[str | None, Form()] = None,
 ) -> KnowledgeAdded:
     """A worker reads it soon. The same file is only kept once."""
     name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
@@ -213,7 +243,7 @@ def add_document(
     if len(content) > knowledge.MOST_BYTES:
         megabytes = knowledge.MOST_BYTES // 1_000_000
         raise HTTPException(413, f"A document can have {megabytes} MB.")
-    x, new = knowledge.add_document(s, storage, w.id, user.id, name, content, tag or ())
+    x, new = knowledge.add_document(s, storage, w.id, user.id, name, content, tag or (), domain)
     s.commit()
     if new:
         knowledge.send()
@@ -239,7 +269,7 @@ def _save(
     x = knowledge.save(
         s, workspace_id, user.id, KnowledgeKind(body.kind), body.title, texts, recording, x,
         body.tags, body.outdated, body.pattern and body.pattern.model_dump(), body.start_here,
-        _proof(s, workspace_id, body, x), unread,
+        _proof(s, workspace_id, body, x), unread, body.domain,
     )  # fmt: skip
     if body.analysis_id:
         open_questions.close(s, workspace_id, body.analysis_id)
@@ -261,9 +291,18 @@ def _proof(s: Db, workspace_id: str, body: KnowledgeIn, x: Knowledge | None) -> 
     return has if body.evidence is None else evidence.only(has, body.evidence)
 
 
+def _sort(afterwards: BackgroundTasks, user: User, x: KnowledgeOut) -> KnowledgeOut:
+    """Nobody has to choose a domain: the AI does it when the person has gone on."""
+    if x.domain is None and ai.available() and roles.may(user, roles.Feature.AI):
+        afterwards.add_task(sorting.sort_new, [x.id], user.id, user.cookie)
+    return x
+
+
 @router.post("", status_code=201)
-def add(body: KnowledgeIn, s: Db, w: EditWorkspace, user: CurrentUser) -> KnowledgeOut:
-    return _save(s, user, w.id, body)
+def add(
+    body: KnowledgeIn, s: Db, w: EditWorkspace, user: CurrentUser, afterwards: BackgroundTasks
+) -> KnowledgeOut:
+    return _sort(afterwards, user, _save(s, user, w.id, body))
 
 
 def _answer(s: Db, workspace_id: str, analysis_id: str) -> Analysis | KeptAnalysis:
@@ -315,8 +354,9 @@ def confirm(
 
 @router.put("/answers/{analysis_id}/lessons/{number}")
 def decide(
-    analysis_id: str, number: int, body: LessonIn, s: Db, w: EditWorkspace, user: CurrentUser
-) -> LessonOut:
+    analysis_id: str, number: int, body: LessonIn, s: Db, w: EditWorkspace, user: CurrentUser,
+    afterwards: BackgroundTasks,
+) -> LessonOut:  # fmt: skip
     """Keeps a rule or a term that the assistant has proposed in its answer, or not"""
     x = _answer(s, w.id, analysis_id)
     of = collecting.lesson(s, x, number)
@@ -326,9 +366,10 @@ def decide(
         return LessonOut(answer="no" if body.keep is False else None, entry=None)
     here = {"measurement_id": x.measurement_id} if isinstance(x, Analysis) else {}
     given = {k: of[k] for k in ("kind", "title", "text")}
+    given["domain"] = domains.known(of.get("domain"), domains.of(w))
     tags = x.context.get("tags", [])
     # Without the ID of the answer: this does not solve it, so an open question stays open.
-    entry = _save(s, user, w.id, KnowledgeIn(**given, tags=tags, **here))
+    entry = _sort(afterwards, user, _save(s, user, w.id, KnowledgeIn(**given, tags=tags, **here)))
     return LessonOut(answer="kept", entry=entry.id)
 
 
@@ -369,15 +410,17 @@ def read(entry_id: str, s: Db, user: CurrentUser) -> KnowledgeText:
 
 
 @router.put("/{entry_id}")
-def change(entry_id: str, body: KnowledgeIn, s: Db, user: CurrentUser) -> KnowledgeOut:
+def change(
+    entry_id: str, body: KnowledgeIn, s: Db, user: CurrentUser, afterwards: BackgroundTasks
+) -> KnowledgeOut:
     x = _find(s, user, entry_id, Role.EDIT)
-    return _save(s, user, x.workspace_id, body, x)
+    return _sort(afterwards, user, _save(s, user, x.workspace_id, body, x))
 
 
 @router.put("/{entry_id}/about")
 def describe(entry_id: str, body: KnowledgeAbout, s: Db, user: CurrentUser) -> KnowledgeOut:
     x = _find(s, user, entry_id, Role.EDIT)
-    knowledge.describe(s, x, body.title, body.tags, body.outdated, body.start_here)
+    knowledge.describe(s, x, body.title, body.tags, body.outdated, body.start_here, body.domain)
     s.commit()
     return KnowledgeOut(**_out(x))
 

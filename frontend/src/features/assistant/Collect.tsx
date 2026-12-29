@@ -65,7 +65,7 @@ export function LessonRow({ workspace, analysis, number, of, edit, open, about }
   return (
     <li className={answer === 'no' ? 'refused' : ''}>
       <div>
-        <b>{of.title}</b> <span className="tag">{of.kind === 'term' ? 'Term' : 'Rule'}</span>
+        <b>{of.title}</b> <span className="tag">{of.kind === 'term' ? 'Term' : 'Rule'}</span>{of.domain && <> <span className="tag" title="The part of the vehicle that it is about. You can change it after you have kept it">{of.domain}</span></>}
         <p className="lines">{of.text}</p>
         {(!!of.evidence?.length || about) && <p className="muted small">{of.evidence?.length ? `Shown by ${of.evidence.join(', ')}` : `From the question: ${about}`}</p>}
         {say.error && <Notice tone="error">{say.error.message}</Notice>}

@@ -9,8 +9,6 @@ What a person has clicked is true, and what the AI has written is not checked. S
 marked as `knowledge.UNREAD`, for people and for the assistant, until somebody has read it.
 """
 
-import logging
-import time
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
@@ -29,11 +27,17 @@ from app.domain.models import (
     User,
     utcnow,
 )
-from app.services import auto_checks, case_draft, evidence, kept_analyses, knowledge
+from app.services import (
+    ai,
+    auto_checks,
+    case_draft,
+    domains,
+    evidence,
+    kept_analyses,
+    knowledge,
+)
 from app.services.errors import ServiceError
 from app.services.workspaces import Access
-
-log = logging.getLogger(__name__)
 
 LEAST_WORDS = 4  # of a question that says something without the first one of its conversation
 ASK_AFTER = timedelta(hours=12)  # nobody knows it right after the answer, but on the next day
@@ -42,7 +46,6 @@ ASK_UNTIL = timedelta(days=90)  # then nobody remembers it
 MOST_SEARCHED = 100  # of the newest recordings, at once for the pattern of a new case
 MOST_LOOKED = 300  # of the newest answers, for rules and terms that nobody has decided on
 MOST_LESSONS = 10  # that are shown at once
-TRIES, PAUSE = 5, 15  # when the AI is busy with the questions of others, in seconds
 
 Answer = Analysis | KeptAnalysis
 NOT_CONFIRMED = "Proposed by the assistant, not confirmed:"
@@ -64,7 +67,9 @@ def case_of(s: Session, x: Answer, cause: int | None, said: str) -> dict:
     right = None if cause is None else causes[cause]
     if right is None and not said:
         raise ServiceError(400, "Say what it was.")
+    there = domains.listed(s, _workspace(s, x))
     given = {"analysis_id": x.id, "cause_number": cause, "tags": x.context.get("tags", []),
+             "domain": domains.known(x.result.get("domain"), there),
              "symptom": _asked(x), "not_it": _safe(x, _not_it(x, cause))}  # fmt: skip
     if right is None:
         return given | {"title": _first(said), "cause": said}
@@ -174,18 +179,10 @@ def complete(
 ) -> None:
     """After the click, when the person has gone on: the AI writes the texts of the case from the
     whole conversation. If it cannot, or if somebody has changed the case, it stays as it is."""
-    for n in range(TRIES):
-        try:
-            _complete(case_id, analysis_id, cause, said, user_id, cookie)
-            return
-        except ServiceError as e:
-            if e.status != 503 or n == TRIES - 1:
-                log.info("The AI has not completed case %s: %s", case_id, e)
-                return
-            time.sleep(PAUSE)
-        except Exception:
-            log.exception("The AI could not complete case %s", case_id)
-            return
+    ai.patiently(
+        lambda: _complete(case_id, analysis_id, cause, said, user_id, cookie),
+        f"complete case {case_id}",
+    )
 
 
 def _complete(
@@ -197,7 +194,7 @@ def _complete(
         if not a:
             return
         user.cookie = cookie  # opens the own token, if this person uses one
-        workspace_id, before = x.workspace_id, x.updated_at
+        workspace_id, before, domain = x.workspace_id, x.updated_at, x.domain
         given = {"cause": said} if said else {}
         written = case_draft.write(s, user, a, workspace_id, cause, given)["case"]
         s.expire_all()
@@ -205,11 +202,15 @@ def _complete(
         if x is None or x.updated_at != before or not x.details.get(knowledge.UNREAD):
             return
         texts = {k: written[k] or x.details.get(k, "") for k in case_draft.CASE}
+        new = None
+        if x.domain == domain:  # else a person has chosen another one meanwhile
+            sure = written["domain"] not in (None, domains.GENERAL)
+            new = written["domain"] if sure else domain or domains.GENERAL
         has = [y["id"] for y in x.evidence["steps"]] if x.evidence else []
         proof = evidence.of_answer(s, a, cause, [*has, *written["evidence"]])
         knowledge.save(
             s, workspace_id, user_id, KnowledgeKind.CASE, written["title"] or x.title, texts, None,
-            x, x.tags, x.outdated, x.pattern, x.start_here, proof, True,
+            x, x.tags, x.outdated, x.pattern, x.start_here, proof, True, new,
         )  # fmt: skip
         s.commit()
 
@@ -259,10 +260,12 @@ def open_lessons(s: Session, workspace_id: str) -> tuple[list[dict], int]:
         for x in s.scalars(rows.options(*_LIGHT[table]).limit(MOST_LOOKED))
     ]
     found: dict[str, dict] = {}
+    of = domains.listed(s, workspace_id)
     for x in sorted(answers, key=lambda x: x.created_at, reverse=True):
         for n, y in enumerate((x.result or {}).get("learned", ())):
             if y["answer"] is None:
                 given = {k: y[k] for k in ("kind", "title", "text")}
+                given["domain"] = domains.known(y.get("domain"), of)
                 here = {"analysis_id": x.id, "number": n, "question": kept_analyses.asked(x)}
                 found.setdefault(y["title"].casefold(), given | here)
     there = knowledge.titles(s, workspace_id, found)

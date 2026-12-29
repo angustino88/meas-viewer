@@ -2047,7 +2047,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 
 | Step | What it does |
 |---|---|
-| **Search the knowledge** | The 6 best passages of the documents, cases and rules with the tags under **Knowledge for**, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
+| **Search the knowledge** | The 6 best passages of the documents, cases and rules with the tags under **Knowledge for**, those of the [domain](#knowledge) of the problem first, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
 | **Read a solved case** | One case of the knowledge with all its texts, the steps that have proved it, and which of its signals this recording has too, so that the same can be checked here |
 | **Find signals** | Up to 30 signals by their names, messages and comments, also with [learned signals](#learned-signals) |
 | **Statistics** | Minimum and maximum with their times, mean and deviation, or the share of each state, of up to 10 signals |
@@ -2247,6 +2247,15 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   only sends what is missing.
 - An index in the database (table `knowledge_words`) has the passages of each word, so a search only reads its own words. Measured with 1,000 generated
   documents (77 million letters) on PostgreSQL: below 0.1 s for a search, about 80 s to send and read all of them, and 280 MB in the database.
+- An entry has one **domain**, the part of the vehicle that it is about. Nobody has to choose it. A workspace starts with ADAS, Chassis and brakes, Powertrain, Battery and charging, Body and comfort, Infotainment, Network and diagnostics, and **General**,
+  which is for all parts or not clear, and is always there. Who can edit changes the list under **Domains**: up to 20 names of 40 characters. A new name moves its entries, and the entries of a removed domain have none.
+  - **Who says it:** the AI, in the same answer in which it writes a case or proposes a rule or a term. An entry that somebody has typed is sorted in the background after it was saved, and documents after a worker has read them, up to 40 in one question.
+    For this, the AI gets the title, the tags, the first 600 letters, up to 12 headings of a document, and up to 10 names of signals of a case. It counts for `AI_DAY_TOKENS` of who has added the entry.
+    With an own token, documents wait for **Sort with AI**, because a worker cannot open the token. When the AI is busy or cannot be reached, the entry has no domain until then. The AI never changes a domain that a person has chosen.
+  - **Sort with AI** proposes a domain for each entry that has none, for example those from before this version. Nothing is saved until a person does it with one click.
+  - **What it changes:** only the order in which the assistant finds something. Passages of the domain in which it looks count fully, those of **General** or without a domain three quarters, and those of others half. The last of the 6 places is for the best passage of another domain
+    when none has come so far, because a cause is often in another part of the vehicle. Nothing is hidden. What is only true for one vehicle or version needs a tag.
+  - Without an AI, people choose the domain in the form, in the entry, or for many entries at once.
 - An entry has up to 10 **tags** of 30 characters, for the project, the vehicle and the version. When a folder is added, the names of its inner folders can
   become tags. A filter finds the entries with all chosen tags. The assistant also uses those without a tag, but never what is marked as **outdated**.
 - **Open questions** lists the newest 100 questions to the assistant that the knowledge could not answer: it was searched, but no cause or advice relies on
@@ -2565,7 +2574,7 @@ Rules worth knowing before changing code:
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.
-- The assistant is in `services/agent.py` (questions, steps and the answer), `services/agent_runs.py` (doing the steps without a browser) and `services/agent_tools.py` (what a step can find). `query/contrast.py` compares the time of events with the rest, `services/evidence.py` keeps what proves a case, and `services/case_draft.py` proposes a case, rules and terms. The [design](docs/design/ai-assistant.md) shows how they fit together. A new tool returns text for the AI, and must
+- The assistant is in `services/agent.py` (questions, steps and the answer), `services/agent_runs.py` (doing the steps without a browser) and `services/agent_tools.py` (what a step can find). `query/contrast.py` compares the time of events with the rest, `services/evidence.py` keeps what proves a case, `services/case_draft.py` proposes a case, rules and terms, `services/domains.py` has the domains of a workspace, and `services/sorting.py` lets the AI choose one. The [design](docs/design/ai-assistant.md) shows how they fit together. A new tool returns text for the AI, and must
   respect **Look only in** and send no samples, frames or names of files. Texts of documents and names are data: the AI can only choose from these steps, and none of them writes anything.
 - Source code is in `services/source_code.py` (import, search, reading, who may see it), `services/repositories.py` and `services/git.py` (import from GitHub and Bitbucket), and `processing/code_scan.py` (functions and constants), which signal a variable is in `services/code_links.py`, and what is different between two versions in `services/code_changes.py`. A step of the assistant with code has to put its lines into `places` and `logic`: `hidden` and `without_code` find it there, for people who may not see it.
 - Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `editable_measurement`.

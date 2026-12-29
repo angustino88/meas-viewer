@@ -502,7 +502,7 @@ def hand_over(s: Session, w: Workspace, username: str, by: User) -> Workspace:
     name = _free_name(s, person, name)
     if w.id == before.id:
         old, w = w, Workspace(name=name, bus_check=w.bus_check, last_used_at=w.last_used_at)
-        w.owner = person
+        w.owner, w.domains = person, old.domains
         s.add(w)
         s.flush()
         whole = (Measurement, Folder, BusDatabase, DatabaseChoice, NamesFile, Display, Check)
@@ -510,7 +510,7 @@ def hand_over(s: Session, w: Workspace, username: str, by: User) -> Workspace:
         for table in (*whole, Learned, Knowledge, WorkspaceMember, AccessRequest):
             s.execute(update(table).where(table.workspace_id == old.id).values(workspace_id=w.id))
         s.execute(update(CheckNames).where(CheckNames.workspace == old.id).values(workspace=w.id))
-        old.bus_check = None
+        old.bus_check = old.domains = None
         set_link(old, "off")  # the ID of the workspace is in it
     else:
         w.name, w.owner = name, person

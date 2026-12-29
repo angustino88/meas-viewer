@@ -57,6 +57,7 @@ from app.services import (
     code_links,
     conversion,
     diagnostics,
+    domains,
     event_search,
     evidence,
     jobs,
@@ -194,6 +195,7 @@ class Tools:
         self.s, self.m, self.storage, self.memo = s, m, storage, memo
         self.workspace_id = workspace_id  # None: this user cannot see what else is in it
         self.tags = tags  # of the knowledge that may be used
+        self.domains = domains.listed(s, workspace_id)
         # The source code, each with its folder. One alone has none.
         self.versions = versions
         self.has_read = read  # which lines of it the AI has seen
@@ -1185,15 +1187,17 @@ class Tools:
 
     # ------------------------------------------------------------ the knowledge
 
-    def search_knowledge(self, text: str) -> Result:
+    def search_knowledge(self, text: str, domain: str = "") -> Result:
+        """`domain`: whose passages come first"""
         if not self.workspace_id:
             raise ServiceError(403, "The user cannot open the knowledge of this workspace.")
         lines, sources = [], []
         for hit in knowledge.search(
-            self.s, self.workspace_id, text, MOST_PASSAGES, self.tags, True, self.without
-        ):
+            self.s, self.workspace_id, text, MOST_PASSAGES, self.tags, True, self.without,
+            domains.known(domain, self.domains),
+        ):  # fmt: skip
             x, p = hit.entry, hit.part
-            place = f" ({', '.join(x.tags)})" if x.tags else ""
+            place = knowledge.made_for(x)
             place += f", page {p.page}" if p.page else ""
             place += f", chapter “{p.heading}”" if p.heading else ""
             place += knowledge.trust(x)
@@ -1223,8 +1227,7 @@ class Tools:
         if x is None:
             return Result(f"There is no solved case “{title.strip()[:200]}”. Use its title as "
                           "search_knowledge gives it.")  # fmt: skip
-        tags = f" ({', '.join(x.tags)})" if x.tags else ""
-        lines = [f"The solved case “{x.title}”{tags}{knowledge.trust(x)}:"]
+        lines = [f"The solved case “{x.title}”{knowledge.made_for(x)}{knowledge.trust(x)}:"]
         for name, called in knowledge.FIELDS[KnowledgeKind.CASE].items():
             if text := x.details.get(name):
                 lines.append(f"{called}: {text}")

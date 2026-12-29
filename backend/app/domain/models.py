@@ -289,6 +289,8 @@ class Workspace(Base):
     last_used_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     # How the bus health of every recording is judged, see services/auto_checks.py
     bus_check: Mapped[dict | None] = mapped_column(JSON)
+    # Of its knowledge, see services/domains.py. None: the usual ones
+    domains: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
     # Whoever has this key in a link takes part by opening it. None: only chosen people
     link_key: Mapped[str | None] = mapped_column(String(32))
     link_edit: Mapped[bool] = mapped_column(default=False)
@@ -1051,6 +1053,8 @@ class Knowledge(Base):
     size: Mapped[int] = mapped_column(Integer)  # letters
     details: Mapped[dict] = mapped_column(JSON, default=dict)  # what was typed in, by its field
     tags: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # The part of the vehicle, see services/domains.py. None: nobody has sorted it yet
+    domain: Mapped[str | None] = mapped_column(String(40))
     outdated: Mapped[bool] = mapped_column(default=False)  # people still find it, the assistant not
     # What new colleagues read first, see services/overview.py
     start_here: Mapped[bool] = mapped_column(default=False)

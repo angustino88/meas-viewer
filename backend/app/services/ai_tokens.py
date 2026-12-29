@@ -10,6 +10,7 @@ fails: that would use the tokens of others without saying so.
 """
 
 import base64
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import timedelta
 from ipaddress import ip_address
@@ -18,7 +19,7 @@ from urllib.parse import urlsplit
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -144,6 +145,14 @@ def is_chosen(s: Session, cookie: str) -> bool:
     """Whether the questions of this browser use the own token, also when it does not work"""
     x = _find(s, cookie)
     return x is not None and x.used
+
+
+def who_use_them(s: Session, user_ids: Collection[str]) -> set[str]:
+    """Which of these people ask with an own token now. A worker has no cookie to open it, and must
+    not take the key of the server instead."""
+    rows = select(UserSession.user_id).join(AiToken, AiToken.session_hash == UserSession.token_hash)
+    now = AiToken.used.is_(True), UserSession.expires_at > utcnow()
+    return set(s.scalars(rows.where(UserSession.user_id.in_(user_ids), *now)))
 
 
 def in_use(cookie: str) -> Own | None:

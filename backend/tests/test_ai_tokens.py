@@ -14,7 +14,7 @@ from test_workspaces import me, person
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import AiToken, AiUsageDay, Base, UserSession, utcnow
-from app.services import ai, auth, cleanup, usage
+from app.services import ai, ai_tokens, auth, cleanup, usage
 from app.services.errors import ServiceError
 
 URL = f"{API}/ai/token"
@@ -87,6 +87,22 @@ def test_own_and_common_token_side_by_side(ann, endpoint):
     assert state(ann)["own"] is None
     assert ann.put(f"{URL}/used", json={"used": True}).status_code == 404
     assert save(ann, 400, token="")["detail"] == "Enter your token."
+
+
+def test_a_worker_knows_who_uses_an_own_token(ann, endpoint):
+    """It cannot open the token, so it leaves the work to the browser of this person."""
+    bob, _ = person("Bob")
+
+    def who():
+        with session_scope() as s:
+            return ai_tokens.who_use_them(s, [me(ann), me(bob)])
+
+    assert who() == set()
+    endpoint.says("OK")
+    save(ann)
+    assert who() == {me(ann)}
+    ann.put(f"{URL}/used", json={"used": False})
+    assert who() == set()
 
 
 def test_the_requests_of_a_browser_use_its_token(ann, endpoint, samples):

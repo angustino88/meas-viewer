@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.domain.models import Analysis, KeptAnalysis, KnowledgeKind, User
-from app.services import agent, ai, evidence, knowledge, source_code
+from app.services import agent, ai, domains, evidence, knowledge, source_code
 from app.services.ai_signals import Text
 from app.services.errors import ServiceError
 
@@ -33,6 +33,7 @@ class _CaseDraft(ai.Answer):
     not_it: Text = ""
     fix: Text = ""
     lesson: Text = ""
+    domain: Text = ""
     evidence: agent.Texts = []
     more: agent.Lessons = []
 
@@ -64,6 +65,7 @@ with which signals and limits, and what the result was here.
 the reason.
 - `fix`: what to repair or to change. If nobody has done it yet, say that it is a proposal.
 - `lesson`: what to do or to look at first the next time.
+- `domain`: {agent.DOMAIN}
 - `evidence`: the steps without which the cause would not be proved, at most 6, such as \
 ["E2", "E5"].
 {_MORE}
@@ -91,19 +93,22 @@ def write(
     talk = evidence.talk_of(s, x)
     steps = _steps(s, user, talk)
     question = _told(s, x, talk, steps, workspace_id, cause, given, case)
-    names = _names(s, talk, steps)
+    names, there = _names(s, talk, steps), domains.listed(s, workspace_id)
+    if of_all := domains.told(there):
+        question = f"{of_all}\n\n{question}"
     ids = {y["id"] for y in evidence.usable(talk)}
     form, rules = (_CaseDraft, _DRAFT) if case else (_Lessons, _ONLY_MORE)
     s.commit()  # gives the connection to the database back while the AI thinks
     found = agent.ask_twice(rules, question, form, ai.asker(user, "assistant"))
 
-    more = agent.lessons(found.more, names, ids, MOST_MORE)
+    more = agent.lessons(found.more, names, ids, MOST_MORE, there)
     if not isinstance(found, _CaseDraft):
         return {"case": None, "more": more}
     texts = {name: agent.clean(getattr(found, name), names) for name in CASE}
     title = agent.clean(found.title, names, 200)
     of = agent.steps_in(found.evidence, ids)[: evidence.MOST_STEPS]
-    return {"case": {"title": title, **texts, "evidence": of}, "more": more}
+    case = {"title": title, **texts, "domain": domains.known(found.domain, there), "evidence": of}
+    return {"case": case, "more": more}
 
 
 def _steps(s: Session, user: User, talk: list[Analysis | KeptAnalysis]) -> list[dict]:

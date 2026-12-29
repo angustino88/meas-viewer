@@ -14,7 +14,7 @@ import logging
 import re
 import time
 from collections import Counter
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -36,7 +36,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing import passages
-from app.services import auto_checks, evidence, kept_analyses
+from app.services import auto_checks, domains, evidence, kept_analyses
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
 from app.storage.local import LocalStorage, get_storage
@@ -50,6 +50,9 @@ MOST_TRIES = 3
 READING = timedelta(minutes=20)  # then the worker has stopped, and another one tries it
 AT_ONCE = 30  # seconds for documents. Then a worker looks for recordings, which come first
 MOST_WORDS = 40  # of a search
+# How much a passage counts in a search for a domain: of an entry for all of them, and of others
+FOR_ALL, OTHER = 0.75, 0.5
+NEAR = 30  # of the best passages. Further down, one has little to do with the search
 # What is typed in, by its kind, and how it is called in the text
 FIELDS = {
     KnowledgeKind.CASE: {
@@ -92,15 +95,20 @@ def titles(s: Session, workspace_id: str, wanted: Collection[str]) -> set[str]:
     return {x.casefold() for x in rows} & lower if lower else set()
 
 
-def summary(s: Session, workspace_id: str) -> tuple[int, Counter[tuple[str, ...]]]:
-    """How many documents are not read yet, and which tags are used together: each with the number
-    of entries that the assistant can use"""
-    waiting, together = 0, Counter[tuple[str, ...]]()
-    rows = select(Knowledge.tags, Knowledge.state, Knowledge.outdated)
-    for tags, state, outdated in s.execute(rows.where(Knowledge.workspace_id == workspace_id)):
+def summary(
+    s: Session, workspace_id: str
+) -> tuple[int, Counter[tuple[str, ...]], Counter[str | None]]:
+    """How many documents are not read yet, which tags are used together, each with the number of
+    entries that the assistant can use, and how many entries each domain has. None: those that can
+    be sorted"""
+    waiting, together, of = 0, Counter[tuple[str, ...]](), Counter[str | None]()
+    x = Knowledge
+    rows = select(x.tags, x.state, x.outdated, x.domain).where(x.workspace_id == workspace_id)
+    for tags, state, outdated, domain in s.execute(rows):
         waiting += state == KnowledgeState.WAITING
         together[tuple(tags)] += state == KnowledgeState.READY and not outdated
-    return waiting, together
+        of[domain] += 1 if domain else state == KnowledgeState.READY
+    return waiting, together, of
 
 
 def _check_count(s: Session, workspace_id: str) -> None:
@@ -167,6 +175,7 @@ def add_document(
     filename: str,
     content: bytes,
     tags: Iterable[str] = (),
+    domain: str | None = None,
 ) -> tuple[Knowledge, bool]:
     """The entry, and whether it is new. Then the file is kept until a worker has read it. Call
     `send` after the transaction."""
@@ -194,6 +203,7 @@ def add_document(
         state=KnowledgeState.WAITING,
         added_by_id=user_id,
     )
+    x.domain = _domain(s, x, domain)
     s.add(x)
     s.flush()
     storage.document_path(x.id).write_bytes(content)
@@ -238,17 +248,21 @@ def send_waiting() -> None:
 
 def read_waiting() -> None:
     """Reads one after the other. When it takes long, another message goes on with the rest."""
-    end = time.monotonic() + AT_ONCE
-    while read_next():
+    from app.services.sorting import sort_read
+
+    end, read = time.monotonic() + AT_ONCE, []
+    while entry_id := read_next():
+        read.append(entry_id)
         if time.monotonic() > end:
             send()
-            return
+            break
+    sort_read(read)
 
 
-def read_next() -> bool:
-    """Reads one document. Returns whether there was one."""
+def read_next() -> str | None:
+    """Reads one document. Returns its ID if there was one."""
     if (entry_id := _claim()) is None:
-        return False
+        return None
     path = get_storage().document_path(entry_id)
     try:
         with session_scope() as s:
@@ -271,7 +285,7 @@ def read_next() -> bool:
         log.exception("Document %s could not be read", entry_id)
         _fail(entry_id, "Something went wrong while reading this file.")
     path.unlink(missing_ok=True)
-    return True
+    return entry_id
 
 
 def _claim() -> str | None:
@@ -348,11 +362,12 @@ def save(
     start_here: bool = False,
     proof: dict | None = None,
     unread: bool = False,
+    domain: str | None = None,
 ) -> Knowledge:
     """A case, a rule or a term: a new one, or `x` with other texts. `recording`: where the case was
     found, which only people see. `pattern`: the search that finds a case in new recordings.
     `proof`: the steps that have proved a case, see services/evidence.py. `unread`: a person has
-    only said what the cause was, see services/collecting.py."""
+    only said what the cause was, see services/collecting.py. `domain`: None leaves it as it is."""
     if pattern and kind != KnowledgeKind.CASE:
         raise ServiceError(400, "Only a case can have a pattern.")
     if proof and kind != KnowledgeKind.CASE:
@@ -376,6 +391,7 @@ def save(
         recording = recording or x.details.get("recording")
     x.title, x.size, x.updated_at = title, size, utcnow()
     x.tags, x.outdated, x.start_here = clean_tags(tags), outdated, start_here
+    x.domain = _domain(s, x, domain)
     x.details = texts | ({"recording": recording} if recording else {})
     if unread:
         x.details |= {UNREAD: True}
@@ -407,6 +423,20 @@ def trust(x: Knowledge) -> str:
     return " (People have confirmed the cause. An AI has written the texts, nobody has read them.)"
 
 
+def made_for(x: Knowledge) -> str:
+    """What the AI is told behind the title: the domain and the tags"""
+    of = [*([x.domain] if x.domain and x.domain != domains.GENERAL else []), *x.tags]
+    return f" ({', '.join(of)})" if of else ""
+
+
+def _domain(s: Session, x: Knowledge, wanted: str | None) -> str | None:
+    if wanted is None:
+        return x.domain
+    if found := domains.known(wanted, domains.listed(s, x.workspace_id)):
+        return found
+    raise ServiceError(409, f"There is no domain “{wanted}” any more. Choose another one.")
+
+
 def _searched(x: Knowledge) -> dict | None:
     """What is searched in new recordings because of this entry"""
     return None if x.outdated else x.pattern
@@ -419,12 +449,14 @@ def describe(
     tags: Iterable[str],
     outdated: bool,
     start_here: bool = False,
+    domain: str | None = None,
 ) -> None:
     """A document, whose text stays as it is"""
     title = " ".join(title.split())
     if not title:
         raise ServiceError(400, "Enter a title.")
     x.tags, x.outdated, x.start_here = clean_tags(tags), outdated, start_here
+    x.domain = _domain(s, x, domain)
     if title != x.title:
         x.title = title
         if x.state == KnowledgeState.READY:
@@ -456,8 +488,13 @@ def mark(
     remove: Iterable[str],
     outdated: bool | None,
     read: bool = False,
+    domain: str | None = None,
 ) -> None:
     """`read`: a person has read the texts of a case, and they are right."""
+    if domain is not None:
+        _set_domain(s, workspace_id, ids, domain)
+    if not (add or remove or read) and outdated is None:
+        return
     gone = {x.casefold() for x in clean_tags(remove)}
     more = clean_tags(add)
     chosen = _chosen(s, workspace_id, ids)
@@ -469,6 +506,18 @@ def mark(
             x.outdated = outdated
         if read:
             x.details = {k: y for k, y in x.details.items() if k != UNREAD}
+
+
+def _set_domain(s: Session, workspace_id: str, ids: Collection[str], wanted: str) -> None:
+    """The date of the entries stays: nothing that they say has changed."""
+    if not (found := domains.known(wanted, domains.listed(s, workspace_id))):
+        raise ServiceError(409, f"There is no domain “{wanted}” any more. Choose another one.")
+    s.execute(
+        update(Knowledge)
+        .where(Knowledge.workspace_id == workspace_id, Knowledge.id.in_(ids))
+        .values(domain=found, updated_at=Knowledge.updated_at)
+        .execution_options(synchronize_session=False)
+    )
 
 
 def remove(s: Session, storage: LocalStorage, workspace_id: str, ids: Collection[str]) -> None:
@@ -495,23 +544,29 @@ def search(
     tags: Collection[str] = (),
     for_ai: bool = False,
     without: str | None = None,
+    domain: str | None = None,
+    only: bool = False,
 ) -> list[Hit]:
     """The passages that fit best, at most two of each entry. With `tags` only entries that have all
     of them: with a vehicle and a version, nothing of its other versions. For the AI also those
     without any tag, because they are for everything, but nothing that is outdated. `without`: not
-    the cases that were found in this recording."""
+    the cases that were found in this recording. `domain`: its entries come first, or `only` they
+    are found."""
     wanted = list(dict.fromkeys(passages.words_of(text)))[:MOST_WORDS]
     if not workspace_id or not wanted:
         return []
+    x = Knowledge
     rows = s.execute(
-        select(Knowledge.id, Knowledge.tags, Knowledge.outdated, Knowledge.lengths)
+        select(x.id, x.tags, x.outdated, x.lengths, x.domain)
         .where(Knowledge.workspace_id == workspace_id, Knowledge.state == KnowledgeState.READY)
         .order_by(Knowledge.updated_at.desc(), Knowledge.id)
     ).all()
     entries = [
         x
         for x in rows
-        if (fits(x.tags, tags) or (for_ai and not x.tags)) and not (for_ai and x.outdated)
+        if (fits(x.tags, tags) or (for_ai and not x.tags))
+        and not (for_ai and x.outdated)
+        and not (only and x.domain != domain)
     ]
     if without:
         details = select(Knowledge.id, Knowledge.details).where(
@@ -528,19 +583,44 @@ def search(
     ):
         if (i := place.get(entry_id)) is not None:
             found[word].append((i, at))
+    weights = None
+    if domain and domain != domains.GENERAL and not only:
+        weights = [_weight(x.domain, domain) for x in entries]
+    best = passages.ranked([x.lengths or b"" for x in entries], found, weights)
     hits: list[Hit] = []
-    of_entry: Counter[int] = Counter()
-    for i, number in passages.ranked([x.lengths or b"" for x in entries], found):
-        if of_entry[i] == 2:
-            continue
-        of_entry[i] += 1
+    for i, number in _first(best, most, weights):
         # It can have been deleted just now.
         entry = s.get(Knowledge, entries[i].id)
         if entry and (part := s.get(KnowledgePart, (entry.id, number))):
             hits.append(Hit(entry, part))
-        if len(hits) == most:
-            break
     return hits
+
+
+def _weight(has: str | None, wanted: str) -> float:
+    if has == wanted:
+        return 1
+    return FOR_ALL if has in (None, domains.GENERAL) else OTHER
+
+
+def _first(
+    best: Iterable[tuple[int, int]], most: int, weights: Sequence[float] | None
+) -> list[tuple[int, int]]:
+    """Of the best passages, at most two of each entry. The last place is for another domain if
+    none of its own has come so far and a good one is there: a cause is often in another part of the
+    vehicle than the problem."""
+    of_entry: Counter[int] = Counter()
+    found: list[tuple[int, int]] = []
+    for x in best:
+        if of_entry[x[0]] < 2:
+            of_entry[x[0]] += 1
+            found.append(x)
+            if len(found) == (max(most, NEAR) if weights else most):
+                break
+    first = found[:most]
+    if weights and all(weights[i] != OTHER for i, _ in first):
+        if other := next((x for x in found[most:] if weights[x[0]] == OTHER), None):
+            first[-1] = other
+    return first
 
 
 def fits(has: Iterable[str], wanted: Iterable[str]) -> bool:

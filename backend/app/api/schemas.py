@@ -1098,6 +1098,9 @@ KnowledgeTags = Annotated[list[Annotated[str, Field(max_length=100)]], Field(max
 KnowledgeIds = Annotated[list[Annotated[str, Field(max_length=32)]], Field(max_length=5000)]
 
 
+DomainName = Annotated[str, Field(max_length=40)]
+
+
 class KnowledgeIn(BaseModel):
     """A case, a rule or a term. The fields of a document come from its file."""
 
@@ -1119,6 +1122,7 @@ class KnowledgeIn(BaseModel):
     # that stay. None: those that the cause names, or all that the case has
     evidence: list[Annotated[str, Field(max_length=8)]] | None = Field(default=None, max_length=50)
     tags: KnowledgeTags = []
+    domain: DomainName | None = None  # None: as it is, and if it has none yet, the AI says it
     outdated: bool = False
     start_here: bool = False
 
@@ -1234,6 +1238,7 @@ class DraftCase(BaseModel):
     not_it: str
     fix: str
     lesson: str
+    domain: str | None  # None: it is not clear
     evidence: list[str]  # steps, such as E4
 
 
@@ -1241,6 +1246,7 @@ class DraftEntry(BaseModel):
     kind: Literal[KnowledgeKind.RULE, KnowledgeKind.TERM]
     title: str
     text: str
+    domain: str | None
     evidence: list[str]
 
 
@@ -1256,6 +1262,7 @@ class KnowledgeAbout(BaseModel):
 
     title: str = Field(max_length=200)
     tags: KnowledgeTags = []
+    domain: DomainName | None = None  # None: as it is
     outdated: bool = False
     start_here: bool = False
 
@@ -1266,6 +1273,7 @@ class KnowledgeMarks(BaseModel):
     ids: KnowledgeIds
     add: KnowledgeTags = []
     remove: KnowledgeTags = []
+    domain: DomainName | None = None
     outdated: bool | None = None
     read: bool = False  # a person has read the texts of these cases, and they are right
 
@@ -1285,9 +1293,28 @@ class KnowledgeSet(BaseModel):
     count: int  # of the entries that the assistant can use
 
 
+class DomainOut(BaseModel):
+    """A part of the vehicle, see services/domains.py"""
+
+    name: str
+    count: int  # entries
+
+
+class DomainIn(BaseModel):
+    name: str = Field(max_length=100)
+    was: DomainName | None = None  # how it was called until now. None: it is new
+
+
+class DomainsIn(BaseModel):
+    domains: list[DomainIn] = Field(max_length=50)  # without “General”, which is always there
+
+
 class KnowledgeSummary(BaseModel):
     waiting: int  # documents that are not read yet
     sets: list[KnowledgeSet]
+    domains: list[DomainOut]  # “General” is the last one
+    unsorted: int  # entries without a domain
+    sort_at_once: int  # so many of them can be sent to the AI in one question
 
 
 class KnowledgeOut(BaseModel):
@@ -1300,6 +1327,7 @@ class KnowledgeOut(BaseModel):
     details: dict
     pattern: dict | None
     tags: list[str]
+    domain: str | None  # None: nobody has sorted it yet
     outdated: bool
     start_here: bool  # new colleagues read it first
     unread: bool  # a case that was made with one click. Nobody has read its texts yet
@@ -1743,6 +1771,7 @@ class OpenLesson(BaseModel):
     kind: KnowledgeKind
     title: str
     text: str
+    domain: str | None
     question: str
 
 

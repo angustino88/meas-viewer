@@ -1220,6 +1220,26 @@ export const SCENES = {
     await page.waitForSelector('.sightings')
     return around('.knowledge-dialog', 0)
   },
+  'knowledge-domains': async (t) => {
+    await knowledge(t, 860)
+    await t.button('Domains').click()
+    await t.page.waitForSelector('.knowledge-domains li')
+    return t.around('.knowledge-dialog', 0)
+  },
+  'knowledge-sort': async (t) => {
+    // The AI has sorted all of them already. Here, they look as if they were written before that.
+    const list = '**/knowledge?workspace=*'
+    await t.page.route(list, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: (await response.json()).map((x) => ({ ...x, domain: null })) })
+    })
+    await knowledge(t, 900)
+    await t.button('Domains').click()
+    await t.button('Sort with AI').click()
+    await t.page.waitForSelector('.sorting details')
+    await t.page.unroute(list)
+    return t.around('.knowledge-dialog', 0)
+  },
   'knowledge-overview': async ({ page, around, button, ...t }) => {
     await knowledge({ page, button, ...t }, 1360)
     await button('Overview').click()

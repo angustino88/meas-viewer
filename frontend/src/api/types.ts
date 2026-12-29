@@ -567,6 +567,7 @@ export interface KnowledgeEntry {
   details: CaseTexts & { text?: string; recording?: { id: string; filename: string } } // what was typed
   pattern: NamedSearch | null // of a case, to find it in new recordings
   tags: string[]
+  domain: string | null // the part of the vehicle. null: nobody has sorted it yet
   outdated: boolean // people still find it, the assistant not
   start_here: boolean // new colleagues read it first
   unread: boolean // a case that one click has made. Nobody has checked its text yet
@@ -583,8 +584,8 @@ export interface Evidence {
   code: { project: string; version: string }[]
 }
 /** What the AI proposes to write after a conversation. Nothing of it is saved. `more`: what is also useful for other recordings */
-export interface DraftEntry { kind: 'rule' | 'term'; title: string; text: string; evidence: string[] }
-export interface Draft { case: (Required<CaseTexts> & { title: string; evidence: string[] }) | null; more: DraftEntry[] }
+export interface DraftEntry { kind: 'rule' | 'term'; title: string; text: string; domain?: string | null; evidence: string[] }
+export interface Draft { case: (Required<CaseTexts> & { title: string; domain: string | null; evidence: string[] }) | null; more: DraftEntry[] }
 /** A search that can become the pattern of a case, and where it is from */
 export interface PatternChoice { why: string; pattern: NamedSearch }
 /** All of a conversation, to choose from for a case */
@@ -607,7 +608,9 @@ export interface KnowledgeText extends KnowledgeEntry {
 }
 export interface KnowledgeHit extends Passage { entry: KnowledgeEntry }
 /** `cause_number`: which cause of the answer `analysis_id` it was. `evidence`: the steps that prove the case, such as E4 */
-export interface KnowledgeInput extends CaseTexts { kind: Exclude<KnowledgeKind, 'document'>; title: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; cause_number?: number; evidence?: string[]; tags?: string[]; outdated?: boolean; start_here?: boolean }
+export interface KnowledgeInput extends CaseTexts { kind: Exclude<KnowledgeKind, 'document'>; title: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; cause_number?: number; evidence?: string[]; tags?: string[]; domain?: string | null; outdated?: boolean; start_here?: boolean }
+/** Its tags, its domains with the last one for all parts of the vehicle, and how many entries can still be sorted. `waiting`: documents that nobody has read yet */
+export interface KnowledgeSummary { waiting: number; sets: { tags: string[]; count: number }[]; domains: { name: string; count: number }[]; unsorted: number; sort_at_once: number }
 /** Solved cases whose pattern is in a recording. */
 export interface KnownProblems { checking: boolean; found: { entry: KnowledgeEntry; total: number; total_ns: number; first_ns: number }[] }
 /** What the knowledge could not answer. nothing: nothing in it has helped, wrong: people have ruled out all causes. */
@@ -703,7 +706,7 @@ export interface Rule {
   delay_ns: number; same_ns: number; different_ns: number; unknown_ns: number; expected: number; recorded: number; short: number; total: number
   differences: (TimeRange & { kind: 'more' | 'less'; values: { signal: string; name: string; value: string }[] })[]
 }
-export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; logic?: LogicCheck[]; setters?: Setters | null; rule?: Rule | null; learned?: Lesson[]; said?: string }
+export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; domain?: string | null; logic?: LogicCheck[]; setters?: Setters | null; rule?: Rule | null; learned?: Lesson[]; said?: string }
 /** One version of the source code that a question has used. `folder`: with several of them, the paths of its files begin with it */
 export interface AnalysisCode { id: string; project: string; version: string; folder?: string }
 /** code.hidden: why this user cannot see it, or nothing */
@@ -735,7 +738,7 @@ export interface KnowledgeOverview {
   start: KnowledgeEntry[]
   frequent: { entry: KnowledgeEntry; recordings: number; last_at: string }[]
   lessons: KnowledgeEntry[]
-  learned: { analysis_id: string; number: number; kind: 'rule' | 'term'; title: string; text: string; question: string }[] // proposed by the assistant, nobody has decided yet
+  learned: { analysis_id: string; number: number; kind: 'rule' | 'term'; title: string; text: string; domain: string | null; question: string }[] // proposed by the assistant, nobody has decided yet
   learned_total: number
   unread: KnowledgeEntry[] // cases whose text nobody has checked
   unread_total: number

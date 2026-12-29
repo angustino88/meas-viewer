@@ -2029,7 +2029,7 @@ In this picture, the question was what else is different whenever the car brakes
 
 After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Of a solved case, these are also the steps that prove it. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. **Never** curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of a solved case, these are also the steps that prove it. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. **Never** curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
 
@@ -2050,7 +2050,7 @@ Open it with **Knowledge** in **AI Assistant**, or with **Knowledge** under **Sh
 | **New term** | An abbreviation or a word that a new colleague does not know, such as “EBA” |
 
 - Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. **All entries** goes back to the list.
-- Click **Documents**, **Cases**, **Rules** or **Terms** above the list to see only these. **Not checked** shows the cases whose text nobody has read yet.
+- Click **Documents**, **Cases**, **Rules** or **Terms** above the list to see only these. The first row has the [domains](#knowledge-domains), such as **Chassis and brakes**. **Not checked** shows the cases whose text nobody has read yet.
 - The pencil in an entry changes it, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
 - While you write, **Cancel** goes back without saving. Meadas asks before something that you have typed is lost.
 
@@ -2126,7 +2126,7 @@ You have no time for this now? The [overview](#knowledge-overview) of the knowle
 
 1. Click **Find rules and terms** below **For the next time**. For an answer in the [archive](#knowledge-archive), the button is at the bottom.
 2. Wait until the AI has read the conversation. This can take a minute or two.
-3. Read each proposal. Correct it, and choose **Rule** or **Term**. Below it you see which steps of the assistant show it.
+3. Read each proposal. Correct it, and choose **Rule** or **Term**. Below it you see its [domain](#knowledge-domains), and which steps of the assistant show it.
 4. Tick what is right. **Add a rule** and **Add a term** are for your own.
 5. Enter [tags](#knowledge-tags) if this is only true for one vehicle or version.
 6. Click **Save 2 entries**. The number says how many you have ticked.
@@ -2206,7 +2206,8 @@ You can add a thousand documents at once.
 1. Click **Add a folder** and choose the folder.
 2. Enter **Tags** that all of these documents get, such as the project. You can also leave this empty.
 3. If there are folders inside, their names can become tags too, for example `Model A` and `Release 4`. Remove the check mark if you do not want this.
-4. Click **Add the documents**.
+4. Leave **Domain** on **Automatic**, or choose one for all of them, see [Domains](#knowledge-domains).
+5. Click **Add the documents**.
 
 ![A folder was chosen: its inner folders become tags](knowledge-add.png)
 
@@ -2223,6 +2224,44 @@ A limit of one vehicle or version can be wrong for another one. Tags keep them a
 - Click tags above the list to see only the entries that have all of them. This works for the search too.
 - To change many entries, set the check marks on the left, or **Select all**. Then type a tag and click **Add tag**, or click a tag under **Take a tag away**.
 - **Mark as outdated** is for old versions. You still find them, but the [assistant](#assistant) does not use them any more. **Not outdated** takes this back.
+
+## Domains: the part of the vehicle {#knowledge-domains}
+
+Several teams can use one workspace: one works on the brakes, another one on the battery. So each entry has a domain, such as **Chassis and brakes**. You do not have to choose it. The AI does it:
+
+- when it writes a case after **This was it**, or proposes a rule or a term
+- a moment after you have saved an entry with the domain **Automatic**
+- when the server has read your documents
+
+When it is not clear, the domain is **General**: for all parts of the vehicle.
+
+**To correct a domain,** open the entry and choose another one next to **Domain**. It is saved at once.
+
+- Click a domain above the list to see only its entries. This works for the search too.
+- To change many entries, set the check marks on the left, then choose **Set the domain**.
+- The [assistant](#assistant) first looks into the domain in which the problem is noticed. It still finds the entries of the others, because the cause is often somewhere else: a weak battery can make a radar report a fault.
+
+**When entries have no domain yet,** for example those from before there were domains, or documents that you have added while you use [your own token](#ai-token), Meadas says so above the list:
+
+1. Click **Sort with AI**. The AI proposes a domain for each of them.
+2. Look at the list, and choose another domain where it is wrong.
+3. Click **Save 7 domains**. The number says how many entries there are. Nothing is saved before that.
+
+![The AI proposes a domain for each entry](knowledge-sort.png)
+
+**To change the list of domains,** for example because your team works on heat pumps:
+
+1. Click **Domains** above the list.
+2. Write another name into a field, or click **Add a domain** or the bin.
+3. Click **Save**.
+
+![The domains of a workspace](knowledge-domains.png)
+
+Each workspace has its own list. With a new name, a domain keeps its entries. The entries of a domain that you remove have none then, and you can sort them again. The number on the right opens the entries of a domain.
+
+::: note
+A domain is only for the order. What is true for one vehicle or version only needs a [tag](#knowledge-tags). To choose the domain, the AI gets the title, the tags and the beginning of the text of an entry, and the names of the signals of a case. Without an AI, you choose the domain yourself.
+:::
 
 ## Open questions {#knowledge-questions}
 
@@ -2481,6 +2520,7 @@ The installation, the login and all settings of the server are described in the 
 | Answers in the [archive](#knowledge-archive) | No limit |
 | Knowledge of a workspace | 5,000 entries with 150 million letters together, about 60,000 pages |
 | Cases with a pattern in a workspace | 200 |
+| Domains of a workspace | 20, and **General** |
 | Steps and signals that prove a case | 12 steps and 20 signals |
 | A document in the knowledge | 50 MB, 5,000 pages |
 | Messages in **Diagnostics** | The first 100,000 |
@@ -2566,6 +2606,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **Does the assistant learn from our conversations?**
 : Not by itself, because nobody has checked them. It learns when somebody clicks **This was it** below a cause, or **Keep** below a rule or a term. You do not have to write anything, see [What is saved, and what the assistant learns from](#knowledge-saved).
+
+**An entry is in the wrong domain. Does the assistant still find it?**
+: Yes, only a bit further down. To correct it, open the entry and choose another **Domain**, see [Domains](#knowledge-domains).
 
 **The assistant does not find my signals.**
 : Attach a DBC or ARXML file first. Then look at the top of the answer: if it says **Look only in**, the assistant did not see the other messages. Click **New question**, empty this field, and ask again. If the names are hard to guess, write them into your question, or add a rule such as “KBI_angez is the speed”.

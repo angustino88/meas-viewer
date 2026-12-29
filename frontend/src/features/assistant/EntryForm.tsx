@@ -8,6 +8,7 @@ import { useAi } from '../analysis/ai'
 import { describeSearch } from '../checks/checks'
 import { readTags } from '../files/folders'
 import { refresh } from './Collect'
+import { DomainField, DomainSelect, useDomains } from './Domains'
 import { tagsIn } from './documents'
 import { count, TagInput } from './KnowledgeDialog'
 import { patternOfEvents } from './pattern'
@@ -94,7 +95,8 @@ function ProofField({ of, chosen, set, error }: { of?: Evidence; chosen: string[
 }
 
 /** Rules and terms that the AI proposes. Only the ones that a person ticks are saved. */
-export function Proposals({ list, set }: { list: Proposal[]; set: (list: Proposal[]) => void }) {
+export function Proposals({ space, list, set }: { space: string; list: Proposal[]; set: (list: Proposal[]) => void }) {
+  const names = useDomains(space)
   const change = (id: number, what: Partial<Proposal>) => set(list.map((x) => (x.id === id ? { ...x, ...what } : x)))
   return (
     <ul className="proposals">
@@ -107,7 +109,7 @@ export function Proposals({ list, set }: { list: Proposal[]; set: (list: Proposa
               <input aria-label={`Title of the ${x.kind}`} value={x.title} maxLength={200} onChange={(e) => change(x.id, { title: e.target.value })} />
             </div>
             <textarea aria-label={`Text of the ${x.kind}`} rows={linesOf(x.text, 1)} maxLength={10_000} value={x.text} onChange={(e) => change(x.id, { text: e.target.value })} />
-            <p className="muted small">{x.evidence.length ? `Shown by ${x.evidence.join(', ')}` : 'No step shows it. Check it before you save it.'}</p>
+            <p className="muted small"><DomainSelect label={`Domain of the ${x.kind}`} names={names} value={x.domain ?? null} none="Automatic" set={(domain) => change(x.id, { domain })} /> {x.evidence.length ? `Shown by ${x.evidence.join(', ')}` : 'No step shows it. Check it before you save it.'}</p>
           </div>
         </li>
       ))}
@@ -119,7 +121,7 @@ type Link = Pick<Fill, 'measurement_id' | 'analysis_id'>
 /** One after the other. Each leaves the list when it is saved, so that nothing is there twice after an error. */
 async function saveProposals(space: string, list: Proposal[], link: Link, tags: string[], saved: (id: number) => void) {
   for (const x of list.filter((y) => y.keep)) {
-    await api.saveKnowledge(space, { kind: x.kind, title: x.title, text: x.text, tags, ...link })
+    await api.saveKnowledge(space, { kind: x.kind, title: x.title, text: x.text, tags, domain: x.domain, ...link })
     saved(x.id)
   }
 }
@@ -157,8 +159,8 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
       setBefore({ now, evidence })
       setMore(proposed(found))
       if (!written) return
-      const { evidence: proves, ...texts } = written
-      setNow({ ...now, ...Object.fromEntries(Object.entries(texts).filter(([, text]) => text)) })
+      const { evidence: proves, domain, ...texts } = written
+      setNow({ ...now, ...Object.fromEntries(Object.entries(texts).filter(([, text]) => text)), ...(domain && !now.domain && { domain }) })
       if (proves.length) setEvidence([...new Set([...evidence, ...proves])].slice(0, MOST_STEPS))
     },
   })
@@ -167,7 +169,7 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
     mutationFn: async () => {
       const { kind, title, outdated = false, start_here = false, measurement_id, analysis_id = answer } = now
       const x = { ...now, ...(answer && { analysis_id: answer }), ...(which !== null && { cause_number: which }), tags: readTags(tags), outdated, start_here, evidence: isCase && (answer || old?.evidence) ? evidence : undefined }
-      const entry = await (kind === 'document' ? api.describeDocument(old!.id, { title, tags: x.tags, outdated, start_here }) : api.saveKnowledge(space, { ...x, kind }, saved.current))
+      const entry = await (kind === 'document' ? api.describeDocument(old!.id, { title, tags: x.tags, domain: x.domain, outdated, start_here }) : api.saveKnowledge(space, { ...x, kind }, saved.current))
       saved.current = entry.id
       await saveProposals(space, more, { measurement_id, analysis_id }, x.tags, (id) => setMore((list) => list.filter((y) => y.id !== id)))
       return entry
@@ -183,6 +185,7 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
   const keeps = [proves > 0 && count(proves, 'step'), more.some((x) => x.keep) && count(more.filter((x) => x.keep).length, 'more entry', 'more entries')].filter(Boolean).join(' and ')
   const rest = (
     <>
+      <DomainField space={space} value={now.domain ?? null} had={!!old?.domain} set={(domain) => change({ domain })} />
       <TagInput value={tags} set={(x) => { touched(true); setTags(x) }} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="What it is for, such as the project, the vehicle and the version. Without a tag, it is for everything" />
       <label className="check"><input type="checkbox" checked={now.start_here ?? false} onChange={(e) => change({ start_here: e.target.checked })} /> <span>Start here: new colleagues read it first, in the overview</span></label>
       {old && <label className="check"><input type="checkbox" checked={now.outdated ?? false} onChange={(e) => change({ outdated: e.target.checked })} /> <span>Outdated: people still find it, but the assistant does not use it any more</span></label>}
@@ -227,7 +230,7 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
           <section>
             <h4>Also worth keeping</h4>
             <p className="muted small">The AI has found this in the conversation, and it may help with other recordings too. Tick what is right. It is saved together with the case.</p>
-            <Proposals list={more} set={setMore} />
+            <Proposals space={space} list={more} set={setMore} />
           </section>
         )}
       </fieldset>
@@ -272,7 +275,7 @@ export function Learn({ space, from, tags: atFirst, done, leave, touched, childr
       {isFetching && <Spinner label="The AI reads the whole conversation. This can take a minute or two" />}
       {error && !isFetching && <Notice tone="error">{error.message} <button type="button" className="link" onClick={() => void refetch()}>Try again</button></Notice>}
       {!isFetching && list?.length === 0 && !save.isPending && <p className="empty">The AI has found nothing that is useful for other recordings.</p>}
-      {!isFetching && !!list?.length && <Proposals list={list} set={(x) => { touched(true); setList(x) }} />}
+      {!isFetching && !!list?.length && <Proposals space={space} list={list} set={(x) => { touched(true); setList(x) }} />}
       {!isFetching && (
         <>
           <p className="question-actions"><button type="button" onClick={() => add('rule')}><Icon name="plus" /> Add a rule</button><button type="button" onClick={() => add('term')}><Icon name="plus" /> Add a term</button></p>

@@ -13,6 +13,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Literal
@@ -30,6 +31,7 @@ from app.services.errors import ServiceError
 log = logging.getLogger(__name__)
 
 MOST_BYTES = 4_000_000  # of an answer
+TRIES, PAUSE = 5, 15  # in the background, when the AI is busy with other questions, in seconds
 # Each question keeps a thread of the API waiting, and the other requests need some too.
 _free = threading.BoundedSemaphore(8)
 _THOUGHTS = re.compile(r"<think>.*?</think>", re.DOTALL)
@@ -125,6 +127,20 @@ def _place():
 
 def available() -> bool:
     return bool(get_settings().ai_base_url)
+
+
+def patiently(work: Callable[[], None], what: str) -> None:
+    """In the background, when nobody waits for it: tries it again while the AI is busy with the
+    questions of others. When it cannot be done, everything stays as it is."""
+    for n in range(TRIES):
+        try:
+            return work()
+        except ServiceError as e:
+            if e.status != 503 or n == TRIES - 1:
+                return log.info("The AI could not %s: %s", what, e)
+            time.sleep(PAUSE)
+        except Exception:
+            return log.exception("The AI could not %s", what)
 
 
 def ask[T: Answer](instructions: str, question: str, answer: type[T], asker: Asker | None) -> T:
