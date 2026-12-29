@@ -2242,7 +2242,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .code-signal p { margin: 0; overflow-wrap: anywhere; }
 .code-signal .code-actions { display: flex; flex-wrap: wrap; gap: 2px 12px; }
 .code-value { margin-left: 24px; padding: 0 6px; background: var(--raised); border-radius: 3px; color: var(--text); font: 13px/17px var(--font); user-select: none; }
-.code-choice { display: flex; align-items: center; gap: 8px; }
+.code-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .code-choice select { max-width: 320px; }
 .code-places { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
 .code-place { font: 12.500px/1.5 var(--mono); overflow-wrap: anywhere; }

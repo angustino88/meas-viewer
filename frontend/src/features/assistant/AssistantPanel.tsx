@@ -2,13 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Group as PanelGroup, Panel, Separator } from 'react-resizable-panels'
 import { api } from '../../api/client'
-import type { Analysis, AnalysisRow, Cause, Group, Measurement, Offer } from '../../api/types'
+import type { Analysis, AnalysisRow, Cause, CodeVersion, Group, Measurement, Offer } from '../../api/types'
 import { Icon, type IconName, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useAi, useAiState, useAiWhere } from '../analysis/ai'
 import { AiWaiting } from '../analysis/AiWaiting'
 import { AiWhere } from '../analysis/AiWhere'
 import { reloadBookmarks } from '../analysis/bookmarks'
-import { chooseCode, type CodeView, nameIn, nameOf, openCode, type OpenCode, useCode, versionsBefore, useCodeChoice, whyNoCode } from '../code/code'
+import { bringCode, chooseCode, type CodeView, nameIn, nameOf, openCode, type OpenCode, useCode, useElsewhere, versionsBefore, useCodeChoice, whyNoCode } from '../code/code'
 import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { useReadsCode, useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
@@ -70,7 +70,7 @@ const EXAMPLES = ['What is unusual in this recording?', 'Did this happen in othe
 const OF_LOGS = 'Are there problems on the bus, and what can cause them?'
 const OF_CODE = ['Does the software always do what it should in this recording?', 'Is this a fault in the software, and in which lines?', 'Which condition in the code has decided this?']
 
-function Question({ measurementId, canLog, workspace, reads, read }: Place & { reads: boolean; read: (view: CodeView) => void }) {
+function Question({ measurementId, canLog, workspace, mine, reads, read }: Place & { reads: boolean; read: (view: CodeView) => void }) {
   const question = useAssistant((s) => s.question)
   const set = (question: string) => useAssistant.setState({ question })
   const code = useChosenCode(workspace, reads)
@@ -90,7 +90,7 @@ function Question({ measurementId, canLog, workspace, reads, read }: Place & { r
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
       <div className="examples">{[...(code ? ofCode : canLog ? [OF_LOGS] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
       {workspace && <KnowledgeTags workspace={workspace} />}
-      {workspace && reads && <CodeChoice workspace={workspace} chosen={code?.id ?? ''} read={read} />}
+      {workspace && reads && <CodeChoice workspace={workspace} chosen={code?.id ?? ''} mine={mine} read={read} />}
       <div className="ask-row">
         <AiWhere disabled={ask.isPending} />
         <button type="submit" className="primary" disabled={blocked}>Ask the assistant</button>
@@ -110,19 +110,32 @@ function useChosenCode(workspace: string | null, reads: boolean) {
   return allowed && reads ? data?.find((x) => x.id === id) : undefined
 }
 
-function CodeChoice({ workspace, chosen, read }: { workspace: string; chosen: string; read: (view: CodeView) => void }) {
+/** The software for the next question: of this workspace, or of another one that this person can edit. `mine`: they can import more. */
+function CodeChoice({ workspace, chosen, mine, read }: { workspace: string; chosen: string; mine: boolean; read: (view: CodeView) => void }) {
   const why = whyNoCode(useAiState())
   const { data } = useCode(workspace, !why)
-  if (why || !data) return null
+  const others = useElsewhere(workspace, mine && !why).data ?? []
+  const name = useSpaces().data?.find((w) => w.id === workspace)?.name ?? 'this workspace'
+  const bring = useMutation({ mutationFn: (x: CodeVersion) => bringCode(x, { id: workspace, name }) })
+  if (!why && !data) return null
+  const pick = (id: string) => { const other = others.find((x) => x.id === id); if (other) bring.mutate(other); else chooseCode(workspace, id) }
+  const options = (some: CodeVersion[]) => some.map((x) => <option key={x.id} value={x.id}>{nameIn(x, workspace)}</option>)
   return (
     <div className="code-choice">
       <span className="muted small">Source code</span>
-      {data.length ? (
-        <select aria-label="Source code" title="The assistant looks for the reason in this software, and checks its conditions with the recording" value={chosen} onChange={(e) => chooseCode(workspace, e.target.value)}>
-          <option value="">Do not use it</option>
-          {data.map((x) => <option key={x.id} value={x.id}>{nameIn(x, workspace)}</option>)}
-        </select>
-      ) : <button type="button" className="link small" onClick={() => read({ show: 'list' })}>Import the software, to look for the reason in it</button>}
+      {why ? <span className="muted small">{why}</span> : (
+        <>
+          {data!.length + others.length > 0 && (
+            <select aria-label="Source code" title="The assistant looks for the reason in this software, and checks its conditions with the recording" value={chosen} disabled={bring.isPending} onChange={(e) => pick(e.target.value)}>
+              <option value="">Do not use it</option>
+              {others.length ? <>{data!.length > 0 && <optgroup label="In this workspace">{options(data!)}</optgroup>}<optgroup label="In your other workspaces">{options(others)}</optgroup></> : options(data!)}
+            </select>
+          )}
+          {mine ? <button type="button" className="link small" onClick={() => read({ show: 'list' })}>{data!.length + others.length ? 'Import other software' : 'Import the software, to look for the reason in it'}</button>
+            : <span className="muted small">This is sample software. For your own, open a recording in a workspace that you can edit.</span>}
+        </>
+      )}
+      {bring.error && <Notice tone="error">{bring.error.message}</Notice>}
     </div>
   )
 }

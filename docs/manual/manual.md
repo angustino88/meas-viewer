@@ -1669,8 +1669,15 @@ Files that are no source code stay on your computer, and so do files whose names
 
 **Use it in more than one workspace:** you do not have to import it again.
 
-1. Click **Source code** in the workspace where it was imported.
-2. Click **Share** next to the project, and choose the other workspace.
+1. Open a recording in the workspace that needs the software, and open **Assistant**.
+2. Under **Source code**, choose the software under **In your other workspaces**.
+3. Meadas says who can read the code then. Click **OK**.
+
+The window **Source code** has the same choice: **Use from another workspace**.
+
+![Software of another workspace, without a second import](code-elsewhere.png)
+
+You can also do it from the other side: click **Source code** in the workspace where it was imported, click **Share** next to the project, and choose the other workspace.
 
 ![Sharing a project with another workspace](code-share.png)
 
@@ -1684,7 +1691,7 @@ Now everybody who can edit the other workspace can read the code there, and ask 
 **Ask about the recording:**
 
 1. Go to the place in the graph where something is wrong.
-2. Open **Assistant**, and choose the version under **Source code**.
+2. Open **Assistant**, and choose the version under **Source code**. The software is not in the list? Click **Import other software**.
 3. Say what you have seen and when, for example “The camera works. Why does the FCW report a fault from 60 s on?”.
 4. Click **Ask the assistant**.
 
@@ -1798,7 +1805,15 @@ The assistant can do this too. Choose the newer version under **Source code**, a
 
 The bin deletes a version. The answers stay, but without the code in them.
 
-Is **Source code** missing in the question? Then your server does not allow the assistant to read code, or you use [your own token](#ai-token) and the server only allows its own. The window **Source code** says which one it is.
+**You cannot choose your software?** Look at the line **Source code** below the question:
+
+| What you see | What to do |
+|---|---|
+| **On this server, the assistant may not read source code** | Ask your administrator to allow it. Nobody can choose software before that |
+| **Source code is only sent with the token of the server** | You use [your own token](#ai-token). Choose the one of the server under **Change**, next to **AI** |
+| **This is sample software** | You are in **Examples**, where nobody can import. Open a recording in your own workspace |
+| Your software is not in the list | Click **Import other software**. The list also has the software of your other workspaces, if you can edit them |
+| The line is not there | You can only view this workspace. Ask its owner for the right to edit |
 
 ## What the assistant can do {#assistant-steps}
 

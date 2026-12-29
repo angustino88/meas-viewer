@@ -327,6 +327,7 @@ export const api = {
   markKnowledge: (workspace: string, body: { ids: string[]; add?: string[]; remove?: string[]; outdated?: boolean }) => send<void>('POST', at('/knowledge/marks', workspace), body),
   removeEntries: (workspace: string, ids: string[]) => send<void>('POST', at('/knowledge/remove', workspace), { ids }),
   code: (workspace: string) => request<CodeVersion[]>(at('/code', workspace)),
+  codeElsewhere: (workspace: string) => request<CodeVersion[]>(at('/code/elsewhere', workspace)),
   beginCode: (workspace: string, body: { project: string; version: string }) => send<CodeVersion>('POST', at('/code', workspace), body),
   /** Some files with their paths, or one ZIP file */
   sendCode: (id: string, files: { path: string; file: File }[], signal: AbortSignal) => {
