@@ -1225,11 +1225,11 @@ class CodeRepositoryIn(BaseModel):
 
 class CodeFolder(BaseModel):
     path: str  # "" is the repository itself
-    files: int  # source files directly in it
+    files: list[str]  # names of the source files directly in it
 
 
 class CodeRepository(BaseModel):
-    """The folders of a repository, to choose from"""
+    """The source files of a repository, to choose from"""
 
     address: str
     ref: str
@@ -1238,14 +1238,15 @@ class CodeRepository(BaseModel):
     version: str
     folder: str
     folders: list[CodeFolder]
+    skipped: dict[str, int]  # why files are not listed, and how many
     others: list[str]  # repositories inside of it (submodules), which are not loaded
 
 
 class CodeRepositoryLoad(BaseModel):
     address: str = Field(max_length=2000)
     commit: str = Field(pattern=r"^([0-9a-f]{40}|[0-9a-f]{64})$")
-    # Only the files directly in each one, so that a folder inside of it can be left out
-    folders: list[Annotated[str, Field(max_length=4096)]] = Field(max_length=50_000)
+    files: list[Annotated[str, Field(max_length=4096)]] = Field(max_length=50_000)
+    top: str = Field(default="", max_length=4096)  # the folder that the paths begin at
     token: SecretStr = Field(default=SecretStr(""), max_length=4000)
 
 

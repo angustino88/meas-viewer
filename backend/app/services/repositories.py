@@ -1,17 +1,18 @@
 """The source code of a repository on GitHub, GitHub Enterprise or Bitbucket Cloud.
 
-A repository often has the projects of many control units, so people first see its folders and then
-choose which ones are loaded. Each step asks the server again: nothing is kept in between, also not
-the token.
+A repository often has the projects of many control units, so people first see its folders and files
+and then choose which ones are loaded. Each step asks the server again: nothing is kept in between,
+also not the token.
 """
 
 import re
 import tempfile
 import threading
+from collections import Counter
 from collections.abc import Collection, Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, replace
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from app.core.config import get_settings
@@ -20,7 +21,7 @@ from app.services.git import Git, GitError, Refs, explain
 from app.services.source_code import MOST_FILES, why_not
 
 AT_ONCE = 3  # repositories that one process of the API reads at the same time
-MOST_FOLDERS = 50_000
+MOST_LISTED = 200_000  # source files of a repository
 
 _NAME = re.compile(r"[A-Za-z0-9._-]+")
 _BITBUCKET = "bitbucket.org"
@@ -51,7 +52,7 @@ class Repository:
 @dataclass
 class Folder:
     path: str  # "" is the repository itself
-    files: int  # source files directly in it
+    files: list[str]  # names of the source files directly in it
 
 
 @dataclass
@@ -62,7 +63,8 @@ class Listing:
     project: str  # suggestions for both
     version: str
     folder: str  # of the link, if there is one
-    folders: list[Folder]
+    folders: list[Folder]  # only those with source files
+    skipped: dict[str, int]  # why files are not listed, and how many
     others: list[str]  # folders that are repositories of their own (submodules)
 
 
@@ -148,25 +150,25 @@ def _parent(path: str) -> str:
 
 
 def folders(address: str, ref: str, token: str, tmp: Path) -> Listing:
-    """All folders with source files, also deeper inside of them"""
+    """All folders with source files, and the names of these"""
     source, ref = find(address), ref.strip()
     with _open(source, token, tmp) as git:
         refs = git.refs()
         name, commit, link = resolve(refs, source, ref)
         git.fetch(commit)
         tree, day = git.tree(commit), git.day(commit)
-    count: dict[str, int] = {}
+    there: dict[str, list[str]] = {}
+    skipped = Counter[str]()
     for path, _ in tree.files:
-        if not why_not(path, 0):
-            count[_parent(path)] = count.get(_parent(path), 0) + 1
-    if not count:
+        if why := why_not(path, 0):
+            skipped[why] += 1
+        else:
+            there.setdefault(_parent(path), []).append(path.rpartition("/")[2])
+    if not there:
         raise ServiceError(400, "There are no source files in this repository.")
-    for path in list(count):
-        while path:
-            path = _parent(path)
-            count.setdefault(path, 0)
-    if len(count) > MOST_FOLDERS:
-        raise ServiceError(413, f"This repository has more than {MOST_FOLDERS:,} folders.")
+    if sum(map(len, there.values())) > MOST_LISTED:
+        raise ServiceError(413, f"This repository has more than {MOST_LISTED:,} source files, "
+                                "which are too many to choose from.")  # fmt: skip
     link = link.strip("/")
     if any(path == link for path, _ in tree.files):  # a link to a file
         link = _parent(link)
@@ -175,51 +177,38 @@ def folders(address: str, ref: str, token: str, tmp: Path) -> Listing:
         address=source.address, ref=name, commit=commit, project=source.name,
         # The day first, so that versions are in the right order
         version=name[:100] if is_tag else f"{day} {commit[:8]}",
-        folder=link if link in count else "",
-        folders=[Folder(p, count[p]) for p in sorted(count, key=lambda p: p.split("/"))],
+        folder=link if any(f"{p}/".startswith(f"{link}/") for p in there) else "",
+        folders=[Folder(p, sorted(there[p])) for p in sorted(there)], skipped=dict(skipped),
         others=sorted(tree.others),
     )  # fmt: skip
 
 
-def inside(chosen: Iterable[str]) -> str:
-    """The deepest folder with all of these in it"""
-    paths = [PurePosixPath(p).parts for p in chosen]
-    first, last = min(paths), max(paths)
-    same = next((i for i, (a, b) in enumerate(zip(first, last, strict=False)) if a != b),
-                min(len(first), len(last)))  # fmt: skip
-    return "/".join(first[:same])
-
-
 @contextmanager
 def files(
-    address: str, commit: str, chosen: Collection[str], token: str, tmp: Path
+    address: str, commit: str, chosen: Collection[str], top: str, token: str, tmp: Path
 ) -> Iterator[Iterator[tuple[str, int, Iterable[bytes]]]]:
-    """The files directly in the chosen folders, for `source_code.add_files`. Their paths begin at
-    the folder that has all of them in it, as when somebody chooses this folder on a computer."""
-    source, wanted = find(address), {p.strip("/") for p in chosen}
+    """The chosen files, for `source_code.add_files`. `top`: the folder that their paths begin at,
+    as when somebody chooses this folder on a computer. "" is the repository itself."""
+    source, wanted, top = find(address), set(chosen), top.strip("/")
     if not wanted:
-        raise ServiceError(400, "Choose a folder.")
-    top = inside(wanted)
+        raise ServiceError(400, "Choose a file.")
+    if top and not all(p.startswith(f"{top}/") for p in wanted):
+        raise ServiceError(400, "Some of the files are not in this folder.")
+    if len(wanted) > MOST_FILES:
+        raise ServiceError(413, f"A version can have {MOST_FILES:,} files. Choose fewer.")
     name = top.rpartition("/")[2] or source.name  # `finish` takes it away again
     with _open(source, token, tmp) as git:
         git.fetch(commit)
-        there = [(p, n) for p, n in git.tree(commit).files if _parent(p) in wanted]
-        use = [(p, n) for p, n in there if not why_not(p, 0)]
-        if len(use) > MOST_FILES:
-            raise ServiceError(413, f"A version can have {MOST_FILES:,} files. "
-                                    "Choose fewer folders.")  # fmt: skip
+        use = [(p, n) for p, n in git.tree(commit).files if p in wanted and not why_not(p, 0)]
+        if len(use) < len(wanted):
+            raise ServiceError(400, "Some of the files are not in the repository, or are no source "
+                                    "files. Show the folders again.")  # fmt: skip
         git.load(n for _, n in use)
         contents = git.read([n for _, n in use])
 
         def each() -> Iterator[tuple[str, int, Iterable[bytes]]]:
-            def path(p: str) -> str:
-                return f"{name}/{p[len(top) + 1 if top else 0 :]}"
-
-            for p, _ in there:
-                if why_not(p, 0):  # only counted
-                    yield path(p), 0, ()
-            for (p, _), (size, blocks) in zip(use, contents, strict=True):
-                yield path(p), size, blocks
+            for (path, _), (size, blocks) in zip(use, contents, strict=True):
+                yield f"{name}/{path[len(top) + 1 if top else 0 :]}", size, blocks
 
         with closing(contents):  # git still runs when somebody stops before the last file
             yield each()

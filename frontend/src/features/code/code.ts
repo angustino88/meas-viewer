@@ -229,8 +229,8 @@ export const importCode = (space: string, files: File[], about: { project: strin
   }
 })
 
-/** Some folders of a repository. The server loads them, once: it can still be at it when the connection is lost. */
-export const importRepository = (space: string, from: { address: string; commit: string; folders: string[]; token: string }, about: { project: string; version: string }) =>
+/** Some files of a repository. The server loads them, once: it can still be at it when the connection is lost. */
+export const importRepository = (space: string, from: { address: string; commit: string; files: string[]; top: string; token: string }, about: { project: string; version: string }) =>
   importWith(space, about, { of: 0, from: serviceOf(from.address) }, (id, signal) => api.loadCode(id, from, signal))
 
 export const stopImport = () => control.abort()

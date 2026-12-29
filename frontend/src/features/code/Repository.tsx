@@ -1,16 +1,18 @@
 import { useMutation } from '@tanstack/react-query'
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { CodeRepository } from '../../api/types'
 import { formatCount } from '../../shared/format'
-import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { Icon, Notice, Spinner } from '../../shared/ui'
 import { chooseCode, count, importRepository, useImporting } from './code'
-import { above, around, type Chosen, depthOf, filesBelow, nameOfFolder, serviceOf, services, shown, toggle, useHosts } from './folders'
+import { FileTree } from './FileTree'
+import { filesIn, nameOfPath, type Paths, serviceOf, services, topOf, treeOf, useHosts } from './folders'
+import { fitting, isImported, patternsIn, typesOf } from './patterns'
 
 const MOST_FILES = 50_000 // of a version, as on the server
-const MOST_ROWS = 500
+const MOST_TYPES = 10
 
-/** Imports some folders of a repository on GitHub or Bitbucket: first its address, then its folders */
+/** Imports some files of a repository on GitHub or Bitbucket: first its address, then its folders */
 export function Repository({ space, done }: { space: string; done: () => void }) {
   const hosts = useHosts(true).data?.hosts ?? []
   const [from, setFrom] = useState({ address: '', ref: '', token: '' })
@@ -38,67 +40,88 @@ export function Repository({ space, done }: { space: string; done: () => void })
   )
 }
 
+/** `draft`: what is typed and not in the list yet. It counts already, so that the tree shows what it does. */
+interface Patterns { list: string[]; draft: string }
+const NONE: Patterns = { list: [], draft: '' }
+const allOf = (x: Patterns) => [...new Set([...x.list, ...patternsIn(x.draft)])]
+
 function Choose({ space, x, token, change, done }: { space: string; x: CodeRepository; token: string; change: () => void; done: () => void }) {
+  const root = useMemo(() => treeOf(x.folders), [x])
+  const everything = useMemo(() => filesIn(root), [root])
   // The folder of the link, with all that is in it
-  const [chosen, setChosen] = useState<Chosen>(() => (x.folder ? toggle(x.folders, new Set(), x.folder) : new Set()))
+  const [ticked, setTicked] = useState<Paths>(() => new Set(x.folder ? everything.filter((f) => f.startsWith(`${x.folder}/`)) : []))
+  const [include, setInclude] = useState(NONE)
+  const [exclude, setExclude] = useState(NONE)
+  const rules = useMemo(() => ({ include: allOf(include), exclude: allOf(exclude) }), [include, exclude])
+  const files = useMemo(() => [...ticked].filter((f) => isImported(rules, f)), [ticked, rules])
+  const types = useMemo(() => typesOf(ticked.size ? ticked : everything), [ticked, everything])
+  const top = useMemo(() => topOf(root, ticked), [root, ticked])
   const [project, setProject] = useState<string | null>(null) // null: as suggested
   const [version, setVersion] = useState(x.version)
   const running = useImporting((s) => s.now?.running)
-  const files = useMemo(() => filesBelow(x.folders, chosen).get('') ?? 0, [x, chosen])
-  const name = project ?? ((nameOfFolder(around(chosen)) || x.project).slice(0, 100))
-  const ready = !running && files > 0 && files <= MOST_FILES && !!name.trim() && !!version.trim()
+  const name = project ?? (nameOfPath(top) || x.project).slice(0, 100)
+  const ready = !running && files.length > 0 && files.length <= MOST_FILES && !!name.trim() && !!version.trim()
+  const setExcluded = (pattern: string, on: boolean) => setExclude((e) => {
+    const list = allOf(e).filter((p) => p !== pattern)
+    return { list: on ? [...list, pattern] : list, draft: '' }
+  })
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!ready) return
-    void importRepository(space, { address: x.address, commit: x.commit, folders: [...chosen], token }, { project: name.trim(), version: version.trim() }).then((v) => { if (v) chooseCode(space, v.id) })
+    void importRepository(space, { address: x.address, commit: x.commit, files, top, token }, { project: name.trim(), version: version.trim() }).then((v) => { if (v) chooseCode(space, v.id) })
     done()
   }
+  const left = ticked.size - files.length
+  const skipped = Object.entries(x.skipped)
   return (
-    <form className="code-add code-repository" onSubmit={submit}>
-      <p><b>{x.address.replace(/^https:\/\//, '')}</b>, {x.ref === x.commit ? 'commit' : x.ref} <span className="muted" title={x.commit}>{x.commit.slice(0, 8)}</span> <button type="button" className="link small" onClick={change}>Change</button></p>
-      <Tree x={x} chosen={chosen} choose={setChosen} />
-      <p role="status">{files ? <><b>{count(files, 'source file')}</b> chosen</> : 'Tick the folders that belong to your control unit. Folders with shared headers help too.'}</p>
-      {files > MOST_FILES && <Notice tone="error">A version can have {formatCount(MOST_FILES)} files. Choose fewer folders.</Notice>}
+    <form className="code-repository" onSubmit={submit}>
+      <p className="code-from"><b>{x.address.replace(/^https:\/\//, '')}</b> <span className="tag">{x.ref === x.commit ? 'commit' : x.ref}</span> <span className="muted" title={x.commit}>{x.commit.slice(0, 8)}</span> <button type="button" className="link small" onClick={change}>Change</button></p>
+      <div className="code-choose">
+        <FileTree root={root} name={x.project} start={x.folder} ticked={ticked} tick={setTicked} rules={rules} exclude={setExcluded} />
+        <div className="code-options">
+          <PatternList label="Include only" placeholder="All files, or for example *.c, *.h" x={include} set={setInclude} files={ticked} />
+          <PatternList label="Exclude" placeholder="For example test, *.xml, docs/old" x={exclude} set={setExclude} files={ticked} />
+          {types.length > 1 && <div className="code-types" role="group" aria-label="File types">
+            <span>File types</span>
+            {types.slice(0, MOST_TYPES).map(({ pattern, files: n }) => {
+              const on = !rules.exclude.includes(pattern)
+              return <button key={pattern} type="button" className="toggle" aria-pressed={on} title={on ? `Exclude all ${pattern}` : `Include ${pattern} again`} onClick={() => setExcluded(pattern, on)}>{pattern.slice(1)} <span className="small">{formatCount(n)}</span></button>
+            })}
+          </div>}
+          <label>Project<input required maxLength={100} value={name} onChange={(e) => setProject(e.target.value)} /></label>
+          <label>Version<input required maxLength={100} value={version} title="Use the version that was in the vehicle when it was recorded. Otherwise the code says something else than the recording" onChange={(e) => setVersion(e.target.value)} /></label>
+          {running && <Notice tone="warning">Another version is being imported. Wait until it is finished.</Notice>}
+          {files.length > MOST_FILES && <Notice tone="error">A version can have {formatCount(MOST_FILES)} files. Choose fewer.</Notice>}
+          <footer>
+            <p role="status">{!ticked.size ? 'Tick the folders of your control unit, also those with shared headers.' : <><b>{count(files.length, 'file')}</b> to import{left > 0 && <span className="muted">, {formatCount(left)} left out by the rules</span>}</>}</p>
+            <button type="submit" className="primary" disabled={!ready}>Import</button>
+          </footer>
+        </div>
+      </div>
+      {skipped.length > 0 && <p className="muted small">Not listed: {skipped.map(([why, n]) => `${count(n, 'file')} (${why})`).join(', ')}.</p>}
       {x.others.length > 0 && <p className="muted small">These folders are repositories of their own (submodules), and are not loaded: {x.others.slice(0, 5).join(', ')}{x.others.length > 5 && ` and ${x.others.length - 5} more`}.</p>}
-      {running && <Notice tone="warning">Another version is being imported. Wait until it is finished.</Notice>}
-      <label>Project<input required maxLength={100} value={name} onChange={(e) => setProject(e.target.value)} /></label>
-      <label>Version<input required maxLength={100} value={version} onChange={(e) => setVersion(e.target.value)} /></label>
-      <p className="muted small">Use the version that was in the vehicle when it was recorded. Otherwise the code says something else than the recording.</p>
-      <footer><button type="submit" className="primary" disabled={!ready}>Import</button></footer>
     </form>
   )
 }
 
-function Tree({ x, chosen, choose }: { x: CodeRepository; chosen: Chosen; choose: (to: Chosen) => void }) {
-  const [open, setOpen] = useState<Chosen>(() => new Set(['', ...(x.folder ? above(x.folder) : [])]))
-  const [text, setText] = useState('')
-  const all = useMemo(() => filesBelow(x.folders), [x])
-  const now = useMemo(() => filesBelow(x.folders, chosen), [x, chosen])
-  const parents = useMemo(() => new Set(x.folders.flatMap((f) => above(f.path).slice(0, 1))), [x])
-  const rows = useMemo(() => shown(x.folders, open, text), [x, open, text])
-  const turn = (path: string) => { const next = new Set(open); if (!next.delete(path)) next.add(path); setOpen(next) }
+/** Patterns such as *.xml. Each one says how many of the ticked files it fits to, because a typing error fits to none. */
+function PatternList({ label, placeholder, x, set, files }: { label: string; placeholder: string; x: Patterns; set: (to: Patterns) => void; files: Paths }) {
+  const id = useId()
+  const hits = useMemo(() => new Map(x.list.map((p) => { let n = 0; for (const f of files) if (fitting([p], f)) n++; return [p, n] })), [x.list, files])
+  const keep = () => set({ list: allOf(x), draft: '' })
   return (
-    <>
-      <div className="code-tree-tools">
-        <input type="search" aria-label="Find a folder" placeholder="Find a folder" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
-        {chosen.size > 0 && <button type="button" onClick={() => choose(new Set())}>Clear</button>}
+    <div className="code-rules">
+      <label htmlFor={id}>{label}</label>
+      <div className="code-patterns">
+        {x.list.map((p) => (
+          <span key={p} className="tag" title={`${p}: ${count(hits.get(p)!, 'ticked file')}`}><span>{p}</span> <span className="muted">{formatCount(hits.get(p)!)}</span>
+            <button type="button" aria-label={`Remove ${p}`} title={`Remove ${p}`} onClick={() => set({ ...x, list: x.list.filter((o) => o !== p) })}><Icon name="close" size={12} /></button>
+          </span>
+        ))}
+        <input id={id} autoComplete="off" spellCheck={false} maxLength={2000} value={x.draft} placeholder={x.list.length ? 'Add another' : placeholder} title="Names with * for any letters, with commas between them. A name without / fits anywhere in the repository"
+          onChange={(e) => { const draft = e.target.value; if (draft.endsWith(',')) set({ list: allOf({ ...x, draft }), draft: '' }); else set({ ...x, draft }) }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); keep() } else if (e.key === 'Backspace' && !x.draft && x.list.length) set({ list: x.list.slice(0, -1), draft: '' }) }} />
       </div>
-      <ul className="code-tree" aria-label="Folders of the repository">
-        {rows.slice(0, MOST_ROWS).map(({ path }) => {
-          const total = all.get(path) ?? 0, some = now.get(path) ?? 0, name = nameOfFolder(path) || x.project
-          return (
-            <li key={path} style={{ paddingLeft: 6 + depthOf(path) * 18 }}>
-              {parents.has(path) && !text.trim() ? <IconButton icon={open.has(path) ? 'down' : 'right'} label={`${open.has(path) ? 'Close' : 'Open'} ${name}`} aria-expanded={open.has(path)} onClick={() => turn(path)} /> : <span className="leaf" />}
-              <label title={path || 'The whole repository'}>
-                <input type="checkbox" checked={some === total} ref={(box) => { if (box) box.indeterminate = some > 0 && some < total }} onChange={() => choose(toggle(x.folders, chosen, path))} />
-                <Icon name="folder" size={14} /> {name} <span className="muted small">{some > 0 && some < total ? `${formatCount(some)} of ${count(total, 'file')}` : count(total, 'file')}</span>
-              </label>
-            </li>
-          )
-        })}
-        {rows.length > MOST_ROWS && <li className="muted small">{formatCount(rows.length - MOST_ROWS)} more. Enter a longer text to find a folder.</li>}
-        {!rows.length && <li className="muted small">No folder has this in its name.</li>}
-      </ul>
-    </>
+    </div>
   )
 }

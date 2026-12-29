@@ -86,11 +86,23 @@ def listed(client, address, ref="", token="", status=200):
     return r.json()
 
 
-def load(client, x, folders, version="1.0", token="", params=None):
+def inside(x, *folders):
+    """The paths of all files in these folders"""
+    paths = [f"{f['path']}/{name}".lstrip("/") for f in x["folders"] for name in f["files"]]
+    return [p for p in paths if any(f"/{p}".startswith(f"/{y}/") or not y for y in folders)]
+
+
+def load(client, x, files, top="", version="1.0", token="", params=None):
     body = {"project": "Brake", "version": version}
     new = client.post(f"{API}/code", json=body, params=params).json()
     where = f"{API}/code/{new['id']}"
-    body = {"address": x["address"], "commit": x["commit"], "folders": folders, "token": token}
+    body = {
+        "address": x["address"],
+        "commit": x["commit"],
+        "files": files,
+        "top": top,
+        "token": token,
+    }
     r = client.post(f"{where}/repository", json=body)
     return client.post(f"{where}/finish") if r.status_code == 204 else r
 
@@ -102,10 +114,14 @@ def test_the_folders_of_a_repository(client, server, repository):
     assert (x["ref"], x["commit"]) == ("feature/x", repository[1]["feature/x"])
     assert (x["folder"], x["others"]) == ("projects/brake/src", ["libs/other"])
     assert (x["project"], x["version"]) == ("name", f"2026-03-04 {x['commit'][:8]}")
-    count = {f["path"]: f["files"] for f in x["folders"]}
-    assert count[""] == 1 and count["projects"] == count["projects/brake"] == 0
-    assert count["projects/brake/src"] == 1 and count["projects/brake/inc"] == 2
-    assert "projects/brake/doc" not in count, "nothing there can be used"
+    there = {f["path"]: f["files"] for f in x["folders"]}
+    assert there[""] == ["README.md"] and "projects/brake" not in there
+    assert there["projects/brake/src"] == ["Brake.c"]
+    assert there["projects/brake/inc"] == ["Brake.h", "table.h"]
+    assert "projects/brake/doc" not in there, "nothing there can be used"
+    assert x["skipped"] == {"no source files": 1, "could have passwords or keys in them": 1}
+    around = listed(client, f"{GITHUB}/tree/feature/x/projects/brake")
+    assert around["folder"] == "projects/brake", "also when its files are deeper inside"
     file = listed(client, f"{GITHUB}/blob/feature/x/projects/brake/src/Brake.c")
     assert file["folder"] == "projects/brake/src"
     usual = listed(client, "github.com/owner/name.git")
@@ -114,22 +130,23 @@ def test_the_folders_of_a_repository(client, server, repository):
     assert (tag["version"], tag["commit"]) == ("brake-1.0", repository[1]["main"])
 
 
-def test_only_the_chosen_folders_are_imported(client, server):
+def test_only_the_chosen_files_are_imported(client, server):
     x = listed(client, GITHUB, "feature/x")
-    brake = [f["path"] for f in x["folders"] if f["path"].startswith("projects/brake")]
-    done = load(client, x, brake, token="very-secret").json()
+    brake = "projects/brake"
+
+    def paths(done):
+        return client.get(f"{API}/code/{done['id']}/paths").json()
+
+    done = load(client, x, inside(x, brake), brake, token="very-secret").json()
     assert (done["files"], done["functions"]) == (3, 2)
-    assert done["skipped"] == {"could have passwords or keys in them": 1, "larger than 2 MB": 1}
-    paths = client.get(f"{API}/code/{done['id']}/paths").json()
-    assert paths == ["inc/Brake.h", "src/Brake.c", "src/deep/Abs.c"]
-    some = load(client, x, ["projects/brake/src"], "2").json()
-    assert client.get(f"{API}/code/{some['id']}/paths").json() == ["Brake.c"], "not the one below"
-    two = load(client, x, ["projects/brake/inc", "projects/assist/Aeb"], "3").json()
-    paths = client.get(f"{API}/code/{two['id']}/paths").json()
-    assert {p.split("/")[0] for p in paths} == {"brake", "assist"}
-    whole = load(client, x, [f["path"] for f in x["folders"]], "4").json()
-    paths = client.get(f"{API}/code/{whole['id']}/paths").json()
-    assert "README.md" in paths and "projects/assist/Aeb/Aeb.c" in paths
+    assert done["skipped"] == {"larger than 2 MB": 1}
+    assert paths(done) == ["inc/Brake.h", "src/Brake.c", "src/deep/Abs.c"]
+    one = load(client, x, [f"{brake}/src/Brake.c"], brake, "2").json()
+    assert paths(one) == ["src/Brake.c"], "the paths do not depend on what was left out"
+    two = load(client, x, inside(x, f"{brake}/inc", "projects/assist/Aeb"), "projects", "3").json()
+    assert {p.split("/")[0] for p in paths(two)} == {"brake", "assist"}
+    whole = load(client, x, inside(x, ""), "", "4").json()
+    assert {"README.md", "projects/assist/Aeb/Aeb.c"} < set(paths(whole))
     assert not list(get_storage().tmp.iterdir())
     for path in get_storage().root.rglob("*"):
         assert not path.is_file() or b"very-secret" not in path.read_bytes()
@@ -137,8 +154,7 @@ def test_only_the_chosen_folders_are_imported(client, server):
 
 def test_it_is_the_same_as_the_folder_of_a_computer(client, server):
     x = listed(client, GITHUB, "feature/x")
-    assist = [f["path"] for f in x["folders"] if f["path"].startswith("projects/assist")]
-    done = load(client, x, assist).json()
+    done = load(client, x, inside(x, "projects/assist"), "projects/assist").json()
     paths = client.get(f"{API}/code/{done['id']}/paths").json()
     assert paths == sorted(p.partition("/")[2] for p, _ in folder(SOFTWARE))
 
@@ -146,14 +162,20 @@ def test_it_is_the_same_as_the_folder_of_a_computer(client, server):
 def test_limits_and_mistakes(client, server, monkeypatch):
     x = listed(client, GITHUB, "feature/x")
     assert load(client, x, []).status_code == 400
-    assert load(client, x, ["nothing"]).json()["detail"] == "There are no source files in it."
-    assert "commit any more" in load(client, x | {"commit": "c" * 40}, [""]).json()["detail"]
-    assert load(client, x | {"commit": "--help"}, [""]).status_code == 422
+    one, secret = ["README.md"], ["projects/brake/inc/secrets.json"]
+    for wrong in (["nothing.c"], secret, [*one, "../x.c"]):
+        assert "Show the folders again" in load(client, x, wrong).json()["detail"]
+    assert "not in this folder" in load(client, x, one, "projects").json()["detail"]
+    assert "commit any more" in load(client, x | {"commit": "c" * 40}, one).json()["detail"]
+    assert load(client, x | {"commit": "--help"}, one).status_code == 422
     assert "no branch" in listed(client, GITHUB, "nothing", status=400)["detail"]
     assert "whole commit" in listed(client, GITHUB, "abcdef12", status=400)["detail"]
     with monkeypatch.context() as patch:
         patch.setattr(repositories, "MOST_FILES", 2)
-        assert load(client, x, ["projects/brake/inc", "projects/assist/Aeb"]).status_code == 413
+        assert load(client, x, inside(x, "projects")).status_code == 413
+    with monkeypatch.context() as patch:
+        patch.setattr(repositories, "MOST_LISTED", 2)
+        assert "too many" in listed(client, GITHUB, "feature/x", status=413)["detail"]
     with monkeypatch.context() as patch:
         patch.setattr(git, "MOST_LOADED", 1000)
         assert "too large" in listed(client, GITHUB, status=413)["detail"]
@@ -175,7 +197,7 @@ def test_only_who_can_edit(entra, server):  # noqa: F811
     assert carla.post(LIST, json=body, params=params).status_code == 403
     x = bob.post(LIST, json=body, params=params).json()
     new = bob.post(f"{API}/code", json={"project": "P", "version": "1"}, params=params).json()
-    body = {"address": GITHUB, "commit": x["commit"], "folders": [""]}
+    body = {"address": GITHUB, "commit": x["commit"], "files": ["README.md"]}
     asked = len(server)
     assert carla.post(f"{API}/code/{new['id']}/repository", json=body).status_code == 404
     assert len(server) == asked
@@ -232,14 +254,6 @@ def test_branches_tags_and_commits():
         found("gone/x")
     with pytest.raises(ServiceError, match="empty"):
         repositories.resolve(Refs(), repositories.Repository("h", "o", "n"), "")
-
-
-@pytest.mark.parametrize("chosen, top", [
-    ([""], ""), (["a"], "a"), (["a/b", "a/b/c"], "a/b"), (["a/b", "a/bc"], "a"),
-    (["a/b", "c"], ""), (["", "a"], ""),
-])  # fmt: skip
-def test_where_the_paths_begin(chosen, top):
-    assert repositories.inside(chosen) == top
 
 
 def test_the_token_goes_to_one_address_only(tmp_path, monkeypatch):

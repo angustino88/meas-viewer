@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import type { CodeFolder } from '../../api/types'
 
-/** The folders of a repository on GitHub or Bitbucket. It often has the projects of many control units, so people choose what they need. */
+/** The files of a repository on GitHub or Bitbucket as a tree. It often has the projects of many control units, so people choose what they need. */
 
 const BITBUCKET = 'bitbucket.org'
 /** The servers whose repositories can be read */
@@ -10,52 +10,78 @@ export const useHosts = (enabled: boolean) => useQuery({ queryKey: ['code-hosts'
 export const services = (hosts: string[]) => [hosts.some((h) => h !== BITBUCKET) && 'GitHub', hosts.includes(BITBUCKET) && 'Bitbucket'].filter(Boolean).join(' or ')
 export const serviceOf = (address: string) => (/^(git clone )?(https?:\/\/)?([^/@]*@)?(www\.)?bitbucket\.org\b/i.test(address.trim()) ? 'Bitbucket' : 'GitHub')
 
-/** A chosen folder means the files directly in it, so one inside of it can be left out. */
-export type Chosen = ReadonlySet<string>
+/** Paths of files or folders. The one of the repository itself is '' */
+export type Paths = ReadonlySet<string>
+/** `files`: their whole paths */
+export interface Folder { path: string; folders: Folder[]; files: string[] }
 
-export const parentOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'), 0))
-export const nameOfFolder = (path: string) => path.slice(path.lastIndexOf('/') + 1)
-export const depthOf = (path: string) => (path ? path.split('/').length : 0)
-const isBelow = (path: string, folder: string) => !folder || path === folder || path.startsWith(`${folder}/`)
+export const nameOfPath = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 /** All folders around it, from the nearest one to the repository itself */
 export function above(path: string): string[] {
   const found: string[] = []
-  while (path) found.push(path = parentOf(path))
+  while (path) found.push(path = path.slice(0, Math.max(path.lastIndexOf('/'), 0)))
   return found
 }
 
-/** How many source files are in each folder, also deeper inside. With `chosen`, only the chosen ones */
-export function filesBelow(folders: CodeFolder[], chosen?: Chosen): Map<string, number> {
-  const found = new Map<string, number>()
-  for (const { path, files } of folders) {
-    if (!files || (chosen && !chosen.has(path))) continue
-    for (const p of [path, ...above(path)]) found.set(p, (found.get(p) ?? 0) + files)
+const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare
+export function treeOf(folders: CodeFolder[]): Folder {
+  const known = new Map<string, Folder>()
+  const at = (path: string): Folder => {
+    let folder = known.get(path)
+    if (!folder) {
+      known.set(path, folder = { path, folders: [], files: [] })
+      if (path) at(above(path)[0]!).folders.push(folder)
+    }
+    return folder
   }
+  for (const { path, files } of folders) at(path).files = files.map((name) => (path ? `${path}/${name}` : name)).sort(byName)
+  for (const folder of known.values()) folder.folders.sort((a, b) => byName(a.path, b.path))
+  return at('')
+}
+
+/** All files in it, also deeper inside */
+export const filesIn = (folder: Folder): string[] => [...folder.folders.flatMap(filesIn), ...folder.files]
+
+/** How many files are in each folder, also deeper inside. With `wanted`, only some of them */
+export function countIn(root: Folder, wanted: (file: string) => boolean = () => true): Map<string, number> {
+  const found = new Map<string, number>()
+  const walk = (folder: Folder): number => {
+    const n = folder.folders.reduce((sum, f) => sum + walk(f), 0) + folder.files.filter(wanted).length
+    found.set(folder.path, n)
+    return n
+  }
+  walk(root)
   return found
 }
 
-/** Chooses a folder with all that is in it, or none of it if it was chosen completely */
-export function toggle(folders: CodeFolder[], chosen: Chosen, path: string): Set<string> {
-  const all = filesBelow(folders).get(path) ?? 0, now = filesBelow(folders, chosen).get(path) ?? 0
-  const next = new Set(chosen)
-  for (const f of folders) if (isBelow(f.path, path)) { if (now < all) next.add(f.path); else next.delete(f.path) }
-  // The paths of the files begin at the folder around all chosen ones, so none may stay that has nothing.
-  const left = filesBelow(folders, next)
-  for (const p of above(path)) if (!left.get(p)) next.delete(p)
-  return next
+/** Where the paths of the imported files begin: the folder around everything that is ticked. What is excluded does not matter, so that a file has the same path in each version. */
+export function topOf(root: Folder, ticked: Paths): string {
+  const all = countIn(root), now = countIn(root, (f) => ticked.has(f))
+  let folder = root
+  while (now.get(folder.path)! < all.get(folder.path)!) {
+    const inside = folder.folders.filter((f) => now.get(f.path))
+    if (inside.length !== 1 || folder.files.some((f) => ticked.has(f))) break
+    folder = inside[0]!
+  }
+  return folder.path
 }
 
-/** The deepest folder around all chosen ones, as on the server */
-export function around(chosen: Chosen): string {
-  let [top, ...others] = chosen
-  for (const path of others) while (top && !isBelow(path, top)) top = parentOf(top)
-  return top ?? ''
-}
-
-/** The rows of the tree: what is open, or with a text what has it in its path, and the folders around that */
-export function shown(folders: CodeFolder[], open: Chosen, text: string): CodeFolder[] {
-  const wanted = text.trim().toLowerCase()
-  if (!wanted) return folders.filter((f) => above(f.path).every((p) => open.has(p)))
-  const found = new Set(folders.filter((f) => f.path.toLowerCase().includes(wanted)).flatMap((f) => [f.path, ...above(f.path)]))
-  return folders.filter((f) => found.has(f.path))
+/** One line of the tree. `name` has several folders when there is nothing else in the first ones. `folder`: not for a file */
+export interface Row { path: string; name: string; depth: number; folder?: Folder }
+/** The lines that are visible. `text`: only what has it in its name, or in its path if there is a / in it, with the folders around it. `wanted`: only these files */
+export function rowsOf(root: Folder, name: string, open: Paths, text = '', wanted?: (file: string) => boolean): Row[] {
+  const find = text.trim().toLowerCase()
+  const fits = (path: string) => (find.includes('/') ? path : nameOfPath(path)).toLowerCase().includes(find)
+  const left = wanted && countIn(root, wanted)
+  const visit = (folder: Folder, title: string, depth: number): Row[] => {
+    if (left && !left.get(folder.path)) return []
+    const only = folder.path && !folder.files.length && folder.folders.length === 1 && folder.folders[0]
+    if (only) return visit(only, `${title}/${nameOfPath(only.path)}`, depth)
+    const inside = find || open.has(folder.path)
+      ? [...folder.folders.flatMap((f) => visit(f, nameOfPath(f.path), depth + 1)), ...folder.files.filter((f) => (!wanted || wanted(f)) && (!find || fits(f))).map((path) => ({ path, name: nameOfPath(path), depth: depth + 1 }))]
+      : []
+    const fitsItself = !!folder.path && (find.includes('/') ? folder.path : title).toLowerCase().includes(find)
+    return find && !inside.length && !fitsItself ? [] : [{ path: folder.path, name: title, depth, folder }, ...inside]
+  }
+  return visit(root, name, 0)
 }

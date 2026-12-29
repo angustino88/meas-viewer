@@ -339,8 +339,8 @@ export const api = {
   },
   codeHosts: () => request<{ hosts: string[] }>('/code/repository'),
   codeFolders: (workspace: string, body: { address: string; ref: string; token: string }, signal: AbortSignal) => send<CodeRepository>('POST', at('/code/repository/folders', workspace), body, signal),
-  /** Some folders of a repository, instead of files from this computer */
-  loadCode: (id: string, body: { address: string; commit: string; folders: string[]; token: string }, signal: AbortSignal) => send<void>('POST', `/code/${id}/repository`, body, signal),
+  /** Some files of a repository, instead of files from this computer. Their paths begin at the folder `top` */
+  loadCode: (id: string, body: { address: string; commit: string; files: string[]; top: string; token: string }, signal: AbortSignal) => send<void>('POST', `/code/${id}/repository`, body, signal),
   finishCode: (id: string, signal: AbortSignal) => send<CodeVersion>('POST', `/code/${id}/finish`, undefined, signal),
   removeCode: (id: string) => send<void>('DELETE', `/code/${id}`),
   codePaths: (id: string) => request<string[]>(`/code/${id}/paths`),

@@ -109,7 +109,7 @@ def list_hosts() -> CodeHosts:
 async def list_folders(
     body: CodeRepositoryIn, s: Db, w: EditWorkspace, storage: Storage
 ) -> CodeRepository:
-    """The folders of a repository on GitHub or Bitbucket, to choose from"""
+    """The files of a repository on GitHub or Bitbucket, to choose from"""
     await give_back(s)  # the other server can need minutes
     token = body.token.get_secret_value().strip()
     found = await run_in_threadpool(
@@ -122,14 +122,15 @@ async def list_folders(
 async def add_repository(
     version_id: str, body: CodeRepositoryLoad, s: Db, user: CurrentUser, storage: Storage
 ) -> None:
-    """The files in some folders of a repository, instead of files from the browser"""
+    """Some files of a repository, instead of files from the browser"""
     await run_in_threadpool(source_code.find, s, user, version_id, ready=False, change=True)
     await give_back(s)
     token = body.token.get_secret_value().strip()
 
     def load() -> None:
+        chosen = body.address, body.commit, body.files, body.top
         with (
-            repositories.files(body.address, body.commit, body.folders, token, storage.tmp) as some,
+            repositories.files(*chosen, token, storage.tmp) as some,
             session_scope() as own,
         ):
             # Again: somebody can have lost the right meanwhile.
