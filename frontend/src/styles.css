@@ -111,7 +111,7 @@ textarea { padding: 6px 10px; background: var(--plot); border: 1px solid var(--l
 button, select, input:not([type='checkbox'], [type='radio']) { height: 28px; padding: 0 10px; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; }
 select, input:not([type='checkbox'], [type='radio']), textarea { border-color: var(--edge); }
 select { padding-right: 4px; }
-/* Never 13px with the weight 500: the font closes the gap below the dot there, and an i looks like an I. */
+/* Never 13px with the weight 500: the font closes the gap below the dot there, and an i looks like an I. docs/manual/pictures.mjs finds such texts. */
 button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; white-space: nowrap; font-weight: 500; }
 a.button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; font-weight: 500; text-decoration: none; white-space: nowrap; }
 button:hover:not(:disabled), a.button:hover { border-color: var(--text-2); }
@@ -130,6 +130,7 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 .icon-button.deletes:hover:not(:disabled) { color: var(--critical); background: var(--critical-soft); }
 .muted { color: var(--text-2); }
 .small { font-size: 13px; }
+button.small, button .small, :is(.small, .hint, .signals-meter, .sources, .dtc-history) .link { font-weight: 400; }
 .right { text-align: right; }
 .spacer { flex: 1; }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -307,7 +308,7 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 .space-menu .error-text { flex-basis: 100%; }
 .space-dialog { width: 560px; }
 .tag.new { background: var(--on-soft); color: var(--text); }
-.space-button .tag.new { font-size: 13px; }
+.space-button .tag.new { font-size: 13px; font-weight: 600; }
 .space-settings .people button { width: 100%; justify-content: flex-start; padding: 0; background: none; border: 0; }
 .space-settings .people li:hover { background: var(--raised); }
 .space-link { display: flex; gap: 6px; }
@@ -386,7 +387,7 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 /* Folders */
 .folders { display: grid; gap: 10px; }
 .folder-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.folder-tags .tag { height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
+.folder-tags .tag { height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; font-weight: 400; }
 .folder-tags .tag[aria-pressed='true'] { background: var(--on); border-color: var(--on); color: var(--on-on); }
 .folders ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .folder-card { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; height: 100%; padding: 5px 6px 5px 0; background: var(--plot); border: 1px solid var(--line); border-left: 5px solid var(--folder); border-radius: 6px; }
@@ -701,7 +702,7 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 @container (max-width: 900px) { .toolbar .segmented button { padding: 0 6px; } }
 .player { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; flex: none; min-height: 32px; padding: 3px 10px; background: var(--chrome); border-top: 1px solid var(--line); container-type: inline-size; }
 .player-buttons { display: flex; align-items: center; gap: 2px; }
-.player :is(button, select, input) { height: 24px; font-size: 13px; }
+.player :is(button, select, input) { height: 24px; font-size: 13px; font-weight: 400; }
 .player .icon-button { width: 24px; }
 .player .play-button { margin: 0 2px; background: var(--strong); border-radius: 50%; color: var(--on-strong); }
 .player .play-button.on { background: var(--on); color: var(--on-on); }
@@ -1417,10 +1418,10 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .likelihood.high { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
 .likelihood.was { background: var(--good); border-color: var(--good); color: var(--on-good); }
 .likelihood.low { color: var(--text-2); border-style: dashed; }
-.evidence { height: 20px; margin-left: 2px; padding: 0 5px; font-size: 13px; vertical-align: baseline; }
+.evidence { height: 20px; margin-left: 2px; padding: 0 5px; font-size: 13px; font-weight: 400; vertical-align: baseline; }
 .answer-report .ruled-out b { color: var(--text-2); text-decoration: line-through; }
 .cause-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
-.cause-links button { height: 26px; padding: 0 9px; font-size: 13px; }
+.cause-links button { height: 26px; padding: 0 9px; font-size: 13px; font-weight: 400; }
 .tag.outcome { display: inline-flex; align-items: center; gap: 3px; flex: none; }
 .tag.outcome.confirmed { background: var(--good-soft); color: var(--good); }
 .cause-wrong { display: flex; gap: 6px; margin-top: 4px; }
@@ -1437,7 +1438,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .step-table { max-height: 260px; margin: 0 0 6px; overflow: auto; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; }
 .step-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .step-table :is(th, td) { padding: 3px 8px; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: top; }
-.step-table th { position: sticky; top: 0; background: var(--chrome); color: var(--text-2); font-weight: 500; }
+.step-table th { position: sticky; top: 0; background: var(--chrome); color: var(--text-2); font-weight: 600; }
 .step-table tr:last-child td { border-bottom: 0; }
 .report-dialog { width: 1000px; height: calc(100vh - 40px); }
 .report-dialog > div { display: flex; flex-direction: column; height: 100%; }
@@ -1445,7 +1446,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .report-dialog h2 { flex: 1; }
 .report-actions { display: flex; gap: 6px; margin-right: 6px; }
 .step-links { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
-.step-links button { height: 24px; padding: 0 7px; font-size: 13px; }
+.step-links button { height: 24px; padding: 0 7px; font-size: 13px; font-weight: 400; }
 .next-step { padding: 6px 0; border-top: 1px solid var(--grid); }
 
 /* Neutral, because color belongs to the signals */
@@ -1468,7 +1469,8 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .give-control button:hover { background: var(--raised); }
 /* A person: the same color for the initials, the pointer and the ring */
 .avatar { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--person, var(--text-2)); color: var(--on-person); font-size: 10.5px; font-style: normal; font-weight: 600; line-height: 1; }
-.person { display: flex; flex: none; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 3px; background: var(--plot); border: 1px solid var(--line); border-radius: 13px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.person { display: flex; flex: none; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 3px; background: var(--plot); border: 1px solid var(--line); border-radius: 13px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.person .muted { font-weight: 400; }
 .person.leads { border: 2px solid var(--person); padding: 0 8px 0 2px; }
 .person.away .avatar { background: none; box-shadow: inset 0 0 0 2px var(--person); color: var(--text); }
 .live-bar [role='status'] { flex: 0 9 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1991,7 +1993,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .by-hand svg { margin-right: 6px; vertical-align: -2px; color: var(--warning); }
 .similar-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
 .similar-head .search { width: 210px; }
-.similar button { height: 24px; padding: 0 9px; font-size: 13px; }
+.similar button { height: 24px; padding: 0 9px; font-size: 13px; font-weight: 400; }
 .database-details .similar td { height: 32px; }
 .alike { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .alike i { width: 52px; height: 5px; border-radius: 3px; overflow: hidden; background: var(--line); }

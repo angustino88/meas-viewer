@@ -13,6 +13,22 @@ export async function settle(page) {
   if (failed) throw new Error(`The page has failed. ${failed.replaceAll('\n', ' ')}`)
 }
 
+/** Texts with 13px and the weight 500. The font closes the gap below the dot there on Windows, so an i looks like an I. The pictures do not show it, because they are twice as large. */
+export const closedDots = (page) => page.evaluate(() => {
+  const found = new Set()
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  while (texts.nextNode()) {
+    const text = texts.currentNode.data.trim()
+    const element = texts.currentNode.parentElement
+    if (!/\p{L}/u.test(text) || !element.getClientRects().length) continue
+    const { fontFamily, fontSize, fontWeight } = getComputedStyle(element)
+    if (Math.round(parseFloat(fontSize)) !== 13 || fontWeight !== '500' || !fontFamily.includes('Barlow')) continue
+    const names = [element.parentElement, element].map((x) => [x.localName, ...x.classList].join('.'))
+    found.add(`${names.join(' > ')}: ${text.slice(0, 40)}`)
+  }
+  return [...found]
+})
+
 /** The space around some elements, for a picture that shows only them. */
 async function around(page, selectors, edge = 12) {
   const boxes = []

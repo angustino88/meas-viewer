@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { BUILD, start, WORK } from './app.mjs'
 import { SCENES } from './scenes.mjs'
 import { setup, signIn } from './setup.mjs'
-import { settle, tools } from './stage.mjs'
+import { closedDots, settle, tools } from './stage.mjs'
 
 const { chromium } = createRequire(import.meta.url)('playwright')
 const PICTURES = join(BUILD, 'pictures')
@@ -33,6 +33,7 @@ const time = Date.now()
 const since = () => `${((Date.now() - time) / 1000).toFixed(0)} s`
 const stop = await start(WORK)
 const failed = []
+const closed = new Set()
 let browser
 try {
   browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
@@ -63,6 +64,7 @@ try {
       try {
         const { page: shown = page, ...part } = (await scene(tools(page, about))) ?? {}
         await settle(shown)
+        for (const x of await closedDots(shown)) closed.add(`${name}: ${x}`)
         await shown.screenshot({ path: join(PICTURES, `${name}.png`), animations: 'disabled', caret: 'hide', ...part })
         console.log(`${name} (${since()})`)
       } catch (e) {
@@ -86,5 +88,9 @@ try {
 }
 if (failed.length) {
   console.error(`${failed.length} pictures are missing: ${failed.join(', ')}. When a feature has changed, change its scene in scenes.mjs and its text in manual.md.`)
+  process.exit(1)
+}
+if (closed.size) {
+  console.error(`An i looks like an I in these texts on Windows, because they have 13px and the weight 500. Use the weight 400 or 600, or 14px:\n${[...closed].join('\n')}`)
   process.exit(1)
 }
