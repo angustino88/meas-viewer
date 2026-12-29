@@ -12,7 +12,7 @@ from test_source_code import SOFTWARE, clean, folder  # noqa: F401
 from test_workspaces import create, person, share
 
 from app.core.config import get_settings
-from app.services import git, repositories
+from app.services import git, repositories, source_code
 from app.services.errors import ServiceError
 from app.services.git import Refs
 from app.storage.local import get_storage
@@ -254,6 +254,21 @@ def test_branches_tags_and_commits():
         found("gone/x")
     with pytest.raises(ServiceError, match="empty"):
         repositories.resolve(Refs(), repositories.Repository("h", "o", "n"), "")
+
+
+def test_too_much_text_says_what_is_large(client, server, monkeypatch):
+    x = listed(client, GITHUB, "feature/x")
+    chosen = inside(x, "")
+    monkeypatch.setattr(source_code, "MOST_TEXT", 1000)
+    r = load(client, x, chosen)
+    assert r.status_code == 413
+    assert "a version can have 0.001 MB" in r.json()["detail"]
+    assert "projects (" in r.json()["detail"] and "*.c (" in r.json()["detail"]
+    r = load(client, x, inside(x, "projects/assist"), "projects/assist")
+    assert "projects/assist/" in r.json()["detail"], "as in the tree"
+    assert "table.h" not in r.json()["detail"]
+    # What is left out because of its size does not count
+    assert load(client, x, inside(x, "projects/brake"), "projects/brake").status_code == 200
 
 
 def test_the_token_goes_to_one_address_only(tmp_path, monkeypatch):

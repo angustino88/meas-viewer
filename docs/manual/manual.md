@@ -2313,7 +2313,7 @@ The installation, the login and all settings of the server are described in the 
 | Windows that work together | 50 |
 | Values in one export | 10 million |
 | Questions to the assistant | 100 for each recording |
-| Source code of a workspace | 50 versions, each with up to 50,000 files and 100 MB. A ZIP file can have 50 MB, and a source file 2 MB. From a repository, up to 500 MB are loaded |
+| Source code of a workspace | 50 versions, each with up to 50,000 files and 500 MB. A ZIP file can have 50 MB, and a source file 2 MB. From a repository, up to 500 MB are loaded |
 | Answers in the [archive](#knowledge-archive) | No limit |
 | Knowledge of a workspace | 5,000 entries with 150 million letters together, about 60,000 pages |
 | Cases with a pattern in a workspace | 200 |

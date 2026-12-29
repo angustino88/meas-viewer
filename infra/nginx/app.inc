@@ -32,9 +32,10 @@ location /api/ {
         proxy_pass http://backend:8000;
     }
 
-    # A repository with source code is loaded from GitHub or Bitbucket first. services/git.py gives up after 540 s.
-    location ~ ^/api/v1/code/(repository/folders|[^/]+/repository)$ {
-        proxy_read_timeout 600s;
+    # A repository with source code is loaded from GitHub or Bitbucket first. services/git.py gives up after 540 s,
+    # and then up to 500 MB of text are read. The last step lists all names in them.
+    location ~ ^/api/v1/code/(repository/folders|[^/]+/(repository|finish))$ {
+        proxy_read_timeout 900s;
         proxy_pass http://backend:8000;
     }
 

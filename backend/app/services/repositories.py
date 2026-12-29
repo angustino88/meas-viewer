@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from app.core.config import get_settings
+from app.services import source_code
 from app.services.errors import ServiceError
 from app.services.git import Git, GitError, Refs, explain
 from app.services.source_code import MOST_FILES, why_not
@@ -183,6 +184,30 @@ def folders(address: str, ref: str, token: str, tmp: Path) -> Listing:
     )  # fmt: skip
 
 
+def _check_sizes(there: list[tuple[str, int]], top: str) -> None:
+    """Before all of it is read. It says what is large, because nobody sees that in the tree."""
+    there = [(p, size) for p, size in there if not why_not(p, size)]
+    total, most = sum(size for _, size in there), source_code.MOST_TEXT
+    if total <= most:
+        return
+    folders, types = Counter[str](), Counter[str]()
+    for path, size in there:
+        inside = path[len(top) + 1 if top else 0 :]
+        if "/" in inside:
+            folders[path[: len(path) - len(inside)] + inside.partition("/")[0]] += size
+        name = path.rpartition("/")[2]
+        types[f"*.{name.rpartition('.')[2].lower()}" if "." in name else name] += size
+    largest = [", ".join(f"{name} ({_megabytes(n)})" for name, n in x.most_common(3))
+               for x in (folders, types) if x]  # fmt: skip
+    raise ServiceError(413, f"These files have {_megabytes(total)}, and a version can have "
+                            f"{_megabytes(most)}. The largest are {', and '.join(largest)}. "
+                            "Exclude what you do not need.")  # fmt: skip
+
+
+def _megabytes(size: int) -> str:
+    return f"{size / 1e6:,.0f} MB" if size >= 1e7 else f"{size / 1e6:.2g} MB"
+
+
 @contextmanager
 def files(
     address: str, commit: str, chosen: Collection[str], top: str, token: str, tmp: Path
@@ -204,6 +229,8 @@ def files(
             raise ServiceError(400, "Some of the files are not in the repository, or are no source "
                                     "files. Show the folders again.")  # fmt: skip
         git.load(n for _, n in use)
+        _check_sizes([(p, size) for (p, _), size in
+                      zip(use, git.sizes([n for _, n in use]), strict=True)], top)  # fmt: skip
         contents = git.read([n for _, n in use])
 
         def each() -> Iterator[tuple[str, int, Iterable[bytes]]]:
