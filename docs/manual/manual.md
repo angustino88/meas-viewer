@@ -126,7 +126,7 @@ Click your **name** next to the bell for your account:
 
 - You see your role, and how much of your storage is used.
 - Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
-- Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute, and at most one in an hour about the same thing.
+- Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute, and at most one in an hour about the same thing. The subject of each e-mail starts with `[MEADAS]`.
 - **About Meadas** names everybody who made the tool, says which **Version** it is, and opens this manual. The version is the day and time when it was built. This is only there when your administrator has entered who made it.
 - **Sign out** ends your work on this PC. Your open files and displays are kept, but not your own token for the AI.
 
@@ -2329,7 +2329,7 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 : You are a visitor and see a limited number of signals at once, see [How many signals a visitor sees](#signal-limit). Remove a signal to see the next one, or ask for the membership.
 
 **I get no e-mails.**
-: Click your name at the top right. When **E-mails to** is missing there, your server does not send any. Else tick what you want to hear about. You get none when you have read the notification in the tool already, or when somebody else has answered the request. Look into the folder for junk e-mails too.
+: Click your name at the top right. When **E-mails to** is missing there, your server does not send any. Else tick what you want to hear about. You get none when you have read the notification in the tool already, or when somebody else has answered the request. Look into the folder for junk e-mails too: the subject starts with `[MEADAS]`.
 
 **I cannot upload any more.**
 : Your storage is full. Delete recordings that you do not need any more. What is under **Recently deleted** does not count. In the workspace of somebody else, the storage of its owner counts. A visitor can also [become a member](#membership).

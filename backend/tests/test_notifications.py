@@ -258,7 +258,8 @@ def test_an_email(smtp):
     assert deliver() == 1 and send_waiting() == 0
     [m] = smtp.mails
     assert m["To"] == name and m["From"] == "Lab <meadas@example.com>"
-    assert m["Subject"] == "Bob & Co share “Brakes”" and m["Auto-Submitted"] == "auto-generated"
+    assert m["Subject"] == "[MEADAS] Bob & Co share “Brakes”"
+    assert m["Auto-Submitted"] == "auto-generated"
     assert m["Message-ID"].endswith("@example.com>")
     bodies = (m.get_body((x,)).get_content() for x in ("plain", "html"))
     plain, page = (x.replace("\r\n", "\n") for x in bodies)
@@ -309,7 +310,7 @@ def test_what_is_still_unread_does_not_stop_the_next_email(smtp):
     tell(ann, title="Three")
     tell(ann, title="Four")  # it waits already
     assert deliver() == 1 and unread(ann) == ["Four"]
-    assert [m["Subject"] for m in smtp.mails] == ["One", "Four"]
+    assert [m["Subject"] for m in smtp.mails] == ["[MEADAS] One", "[MEADAS] Four"]
     assert len({m["Message-ID"] for m in smtp.mails}) == 2
 
 
@@ -399,7 +400,7 @@ def test_only_one_worker_sends_it(smtp):
 
 def test_the_test_of_an_administrator(smtp, root):  # noqa: F811
     assert root.post(f"{ADMIN}/mail/test").status_code == 204
-    assert smtp.mails[0]["Subject"] == "Test of Meadas"
+    assert smtp.mails[0]["Subject"] == "[MEADAS] Test of Meadas"
     ann, _ = person("Ann")
     assert ann.post(f"{ADMIN}/mail/test").status_code == 403
 
