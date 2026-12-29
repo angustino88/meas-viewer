@@ -1,6 +1,6 @@
 import type {
   Aligned, CodeChange, CodeDifferenceLine, CodeFile, CodeFound, CodeLink, CodeName, CodeRepository, CodeVersion,
-  AccessRequest, AiFoundList, AiState, Analysis, AnalysisInput, AnalysisRow, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeText, Outcome, KnownProblems, OpenQuestion, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
+  AccessRequest, AiFoundList, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, KnownProblems, OpenQuestion, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, VideoState,
 } from './types'
@@ -311,22 +311,35 @@ export const api = {
   knowledgeOverview: (workspace: string) => request<KnowledgeOverview>(at('/knowledge/overview', workspace)),
   openQuestions: (workspace: string) => request<OpenQuestion[]>(at('/knowledge/questions', workspace)),
   closeQuestion: (workspace: string, analysis: string) => send<void>('POST', at(`/knowledge/questions/${analysis}/close`, workspace)),
+  /** All steps of the conversation of an answer, also when its recording was deleted. */
+  answerSteps: (workspace: string, analysis: string, cause: number | null) => request<AnswerSteps>(at(`/knowledge/answers/${analysis}/steps`, workspace) + (cause === null ? '' : `&cause=${cause}`)),
+  confirmAnswer: (workspace: string, analysis: string, body: { cause_number: number | null; said: string }) => send<KnowledgeEntry>('POST', at(`/knowledge/answers/${analysis}/confirm`, workspace), body),
+  decideLesson: (workspace: string, analysis: string, number: number, keep: boolean | null) => send<{ answer: 'kept' | 'no' | null; entry: string | null }>('PUT', at(`/knowledge/answers/${analysis}/lessons/${number}`, workspace), { keep }),
+  askBack: () => request<AskBack | null>('/knowledge/ask-back'),
+  askLater: (workspace: string, analysis: string, never: boolean) => send<void>('POST', at(`/knowledge/answers/${analysis}/later`, workspace), { never }),
+  /** The AI reads the whole conversation, which takes a while. */
+  draftKnowledge: (workspace: string, analysis: string, body: DraftInput) => send<Draft>('POST', at(`/knowledge/answers/${analysis}/draft`, workspace), body),
   knownProblems: (measurement: string) => request<KnownProblems>(`/knowledge/found/${measurement}`),
   knowledge: (workspace: string) => request<KnowledgeEntry[]>(at('/knowledge', workspace)),
-  searchKnowledge: (workspace: string, text: string, tags: string[]) => request<KnowledgeHit[]>(`/knowledge/search?${new URLSearchParams([['workspace', workspace], ['text', text], ...tags.map((x) => ['tag', x])])}`),
-  knowledgeSummary: (workspace: string) => request<{ waiting: number; sets: { tags: string[]; count: number }[] }>(at('/knowledge/summary', workspace)),
+  searchKnowledge: (workspace: string, text: string, tags: string[], domain: string | null) => request<KnowledgeHit[]>(`/knowledge/search?${new URLSearchParams([['workspace', workspace], ['text', text], ...tags.map((x) => ['tag', x]), ...(domain ? [['domain', domain]] : [])])}`),
+  knowledgeSummary: (workspace: string) => request<KnowledgeSummary>(at('/knowledge/summary', workspace)),
+  /** `was`: how it was called until now. Its entries go with it */
+  changeDomains: (workspace: string, domains: { name: string; was: string | null }[]) => send<void>('PUT', at('/knowledge/domains', workspace), { domains }),
+  /** What the AI would choose for each of these entries. Nothing is saved */
+  proposeDomains: (workspace: string, ids: string[]) => send<Record<string, string>>('POST', at('/knowledge/domains/propose', workspace), { ids }),
   readKnowledge: (entry: string) => request<KnowledgeText>(`/knowledge/${entry}`),
   /** Which of these files, by their SHA-256, are there already */
   knownDocuments: (workspace: string, checksums: string[]) => send<string[]>('POST', at('/knowledge/known', workspace), { checksums }),
-  addDocument: (workspace: string, file: File, tags: string[], signal: AbortSignal) => {
+  addDocument: (workspace: string, file: File, tags: string[], domain: string | null, signal: AbortSignal) => {
     const body = new FormData()
     body.append('file', file)
     for (const x of tags) body.append('tag', x)
+    if (domain) body.append('domain', domain)
     return request<KnowledgeEntry & { new: boolean }>(at('/knowledge/documents', workspace), { method: 'POST', body, signal })
   },
   saveKnowledge: (workspace: string, body: KnowledgeInput, entry?: string) => send<KnowledgeEntry>(entry ? 'PUT' : 'POST', entry ? `/knowledge/${entry}` : at('/knowledge', workspace), body),
-  describeDocument: (entry: string, body: { title: string; tags: string[]; outdated: boolean; start_here: boolean }) => send<KnowledgeEntry>('PUT', `/knowledge/${entry}/about`, body),
-  markKnowledge: (workspace: string, body: { ids: string[]; add?: string[]; remove?: string[]; outdated?: boolean }) => send<void>('POST', at('/knowledge/marks', workspace), body),
+  describeDocument: (entry: string, body: { title: string; tags: string[]; domain?: string | null; outdated: boolean; start_here: boolean }) => send<KnowledgeEntry>('PUT', `/knowledge/${entry}/about`, body),
+  markKnowledge: (workspace: string, body: { ids: string[]; add?: string[]; remove?: string[]; domain?: string; outdated?: boolean; read?: boolean }) => send<void>('POST', at('/knowledge/marks', workspace), body),
   removeEntries: (workspace: string, ids: string[]) => send<void>('POST', at('/knowledge/remove', workspace), { ids }),
   code: (workspace: string) => request<CodeVersion[]>(at('/code', workspace)),
   codeElsewhere: (workspace: string) => request<CodeVersion[]>(at('/code/elsewhere', workspace)),

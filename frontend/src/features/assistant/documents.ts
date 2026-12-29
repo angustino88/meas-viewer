@@ -39,7 +39,7 @@ const tagsOf = (file: File, tags: string[], folders: boolean) => (folders ? [...
 
 let control = new AbortController()
 
-export async function sendDocuments(space: string, files: File[], tags: string[], folders: boolean) {
+export async function sendDocuments(space: string, files: File[], tags: string[], folders: boolean, domain: string | null = null) {
   if (useSending.getState().now?.running) return
   control = new AbortController()
   const { signal } = control
@@ -51,7 +51,7 @@ export async function sendDocuments(space: string, files: File[], tags: string[]
     for (let file = left.shift(); file && !signal.aborted; file = left.shift()) {
       const { name } = file
       try {
-        const isNew = await send(space, file, tagsOf(file, tags, folders), signal)
+        const isNew = await send(space, file, tagsOf(file, tags, folders), domain, signal)
         change((x) => (isNew ? { sent: x.sent + 1 } : { known: x.known + 1 }))
       } catch (error) {
         if (signal.aborted) return
@@ -76,14 +76,14 @@ export const closeSending = () => useSending.setState({ now: null })
 const stopsAll = (error: unknown) => error instanceof ApiError && [401, 403, 404, 409, 507].includes(error.status)
 
 /** Returns false if the document was there already. */
-async function send(space: string, file: File, tags: string[], signal: AbortSignal): Promise<boolean> {
+async function send(space: string, file: File, tags: string[], domain: string | null, signal: AbortSignal): Promise<boolean> {
   if (file.size > MOST_BYTES) throw new Error('A document can have 50 MB.')
   const ask = <T>(run: () => Promise<T>) => persist(run, signal, (waiting) => change(() => ({ waiting })))
   if (file.size > WORTH_ASKING) {
     const sum = await sha256Hex(await contentOf(file))
     if (sum && (await ask(() => api.knownDocuments(space, [sum]))).length) return false
   } else await contentOf(file) // otherwise a file that is gone looks like a lost connection
-  return (await ask(() => api.addDocument(space, file, tags, signal))).new
+  return (await ask(() => api.addDocument(space, file, tags, domain, signal))).new
 }
 async function contentOf(file: File) {
   try { return await file.arrayBuffer() } catch { throw new Error('The file can no longer be read. It was moved, changed or deleted.') }
@@ -93,12 +93,22 @@ globalThis.addEventListener?.('beforeunload', (e) => { if (useSending.getState()
 
 // ---- What the list shows
 
-export interface Filter { tags: string[]; only: 'outdated' | 'failed' | null; kind: KnowledgeKind | null }
+/** For all parts of the vehicle, or not clear. The server always has it as the last one. */
+export const GENERAL = 'General'
+/** `domain` null: all of them */
+export interface Filter { tags: string[]; only: 'outdated' | 'failed' | 'unread' | 'unsorted' | null; kind: KnowledgeKind | null; domain: string | null }
+/** Nobody has said its domain. A document has to be read first. */
+export const isUnsorted = (x: KnowledgeEntry) => x.domain === null && x.state === 'ready'
+const ONLY: Record<NonNullable<Filter['only']>, (x: KnowledgeEntry) => boolean> = { outdated: (x) => x.outdated, unread: (x) => x.unread, failed: (x) => x.state === 'failed', unsorted: isUnsorted }
 const isIn = (tag: string, tags: string[]) => tags.some((x) => x.toLowerCase() === tag.toLowerCase())
 /** All of them, so that a vehicle and a version leave out its other versions. */
 export const hasTags = (x: { tags: string[] }, tags: string[]) => tags.every((t) => isIn(t, x.tags))
-export const filtered = (all: KnowledgeEntry[], { tags, only, kind }: Filter) =>
-  all.filter((x) => hasTags(x, tags) && (kind === null || x.kind === kind) && (only === null || (only === 'failed' ? x.state === 'failed' : x.outdated)))
+export const filtered = (all: KnowledgeEntry[], { tags, only, kind, domain }: Filter) =>
+  all.filter((x) => hasTags(x, tags) && (kind === null || x.kind === kind) && (domain === null || x.domain === domain) && (only === null || ONLY[only](x)))
+/** The entries of each domain, in the order of `names`. Domains without an entry are left out. */
+export function byDomain(entries: KnowledgeEntry[], domainOf: (x: KnowledgeEntry) => string | null, names: string[]): { domain: string; of: KnowledgeEntry[] }[] {
+  return names.map((domain) => ({ domain, of: entries.filter((x) => domainOf(x) === domain) })).filter((x) => x.of.length > 0)
+}
 /** Each tag with how many entries have it. `count`: when an item stands for several entries */
 export function tagsIn(entries: { tags: string[]; count?: number }[]): { tag: string; count: number }[] {
   const found = new Map<string, { tag: string; count: number }>()

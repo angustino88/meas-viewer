@@ -1158,8 +1158,61 @@ export const SCENES = {
     await t.button('Save as case').click()
     const texts = ['One front wheel locks before the other', 'In a hard stop only one front wheel locks, and the ABS works several times.', 'The tire of this wheel was worn, so it had less grip.',
       'With the front wheels swapped, the right wheel locked first.', 'The brake: both front wheels got the same pressure.', 'New tires on both sides of the axle.', 'When only one wheel locks, measure the tread of both tires first.']
-    for (const [i, text] of texts.entries()) await t.page.locator('.knowledge-form').locator('input:not([type]), textarea').nth(i).fill(text)
+    for (const [i, text] of texts.entries()) await t.page.getByRole('textbox', { name: ['Title', 'Symptom', 'Cause', 'How it was proved', 'What it was not', 'Fix', 'Lesson learned'][i] }).fill(text)
     return t.around('.knowledge-dialog[open]', 0)
+  },
+  'ask-back': async (t) => {
+    await t.size(1240, 620)
+    // It only asks after half a day, so this answer is invented.
+    const causes = ['Less grip at the front left wheel', 'The driver and the EBA brake harder than the road allows']
+    await t.files('drives', { asks: { id: 'x', workspace_id: '', measurement_id: 'x', filename: 'vehicle.blf', question: QUESTION, created_at: new Date(Date.now() - 2 * 86_400_000).toISOString(), causes: causes.map((title, number) => ({ number, title })), said: '' } })
+    await t.page.waitForSelector('.ask-back')
+  },
+  'assistant-learned': async (t) => {
+    await t.size(1240, 900)
+    await t.open('vehicle', { lanes: [['WheelSpeedFL', 'WheelSpeedFR']], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 300)
+    await analyzed(t)
+    await t.page.locator('.lessons').evaluate((x) => x.scrollIntoView({ block: 'center' }))
+    return t.around('.bottom', 0)
+  },
+  'case-click': async (t) => {
+    await knowledge(t, 1180)
+    await t.page.locator('.knowledge-dialog .entry', { hasText: 'only one sensor has failed' }).click()
+    await t.page.waitForSelector('.proof')
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'case-form': async (t) => {
+    await SCENES['case-click'](t)
+    await t.size(1280, 1180)
+    await t.button('Correct it').click()
+    await t.page.waitForSelector('.proof-step')
+    await t.button('Write it with AI').click()
+    await t.page.waitForSelector('.proposals li')
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'case-more': async (t) => {
+    await SCENES['case-form'](t)
+    await t.page.locator('.proposals input[type=checkbox]').first().check()
+    await t.page.locator('.proposals').evaluate((x) => x.scrollIntoView({ block: 'end' }))
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'knowledge-learn': async (t) => {
+    await t.size(1240, 900)
+    await t.open('vehicle', { lanes: ['WheelSpeedFL', 'WheelSpeedFR'], bottom: 'assistant', list: false })
+    await higher(t, 400)
+    await analyzed(t)
+    await t.button('Find rules and terms').click()
+    await t.page.waitForSelector('.proposals li')
+    for (const i of [0, 1]) await t.page.locator('.proposals input[type=checkbox]').nth(i).check()
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'assistant-together': async (t) => {
+    await t.size(1440, 1000)
+    await t.open('motorway', { lanes: ['LongAccel', 'ACC_AccelRequest', 'BrakePressure'], view: [55, 75], bottom: 'assistant', list: false })
+    await higher(t, 400)
+    await analyzed(t)
+    await t.page.locator('[data-step=E2] summary').click()
   },
   'knowledge-case': async ({ page, around, ...t }) => {
     await knowledge({ page, ...t }, 1100)
@@ -1167,8 +1220,28 @@ export const SCENES = {
     await page.waitForSelector('.sightings')
     return around('.knowledge-dialog', 0)
   },
+  'knowledge-domains': async (t) => {
+    await knowledge(t, 860)
+    await t.button('Domains').click()
+    await t.page.waitForSelector('.knowledge-domains li')
+    return t.around('.knowledge-dialog', 0)
+  },
+  'knowledge-sort': async (t) => {
+    // The AI has sorted all of them already. Here, they look as if they were written before that.
+    const list = '**/knowledge?workspace=*'
+    await t.page.route(list, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: (await response.json()).map((x) => ({ ...x, domain: null })) })
+    })
+    await knowledge(t, 900)
+    await t.button('Domains').click()
+    await t.button('Sort with AI').click()
+    await t.page.waitForSelector('.sorting details')
+    await t.page.unroute(list)
+    return t.around('.knowledge-dialog', 0)
+  },
   'knowledge-overview': async ({ page, around, button, ...t }) => {
-    await knowledge({ page, button, ...t }, 1240)
+    await knowledge({ page, button, ...t }, 1360)
     await button('Overview').click()
     await page.waitForSelector('.knowledge-overview')
     return around('.knowledge-dialog', 0)

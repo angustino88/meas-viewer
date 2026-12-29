@@ -108,12 +108,14 @@ def counted(texts: Sequence[str]) -> tuple[bytes, dict[str, bytes]]:
 
 
 def ranked(
-    lengths: Sequence[bytes], found: Mapping[str, Sequence[tuple[int, bytes]]]
+    lengths: Sequence[bytes],
+    found: Mapping[str, Sequence[tuple[int, bytes]]],
+    weights: Sequence[float] | None = None,
 ) -> Iterator[tuple[int, int]]:
     """The passages that have a wanted word, the best one first (BM25): the entry and its passage.
 
     `lengths`: of all entries that are searched. `found`: for each wanted word the entries that have
-    it, by their place in `lengths`."""
+    it, by their place in `lengths`. `weights`: how much each entry counts."""
     each = [np.frombuffer(x, _SMALL) for x in lengths]
     starts = np.cumsum([0, *map(len, each)])
     if not starts[-1]:
@@ -129,6 +131,8 @@ def ranked(
         times = np.concatenate([x[:, 1] for x in pairs]).astype(np.float32)
         rare = math.log(1 + (len(long) - len(at) + 0.5) / (len(at) + 0.5))
         points[at] += rare * times * 2.2 / (times + long[at])
+    if weights is not None:
+        points *= np.repeat(np.array(weights, np.float32), [len(x) for x in each])
     there = np.flatnonzero(points)
     for k in there[np.argsort(-points[there], kind="stable")]:
         entry = int(np.searchsorted(starts, k, side="right")) - 1

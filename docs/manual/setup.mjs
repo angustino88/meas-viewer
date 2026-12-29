@@ -270,6 +270,8 @@ async function prepare(ann, page, ids, spaces) {
   const { id: solvedId } = await ask(ann, 'POST', `/knowledge${know}`, solved)
   await ask(ann, 'POST', `/knowledge${know}`, { kind: 'term', title: 'ABS and EBA', text: 'ABS: anti-lock braking system. It lets some of the pressure out when a wheel locks.\nEBA: emergency brake assist. It brakes harder when the driver is fast, but too weak.', start_here: true })
   await ask(ann, 'POST', `/knowledge${know}`, { kind: 'rule', title: 'Supply voltage', text: 'BatteryVoltage must stay between 11.5 V and 15 V while the engine runs.' })
+  // Nobody has chosen a domain, so the AI does it.
+  await until(async () => (await ask(ann, 'GET', `/knowledge/summary${know}`)).unsorted === 0, 'the domains')
   // Two recordings that are deleted below. Their answers stay.
   const lost = [await upload(ann, spaces.drives, join(EXAMPLE, 'vehicle.blf'), 'brake_test_3.blf'), await upload(ann, spaces.drives, join(EXAMPLE, 'motorway.blf'), 'old_wheels.blf')]
   for (const id of lost) await attach(ann, spaces.drives, id, [[join(EXAMPLE, 'vehicle.dbc'), 1, 'vehicle.dbc']])
@@ -286,16 +288,21 @@ async function prepare(ann, page, ids, spaces) {
   await asked('Why does the steering wheel vibrate on a rough road?')
   const wrong = await asked('Why does the steering wheel vibrate at 120 km/h?')
   await ask(ann, 'PUT', `${wrong}/causes/0`, { ruled_out: true, note: 'The wheels were balanced the day before' })
+  await asked('What else is different whenever the car brakes?')
   await asked(QUESTION, ids.vehicle)
   await software(ann, spaces.drives, `${SOFTWARE}-2.3`, '2.3')
   const code = await software(ann, spaces.drives, SOFTWARE, '2.4.1')
   await ask(ann, 'PUT', `/code/${code}/shares/${spaces.winter2}`)
-  for (const x of [RULE_QUESTION, PLACE_QUESTION, CODE_QUESTION]) await asked(x, ids.country_road, { code })
+  // One click has made a case of the first one, and the AI has written its text.
+  const solvedByCode = (await asked(RULE_QUESTION, ids.country_road, { code })).split('/').at(-1)
+  const { id: clicked, title: atFirst } = await ask(ann, 'POST', `/knowledge/answers/${solvedByCode}/confirm${know}`, { cause_number: 0, said: '' })
+  await until(async () => (await ask(ann, 'GET', `/knowledge/${clicked}`)).title !== atFirst, 'the case')
+  for (const x of [PLACE_QUESTION, CODE_QUESTION]) await asked(x, ids.country_road, { code })
   const hardest = (await asked('When does the car brake the hardest?', ids.city)).split('/').at(-1)
   await asked('How fast was it then, and how long did it need to stop?', ids.city, { after: hardest })
   // The archive: one answer is confirmed, and one is not.
   const analysis_id = (await asked('Why does the front left wheel lock in the third brake test?', lost[0])).split('/').at(-1)
-  await ask(ann, 'PUT', `/knowledge/${solvedId}`, { ...solved, analysis_id, cause_number: 0 })
+  await ask(ann, 'PUT', `/knowledge/${solvedId}`, { ...solved, analysis_id, cause_number: 0, evidence: ['E4', 'E5', 'E6'] })
   await asked('Why does the steering wheel vibrate with the old wheels?', lost[1])
   for (const action of ['delete', 'remove']) await ask(ann, 'POST', '/measurements/bulk', { ids: lost, action })
   await until(async () => (await ask(ann, 'GET', `/kept-analyses${know}`)).total === 2, 'the archive')

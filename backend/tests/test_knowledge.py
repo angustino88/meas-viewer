@@ -222,10 +222,8 @@ def test_documents_wait_until_a_worker_reads_them(client, monkeypatch):
     monkeypatch.setattr(knowledge, "send", lambda: None)  # the messages are lost
     ids = [send(client, f"{i}.txt", f"Tire {i}".encode())["id"] for i in range(3)]
     files = [get_storage().document_path(i) for i in ids]
-    assert client.get(f"{URL}/summary").json() == {
-        "waiting": 3,
-        "sets": [{"tags": [], "count": 0}],
-    }
+    summary = client.get(f"{URL}/summary").json()
+    assert (summary["waiting"], summary["sets"]) == (3, [{"tags": [], "count": 0}])
     assert find(client, "tire") == []
     assert client.delete(f"{URL}/{ids[0]}").status_code == 204
     assert [x.exists() for x in files] == [False, True, True]
@@ -236,7 +234,7 @@ def test_documents_wait_until_a_worker_reads_them(client, monkeypatch):
     knowledge.send_waiting()
     wait_for(lambda: len(done(client)) == 2)
     assert set(find(client, "tire")) == {"1", "2"} and not any(x.exists() for x in files)
-    assert knowledge.read_next() is False
+    assert knowledge.read_next() is None
 
 
 def test_other_work_comes_between_many_documents(client, monkeypatch):

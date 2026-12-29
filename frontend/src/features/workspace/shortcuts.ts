@@ -240,7 +240,7 @@ export const SHORTCUTS = {
       label: 'Vehicle and video side by side', show: 'Shift P', keys: ['shift+p'],
       run: () => useLayout.setState((x) => (isMoving(x.bottom) ? { together: !x.together } : { bottom: 'vehicle', together: true })),
     },
-    assistant: { label: 'Assistant: ask why something happens in this recording', show: 'Shift K', keys: ['shift+k'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'assistant' ? null : 'assistant' })) },
+    assistant: { label: 'AI Assistant: ask why something happens in this recording', show: 'Shift K', keys: ['shift+k'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'assistant' ? null : 'assistant' })) },
     play: { label: 'Play or pause: P1 moves by itself', show: 'Shift Space', keys: ['shift+ '], run: togglePlay },
     sampleBack: { label: 'Probe to the previous sample', show: '<', keys: ['<'], run: (s) => stepSample(s, false) },
     sampleOn: { label: 'Probe to the next sample', show: '>', keys: ['>'], run: (s) => stepSample(s, true) },

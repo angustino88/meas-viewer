@@ -13,9 +13,9 @@ import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { useReadsCode, useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { accept, askAssistant, askNext, canForget, caseOf, conversations, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, ruledOut, setAssistantTags, stateOf, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
+import { accept, askAssistant, askNext, canForget, conversations, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, ruledOut, setAssistantTags, stateOf, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
+import { AskBackCard, ConfirmedCase, Lessons, SomethingElse, useConfirm } from './Collect'
 import { KnowledgeDialog, type KnowledgeView, TagChips } from './KnowledgeDialog'
-import { patternsOf } from './pattern'
 import { ReportButton } from './ReportButton'
 import { type OpenKnowledge, OutcomeTag, Step } from './Step'
 
@@ -51,7 +51,7 @@ export function AssistantPanel(place: Place) {
         <Separator className="separator vertical" />
         <Panel id="question" minSize={280}>
           {shown ? <Conversation key={talk?.[0]!.thread ?? shown} all={talk ?? []} shown={shown} place={place} know={workspace ? setKnowing : null} read={workspace && reads ? openCode : null} />
-            : available ? <Question {...place} reads={reads} read={openCode} /> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
+            : available ? <div className="assistant-new"><Question {...place} reads={reads} read={openCode} /><AskBackCard openNow={measurementId} /></div> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
         </Panel>
       </PanelGroup>
       {workspace && <KnowledgeDialog space={{ id: workspace, name }} edit={mine} open={!!knowing} onClose={() => setKnowing(null)} start={knowing ?? undefined} recording={measurementId} groups={groups} />}
@@ -309,20 +309,19 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
 const OFFER_ICONS: Record<Offer['kind'], IconName> = { signals: 'wave', events: 'search', bookmark: 'bookmark', formula: 'formula' }
 
 function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place; evidence: (ids: string[]) => ReactNode; know: OpenKnowledge; read: OpenCode }) {
-  const { groups, mine, measurementId } = place
-  const { summary, causes, advice, offers, open, logic, setters, rule } = x.result!
-  const from = { measurement_id: measurementId, analysis_id: x.id, tags: x.tags }
-  /** The pattern that proves the cause is chosen at first. */
-  const writeCase = (i: number) => {
-    const patterns = patternsOf(x, i, groups)
-    know?.({ show: 'form', patterns, fill: { ...caseOf(x, i), pattern: patterns[0]?.pattern, ...from } })
-  }
+  const { groups, mine, measurementId, workspace } = place
+  const { summary, causes, advice, offers, open, logic, setters, rule, said = '', learned = [] } = x.result!
+  const edit = mine && know && workspace
+  const solve = useConfirm(workspace ?? '', x.id)
+  const readEntry = (id: string) => know?.({ show: 'entry', id })
   const client = useQueryClient()
+  const ai = useAi()
   const settle = useMutation({
     mutationFn: (on: boolean) => api.settle(measurementId, x.id, on),
-    onSuccess: (now) => { keep(measurementId, now); void client.invalidateQueries({ queryKey: ['knowledge'] }); void client.invalidateQueries({ queryKey: ['measurements'] }) },
+    onSuccess: (now) => { keep(measurementId, now); for (const key of ['knowledge', 'measurements', 'ask-back']) void client.invalidateQueries({ queryKey: [key] }) },
   })
   const confirmed = x.outcome === 'confirmed'
+  const seeCase = x.case && <ConfirmedCase entry={x.case} open={know && (() => readEntry(x.case!.id))} undone={solve.data?.id === x.case.id ? solve.reset : null} />
   const texts = (kind: 'fix' | 'test') => advice.filter((a) => a.kind === kind)
   const list = (title: string, items: typeof advice) => !!items.length && (
     <section>
@@ -336,17 +335,18 @@ function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place;
       {!!causes.length && (
         <section>
           <h4>Possible causes</h4>
-          {confirmed && <p className="answer-outcome"><Icon name="check" size={14} /> <b>Confirmed.</b> {x.cause === null && 'It was something else. '}{x.case && <>See the case {know ? <button type="button" className="link" onClick={() => know({ show: 'entry', id: x.case!.id })}>{x.case.title}</button> : x.case.title}</>}</p>}
-          {mine && know && x.outcome === 'open' && <p className="answer-outcome">Do you know which one it was? Say it below, so that everybody learns from it. <button type="button" className="link" title="For an answer that is not about a problem. It is not shown as “Not confirmed” any more" disabled={settle.isPending} onClick={() => settle.mutate(true)}>No case needed</button></p>}
+          {edit && x.outcome === 'open' && <p className="answer-outcome">Do you know which one it was? One click is enough, and everybody learns from it. <button type="button" className="link" title="For an answer that is not about a problem. It is not shown as “Not confirmed” any more" disabled={settle.isPending || solve.isPending} onClick={() => settle.mutate(true)}>No case needed</button></p>}
           {x.outcome === 'settled' && <p className="answer-outcome muted">No case is needed for this answer. {mine && <button type="button" className="link" disabled={settle.isPending} onClick={() => settle.mutate(false)}>Undo</button>}</p>}
-          {settle.error && <Notice tone="error">{settle.error.message}</Notice>}
+          {(settle.error ?? solve.error) && <Notice tone="error">{(settle.error ?? solve.error)!.message}</Notice>}
           <ul className="causes">
             {causes.map((c, i) => (
               <CauseRow key={i} cause={c} number={i} x={x} measurementId={measurementId} evidence={<>{evidence(c.evidence)}<CausePlaces cause={c} code={x.code} read={read} /></>}
-                was={confirmed && x.cause === i} save={mine && know && !confirmed ? () => writeCase(i) : null} />
+                was={confirmed && x.cause === i ? (seeCase ?? true) : false} busy={solve.isPending} save={edit && !confirmed ? () => solve.mutate({ cause: i, said }) : null} />
             ))}
           </ul>
-          {x.outcome === 'wrong' && <p>None of these was it. Until somebody writes a case for it, the question is under <b>Open questions</b> in the knowledge.{mine && know && <> <button type="button" className="link" onClick={() => know({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, ...from } })}>I know what it was: write a case</button></>}</p>}
+          {x.outcome === 'wrong' && <p>None of these was it. Until somebody says what it was, the question is under <b>Open questions</b> in the knowledge.</p>}
+          {confirmed && x.cause === null && <p className="answer-outcome"><Icon name="check" size={14} /> <b>It was something else.</b> {seeCase}</p>}
+          {edit && (x.outcome === 'open' || x.outcome === 'wrong') && <SomethingElse label="It was something else" said={said} busy={solve.isPending} save={(text) => solve.mutate({ cause: null, said: text })} />}
         </section>
       )}
       {rule && <section><h4>Rule and recording</h4><RuleCheck rule={rule} code={x.code} read={read} groups={groups} /></section>}
@@ -356,19 +356,27 @@ function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place;
       {list('Fixes', texts('fix'))}
       {list('Further tests', texts('test'))}
       {!!open.length && <section><h4>What is still open</h4><ul>{open.map((o, i) => <li key={i}>{o}</li>)}</ul></section>}
+      {(learned.length > 0 || (edit && ai && x.steps.length > 0)) && workspace && (
+        <section>
+          <h4>For the next time</h4>
+          {learned.length > 0 && <p>The assistant proposes this for the knowledge. It only uses what somebody keeps.</p>}
+          <Lessons workspace={workspace} x={x} edit={!!edit} open={know && readEntry} />
+          {edit && ai && <p>{learned.length > 0 ? 'Is there more in this conversation?' : 'Has this shown a limit, a normal value or a name that others should know?'} <button type="button" className="link" title="The AI proposes them from the whole conversation. You choose what is saved in the knowledge" onClick={() => know({ show: 'learn', from: { analysis_id: x.id, measurement_id: measurementId }, tags: x.tags })}>Find rules and terms</button></p>}
+        </section>
+      )}
       <p className="muted small">The AI can be wrong. Please check the steps that it relies on.</p>
     </div>
   )
 }
 
-/** `was`: a case says that it was this one. `save`: writes it down as a case, for people who can edit the workspace. They can also say that it was wrong. */
-function CauseRow({ cause: c, number, x, measurementId, evidence, was, save }: { was: boolean; cause: Cause; number: number; x: Analysis; measurementId: string; evidence: ReactNode; save: (() => void) | null }) {
+/** `was`: a case says that it was this one, and here is the way to it. `save`: makes this case, for people who can edit the workspace. They can also say that it was wrong. */
+function CauseRow({ cause: c, number, x, measurementId, evidence, was, busy, save }: { was: ReactNode; busy: boolean; cause: Cause; number: number; x: Analysis; measurementId: string; evidence: ReactNode; save: (() => void) | null }) {
   const client = useQueryClient()
   const [note, setNote] = useState<string | null>(null) // null: the form is closed
   const out = x.ruled_out[number]
   const say = useMutation({
     mutationFn: (ruled_out: boolean) => api.ruleOut(measurementId, x.id, number, { ruled_out, note: note ?? '' }),
-    onSuccess: (now) => { setNote(null); keep(measurementId, now); void client.invalidateQueries({ queryKey: ['knowledge'] }); void client.invalidateQueries({ queryKey: ['measurements'] }) },
+    onSuccess: (now) => { setNote(null); keep(measurementId, now); for (const key of ['knowledge', 'measurements', 'ask-back']) void client.invalidateQueries({ queryKey: [key] }) },
   })
   return (
     <li className={out && !was ? 'ruled-out' : ''}>
@@ -378,9 +386,10 @@ function CauseRow({ cause: c, number, x, measurementId, evidence, was, save }: {
         {out && <p className="lines">{ruledOut(out)}</p>}
         {c.why && <p className="lines">{c.why}</p>}
         {!c.evidence.length && <p className="muted small">Nothing in this recording shows it.</p>}
+        {was && was !== true && <p className="see-case">{was}</p>}
         {save && (out ? <button type="button" className="link small" disabled={say.isPending} onClick={() => say.mutate(false)}>Undo</button> : note === null ? (
           <span className="cause-links">
-            <button type="button" title="Write it into the knowledge, so that the next analysis finds it" onClick={save}><Icon name="check" size={14} /> This was it: save as case</button>
+            <button type="button" title="Saves a case with everything that the assistant has found, so that the next analysis finds it" disabled={busy} onClick={save}><Icon name="check" size={14} /> This was it</button>
             <button type="button" title="The next question about this recording looks for other causes" onClick={() => setNote('')}><Icon name="close" size={14} /> This was not it</button>
           </span>
         ) : (

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.domain.models import (
     Analysis,
+    AnalysisState,
     CaseSighting,
     KeptAnalysis,
     Knowledge,
@@ -16,12 +17,13 @@ from app.domain.models import (
     Measurement,
     Outcome,
 )
-from app.services import kept_analyses
+from app.services import collecting, kept_analyses, knowledge
 
 MOST_START = 50
 MOST_FREQUENT = 10
 MOST_LESSONS = 10
 MOST_WAITING = 10
+MOST_UNREAD = 10
 
 
 def of(s: Session, workspace_id: str) -> dict:
@@ -40,11 +42,33 @@ def of(s: Session, workspace_id: str) -> dict:
     waiting = kept_analyses.waiting(s, workspace_id)
     archive = kept_analyses.counts(s, workspace_id)
     answered, named = _answers(s, workspace_id)
+    learned, learned_total = collecting.open_lessons(s, workspace_id)
+    unread = [x for x in cases if x.details.get(knowledge.UNREAD)]
+    letters = s.scalar(select(func.sum(Knowledge.size)).where(here)) or 0
+    asked = (
+        select(func.count())
+        .select_from(Analysis)
+        .join(Measurement, Measurement.id == Analysis.measurement_id)
+        .where(
+            Measurement.workspace_id == workspace_id,
+            Analysis.state == AnalysisState.DONE,
+            Analysis.test_id.is_(None),
+        )
+    )
     return {
         "counts": dict(s.execute(counts).all()),
+        "most": knowledge.MOST,
+        "letters": letters,
+        "most_letters": knowledge.MOST_LETTERS,
+        "proved": sum(bool(x.evidence and x.evidence["steps"]) for x in cases),
+        "answers": s.scalar(asked) or 0,
         "start": list(s.scalars(start.limit(MOST_START))),
         "frequent": _frequent(s, cases),
         "lessons": [x for x in cases if x.details.get("lesson")][:MOST_LESSONS],
+        "learned": learned,
+        "learned_total": learned_total,
+        "unread": unread[:MOST_UNREAD],
+        "unread_total": len(unread),
         "waiting": waiting[:MOST_WAITING],
         "waiting_total": len(waiting),
         "archived": sum(archive.values()),

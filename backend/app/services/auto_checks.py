@@ -145,6 +145,18 @@ def request(s: Session, m: Measurement) -> Job | None:
     return jobs.add_job(s, m.id, "check")
 
 
+def request_all(s: Session, workspace_id: str, most: int | None = None) -> list[Job]:
+    """Every recording of the workspace again, or only the newest ones. The caller dispatches the
+    jobs after the commit."""
+    rows = (
+        select(Measurement)
+        .where(Measurement.workspace_id == workspace_id, Measurement.status == Status.READY)
+        .order_by(Measurement.created_at.desc())
+        .limit(most)
+    )
+    return [job for m in s.scalars(rows) if (job := request(s, m))]
+
+
 def _waiting(s: Session, measurement_id: str) -> list[Job]:
     rows = select(Job).where(
         Job.measurement_id == measurement_id, Job.kind == "check", Job.state == JobState.QUEUED

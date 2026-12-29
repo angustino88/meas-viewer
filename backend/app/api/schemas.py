@@ -1098,6 +1098,9 @@ KnowledgeTags = Annotated[list[Annotated[str, Field(max_length=100)]], Field(max
 KnowledgeIds = Annotated[list[Annotated[str, Field(max_length=32)]], Field(max_length=5000)]
 
 
+DomainName = Annotated[str, Field(max_length=40)]
+
+
 class KnowledgeIn(BaseModel):
     """A case, a rule or a term. The fields of a document come from its file."""
 
@@ -1115,9 +1118,143 @@ class KnowledgeIn(BaseModel):
     analysis_id: str | None = None  # the question to the assistant that it answers
     # Which cause of its answer it was. None: another one
     cause_number: int | None = Field(default=None, ge=0)
+    # Of a case: the steps of this answer that prove it, such as E4. When a case is changed: those
+    # that stay. None: those that the cause names, or all that the case has
+    evidence: list[Annotated[str, Field(max_length=8)]] | None = Field(default=None, max_length=50)
     tags: KnowledgeTags = []
+    domain: DomainName | None = None  # None: as it is, and if it has none yet, the AI says it
     outdated: bool = False
     start_here: bool = False
+
+
+class ConfirmIn(BaseModel):
+    """One click says what it was, or a few words"""
+
+    cause_number: int | None = Field(default=None, ge=0)  # None: something else
+    said: str = Field(default="", max_length=2000)
+
+
+class LaterIn(BaseModel):
+    never: bool = False  # there is nothing to confirm
+
+
+class LessonIn(BaseModel):
+    """What a person says to a rule or term that the assistant has proposed"""
+
+    keep: bool | None  # None: takes a no back
+
+
+class LessonOut(BaseModel):
+    answer: Literal["kept", "no"] | None
+    entry: str | None  # that was written
+
+
+class AskBackCause(BaseModel):
+    number: int
+    title: str
+
+
+class AskBack(BaseModel):
+    """An answer whose real cause nobody has said, see services/collecting.py"""
+
+    id: str
+    workspace_id: str
+    measurement_id: str | None  # None: the recording was deleted
+    filename: str
+    question: str
+    created_at: datetime
+    causes: list[AskBackCause]  # without those that were ruled out
+    said: str  # what the person has written about it in the conversation
+
+
+class EvidenceStep(BaseModel):
+    id: str  # that it had in the conversation, such as E4
+    title: str
+    detail: str
+    text: str
+    signals: list[str]  # by their names
+
+
+class EvidenceSignal(BaseModel):
+    name: str
+    unit: str | None
+    group: str
+    source: str
+    origin: str | None
+
+
+class EvidencePlace(BaseModel):
+    path: str
+    line: int
+    function: str
+
+
+class EvidenceCode(BaseModel):
+    project: str
+    version: str
+
+
+class EvidenceOut(BaseModel):
+    """What has proved a case, see services/evidence.py"""
+
+    steps: list[EvidenceStep]
+    signals: list[EvidenceSignal]
+    places: list[EvidencePlace]  # in the source code, without its lines
+    code: list[EvidenceCode]
+
+
+class PatternChoice(BaseModel):
+    why: str  # where it is from
+    pattern: dict
+    proved: bool  # it is evidence of the cause
+
+
+class Steps(EvidenceOut):
+    """Of a conversation, to choose from for a case"""
+
+    patterns: list[PatternChoice]
+
+
+class DraftIn(BaseModel):
+    """For the AI, that reads the conversation of an answer and proposes what to write"""
+
+    cause_number: int | None = Field(default=None, ge=0)  # that was right. None: another one
+    case: bool = True  # else only rules and terms
+    # What the person has already written. It counts more than the conversation
+    title: str = Field(default="", max_length=200)
+    symptom: Paragraphs = ""
+    cause: Paragraphs = ""
+    proof: Paragraphs = ""
+    not_it: Paragraphs = ""
+    fix: Paragraphs = ""
+    lesson: Paragraphs = ""
+
+
+class DraftCase(BaseModel):
+    title: str
+    symptom: str
+    cause: str
+    proof: str
+    not_it: str
+    fix: str
+    lesson: str
+    domain: str | None  # None: it is not clear
+    evidence: list[str]  # steps, such as E4
+
+
+class DraftEntry(BaseModel):
+    kind: Literal[KnowledgeKind.RULE, KnowledgeKind.TERM]
+    title: str
+    text: str
+    domain: str | None
+    evidence: list[str]
+
+
+class DraftOut(BaseModel):
+    """Nothing of it is saved."""
+
+    case: DraftCase | None
+    more: list[DraftEntry]  # what is also useful for other recordings
 
 
 class KnowledgeAbout(BaseModel):
@@ -1125,6 +1262,7 @@ class KnowledgeAbout(BaseModel):
 
     title: str = Field(max_length=200)
     tags: KnowledgeTags = []
+    domain: DomainName | None = None  # None: as it is
     outdated: bool = False
     start_here: bool = False
 
@@ -1135,7 +1273,9 @@ class KnowledgeMarks(BaseModel):
     ids: KnowledgeIds
     add: KnowledgeTags = []
     remove: KnowledgeTags = []
+    domain: DomainName | None = None
     outdated: bool | None = None
+    read: bool = False  # a person has read the texts of these cases, and they are right
 
 
 class KnowledgeChosen(BaseModel):
@@ -1153,9 +1293,28 @@ class KnowledgeSet(BaseModel):
     count: int  # of the entries that the assistant can use
 
 
+class DomainOut(BaseModel):
+    """A part of the vehicle, see services/domains.py"""
+
+    name: str
+    count: int  # entries
+
+
+class DomainIn(BaseModel):
+    name: str = Field(max_length=100)
+    was: DomainName | None = None  # how it was called until now. None: it is new
+
+
+class DomainsIn(BaseModel):
+    domains: list[DomainIn] = Field(max_length=50)  # without “General”, which is always there
+
+
 class KnowledgeSummary(BaseModel):
     waiting: int  # documents that are not read yet
     sets: list[KnowledgeSet]
+    domains: list[DomainOut]  # “General” is the last one
+    unsorted: int  # entries without a domain
+    sort_at_once: int  # so many of them can be sent to the AI in one question
 
 
 class KnowledgeOut(BaseModel):
@@ -1168,8 +1327,10 @@ class KnowledgeOut(BaseModel):
     details: dict
     pattern: dict | None
     tags: list[str]
+    domain: str | None  # None: nobody has sorted it yet
     outdated: bool
     start_here: bool  # new colleagues read it first
+    unread: bool  # a case that was made with one click. Nobody has read its texts yet
     state: KnowledgeState
     error: str | None
     by: str
@@ -1202,6 +1363,9 @@ class KnowledgeText(KnowledgeOut):
     kept_analysis: str | None  # the answer of the assistant in the archive that a case is about
     sightings: list[Sighting]  # the newest ones
     seen_in: int  # all of them
+    evidence: EvidenceOut | None  # of a case
+    answer: str | None  # of the assistant, for which a case was written, if it is still there
+    cause: int | None  # of this answer
 
 
 class KnowledgeHit(PassageOut):
@@ -1599,13 +1763,34 @@ class WaitingAnswer(BaseModel):
     expires_at: datetime | None
 
 
+class OpenLesson(BaseModel):
+    """A rule or term that the assistant has proposed, and nobody has decided on"""
+
+    analysis_id: str
+    number: int
+    kind: KnowledgeKind
+    title: str
+    text: str
+    domain: str | None
+    question: str
+
+
 class Overview(BaseModel):
     """The knowledge of a workspace at a glance, see services/overview.py"""
 
     counts: dict[KnowledgeKind, int]
+    most: int  # entries that a workspace can have
+    letters: int  # of all entries together
+    most_letters: int
+    proved: int  # cases that have the steps which prove them
+    answers: int  # of the assistant, whose recording is still there
     start: list[KnowledgeOut]
     frequent: list[FrequentCase]
     lessons: list[KnowledgeOut]
+    learned: list[OpenLesson]  # the first ones
+    learned_total: int
+    unread: list[KnowledgeOut]  # cases whose texts nobody has read, the first ones
+    unread_total: int
     waiting: list[WaitingAnswer]  # the first ones
     waiting_total: int
     archived: int

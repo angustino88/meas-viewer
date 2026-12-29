@@ -19,7 +19,7 @@ MOST_TOLD = 20  # causes that the AI is told not to propose again
 def gap_of(steps: list[dict], result: dict) -> Gap | None:
     """Without a search in the knowledge, it is not known whether something is missing. What the
     search has found only counts if the answer relies on it: some words fit nearly always."""
-    searches = [x for x in steps if x["action"] == "search_knowledge"]
+    searches = [x for x in steps if x["action"] in ("search_knowledge", "read_case")]
     found = {x["id"] for x in searches if x["sources"]}
     said = [*result["causes"], *result["advice"]]
     used = {e for x in said for e in x["evidence"]}

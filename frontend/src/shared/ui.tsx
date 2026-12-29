@@ -81,6 +81,7 @@ const ICONS = {
   command: 'M5 7l5 5-5 5M12 18h7',
   tabs: 'M3.500 19.500v-15h7V9h10v10.500zM10.500 4.500H17V9',
   columns: 'M4 5h16v14H4zM9.500 5v14M14.500 5v14',
+  spark: 'M10.500 4l1.900 5.600L18 11.500l-5.600 1.900L10.500 19l-1.900-5.600L3 11.500l5.600-1.900zM18.500 3v4M16.500 5h4M19 16.500v4M17 18.500h4',
   grip: 'M9 6v.5M15 6v.5M9 12v.5M15 12v.5M9 18v.5M15 18v.5',
 }
 export type IconName = keyof typeof ICONS
@@ -132,7 +133,8 @@ export const Spinner = ({ label }: { label: string }) => (
 )
 
 /** `actions` are in the row of the title. */
-export function Dialog({ title, actions, open, onClose, className = '', children }: { title: string; actions?: ReactNode; open: boolean; onClose: () => void; className?: string; children: ReactNode }) {
+/** `mayClose`: asks before something that was typed is lost. */
+export function Dialog({ title, actions, open, onClose, mayClose = () => true, className = '', children }: { title: string; actions?: ReactNode; open: boolean; onClose: () => void; mayClose?: () => boolean; className?: string; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
   useEffect(() => {
@@ -142,12 +144,12 @@ export function Dialog({ title, actions, open, onClose, className = '', children
   }, [open])
   // React also tells a dialog when another one inside of it is closed.
   return (
-    <dialog ref={dialog} className={`dialog ${className}`} aria-labelledby={id} onClose={(e) => { if (e.target === e.currentTarget) onClose() }} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <dialog ref={dialog} className={`dialog ${className}`} aria-labelledby={id} onCancel={(e) => { if (e.target === e.currentTarget && !mayClose()) e.preventDefault() }} onClose={(e) => { if (e.target === e.currentTarget) onClose() }} onClick={(e) => { if (e.target === e.currentTarget && mayClose()) onClose() }}>
       <div>
         <header>
           <h2 id={id}>{title}</h2>
           {open && actions}
-          <IconButton icon="close" label="Close" onClick={onClose} />
+          <IconButton icon="close" label="Close" onClick={() => { if (mayClose()) onClose() }} />
         </header>
         {open && children}
       </div>

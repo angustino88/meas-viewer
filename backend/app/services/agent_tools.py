@@ -35,6 +35,7 @@ from app.domain.models import (
     Check,
     CodeVersion,
     GroupState,
+    KnowledgeKind,
     Measurement,
     Signal,
     Status,
@@ -44,7 +45,8 @@ from app.processing.compute import read_series
 from app.processing.formula import FUNCTIONS, Formula, FormulaError, Series, held
 from app.processing.names import same_state
 from app.processing.passages import words_of
-from app.query import before_during, hits, series
+from app.processing.spectrum import SpectrumError, spectrum
+from app.query import before_during, contrast, hits, series
 from app.services import (
     ai,
     ai_signals,
@@ -55,7 +57,9 @@ from app.services import (
     code_links,
     conversion,
     diagnostics,
+    domains,
     event_search,
+    evidence,
     jobs,
     knowledge,
     learned,
@@ -91,6 +95,10 @@ MOST_CHANGES = 30  # of one state
 MOST_COMPARED = 2000  # signals, for what has changed
 MOST_BY_WORDS = 300  # of them, if there are more and it has said what to look for
 MOST_CHANGED = 15  # states, and as many values
+MOST_READ = 400_000_000  # values of all signals that are compared, in the whole recording
+MOST_NOT_ALWAYS = 0.9  # of the recording. What is true longer cannot be compared with the rest
+FEW_EVENTS = 3  # with less, much is there by chance
+MOST_FREQUENCIES = 4  # signals
 MOST_SAMPLES = 10_000_000  # that one step holds in the memory
 MOST_OF_MESSAGE = 4
 MOST_NUMBERED = 6
@@ -187,6 +195,7 @@ class Tools:
         self.s, self.m, self.storage, self.memo = s, m, storage, memo
         self.workspace_id = workspace_id  # None: this user cannot see what else is in it
         self.tags = tags  # of the knowledge that may be used
+        self.domains = domains.listed(s, workspace_id)
         # The source code, each with its folder. One alone has none.
         self.versions = versions
         self.has_read = read  # which lines of it the AI has seen
@@ -592,6 +601,199 @@ class Tools:
             raise ServiceError(404, f"There are no signals to compare. {self.hidden()}".strip())
         return signals
 
+    def what_goes_with(
+        self, given: list[Condition], match: str, least_ns: int, text: str, start: int, end: int
+    ) -> Result:
+        """Which other signals are different while the conditions are true, or in this time, than in
+        the rest of the recording"""
+        own: set[str] = set()
+        if given:
+            conditions = self.conditions(given)
+            own = {x.id for x in self._real([c.signal for c in conditions if c.signal])}
+            found = self._search(self.m, conditions, match, least_ns)
+            about = self.told(conditions, match)
+            if not len(found.starts):
+                return Result(f"Searched: {about}\nThis is never true in the recording.", [*own])
+            starts, ends = found.starts, found.ends
+        elif start or end < END:
+            about = f"the time {_span(start, min(end, self.m.duration_ns or end))}"
+            starts, ends = np.array([start]), np.array([end])
+        else:
+            raise ServiceError(400, "This action needs `conditions`, or `start_s` and `end_s`.")
+        signals = [x for x in self._to_compare(text) if x.id not in own]
+        problems = self._read(signals)
+        good = sorted((x for x in signals if x.id not in problems), key=lambda x: x.file or "")
+        files = {file: list(some) for file, some in groupby(good, key=lambda x: x.file or "")}
+        length = self.m.duration_ns or max((_last_time(self.folder / f) for f in files), default=0)
+        starts, ends = contrast.events(starts, ends, length)
+        during = int((ends - starts).sum())
+        if not during:
+            raise ServiceError(400, "This time is not in the recording.")
+        if during > MOST_NOT_ALWAYS * length:
+            return Result(f"{about}: this is nearly the whole recording, so there is no rest to "
+                          "compare it with.", [*own])  # fmt: skip
+        size = sum(pq.read_metadata(self.folder / f).num_rows * len(x) for f, x in files.items())
+        if size > MOST_READ:
+            raise ServiceError(400, "These signals have too many samples to compare. Say in `text` "
+                                    "which ones, such as “brake pressure”.")  # fmt: skip
+        at = contrast.moments(starts, ends, length)
+        rows: list[tuple[float, Signal, contrast.Difference]] = []
+        for file, some in files.items():
+            by_column = {x.column: x for x in some}
+            states = {x.column for x in some if x.value_table}
+            different = contrast.compare(self.folder / file, list(by_column), states, at)
+            rows += [(-d.score, by_column[c], d) for c, d in different.items()]
+        parts = len(starts)
+        starts, ends = contrast.joined(starts, ends)
+        count = len(starts)
+        near = f" (those less than {seconds(contrast.JOINED)} apart count as one)"
+        noise = "" if count == parts else near
+        lines = [
+            f"During it: {about}. {_count(count, 'event')}{noise}, {seconds(during)} in total, "
+            f"compared with the other {seconds(length - during)} of the recording. "
+            f"{len(good)} signals."
+        ]
+        best = _first_of_each(rows)
+        for x, d, alike in best[:MOST_CHANGED]:
+            lines.append(f"{self.named(x)} ({x.group.name}): "
+                         f"{self._goes_with(x, d, starts, ends)}{alike}")  # fmt: skip
+        if len(best) > MOST_CHANGED:
+            lines.append(f"… and {len(best) - MOST_CHANGED} more")
+        if not best:
+            lines.append("No other signal is clearly different during it.")
+        elif count < FEW_EVENTS:
+            lines.append(f"With only {_count(count, 'event')}, some of this can be chance.")
+        if best:
+            lines.append("What goes with it is no proof. What begins before it can be a cause, and "
+                         "what begins after it is rather an effect.")  # fmt: skip
+        first = zip(starts[:MOST_EVENTS].tolist(), ends[:MOST_EVENTS].tolist(), strict=True)
+        ranges = [{"start_ns": a, "end_ns": b} for a, b in first]
+        return Result("\n".join(lines), [x.id for x, *_ in best[:MOST_CHANGED]], ranges)
+
+    def _goes_with(
+        self, x: Signal, d: contrast.Difference, starts: np.ndarray, ends: np.ndarray
+    ) -> str:
+        text = f"{_rule_of_values(x, d.rule)} {d.inside:.0%} of the time during it, {d.outside:.0%}"
+        text += " else"
+        if d.rule.value is None and not d.rule.invalid:
+            low, high = (f"{_number(a)} to {_number(b)}" if a != b else _number(a)
+                         for a, b in d.usually)  # fmt: skip
+            text += f" (mostly {low}, else {high})"
+        if d.rule.invalid or not x.file:
+            return text
+        count, after = contrast.order(self.folder / x.file, x.column, d.rule, starts, ends)
+        if len(starts) > 1:
+            text += f"; in {count} of {len(starts)} events"
+        if after:
+            middle = int(np.median(after))
+            when = "at the same time" if abs(middle) < contrast.SHORTEST else (
+                f"{seconds(abs(middle))} {'before' if middle < 0 else 'after'} it"
+            )  # fmt: skip
+            text += f"; begins {when}" + " (median)" * (len(after) > 1)
+        return text
+
+    def usual_values(self, texts: list[str]) -> Result:
+        """The same signals in the newest other recordings, to see whether values are normal"""
+        if not self.workspace_id:
+            raise ServiceError(403, "The user cannot open other recordings of this workspace.")
+        signals = self.signals(texts)
+        if any(x.id in self.formulas for x in signals):
+            raise ServiceError(400, "This action needs signals, not formulas.")
+        problems = self._read(signals)
+        asked = [x for x in signals if x.id not in problems]
+        others = self.s.scalars(
+            select(Measurement)
+            .where(
+                Measurement.workspace_id == self.workspace_id,
+                Measurement.status == Status.READY,
+                Measurement.id.not_in(self.ids),
+                Measurement.id.in_(
+                    select(ChannelGroup.measurement_id)
+                    .join(Signal)
+                    .where(Signal.name.in_({x.name for x in asked}))
+                ),
+            )
+            .order_by(Measurement.created_at.desc(), Measurement.id)
+            .limit(MOST_RECORDINGS)
+        ).all()
+        done, waiting = self.memo.setdefault("found", {}), False
+        for m in others:
+            if m.id not in done:
+                values = self._values_in(m, asked)
+                waiting |= values is None
+                if values is not None:
+                    done[m.id] = values
+        if waiting:
+            raise Waiting
+        lines = [f"{self.named(x)}: {problems[x.id]}" for x in signals if x.id in problems]
+        used: set[str] = set()
+        for x in asked:
+            there = {i: v[x.id] for i, v in done.items() if x.id in v}
+            used |= set(there)
+            here = _values_of(self.folder / x.file, x)
+            lines.append(f"{self.named(x)}: {_compared_with_usual(x, here, list(there.values()))}")
+        named = [m for m in others if m.id in used]
+        if named:
+            lines.append(
+                f"Compared with the {_count(len(named), 'newest other recording')} that "
+                f"{'has' if len(named) == 1 else 'have'} them. They can be of other vehicles, "
+                "versions or drives."
+            )
+        return Result(
+            "\n".join(lines),
+            [x.id for x in asked],
+            recordings=[{"name": f"R{i}", "id": m.id, "filename": m.filename}
+                        for i, m in enumerate(named, 1)],
+        )  # fmt: skip
+
+    def _values_in(self, m: Measurement, signals: list[Signal]) -> dict[str, dict] | None:
+        """By the ID of the signal here. None: they have to be converted first."""
+        same = {}
+        for x in signals:
+            ref = {"name": x.name, "group": x.group.name, "source": x.group.source}
+            other = auto_checks.find_signal(self.s, m.id, ref)
+            if other and other.unit.strip() == x.unit.strip():
+                same[x.id] = other
+        if not same:
+            return {}
+        conversion.request(self.s, list(same.values()))
+        if any(conversion.state_of(y) == "pending" for y in same.values()):
+            return None
+        folder = self.storage.processed_dir(m.id)
+        return {i: _values_of(folder / y.file, y) for i, y in same.items()
+                if y.file and conversion.state_of(y) == "ready"}  # fmt: skip
+
+    def frequencies(self, texts: list[str], start: int, end: int) -> Result:
+        """Whether something vibrates or comes again and again, and how often"""
+        signals = self.signals(texts[:MOST_FREQUENCIES])
+        problems = self._read(signals)
+        lines = []
+        for x in signals:
+            if x.id in problems or x.value_table:
+                why = problems.get(x.id, "has states, which have no frequencies")
+                lines.append(f"{self.named(x)}: {why}")
+                continue
+            path = self.folder / x.file
+            if pq.read_metadata(path).num_rows > MOST_SAMPLES:
+                lines.append(f"{self.named(x)}: has too many samples. Use a part of the recording")
+                continue
+            try:
+                found = spectrum(read_series(path, x.column, start, end), smooth=False)
+            except SpectrumError as e:
+                lines.append(f"{self.named(x)}: {e}")
+                continue
+            some = ", ".join(f"{p['hz']:.4g} Hz with the amplitude {p['amplitude']:.3g}{_unit(x)}"
+                             for p in found["peaks"])  # fmt: skip
+            gaps = ", and much of the time has no samples" if found["bridged"] > 0.1 else ""
+            lines.append(
+                f"{self.named(x)}: {some or 'no frequency stands out'}. Up to "
+                f"{found['highest_hz']:.4g} Hz can be seen, in steps of "
+                f"{found['resolution_hz']:.2g} Hz{gaps}."
+            )
+        last = min(end, self.m.duration_ns or end)
+        ranges = [{"start_ns": start, "end_ns": last}] if (start, end) != (0, END) else []
+        return Result("\n".join(lines), [x.id for x in self._real(signals)], ranges)
+
     # ------------------------------------------------------------ the files of the window
 
     def _no_frames(self) -> str:
@@ -961,32 +1163,44 @@ class Tools:
             f"{len(found['rows'])} diagnostic messages, {len(found['dtcs'])} DTCs were read, "
             f"{len(codes)} of them had a fault."
         ]
-        ranges = []
+        ranges, at_first = [], False
         for d in codes[:MOST_LINES]:
             at = d["history"][0]["at_ns"]
             text = f"{d['text']} {d['name'] or '(no description)'}, ECU {ecus[d['ecu']]}, "
-            text += f"first read at {seconds(at)} with status 0x{d['first_status']:02X}"
+            text += f"first read at {seconds(at)} with status {_dtc_status(d['first_status'])}"
+            at_first |= bool(d["first_status"] & _FAULTS)
+            if later := _later_status(d["history"]):
+                text += f", then {later}"
             if d["cleared_ns"] is not None:
                 text += f", cleared at {seconds(d['cleared_ns'])}"
             if d["back_ns"] is not None:
                 text += f", there again at {seconds(d['back_ns'])}"
             lines.append(text)
             ranges.append({"start_ns": at, "end_ns": at})
+        if at_first:
+            lines.append(
+                "A code that is set when it is read first was set at some time before, perhaps "
+                "before this recording. The time of the reading is not the time of the fault, so "
+                "look for the moment when its condition was true."
+            )
         return Result("\n".join(lines), ranges=ranges[:MOST_EVENTS])
 
     # ------------------------------------------------------------ the knowledge
 
-    def search_knowledge(self, text: str) -> Result:
+    def search_knowledge(self, text: str, domain: str = "") -> Result:
+        """`domain`: whose passages come first"""
         if not self.workspace_id:
             raise ServiceError(403, "The user cannot open the knowledge of this workspace.")
         lines, sources = [], []
         for hit in knowledge.search(
-            self.s, self.workspace_id, text, MOST_PASSAGES, self.tags, True, self.without
-        ):
+            self.s, self.workspace_id, text, MOST_PASSAGES, self.tags, True, self.without,
+            domains.known(domain, self.domains),
+        ):  # fmt: skip
             x, p = hit.entry, hit.part
-            place = f" ({', '.join(x.tags)})" if x.tags else ""
+            place = knowledge.made_for(x)
             place += f", page {p.page}" if p.page else ""
             place += f", chapter “{p.heading}”" if p.heading else ""
+            place += knowledge.trust(x)
             lines.append(f"K{len(lines) + 1} {x.kind} “{x.title}”{place}:\n{p.text}")
             sources.append(
                 {
@@ -1003,6 +1217,57 @@ class Tools:
         if not lines:
             return Result("Nothing in the knowledge has these words. Try other ones.")
         return Result("\n\n".join(lines), sources=sources)
+
+    def read_case(self, title: str) -> Result:
+        """All that a solved case says, with the steps and signals that have proved it. Of each
+        signal, whether this recording has it too."""
+        if not self.workspace_id:
+            raise ServiceError(403, "The user cannot open the knowledge of this workspace.")
+        x = knowledge.case_called(self.s, self.workspace_id, title, self.tags, self.without)
+        if x is None:
+            return Result(f"There is no solved case “{title.strip()[:200]}”. Use its title as "
+                          "search_knowledge gives it.")  # fmt: skip
+        lines = [f"The solved case “{x.title}”{knowledge.made_for(x)}{knowledge.trust(x)}:"]
+        for name, called in knowledge.FIELDS[KnowledgeKind.CASE].items():
+            if text := x.details.get(name):
+                lines.append(f"{called}: {text}")
+        if x.pattern and told_of(x.pattern, self.where, self.may_see):
+            count = len(auto_checks.sightings(self.s, x.id))
+            lines.append(f"Its pattern: {auto_checks.described(x.pattern)}. "
+                         f"{_count(count, 'recording')} of the team had it so far.")  # fmt: skip
+        signals = []
+        if proof := evidence.of_case(self.s, x):
+            told = evidence.seen_by(proof, self.may_see) if self.where.strip() else proof
+            signals = self._proved_with(told, lines)
+            if len(told["steps"]) < len(proof["steps"]):
+                lines.append("Some steps are left out, because of “Look only in”.")
+        source = {"name": "K1", "id": x.id, "kind": x.kind, "title": x.title, "page": None,
+                  "part": 0}  # fmt: skip
+        return Result("\n".join(lines), signals, sources=[source])
+
+    def _proved_with(self, proof: dict, lines: list[str]) -> list[str]:
+        here = []
+        if proof["signals"]:
+            lines += ["", "The signals that have proved it, and what they are in this recording:"]
+        for y in proof["signals"]:
+            x = auto_checks.find_signal(self.s, self.m.id, y)
+            if x and self.may_see(x.group.name, x.group.source, x.origin):
+                here.append(x.id)
+                lines.append(f"- {y['name']} of {y['group']}: {self.named(x)}")
+            else:
+                lines.append(f"- {y['name']} of {y['group']}: not here")
+        if proof["places"]:
+            of = ", ".join(f"{y['project']} {y['version']}" for y in proof["code"])
+            lines += ["", f"Lines of the source code{f' of {of}' if of else ''} that it was about:"]
+            lines += [f"- {y['path']}:{y['line']} {y['function']}".rstrip()
+                      for y in proof["places"]]  # fmt: skip
+        if proof["steps"]:
+            lines += ["", "The steps that have proved it. Their values and times are from the "
+                          "recording of this case, not from this one:"]  # fmt: skip
+        for n, y in enumerate(proof["steps"], 1):
+            detail = f" ({y['detail']})" if y["detail"] else ""
+            lines.append(f"{n}. {y['title']}{detail}:\n{y['text']}")
+        return here
 
     # ------------------------------------------------------------ the source code
 
@@ -1754,9 +2019,96 @@ def _state(x: Signal, value: float) -> str:
     return f"{_number(value)} ({text})" if text else _number(value)
 
 
-def _first_of_each(
-    rows: list[tuple[float, Signal, before_during.Change]],
-) -> list[tuple[Signal, before_during.Change, str]]:
+_FAULTS = 0x2F  # the bits of a status that say something about a fault
+MOST_READINGS = 5  # with another status that are told
+
+
+def _dtc_status(status: int) -> str:
+    """In words, because the bits decide whether a fault is there now or was there once"""
+    if status & 0x01:
+        said = ["the test fails now"]
+    elif status & 0x08:
+        said = ["only stored, the test does not fail now"]
+    elif status & 0x04:
+        said = ["pending, not confirmed"]
+    else:
+        said = ["no fault now"]
+    if status & 0x01 and not status & 0x08:
+        said.append("not confirmed yet")
+    if status & 0x40:
+        said.append("not tested yet since the start")
+    if status & 0x80:
+        said.append("warning lamp on")
+    return f"0x{status:02X} ({', '.join(said)})"
+
+
+def _later_status(history: list[dict]) -> str:
+    """When a later reading had another status"""
+    told, last = [], None
+    for x in history:
+        if x["status"] is None or x["kind"] != "read" or x["status"] == last:
+            continue
+        if last is not None:
+            told.append(f"{_dtc_status(x['status'])} at {seconds(x['at_ns'])}")
+        last = x["status"]
+    more = f" and {len(told) - MOST_READINGS} more" if len(told) > MOST_READINGS else ""
+    return ", ".join(told[:MOST_READINGS]) + more
+
+
+def _rule_of_values(x: Signal, rule: contrast.Rule) -> str:
+    if rule.invalid:
+        return "invalid"
+    if rule.value is not None:
+        return _state(x, rule.value)
+    low, high = rule.low > -math.inf, rule.high < math.inf
+    if low and high:
+        return f"between {rule.low:.4g} and {rule.high:.4g}"
+    return f"above {rule.low:.4g}" if low else f"below {rule.high:.4g}"
+
+
+def _last_time(path: Path) -> int:
+    t = pq.read_table(path, columns=["t_ns"])["t_ns"]
+    return t[-1].as_py() if len(t) else 0
+
+
+def _values_of(path: Path, x: Signal) -> dict:
+    """How a signal is in a whole recording"""
+    if x.value_table:
+        return {
+            "states": {_state(x, v): share for v, share in series.shares(path, x.column, 0, END, 8)}
+        }
+    row = series.statistics(path, [x.column], 0, END)[0]
+    return {k: row[k] for k in ("min", "max", "mean")} if row["count"] else {}
+
+
+def _compared_with_usual(x: Signal, here: dict, others: list[dict]) -> str:
+    others = [y for y in others if y]
+    if not here:
+        return "no valid samples here"
+    if states := here.get("states"):
+        text = f"here {', '.join(f'{k} {share:.1%}' for k, share in states.items())}"
+        there = Counter(k for y in others for k in y.get("states", ()))
+        if not others:
+            return f"{text}. No other recording has it."
+        some = ", ".join(f"{k} in {n} of {len(others)}" for k, n in there.most_common(8))
+        new = [k for k in states if k not in there]
+        text += f". Others: {some or 'no states'}."
+        return text + f" Only here: {', '.join(new)}." * bool(new)
+    text = f"here {_number(here['min'])} to {_number(here['max'])}, mean {_number(here['mean'])}"
+    others = [y for y in others if "mean" in y]
+    if not others:
+        return f"{text}. No other recording has it."
+    told, unusual = [], []
+    for name, called in (("min", "minimum"), ("max", "maximum"), ("mean", "mean")):
+        each = [y[name] for y in others]
+        told.append(f"{called} {_number(min(each))} to {_number(max(each))}")
+        if not min(each) <= here[name] <= max(each):
+            unusual.append(f"the {called} is {'lower' if here[name] < min(each) else 'higher'}")
+    text += f". In {_count(len(others), 'other')}: {', '.join(told)}."
+    return text + f" Here {' and '.join(unusual)} than in all of them." * bool(unusual)
+
+
+def _first_of_each[T](rows: list[tuple[float, Signal, T]]) -> list[tuple[Signal, T, str]]:
     """The best ones, but only one of signals that only differ in numbers, and few of a message."""
     rows = sorted(rows, key=lambda x: (x[0], x[1].name))
     alike = Counter(_without_numbers(x) for _, x, _ in rows)

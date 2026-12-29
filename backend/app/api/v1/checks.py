@@ -56,14 +56,9 @@ def save_search(body: SearchCheck, s: Db, w: EditWorkspace) -> ChecksOut:
 @router.post("/run", status_code=202)
 def run_all(s: Db, w: EditWorkspace) -> ChecksOut:
     """Check every recording of the workspace again."""
-    rows = select(Measurement).where(
-        Measurement.workspace_id == w.id, Measurement.status == Status.READY
-    )
-    new = [
-        auto_checks.request(s, m) for m in s.scalars(rows.order_by(Measurement.created_at.desc()))
-    ]
+    new = auto_checks.request_all(s, w.id)
     s.commit()
-    for job in filter(None, new):
+    for job in new:
         jobs.dispatch(job)
     return _out(s, w)
 

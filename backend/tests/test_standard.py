@@ -104,9 +104,12 @@ def test_nothing_tells_the_answer(client, blf, endpoint):
     kept = client.post(f"{API}/measurements/{mid}/bookmarks", json=mark)
     assert kept.status_code == 201, kept.text
     question(client, mid)
-    endpoint.says(SEARCH, FINISH, report(), judged())
+    rule = {"kind": "rule", "title": "Grip", "text": "It is less when wet", "evidence": ["E1"]}
+    endpoint.asked.clear()  # to which domain the cases belong
+    endpoint.says(SEARCH, FINISH, report(learned=[rule]), judged())
     done = run(client, start(client))
     assert [a["verdict"] for a in done["answers"]] == ["wrong"]
+    assert done["answers"][0]["result"]["learned"] == []  # nobody has to decide on it
     told = json.dumps(endpoint.asked)
     assert "Other tire" in told and "Own tire" not in told and "secret" not in told
     # It is not an open question either.

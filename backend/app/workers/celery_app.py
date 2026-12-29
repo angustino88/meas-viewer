@@ -56,6 +56,13 @@ def read_documents_task() -> None:
     read_waiting()
 
 
+@celery_app.task(name="sort_documents")
+def sort_documents_task(ids: list[str], user_id: str) -> None:
+    from app.services.sorting import sort_new
+
+    sort_new(ids, user_id)
+
+
 @celery_app.task(name="mail")
 def mail_task() -> None:
     from app.services.notifications import send_waiting

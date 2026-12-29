@@ -10,6 +10,7 @@ import { useTitle } from '../../shared/title'
 import { FormatBadge, Icon, IconButton, Notice, ThemeButton } from '../../shared/ui'
 import { isVideo } from '../../shared/videos'
 import { openAnswer } from '../assistant/assistant'
+import { AskBackCard } from '../assistant/Collect'
 import { CheckCell } from '../checks/CheckCell'
 import { ChecksDialog } from '../checks/ChecksDialog'
 import type { CodeView } from '../code/code'
@@ -181,6 +182,7 @@ export function FilesPage({ at }: { at: Place | null }) {
 
         <MembershipNotice />
         <AccessRequests />
+        <AskBackCard />
         {space && space === examples && (
           <div className="open-folder">
             <button type="button" onClick={() => { location.hash = placeAddress(spaces.data![0]!.id) }}><Icon name="back" /> My recordings</button>
@@ -265,7 +267,7 @@ function CopyLink({ hash }: { hash: string }) {
   return <><IconButton icon="copy" label="Copy a link to this folder" onClick={() => void copy()} />{copied && <span className="muted" role="status">Link copied</span>}</>
 }
 
-const working = ({ by, step, paused }: Measurement['working'][number]) => `Assistant: ${paused ? 'paused' : `step ${step}`}, ${by}`
+const working = ({ by, step, paused }: Measurement['working'][number]) => `AI Assistant: ${paused ? 'paused' : `step ${step}`}, ${by}`
 const unconfirmed = (n: number) => `${formatCount(n)} answer${n === 1 ? '' : 's'} not confirmed`
 
 function offerRestore(files: Measurement[]) {

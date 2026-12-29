@@ -567,13 +567,34 @@ export interface KnowledgeEntry {
   details: CaseTexts & { text?: string; recording?: { id: string; filename: string } } // what was typed
   pattern: NamedSearch | null // of a case, to find it in new recordings
   tags: string[]
+  domain: string | null // the part of the vehicle. null: nobody has sorted it yet
   outdated: boolean // people still find it, the assistant not
   start_here: boolean // new colleagues read it first
+  unread: boolean // a case that one click has made. Nobody has checked its text yet
   state: 'waiting' | 'ready' | 'failed' // waiting: a document that the server reads soon
   error: string | null
   by: string
   updated_at: string
 }
+/** The steps of the assistant that have proved a case, with the names of their signals. `places`: in the source code, without its lines */
+export interface Evidence {
+  steps: { id: string; title: string; detail: string; text: string; signals: string[] }[]
+  signals: { name: string; unit: string | null; group: string; source: string; origin: string | null }[]
+  places: { path: string; line: number; function: string }[]
+  code: { project: string; version: string }[]
+}
+/** What the AI proposes to write after a conversation. Nothing of it is saved. `more`: what is also useful for other recordings */
+export interface DraftEntry { kind: 'rule' | 'term'; title: string; text: string; domain?: string | null; evidence: string[] }
+export interface Draft { case: (Required<CaseTexts> & { title: string; domain: string | null; evidence: string[] }) | null; more: DraftEntry[] }
+/** A search that can become the pattern of a case, and where it is from */
+export interface PatternChoice { why: string; pattern: NamedSearch }
+/** All of a conversation, to choose from for a case */
+export interface AnswerSteps extends Evidence { patterns: PatternChoice[] }
+/** A rule or a term that an answer has proposed, and what a person has said to it */
+export interface Lesson extends DraftEntry { answer: 'kept' | 'no' | null }
+/** An answer whose real cause nobody has said yet. `measurement_id` null: the recording was deleted. `said`: what the user has written about it in the conversation */
+export interface AskBack { id: string; workspace_id: string; measurement_id: string | null; filename: string; question: string; created_at: string; causes: { number: number; title: string }[]; said: string }
+export interface DraftInput extends CaseTexts { cause_number?: number; case: boolean; title?: string }
 export interface Passage { number: number; page: number | null; heading: string; text: string }
 export interface KnowledgeText extends KnowledgeEntry {
   parts: Passage[]
@@ -581,10 +602,15 @@ export interface KnowledgeText extends KnowledgeEntry {
   kept_analysis: string | null // the answer in the archive that a case is about
   sightings: { filename: string; measurement_id: string | null; total: number; seen_at: string }[] // recordings with its pattern, the newest ones. null: deleted
   seen_in: number // all of them
+  evidence: Evidence | null // of a case that was written for an answer
+  answer: string | null // this answer, if it is still there
+  cause: number | null // which one of its causes it was
 }
 export interface KnowledgeHit extends Passage { entry: KnowledgeEntry }
-/** `cause_number`: which cause of the answer `analysis_id` it was */
-export interface KnowledgeInput extends CaseTexts { kind: Exclude<KnowledgeKind, 'document'>; title: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; cause_number?: number; tags?: string[]; outdated?: boolean; start_here?: boolean }
+/** `cause_number`: which cause of the answer `analysis_id` it was. `evidence`: the steps that prove the case, such as E4 */
+export interface KnowledgeInput extends CaseTexts { kind: Exclude<KnowledgeKind, 'document'>; title: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; cause_number?: number; evidence?: string[]; tags?: string[]; domain?: string | null; outdated?: boolean; start_here?: boolean }
+/** Its tags, its domains with the last one for all parts of the vehicle, and how many entries can still be sorted. `waiting`: documents that nobody has read yet */
+export interface KnowledgeSummary { waiting: number; sets: { tags: string[]; count: number }[]; domains: { name: string; count: number }[]; unsorted: number; sort_at_once: number }
 /** Solved cases whose pattern is in a recording. */
 export interface KnownProblems { checking: boolean; found: { entry: KnowledgeEntry; total: number; total_ns: number; first_ns: number }[] }
 /** What the knowledge could not answer. nothing: nothing in it has helped, wrong: people have ruled out all causes. */
@@ -680,7 +706,7 @@ export interface Rule {
   delay_ns: number; same_ns: number; different_ns: number; unknown_ns: number; expected: number; recorded: number; short: number; total: number
   differences: (TimeRange & { kind: 'more' | 'less'; values: { signal: string; name: string; value: string }[] })[]
 }
-export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; logic?: LogicCheck[]; setters?: Setters | null; rule?: Rule | null }
+export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; domain?: string | null; logic?: LogicCheck[]; setters?: Setters | null; rule?: Rule | null; learned?: Lesson[]; said?: string }
 /** One version of the source code that a question has used. `folder`: with several of them, the paths of its files begin with it */
 export interface AnalysisCode { id: string; project: string; version: string; folder?: string }
 /** code.hidden: why this user cannot see it, or nothing */
@@ -704,9 +730,18 @@ export interface KeptAnalysis extends Analysis {
 /** The knowledge of a workspace at a glance. */
 export interface KnowledgeOverview {
   counts: Partial<Record<KnowledgeKind, number>>
+  most: number // entries that a workspace can have
+  letters: number // of all entries together
+  most_letters: number
+  proved: number // cases that have the steps which prove them
+  answers: number // of the assistant, whose recording is still there
   start: KnowledgeEntry[]
   frequent: { entry: KnowledgeEntry; recordings: number; last_at: string }[]
   lessons: KnowledgeEntry[]
+  learned: { analysis_id: string; number: number; kind: 'rule' | 'term'; title: string; text: string; domain: string | null; question: string }[] // proposed by the assistant, nobody has decided yet
+  learned_total: number
+  unread: KnowledgeEntry[] // cases whose text nobody has checked
+  unread_total: number
   waiting: { id: string; measurement_id: string; filename: string; question: string; by: string; created_at: string; expires_at: string | null }[]
   waiting_total: number
   archived: number
