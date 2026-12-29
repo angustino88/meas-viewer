@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { AiState, Analysis, CodeChange, CodeLink, CodeVersion, LogicCheck, Rule, Setters, SetterState } from '../../api/types'
 import { reportPage } from '../assistant/report'
-import { batches, byProject, changeSays, guess, isAbout, howKnown, importCode, left, linkOf, nameIn, ruleSays, signalsIn, versionsBefore, stopImport, usable, useImporting, whyNoCode, whyUnknown } from './code'
+import { batches, byProject, changeSays, guess, isAbout, howKnown, importCode, importRepository, left, linkOf, nameIn, ruleSays, signalsIn, versionsBefore, stopImport, usable, useImporting, whyNoCode, whyUnknown } from './code'
 
-const { api } = vi.hoisted(() => ({ api: { beginCode: vi.fn(), sendCode: vi.fn(), finishCode: vi.fn() } }))
+const { api } = vi.hoisted(() => ({ api: { beginCode: vi.fn(), sendCode: vi.fn(), loadCode: vi.fn(), finishCode: vi.fn() } }))
 vi.mock('../../api/client', () => ({ api, ApiError: Error }))
 beforeEach(() => { useImporting.setState({ now: null }); for (const f of Object.values(api)) f.mockReset() })
 
@@ -155,4 +155,19 @@ it('says why a condition is not known', () => {
   expect(whyUnknown(check({}))).toBe('')
   expect(whyUnknown(check({ state: 'unclear' }))).toContain('before or after')
   expect(whyUnknown(check({ state: 'unknown', why: 'AEB_TTC has no samples in this recording' }))).toBe('AEB_TTC has no samples in this recording')
+})
+
+it('imports folders of a repository, or says why not', async () => {
+  const from = { address: 'https://bitbucket.org/a/b', commit: 'c', folders: ['x'], token: 't' }
+  api.beginCode.mockResolvedValue({ id: 'v' })
+  api.finishCode.mockResolvedValue({ id: 'v' })
+  expect(await importRepository('w', from, { project: 'P', version: '1' })).toEqual({ id: 'v' })
+  expect(api.loadCode.mock.calls[0]!.slice(0, 2)).toEqual(['v', from])
+  expect(useImporting.getState().now).toMatchObject({ from: 'Bitbucket', running: false, error: null })
+  api.finishCode.mockClear()
+  api.loadCode.mockRejectedValue(new Error('This is too large.'))
+  expect(await importRepository('w', from, { project: 'P', version: '1' })).toBeNull()
+  expect(api.loadCode).toHaveBeenCalledTimes(2) // once each
+  expect(useImporting.getState().now!.error).toBe('This is too large.')
+  expect(api.finishCode).not.toHaveBeenCalled()
 })

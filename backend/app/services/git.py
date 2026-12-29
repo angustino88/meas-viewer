@@ -1,0 +1,253 @@
+"""Runs git to read a repository on a server: its folders, and only the files that are asked for.
+There is never a checkout, so nothing of a repository is run here, and no name in it becomes a path.
+
+First come the commit and its folders, without what is in the files ("blob:none"). Then git asks for
+the files by their numbers, many at once. The tool doc-parse does it in the same way.
+"""
+
+import base64
+import math
+import os
+import re
+import signal
+import subprocess
+import tempfile
+import time
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import IO
+
+from app.core.tls import tls_bundle
+from app.services.errors import ServiceError
+
+MOST_LOADED = 500_000_000  # bytes on the disk, for one repository
+LONGEST = 540  # seconds for all together. Nginx waits for 600
+FIRST_ANSWER = 60  # seconds. If a firewall swallows the question, git itself waits for minutes
+_AT_ONCE = 10_000  # files in one question to the server
+_BLOCK = 1 << 20
+_PROTOCOL = "https"
+
+
+class GitError(Exception):
+    """What git wrote before it gave up"""
+
+
+@dataclass
+class Refs:
+    commits: dict[str, str] = field(default_factory=dict)  # of refs/heads/main, refs/tags/v1, HEAD
+    default: str = ""  # the branch that HEAD is
+
+
+@dataclass
+class Tree:
+    files: list[tuple[str, str]] = field(default_factory=list)  # path and number
+    others: list[str] = field(default_factory=list)  # paths of other repositories (submodules)
+
+
+class Git:
+    """One bare repository in the empty folder `work`, which has to be deleted afterwards"""
+
+    def __init__(self, address: str, user: str, token: str, work: Path):
+        self.work, self.repository = work, work / "repository"
+        self.end = time.monotonic() + LONGEST
+        self.environment = _environment(user, token, work)
+        self._run("init", "--quiet", "--bare", str(self.repository), there=False)
+        self._run("remote", "add", "origin", address)
+
+    def refs(self) -> Refs:
+        found = Refs()
+        names = ("HEAD", "refs/heads/*", "refs/tags/*")
+        with self._output("ls-remote", "--symref", "origin", *names, seconds=FIRST_ANSWER) as out:
+            for line in out.read().decode("utf-8", "replace").splitlines():
+                commit, _, name = line.partition("\t")
+                if commit.startswith("ref: "):
+                    found.default = commit.removeprefix("ref: refs/heads/")
+                else:
+                    # A tag with a text has a second line, with the commit that it means
+                    found.commits[name.removesuffix("^{}")] = commit
+        return found
+
+    def fetch(self, commit: str) -> None:
+        """The commit with its folders, without what is in the files"""
+        self._run("fetch", "--quiet", "--no-tags", "--depth=1", "--filter=blob:none", "origin",
+                  commit)  # fmt: skip
+
+    def day(self, commit: str) -> str:
+        """2026-12-29, when it was committed"""
+        with self._output("log", "-1", "--format=%cs", commit) as out:
+            return out.read().decode().strip()
+
+    def tree(self, commit: str) -> Tree:
+        found = Tree()
+        with self._output("ls-tree", "-r", "-z", commit) as out:
+            for entry in out.read().split(b"\0"):
+                about, _, path = entry.partition(b"\t")
+                name = path.decode("utf-8", "replace")
+                if about.startswith(b"100"):  # no links
+                    found.files.append((name, about.split()[2].decode()))
+                elif about.startswith(b"160000"):
+                    found.others.append(name)
+        return found
+
+    def load(self, numbers: Iterable[str]) -> None:
+        """What is in these files, from the server"""
+        numbers = list(dict.fromkeys(numbers))
+        for start in range(0, len(numbers), _AT_ONCE):
+            with self._list(numbers[start : start + _AT_ONCE]) as asked:
+                self._run(
+                    "-c", "fetch.negotiationAlgorithm=noop", "fetch", "--quiet", "--no-tags",
+                    "--no-write-fetch-head", "--filter=blob:none", "--stdin", "origin", given=asked,
+                )  # fmt: skip
+
+    def read(self, numbers: list[str]) -> Iterator[tuple[int, Iterator[bytes]]]:
+        """The size and the blocks of each file, in the same order. They are only there until the
+        next file."""
+        with self._list(numbers) as asked:
+            process = self._start("cat-file", "--batch", given=asked, out=subprocess.PIPE)
+            try:
+                for number in numbers:
+                    about = process.stdout.readline().split()
+                    if len(about) != 3 or about[1] != b"blob":
+                        raise GitError(f"The file {number} is missing.")
+                    blocks = _blocks(process.stdout, int(about[2]))
+                    yield int(about[2]), blocks
+                    for _ in blocks:  # what nobody wanted to read
+                        pass
+                    process.stdout.read(1)
+            finally:
+                _stop(process)
+                process.stdout.close()
+
+    def _list(self, numbers: list[str]) -> IO[bytes]:
+        asked = tempfile.TemporaryFile(dir=self.work)
+        asked.write("".join(f"{n}\n" for n in numbers).encode())
+        asked.seek(0)
+        return asked
+
+    def _start(self, *words: str, there: bool = True, given=None, out=None, errors=None):
+        place = ["--git-dir", str(self.repository)] if there else []
+        return subprocess.Popen(
+            ["git", *place, *words], env=self.environment, cwd=self.work, start_new_session=True,
+            stdin=given or subprocess.DEVNULL, stdout=out or subprocess.DEVNULL,
+            stderr=errors or subprocess.DEVNULL,
+        )  # fmt: skip
+
+    def _run(self, *words: str, there: bool = True, given=None, out=None,
+             seconds: float = math.inf) -> None:  # fmt: skip
+        """Waits for git, and stops it when it takes too long or loads too much."""
+        end = min(self.end, time.monotonic() + seconds)
+        with tempfile.TemporaryFile(dir=self.work) as errors:
+            process = self._start(*words, there=there, given=given, out=out, errors=errors)
+            try:
+                while True:
+                    try:
+                        code = process.wait(0.5)
+                        break
+                    except subprocess.TimeoutExpired:
+                        self._check_size()
+                        if time.monotonic() > end:
+                            raise GitError("timed out") from None
+            finally:
+                _stop(process)
+            self._check_size()
+            if code:
+                errors.seek(0)
+                raise GitError(errors.read().decode("utf-8", "replace"))
+
+    def _output(self, *words: str, seconds: float = math.inf) -> IO[bytes]:
+        out = tempfile.TemporaryFile(dir=self.work)
+        try:
+            self._run(*words, out=out, seconds=seconds)
+        except BaseException:
+            out.close()
+            raise
+        out.seek(0)
+        return out
+
+    def _check_size(self) -> None:
+        size = 0
+        for folder, _, names in os.walk(self.repository):
+            for name in names:
+                try:
+                    size += os.stat(os.path.join(folder, name)).st_size
+                except FileNotFoundError:  # git has just renamed it
+                    pass
+        if size > MOST_LOADED:
+            raise ServiceError(413, "This is too large. Choose fewer folders.")
+
+
+def _blocks(stream: IO[bytes], left: int) -> Iterator[bytes]:
+    while left:
+        block = stream.read(min(_BLOCK, left))
+        if not block:
+            raise GitError("A file ended too early.")
+        left -= len(block)
+        yield block
+
+
+def _stop(process: subprocess.Popen) -> None:
+    """If it still runs, with all that it has started"""
+    if process.poll() is None:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+
+
+def _environment(user: str, token: str, work: Path) -> dict[str, str]:
+    """Only these settings count, not those of the computer. The token is in no file and in no
+    command, where other programs could read it."""
+    settings = {
+        "protocol.allow": "never", f"protocol.{_PROTOCOL}.allow": "always",
+        "http.followRedirects": "false",  # the token would go to the other address too
+        "http.lowSpeedLimit": "1", "http.lowSpeedTime": "60",
+        "credential.helper": "", "core.askPass": "", "core.hooksPath": os.devnull,
+        "gc.auto": "0", "maintenance.auto": "false",
+    }  # fmt: skip
+    if token:
+        login = base64.b64encode(f"{user}:{token}".encode()).decode()
+        settings["http.extraHeader"] = f"Authorization: Basic {login}"
+    if certificates := tls_bundle(work / "certificates.pem"):
+        settings["http.sslCAInfo"] = str(certificates)
+    kept = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    kept |= {
+        "HOME": str(work), "XDG_CONFIG_HOME": str(work), "LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0",
+        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_COUNT": str(len(settings)),
+    }  # fmt: skip
+    for i, (key, value) in enumerate(settings.items()):
+        kept |= {f"GIT_CONFIG_KEY_{i}": key, f"GIT_CONFIG_VALUE_{i}": value}
+    return kept
+
+
+def explain(text: str, host: str, token: str) -> ServiceError:
+    """What the messages of git mean here"""
+
+    def problem(message: str) -> ServiceError:
+        return ServiceError(400, message)
+
+    if found := re.search(r"Could not resolve (proxy|host): ([^\s;]+)", text):
+        what = "The proxy" if found[1] == "proxy" else "The server"
+        return problem(f"{what} “{found[2]}” cannot be found. An administrator has to check "
+                       "“Company proxy” in README.md.")  # fmt: skip
+    if "certificate" in text.lower():
+        return problem(f"The certificate of {host} is not trusted. An administrator has to set "
+                       "COMPANY_CA_FILE, see “Company proxy” in README.md.")  # fmt: skip
+    if re.search(r"(?:response |code )(407|403) from proxy|CONNECT.*?(407|403)", text):
+        return problem(f"The proxy of the company does not allow {host}.")
+    if re.search(r"too slow|timed out|timeout", text, re.IGNORECASE):
+        return problem(f"{host} did not answer in time. Try again, or choose fewer folders.")
+    if re.search(r"error: 429|rate limit", text, re.IGNORECASE):
+        return problem(f"{host} refused this: too many requests. Try again later.")
+    if re.search(r"error: 30\d|unable to update url base", text):
+        return problem("The repository has another address now. Open it in the browser, and copy "
+                       "the address from there.")  # fmt: skip
+    if "not our ref" in text:
+        return problem("The repository does not have this commit any more.")
+    if re.search(r"could not read Username|Authentication failed|not found|error: 40[134]", text):
+        if token:
+            return problem("There is no such repository, or the token may not read it, or has "
+                           "expired.")  # fmt: skip
+        return problem("There is no such repository, or it is private and needs a token.")
+    lines = [line for line in text.splitlines() if line.strip()]
+    last = next((x for x in reversed(lines) if x.startswith("fatal:")), lines[-1] if lines else "")
+    return problem(f"{host} cannot be read: {last.removeprefix('fatal:').strip()[:300]}")

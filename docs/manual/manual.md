@@ -1715,6 +1715,25 @@ The code belongs to a workspace, like the recordings. Import it once, and use it
 
 Files that are no source code stay on your computer, and so do files whose names say that they have passwords or keys in them. Meadas only reads the code as text. It never builds or runs it. A version does not change: import the next one with another **Version**.
 
+**Import it from GitHub or Bitbucket:** a repository often has the projects of many control units. You choose only the folders that you need.
+
+1. Click **Source code**, and then **Import from GitHub or Bitbucket**.
+2. Copy the address of the repository from your browser into **Address of the repository**. The link of a folder works too: this folder is then already ticked.
+3. For another version, enter **Branch, tag or commit**. For a private repository, enter a **Token**.
+4. Click **Show the folders**.
+5. Tick the folders of your control unit. A tick also takes all folders inside, and you can take single ones out again. Tick folders with shared headers too. **Find a folder** searches in a large repository.
+6. Check **Project** and **Version**, and click **Import**. Keep the page open until it says that the version was imported.
+
+![Choosing the folders of a repository](code-repository.png)
+
+As **Version**, Meadas suggests the tag, or else the day and the number of the commit. The next version is a new import: enter its tag under **Branch, tag or commit**, and tick the same folders.
+
+::: tip
+**How to get a token:** in GitHub, create a **fine-grained personal access token** in your settings, for this repository only, with **Contents: Read-only**. In Bitbucket, create an **API token** with the scope `read:repository:bitbucket`, or an access token of the repository. App passwords do not work. Meadas uses the token for this import only, and does not keep it.
+:::
+
+You do not see the button? Then your server does not allow it. Repositories in Bitbucket Data Center, on a server of your company, cannot be read: import a folder or a ZIP file instead.
+
 **Use it in more than one workspace:** you do not have to import it again.
 
 1. Open a recording in the workspace that needs the software, and open **Assistant**.
@@ -2278,7 +2297,7 @@ The installation, the login and all settings of the server are described in the 
 | Windows that work together | 50 |
 | Values in one export | 10 million |
 | Questions to the assistant | 100 for each recording |
-| Source code of a workspace | 50 versions, each with up to 50,000 files and 100 MB. A ZIP file can have 50 MB, and a source file 2 MB |
+| Source code of a workspace | 50 versions, each with up to 50,000 files and 100 MB. A ZIP file can have 50 MB, and a source file 2 MB. From a repository, up to 500 MB are loaded |
 | Answers in the [archive](#knowledge-archive) | No limit |
 | Knowledge of a workspace | 5,000 entries with 150 million letters together, about 60,000 pages |
 | Cases with a pattern in a workspace | 200 |

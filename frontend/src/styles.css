@@ -2193,6 +2193,13 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .code-dialog .code-add { display: grid; align-items: stretch; gap: 10px; max-width: 520px; margin-top: 8px; }
 .code-dialog .code-add p { margin: 0; }
 .code-dialog .code-add label { display: grid; gap: 3px; }
+.code-tree-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.code-tree-tools input { flex: 1; min-width: 180px; }
+.code-dialog ul.code-tree { max-height: min(38vh, 380px); margin: 0; padding: 4px 0; overflow: auto; border: 1px solid var(--line); border-radius: 4px; list-style: none; }
+.code-tree li { display: flex; align-items: center; min-height: 26px; padding-right: 10px; }
+.code-tree li:hover { background: var(--raised); }
+.code-tree .icon-button, .code-tree .leaf { flex: none; width: 24px; height: 24px; }
+.code-dialog .code-add .code-tree label { display: flex; flex: 1; align-items: center; gap: 7px; min-width: 0; overflow-wrap: anywhere; }
 .code-project { margin-bottom: 14px; }
 .code-project-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 4px; }
 .code-project-head h3 { margin: 0; }

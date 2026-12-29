@@ -65,6 +65,7 @@ x-backend: &backend
     AI_MAX_TOKENS: ${AI_MAX_TOKENS:-4000}
     AI_DAY_TOKENS: ${AI_DAY_TOKENS:-0}
     AI_SOURCE_CODE: ${AI_SOURCE_CODE:-off}
+    GITHUB_HOSTS: ${GITHUB_HOSTS:-["github.com", "bitbucket.org"]}
   volumes:
     - ${DATA_PATH:-data}:/data
     - *company-ca

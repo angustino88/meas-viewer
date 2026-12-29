@@ -6,14 +6,15 @@ import type { AiState, CauseArea, CodeChange, CodeLink, CodeVersion, LogicCheck,
 import { formatCount, formatSeconds } from '../../shared/format'
 import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 import { persist } from '../files/transfer'
+import { serviceOf } from './folders'
 
 /** The source code of control units, which people import and the assistant reads. Only who can edit the workspace sees it. */
 
 /** A name in the code, and where somebody has clicked it: each function can have its own `i` */
 export interface Named { name: string; path: string; line: number }
 
-/** What the window shows: all versions, files that were chosen, a version, with a place in it, or what has changed since the version `before`. `end`: the last marked line, `text`: to search for, `named`: to show what it is */
-export type CodeView = { show: 'list' } | { show: 'add'; files: File[] } | { show: 'code'; id: string; name?: string; path?: string; line?: number; end?: number; text?: string; named?: Named } | { show: 'compare'; id: string; before?: string }
+/** What the window shows: all versions, files that were chosen, a repository to choose from, a version, with a place in it, or what has changed since the version `before`. `end`: the last marked line, `text`: to search for, `named`: to show what it is */
+export type CodeView = { show: 'list' } | { show: 'add'; files: File[] } | { show: 'repository' } | { show: 'code'; id: string; name?: string; path?: string; line?: number; end?: number; text?: string; named?: Named } | { show: 'compare'; id: string; before?: string }
 export type OpenCode = ((view: CodeView) => void) | null
 
 /** The window with the code next to the open recording, which several parts of the page can open. `place`: null if there is no code for this user */
@@ -191,27 +192,22 @@ export function guess(files: File[]): { project: string; version: string } {
   return { project: found ? found[1]! : name, version: found ? found[2]! : '' }
 }
 
-export interface Importing { space: string; name: string; sent: number; of: number; waiting: boolean; error: string | null; running: boolean }
+/** `from`: the server that the files come from, if it is not this computer. Then nobody knows how many are there */
+export interface Importing { space: string; name: string; from?: string; sent: number; of: number; waiting: boolean; error: string | null; running: boolean }
 export const useImporting = create<{ now: Importing | null }>()(() => ({ now: null }))
 const change = (to: Partial<Importing>) => useImporting.setState(({ now }) => ({ now: now && { ...now, ...to } }))
 let control = new AbortController()
 
+type Ask = <T>(run: () => Promise<T>) => Promise<T>
 /** Returns the new version, or nothing if it was stopped or did not work. What was sent until then is not kept. */
-export async function importCode(space: string, files: File[], about: { project: string; version: string }): Promise<CodeVersion | null> {
+async function importWith(space: string, about: { project: string; version: string }, what: { of: number; from?: string }, load: (id: string, signal: AbortSignal, ask: Ask) => Promise<void>): Promise<CodeVersion | null> {
   if (useImporting.getState().now?.running) return null
   control = new AbortController()
   const { signal } = control
-  useImporting.setState({ now: { space, name: nameOf(about), sent: 0, of: files.length, waiting: false, error: null, running: true } })
-  const ask = <T>(run: () => Promise<T>) => persist(run, signal, (waiting) => change({ waiting }))
+  useImporting.setState({ now: { space, name: nameOf(about), ...what, sent: 0, waiting: false, error: null, running: true } })
   try {
     const { id } = await api.beginCode(space, about)
-    let sent = 0
-    for (const some of batches(files)) {
-      // Otherwise a file that is gone looks like a lost connection.
-      await Promise.all(some.map((f) => f.slice(0, 1).arrayBuffer())).catch(() => { throw new Error('A file can no longer be read. It was moved, changed or deleted. Choose the folder again.') })
-      await ask(() => api.sendCode(id, some.map((file) => ({ path: pathOf(file), file })), signal))
-      change({ sent: sent += some.length })
-    }
+    await load(id, signal, (run) => persist(run, signal, (waiting) => change({ waiting })))
     const done = await api.finishCode(id, signal)
     change({ running: false })
     void queryClient.invalidateQueries({ queryKey: codeKey(space) })
@@ -222,6 +218,21 @@ export async function importCode(space: string, files: File[], about: { project:
     return null
   }
 }
+
+export const importCode = (space: string, files: File[], about: { project: string; version: string }) => importWith(space, about, { of: files.length }, async (id, signal, ask) => {
+  let sent = 0
+  for (const some of batches(files)) {
+    // Otherwise a file that is gone looks like a lost connection.
+    await Promise.all(some.map((f) => f.slice(0, 1).arrayBuffer())).catch(() => { throw new Error('A file can no longer be read. It was moved, changed or deleted. Choose the folder again.') })
+    await ask(() => api.sendCode(id, some.map((file) => ({ path: pathOf(file), file })), signal))
+    change({ sent: sent += some.length })
+  }
+})
+
+/** Some folders of a repository. The server loads them, once: it can still be at it when the connection is lost. */
+export const importRepository = (space: string, from: { address: string; commit: string; folders: string[]; token: string }, about: { project: string; version: string }) =>
+  importWith(space, about, { of: 0, from: serviceOf(from.address) }, (id, signal) => api.loadCode(id, from, signal))
+
 export const stopImport = () => control.abort()
 export const closeImport = () => useImporting.setState({ now: null })
 

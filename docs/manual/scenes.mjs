@@ -1062,6 +1062,26 @@ export const SCENES = {
     await page.getByLabel('Version').fill('2.5.0')
     return around('.code-dialog[open]', 0)
   },
+  'code-repository': async ({ files, page, around, button, size }) => {
+    await size(1240, 960)
+    await files('drives')
+    // The answer that the server gives after it has asked GitHub. The repository is invented.
+    const folders = { '': 2, docs: 6, libs: 0, 'libs/common': 14, 'libs/com-stack': 31, projects: 0, 'projects/brake-control': 3, 'projects/brake-control/Cfg': 8, 'projects/driver-assistance': 1, 'projects/driver-assistance/Aeb': 2, 'projects/driver-assistance/Cfg': 2, 'projects/driver-assistance/Com': 2, 'projects/driver-assistance/Fcw': 2, 'projects/steering': 24, tools: 9 }
+    await page.route('**/code/repository/folders*', (route) => route.fulfill({ json: {
+      address: 'https://github.com/example/vehicle-software', ref: 'main', commit: '4be1c7d2'.repeat(5), project: 'vehicle-software', version: '2026-03-04 4be1c7d2',
+      folder: 'projects/driver-assistance', folders: Object.entries(folders).map(([path, files]) => ({ path, files })), others: [],
+    } }))
+    await button('Source code').click()
+    await button('Import from GitHub or Bitbucket').click()
+    await page.getByLabel('Address of the repository').fill('https://github.com/example/vehicle-software/tree/main/projects/driver-assistance')
+    await button('Show the folders').click()
+    await button('Open driver-assistance').click()
+    await button('Open libs').click()
+    await page.locator('.code-tree label', { hasText: 'common' }).click()
+    await page.getByRole('textbox', { name: 'Project', exact: true }).fill('Driver assistance')
+    await page.mouse.move(2, 2)
+    return around('.code-dialog[open]', 0)
+  },
   'known-problem': async (t) => {
     await t.size(1240, 620)
     await t.open('vehicle', { lanes: [['WheelSpeedFL', 'WheelSpeedFR'], 'BrakePressure'], view: [62, 72], bottom: null, list: false, known: true })
