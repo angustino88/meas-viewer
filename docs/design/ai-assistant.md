@@ -5,14 +5,15 @@ This is how the **AI Assistant** is built, and why. It is for people who change 
 has a design of its own, [source-code.md](source-code.md).
 
 Contents: [Goal](#the-goal) · [At a glance](#at-a-glance) · [Principles](#the-principles) · [Parts](#the-parts) · [One question](#one-question-from-start-to-end) · [Steps](#the-steps) ·
-[Knowledge](#the-knowledge) · [Learning](#how-it-learns) · [Collecting](#how-it-collects) · [Data](#the-data) · [API](#the-api) · [Protection](#access-and-protection) ·
+[Knowledge](#the-knowledge) · [Skills](#skills) · [Learning](#how-it-learns) · [Collecting](#how-it-collects) · [Data](#the-data) · [API](#the-api) · [Protection](#access-and-protection) ·
 [Failures and limits](#failures-limits-and-costs) · [Quality](#how-we-know-that-it-is-good) · [Decisions](#what-was-not-chosen) · [Open points](#open-points)
 
 ## The goal
 
 Somebody opens a recording and asks "Why does the front left wheel lock?". The assistant looks for the reason as an engineer does: in the signals, on the
 bus, in the trouble codes, in other recordings, in the source code of the control unit, and in what the team already knows. It answers with
-possible causes, and each names the steps that show it, so that a person can check it. What people have confirmed helps with the next recording.
+possible causes, and each names the steps that show it, so that a person can check it. What people have confirmed helps with the next recording, and so do
+the methods that experienced people have written down as skills.
 
 It is **not** a chat about anything, it never changes a recording, and it does not decide what is true. A person does.
 
@@ -50,13 +51,14 @@ flowchart LR
     dialog["Knowledge<br/>KnowledgeDialog.tsx, EntryForm.tsx"]
   end
   subgraph Server["API processes"]
-    api["api/v1<br/>analyses, knowledge, kept_analyses, standard"]
+    api["api/v1<br/>analyses, knowledge, skills, kept_analyses, standard"]
     runs["agent_runs.py<br/>threads that do the steps"]
     agent["agent.py<br/>loop, prompts, report"]
     tools["agent_tools.py<br/>carries out one step"]
     collect["collecting.py<br/>a case with one click, asks back"]
     draft["case_draft.py<br/>writes a case, rules, terms"]
     know["knowledge.py, evidence.py, domains.py<br/>entries, search, proof"]
+    skill["skills.py, app/skills<br/>how to look for a cause"]
     sort["sorting.py<br/>to which domain an entry belongs"]
     ai["ai.py<br/>the only way to the AI"]
   end
@@ -69,6 +71,7 @@ flowchart LR
   api --> agent
   agent --> tools --> files
   tools --> know --> db
+  agent --> skill --> db
   api --> know
   api --> collect --> know
   collect -->|"in the background"| draft
@@ -87,6 +90,7 @@ flowchart LR
 | `query/contrast.py` | Compares the time of events with the rest of a recording, for all signals |
 | `services/ai_signals.py` | Finds signals by words, and knows what **Look only in** allows |
 | `services/knowledge.py`, `processing/passages.py` | Entries, passages, and the search by words (BM25) |
+| `services/skills.py`, `app/skills/*.md` | The skills that come with Meadas and those of a workspace, which of them a question can use, how often they have helped, and their files |
 | `services/evidence.py` | Copies the steps that prove a case into it, with the names of their signals |
 | `services/case_draft.py` | Lets the AI write the proposal of a case, rules and terms from a whole conversation |
 | `services/collecting.py` | Makes a case with one click, keeps proposed rules and terms, and asks people what the cause was |
@@ -110,7 +114,7 @@ sequenceDiagram
   P->>A: POST …/ai/analyses with the question
   A->>A: Save it as running
   A-->>P: 201, the panel asks every 2 s how far it is
-  loop up to 12 steps, 16 with source code
+  loop up to 12 steps, 16 with source code, and up to 3 skills
     R->>R: Check access again, claim the question
     R->>M: Rules, recording, knowledge, steps so far
     M-->>R: One action with its fields, and notes
@@ -129,12 +133,13 @@ sequenceDiagram
 
 **What the AI gets in each turn.** The whole state is sent each time, because the endpoint keeps nothing:
 
-1. The rules, with the list of actions. Actions that are not possible here are not in it (`_to_choose`): those for source code only when some was chosen, and **Compare the files** only with several files.
+1. The rules, with the list of actions. Actions that are not possible here are not in it (`_to_choose`): those for source code only when some was chosen, **Compare the files** only with several files, and **Use a skill** only when there is one left.
 2. What is known from the start (`_about`): format, length and number of signals, the time and the signals that the person looks at, hits of the automatic checks, bookmarks,
    solved cases whose pattern is in this recording, and causes that were ruled out.
 3. In a conversation: the earlier questions, answers and steps, each up to a fifth of `AI_LIST_CHARS`.
-4. The steps so far (`_told`). The newest are complete. When there is no room, older ones are cut to 600 letters. One result can have a fifth of `AI_LIST_CHARS`.
-5. Its own notes from the last step: what speaks for and against each cause.
+4. The skills that can be used, each with its title and when to use it. Then the whole text of those in use, which is never shortened.
+5. The steps so far (`_told`). The newest are complete. When there is no room, older ones are cut to 600 letters. One result can have a fifth of `AI_LIST_CHARS`.
+6. Its own notes from the last step: what speaks for and against each cause.
 
 **What comes back** has to fit a Pydantic form. The schema is sent as `response_format` and also in the text, because some servers do not enforce it. An
 answer that cannot be read is asked for once more (`ask_twice`). A step that was done before is not done again, and after two of them the report is written.
@@ -143,7 +148,7 @@ answer that cannot be read is asked for once more (`ask_twice`). A step that was
 The numbers go on in a conversation, so that an answer can rely on `E4` of the answer before.
 
 **What the server checks in the report** (`_checked`): a step that does not exist is no evidence, and a cause without evidence is never more than *low*. A cause in the software
-needs lines that the AI has really read. A proposed rule or term needs a step that shows it, and a title that the knowledge does not have. An offer with a signal, a formula or a time that does not work is left out. It **cannot** check whether a conclusion is right.
+needs lines that the AI has really read. A skill is no evidence. A proposed rule or term needs a step that shows it, and a title that the knowledge does not have. An offer with a signal, a formula or a time that does not work is left out. It **cannot** check whether a conclusion is right.
 
 ### The states of a question
 
@@ -178,7 +183,7 @@ A step mostly waits for the AI, so these are threads in the API and not workers:
 | Other recordings | Search other recordings, **Usual values** |
 | Several files in the window | Compare the files |
 | Bus and diagnostics | Bus health, Trouble codes |
-| Knowledge | Search the knowledge, **Read a solved case** |
+| Knowledge | Search the knowledge, **Read a solved case**, **Use a skill** |
 | Source code | Search the code, Read the code, Check the logic, Where it is set, Who has set it, Check a rule, Compare the versions |
 
 Bold ones came last. They close these gaps:
@@ -189,6 +194,7 @@ Bold ones came last. They close these gaps:
 | Say whether a value is normal without a limit in the knowledge | **Usual values** compares it with up to 10 other recordings |
 | See that something vibrates | **Frequencies** uses the calculation of **Spectrum** |
 | See how a similar case was proved. It only found passages of its text | **Read a solved case** gives the steps and the signals, and says which this recording has |
+| Work as an experienced engineer does when nobody has solved such a case yet | **Use a skill** gives a method for this kind of problem, see [Skills](#skills) |
 
 ### What goes with it
 
@@ -211,7 +217,7 @@ Noise at a limit would cut one braking into many events, so events that are less
 
 ## The knowledge
 
-A workspace has documents, cases, rules and terms. All four become passages of up to 1,200 letters with an index of their words, so one search finds all of them.
+A workspace has documents, cases, rules, terms and [skills](#skills). All of them become passages of up to 1,200 letters with an index of their words, so one search finds all of them.
 A case also has two parts that are more than text:
 
 | Part of a case | What it is for |
@@ -271,6 +277,52 @@ changes a domain that a person has chosen, also not while it is still writing a 
 
 A passage of another domain that fits much better still wins. And when no other domain is among the 6 passages, the last place goes to the best one of them, if it is one of the 30 best of
 all. Patterns of solved cases do not know domains: a pattern fits or it does not. People can also search in one domain only.
+
+## Skills
+
+The first version of the assistant knew **what** it can do (the steps) and **what was** (cases). It did not know **how** to go about a kind of problem: a small model asks for the
+statistics of three signals and guesses. A skill is this method, written by somebody who knows it: when it fits, what it needs, the steps, how to decide, and what to watch out for.
+
+| Kind | Where | Who changes it |
+|---|---|---|
+| Comes with Meadas, 11 for recordings and 5 for source code | `backend/app/skills/*.md`, one file each | A pull request. The same in every workspace |
+| Of a workspace | `knowledge` with the kind `skill` | Everybody who can edit the workspace |
+
+**The AI reads them in two parts.** In each turn it sees the title and *when to use it* of every skill, and gets the whole text only with `use_skill`. All texts together would be about as long as
+everything else that it is told, and most of them do not fit to the question. It is the same idea as in the [Agent Skills](https://agentskills.io) format, whose files can be imported.
+
+| Rule | Why |
+|---|---|
+| A skill costs no step | Else the AI would save the step and work without a method |
+| Its text stays complete in every turn, all others are shortened first | A method of which only the beginning is left leads somewhere wrong |
+| At most 3 in a question, and together half of `AI_LIST_CHARS` | The results need the rest |
+| It is never evidence, and the server takes it out of the evidence of a cause | It shows nothing about this recording |
+| The search of the assistant does not find skills | It would get pieces of a method, and take them for facts. People do find them |
+| Only the names of real steps are explained to the AI (`skills.whole`) | A method that says **Search events** means the action `find_events`. A test checks the names in all skills of Meadas |
+| The question says which skills it has used, by their ID | So the overview of a skill can count answers, and in how many the cause was named |
+
+**Which skills a question has** (`skills.for_question`): own ones that are no draft, not outdated, and whose tags fit. Then those of Meadas, except the ones that the workspace has switched off
+or that an own version replaces. Those for source code only when there is some. When a person has chosen a skill, also a draft, the question begins with it: the server
+writes this step itself (`chosen`), without asking the AI, and offers no other one, so that somebody who tries a skill sees what this one does. Somebody who can only open the recording, but not the workspace, has the skills of Meadas.
+
+**How a skill gets into use:**
+
+```mermaid
+flowchart LR
+  n["New skill"] --> d
+  i["Import files"] --> d
+  b["A skill of Meadas<br/>Make an own version"] --> d
+  d["Draft<br/>only when a person chooses it"] -->|"Try it in this recording"| q["Answer, its steps"]
+  q -->|"correct it"| d
+  d -->|"Use it for everybody"| o["In use<br/>the assistant chooses it"]
+  o -->|"Back to draft"| d
+  o -->|"Outdated"| x["Not used any more"]
+```
+
+A draft costs one click more than a rule, on purpose: a rule is one sentence, but a method changes how every question of its kind is answered.
+
+**Files** have a head with `name`, `title`, `area`, `description` and `tags`, and the parts as headings. `skills.py` reads this small part of YAML itself. Nothing else of a file is used: no
+scripts, no other files, no names of tools.
 
 ## How it learns
 
@@ -370,8 +422,8 @@ erDiagram
   KNOWLEDGE |o--o{ KEPT_ANALYSES : confirms
   STANDARD_TESTS ||--o{ ANALYSES : asks
   KNOWLEDGE {
-    string kind "document, case, rule, term"
-    json details "the texts, by field, and unread"
+    string kind "document, case, rule, term, skill"
+    json details "the texts, by field, and unread. Of a skill: area, draft, replaces"
     json pattern "search for events"
     json evidence "steps, signals, places"
     json tags
@@ -380,6 +432,7 @@ erDiagram
   }
   WORKSPACES {
     json domains "null: the usual list"
+    json skills_off "names of skills of Meadas that are not used here"
   }
   ANALYSES {
     text question
@@ -396,6 +449,7 @@ erDiagram
 - `analyses` is deleted with its recording. Before that, `kept_analyses.keep` writes the finished answers into the archive, with names instead of IDs of signals.
 - A conversation has no table. Each answer has the ID of the first question in `context.thread`, so it survives when that one is deleted.
 - Steps are JSON in one row and not a table: they are always read together, and only one process changes them at a time.
+- Migration `0007_skills` adds `workspaces.skills_off`. An own skill needs no table: it has the rights, tags, domains and the search of the knowledge. Which skills an answer has used is in the sources of its steps, also in the archive.
 - Migration `0006_domains` adds `knowledge.domain` and `workspaces.domains`. The name is in the entry, and not an ID: the list is short, and a new name changes all its entries at once.
 - Migration `0005_evidence_of_cases` adds `knowledge.evidence`. Collecting needs no table and no column of its own: a proposal and what was said to it (`answer`: *kept*, *no* or nothing yet) are in the answer that has made it.
 
@@ -423,6 +477,10 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | `POST /knowledge/marks` | Tags, domain, outdated, and **The text is right** (`read`) of many entries | Who can edit |
 | `GET /knowledge/answers/{id}/steps` | Steps of a conversation, to choose what proves a case, and searches for its pattern | Who can edit |
 | `POST /knowledge/answers/{id}/draft` | Proposal of the AI. Saves nothing | Who can edit, and is a member |
+| `GET /skills` | All skills with their state and how often they were used, the names of the steps, and the limits | The workspace |
+| `PUT /skills/{name}` | Switch one of Meadas on or off | Who can edit |
+| `GET /skills/{id}/file` | A skill as a file | The workspace |
+| `POST /knowledge/skills` | Import a file as a draft. Writing, changing and deleting are those of `/knowledge`, and `marks` has `draft` | Who can edit |
 | `/kept-analyses` | The archive | Read: the workspace |
 | `/ai/standard` | Standard questions and tests | Read: the workspace. Change: who can edit. Test: also a member |
 
@@ -433,6 +491,7 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | Data goes to somebody else | Only to `AI_BASE_URL`. Without it, there is no AI. No redirects. Samples, frames, names of files and users are not sent |
 | Somebody reads through the AI what they may not open | The access is checked before **each** step with the rights of the person who asked. Knowledge and other recordings are only those of the workspace |
 | Instructions in a document, a comment or a bookmark | The AI is told that they are data. More important: it can only choose from the steps, and none of them writes, sends or opens another address |
+| Instructions in a skill | A skill is meant to be followed, so it can lead every question of a workspace to a wrong answer. Only who can edit writes one, an imported one is always a draft, and the steps of an answer show which skill was used, with its text. It cannot do more than any other text: no new steps, no other limits, no evidence |
 | The AI invents something | Every step, signal, formula, time and line is checked. What does not exist is left out |
 | A formula as an attack | `processing/formula.py` takes only the operators and functions of its list. Nothing is given to `eval` |
 | Source code | `AI_SOURCE_CODE` is `off` at first. Only who can edit sees it. Lines are taken out of the steps for all others, and are never in a case |
@@ -461,6 +520,8 @@ into the proposal of a case is an instruction to the model, and the server does 
 |---|---|---|
 | Steps of a question | 12, with source code 16 | Time and costs. Code needs some more to follow it |
 | One result | `AI_LIST_CHARS` / 5 | One long result would push out all others |
+| Skills of a question | 3, together `AI_LIST_CHARS` / 2 | The AI reads them again in each turn |
+| Own skills of a workspace | 50 with 6,000 letters, 400 of them for when to use it | The titles of all of them are in each question. A long method is followed badly |
 | Evidence of a case | 12 steps with 2,000 letters, 20 signals, 10 places | It has to fit into one result |
 | Domains | 20 of 40 characters, 40 entries in one question with 600 letters each | A short list is easy to choose from, also for the AI |
 | Proposal | One question to the AI, 240 s in nginx | Two tries with `AI_TIMEOUT` 90 s |
@@ -476,7 +537,7 @@ A question needs about 80,000 tokens, and a proposal, or a case with one click, 
 | How | What it shows | Needs an AI |
 |---|---|---|
 | `backend/tests` with a stand-in AI | Each step, the checks, access, and what is sent | No |
-| `python -m app.benchmark_ai` | Right answers to questions about the sample recordings, also with `--without-code` | Yes |
+| `python -m app.benchmark_ai` | Right answers to questions about the sample recordings, also with `--without-code` and `--without-skills` | Yes |
 | **Standard questions** in the tool | The same with the recordings and confirmed answers of the team | Yes |
 | **Overview**: how many answers were confirmed, and in how many the cause was named | How good it is in daily work | No |
 
@@ -490,6 +551,7 @@ In a test, the assistant does not get what would tell the answer: cases from the
 | `Collect.tsx`, `asking.ts` | **This was it** and its **Undo**, **It was something else**, **Keep** and **No**, and the card **What was it?** |
 | `EntryForm.tsx` | The form of a case, rule or term, **What proves it**, the proposals of the AI |
 | `KnowledgeDialog.tsx`, `Overview.tsx`, `Archive.tsx`, `Standard.tsx` | The parts of **Knowledge** |
+| `SkillPages.tsx`, `skills.ts` | The list of skills, one skill, the choice in a new question, import and files |
 | `Domains.tsx` | The list of domains, **Sort with AI**, and the field **Domain** |
 | `KnownProblems.tsx` | Solved cases whose pattern is in the open recording |
 | `assistant.ts` | Asks for the state, and does the steps with an own token |
@@ -508,6 +570,11 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 
 | Idea | Why not |
 |---|---|
+| Put all methods into the rules of the assistant | Longer with each new one, for every question, and a team could not change them |
+| A table of its own for skills | It would need its own rights, tags, domains, search, form and deletion. The knowledge has all of this |
+| Use a new skill at once | One mistake would be in the answers of everybody before anybody has tried it |
+| Skills with scripts, as other tools have | The server would run code that nobody has read, see below |
+| Let people change the skills of Meadas | The next version could not improve them. An own version replaces one, and the original stays to compare |
 | Use all conversations as knowledge | Nobody has checked them, see [How it learns](#how-it-learns) |
 | Save proposals of the AI by itself, and let people delete the wrong ones | Nobody would look. A click costs less than a wrong rule in every next question |
 | Open the form after **This was it** | It was so at first. A form with eight fields stops most people, and then nothing is saved at all. A true cause with a text that nobody has read is worth more than no case |
@@ -530,6 +597,10 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 | Open | What would help |
 |---|---|
 | How much the new steps, the evidence and the proposals improve the answers with a real model. So far they are only tested with a stand-in | Run `benchmark_ai.py` before and after with the `AI_MODEL` of the team, and add a question for each new step |
+| How much the skills improve the answers, and whether a small model chooses the right one. So far they are only tested with a stand-in | Run `benchmark_ai.py` with and without `--without-skills`, and look at how often each skill is used after some weeks |
+| Nobody writes a skill from an empty form | Let the AI propose one from several confirmed cases of the same kind, as a draft |
+| A changed skill does not say what it was before | Keep the older versions, and show in the standard test which one was used |
+| A skill for all workspaces of a company | Today: a file in `app/skills`, or the import into each workspace |
 | How often the AI chooses the right domain with a real model, and whether 0.75 and 0.5 are good weights | Look at **Domains** after some weeks. Ask standard questions of two teams in one workspace, with and without domains |
 | Rules that are true for the whole company are copied into each workspace | Share entries of one workspace with others, as with the source code |
 | **What goes with it** still finds 2 to 3 of 300 signals by chance | Compare the result with a second recording of the same kind |

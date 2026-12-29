@@ -2,7 +2,8 @@
 
 There are documents, cases that somebody has confirmed, rules, and terms. Each is cut into
 passages, and a search finds those with the same words. That needs no AI. The file of a document is
-not kept, only its text.
+not kept, only its text. Skills are entries too, but the assistant gets them another way, see
+skills.py.
 
 A worker reads the documents one after the other, because a folder can have a thousand of them. The
 rows of the entries are the queue: a message only says that something waits, so a lost one does no
@@ -61,9 +62,16 @@ FIELDS = {
     },
     KnowledgeKind.RULE: {"text": ""},
     KnowledgeKind.TERM: {"text": ""},
+    KnowledgeKind.SKILL: {
+        "when": "When to use it", "needs": "What it needs", "steps": "How to do it",
+        "decide": "How to decide", "avoid": "What to watch out for",
+    },
 }  # fmt: skip
 UNREAD = "unread"  # in the details: nobody has read the texts, which are not from a person
-NEEDED = {"symptom": "Describe the symptom.", "cause": "Enter the cause.", "text": "Enter a text."}
+NEEDED = {
+    "symptom": "Describe the symptom.", "cause": "Enter the cause.", "text": "Enter a text.",
+    "when": "Say when to use it.", "steps": "Write down how to do it.",
+}  # fmt: skip
 
 
 @dataclass
@@ -103,10 +111,13 @@ def summary(
     be sorted"""
     waiting, together, of = 0, Counter[tuple[str, ...]](), Counter[str | None]()
     x = Knowledge
-    rows = select(x.tags, x.state, x.outdated, x.domain).where(x.workspace_id == workspace_id)
-    for tags, state, outdated, domain in s.execute(rows):
+    draft = x.details["draft"].as_boolean()  # of a skill
+    rows = select(x.tags, x.state, x.outdated, x.domain, draft)
+    for tags, state, outdated, domain, unfinished in s.execute(
+        rows.where(x.workspace_id == workspace_id)
+    ):
         waiting += state == KnowledgeState.WAITING
-        together[tuple(tags)] += state == KnowledgeState.READY and not outdated
+        together[tuple(tags)] += state == KnowledgeState.READY and not (outdated or unfinished)
         of[domain] += 1 if domain else state == KnowledgeState.READY
     return waiting, together, of
 
@@ -318,7 +329,7 @@ def _fail(entry_id: str, why: str) -> None:
         )
 
 
-# ---------------------------------------------------------------- cases, rules and terms
+# ---------------------------------------------------------------- cases, rules, terms and skills
 
 
 def _typed(kind: KnowledgeKind, title: str, given: dict[str, str]) -> tuple[str, dict[str, str]]:
@@ -363,11 +374,13 @@ def save(
     proof: dict | None = None,
     unread: bool = False,
     domain: str | None = None,
+    more: dict | None = None,
 ) -> Knowledge:
-    """A case, a rule or a term: a new one, or `x` with other texts. `recording`: where the case was
-    found, which only people see. `pattern`: the search that finds a case in new recordings.
-    `proof`: the steps that have proved a case, see services/evidence.py. `unread`: a person has
-    only said what the cause was, see services/collecting.py. `domain`: None leaves it as it is."""
+    """A case, a rule, a term or a skill: a new one, or `x` with other texts. `recording`: where the
+    case was found, which only people see. `pattern`: the search that finds a case in new
+    recordings. `proof`: the steps that have proved a case, see services/evidence.py. `unread`: a
+    person has only said what the cause was, see services/collecting.py. `domain`: None leaves it as
+    it is. `more`: of a skill, see `skills.details`."""
     if pattern and kind != KnowledgeKind.CASE:
         raise ServiceError(400, "Only a case can have a pattern.")
     if proof and kind != KnowledgeKind.CASE:
@@ -392,7 +405,7 @@ def save(
     x.title, x.size, x.updated_at = title, size, utcnow()
     x.tags, x.outdated, x.start_here = clean_tags(tags), outdated, start_here
     x.domain = _domain(s, x, domain)
-    x.details = texts | ({"recording": recording} if recording else {})
+    x.details = texts | (more or {}) | ({"recording": recording} if recording else {})
     if unread:
         x.details |= {UNREAD: True}
     x.pattern, x.evidence = pattern, proof
@@ -489,11 +502,12 @@ def mark(
     outdated: bool | None,
     read: bool = False,
     domain: str | None = None,
+    draft: bool | None = None,
 ) -> None:
-    """`read`: a person has read the texts of a case, and they are right."""
+    """`read`: a person has read the texts of a case, and they are right. `draft`: only of skills"""
     if domain is not None:
         _set_domain(s, workspace_id, ids, domain)
-    if not (add or remove or read) and outdated is None:
+    if not (add or remove or read) and outdated is None and draft is None:
         return
     gone = {x.casefold() for x in clean_tags(remove)}
     more = clean_tags(add)
@@ -506,6 +520,8 @@ def mark(
             x.outdated = outdated
         if read:
             x.details = {k: y for k, y in x.details.items() if k != UNREAD}
+        if draft is not None and x.kind == KnowledgeKind.SKILL:
+            x.details = x.details | {"draft": draft}
 
 
 def _set_domain(s: Session, workspace_id: str, ids: Collection[str], wanted: str) -> None:
@@ -549,15 +565,15 @@ def search(
 ) -> list[Hit]:
     """The passages that fit best, at most two of each entry. With `tags` only entries that have all
     of them: with a vehicle and a version, nothing of its other versions. For the AI also those
-    without any tag, because they are for everything, but nothing that is outdated. `without`: not
-    the cases that were found in this recording. `domain`: its entries come first, or `only` they
-    are found."""
+    without any tag, because they are for everything, but nothing that is outdated and no skills,
+    whose steps are no facts. `without`: not the cases that were found in this recording. `domain`:
+    its entries come first, or `only` they are found."""
     wanted = list(dict.fromkeys(passages.words_of(text)))[:MOST_WORDS]
     if not workspace_id or not wanted:
         return []
     x = Knowledge
     rows = s.execute(
-        select(x.id, x.tags, x.outdated, x.lengths, x.domain)
+        select(x.id, x.kind, x.tags, x.outdated, x.lengths, x.domain)
         .where(Knowledge.workspace_id == workspace_id, Knowledge.state == KnowledgeState.READY)
         .order_by(Knowledge.updated_at.desc(), Knowledge.id)
     ).all()
@@ -565,7 +581,7 @@ def search(
         x
         for x in rows
         if (fits(x.tags, tags) or (for_ai and not x.tags))
-        and not (for_ai and x.outdated)
+        and not (for_ai and (x.outdated or x.kind == KnowledgeKind.SKILL))
         and not (only and x.domain != domain)
     ]
     if without:

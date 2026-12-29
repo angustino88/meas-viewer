@@ -30,7 +30,7 @@ export function Step({ step: s, open, toggle, groups, know, code = null, read = 
           {s.ranges.map((r, i) => <button key={i} type="button" title={`Go to ${timeOf({ start: r.start_ns, end: r.end_ns })}`} onClick={() => goTo(r)}>{formatSeconds(r.start_ns, 3)} s</button>)}
         </div>
       )}
-      {!!s.sources.length && <ul>{s.sources.map((k) => <li key={k.name}><span className="muted">{k.name}</span> {know ? <button type="button" className="link" onClick={() => know({ show: 'entry', id: k.id, part: k.part })}>{k.title}{k.page && `, page ${k.page}`}</button> : k.title}</li>)}</ul>}
+      {!!s.sources.length && <ul>{s.sources.map((k) => <li key={k.name}><span className="muted">{k.name}</span> {know ? <button type="button" className="link" onClick={() => know(k.builtin ? { show: 'skill', id: k.id } : { show: 'entry', id: k.id, part: k.part, skill: k.kind === 'skill' })}>{k.title}{k.page && `, page ${k.page}`}</button> : k.title}</li>)}</ul>}
       {!!s.recordings.length && <ul>{s.recordings.map((r) => <li key={r.name}><span className="muted">{r.name}</span> {gone ? r.filename : <a href={`#/m/${r.id}`}>{r.filename}</a>}</li>)}</ul>}
     </details>
   )

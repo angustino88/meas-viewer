@@ -1,5 +1,5 @@
-"""What a workspace knows: documents, confirmed cases, rules and terms. See
-services/knowledge.py."""
+"""What a workspace knows: documents, confirmed cases, rules, terms, and skills of the assistant.
+See services/knowledge.py, and skills.py for what only skills have."""
 
 from typing import Annotated
 
@@ -69,6 +69,7 @@ from app.services import (
     open_questions,
     overview,
     roles,
+    skills,
     sorting,
     workspaces,
 )
@@ -216,7 +217,8 @@ def known(body: KnowledgeFiles, s: Db, w: OpenWorkspace) -> list[str]:
 
 @router.post("/marks", status_code=204)
 def mark(body: KnowledgeMarks, s: Db, w: EditWorkspace) -> None:
-    knowledge.mark(s, w.id, body.ids, body.add, body.remove, body.outdated, body.read, body.domain)
+    knowledge.mark(s, w.id, body.ids, body.add, body.remove, body.outdated, body.read, body.domain,
+                   body.draft)  # fmt: skip
     s.commit()
 
 
@@ -250,6 +252,16 @@ def add_document(
     return KnowledgeAdded(**_out(x), new=new)
 
 
+@router.post("/skills", status_code=201)
+def add_skill(
+    file: UploadFile, s: Db, w: EditWorkspace, user: CurrentUser, afterwards: BackgroundTasks
+) -> KnowledgeOut:
+    """From a file, such as one of another workspace. It is a draft until somebody has read it."""
+    x = skills.add_file(s, w.id, user.id, file.file.read(skills.MOST_BYTES + 1))
+    s.commit()
+    return _sort(afterwards, user, KnowledgeOut(**_out(x)))
+
+
 def _save(
     s: Db,
     user: User,
@@ -266,10 +278,14 @@ def _save(
         if y.workspace_id == workspace_id:
             recording = {k: y.recording[k] for k in ("id", "filename")}
     texts = body.model_dump(include=set().union(*knowledge.FIELDS.values()))
+    more = None
+    if body.kind == KnowledgeKind.SKILL:
+        of = body.area, body.draft, body.replaces
+        more = skills.details(s, workspace_id, texts, *of, x)
     x = knowledge.save(
         s, workspace_id, user.id, KnowledgeKind(body.kind), body.title, texts, recording, x,
         body.tags, body.outdated, body.pattern and body.pattern.model_dump(), body.start_here,
-        _proof(s, workspace_id, body, x), unread, body.domain,
+        _proof(s, workspace_id, body, x), unread, body.domain, more,
     )  # fmt: skip
     if body.analysis_id:
         open_questions.close(s, workspace_id, body.analysis_id)

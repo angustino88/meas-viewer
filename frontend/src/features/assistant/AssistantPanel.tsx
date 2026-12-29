@@ -13,6 +13,7 @@ import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { useReadsCode, useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
+import { SkillChoice, useChosenSkill } from './SkillPages'
 import { accept, askAssistant, askNext, canForget, conversations, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, ruledOut, setAssistantTags, stateOf, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
 import { AskBackCard, ConfirmedCase, Lessons, SomethingElse, useConfirm } from './Collect'
 import { KnowledgeDialog, type KnowledgeView, TagChips } from './KnowledgeDialog'
@@ -44,14 +45,14 @@ export function AssistantPanel(place: Place) {
             {available && <button type="button" aria-pressed={!shown} onClick={() => show(null)}><Icon name="plus" /> New question</button>}
             {error && <Notice tone="error">{error.message}</Notice>}
             <ul>{all.map((x) => <Row key={x[0]!.thread} all={x} shown={x === talk} show={() => show(x.at(-1)!.id)} measurementId={measurementId} mine={mine} />)}</ul>
-            {workspace && <button type="button" title="Documents, solved cases, rules and terms of this workspace, which the assistant can use" onClick={() => setKnowing({ show: 'list' })}><Icon name="book" /> Knowledge</button>}
+            {workspace && <button type="button" title="Documents, solved cases, rules, terms and skills of this workspace, which the assistant can use" onClick={() => setKnowing({ show: 'list' })}><Icon name="book" /> Knowledge</button>}
             {workspace && reads && <button type="button" title="The software of the control units, which the assistant can read to find out why something has happened" onClick={() => openCode({ show: 'list' })}><Icon name="command" /> Source code</button>}
           </div>
         </Panel>
         <Separator className="separator vertical" />
         <Panel id="question" minSize={280}>
           {shown ? <Conversation key={talk?.[0]!.thread ?? shown} all={talk ?? []} shown={shown} place={place} know={workspace ? setKnowing : null} read={workspace && reads ? openCode : null} />
-            : available ? <div className="assistant-new"><Question {...place} reads={reads} read={openCode} /><AskBackCard openNow={measurementId} /></div> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
+            : available ? <div className="assistant-new"><Question {...place} reads={reads} read={openCode} know={setKnowing} /><AskBackCard openNow={measurementId} /></div> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
         </Panel>
       </PanelGroup>
       {workspace && <KnowledgeDialog space={{ id: workspace, name }} edit={mine} open={!!knowing} onClose={() => setKnowing(null)} start={knowing ?? undefined} recording={measurementId} groups={groups} />}
@@ -85,15 +86,16 @@ const OF_LOGS = 'Are there problems on the bus, and what can cause them?'
 const OF_FILES = 'Do both files say the same, and what is the reason for a difference?'
 const OF_CODE = ['Does the software always do what it should in this recording?', 'Is this a fault in the software, and in which lines?', 'Which condition in the code has decided this?']
 
-function Question({ measurementId, canLog, workspace, mine, reads, read }: Place & { reads: boolean; read: (view: CodeView) => void }) {
+function Question({ measurementId, canLog, workspace, mine, reads, read, know }: Place & { reads: boolean; read: (view: CodeView) => void; know: (view: KnowledgeView) => void }) {
   const question = useAssistant((s) => s.question)
   const set = (question: string) => useAssistant.setState({ question })
   const code = useChosenCode(workspace, reads)
   const versions = useCode(workspace ?? '', code.length > 0).data ?? []
   const older = code.map((x) => versionsBefore(x, versions)[0]).find(Boolean)
   const ofCode = [...OF_CODE, ...(older ? [`What has changed since version ${older.version}${code.length > 1 ? ` of ${older.project}` : ''}, and is one of the changes the reason for a problem here?`] : [])]
+  const skill = useChosenSkill(workspace, code.length > 0)
   const limited = !!useAiWhere((s) => s.where).trim()
-  const ask = useMutation({ mutationFn: () => askAssistant(measurementId, workspace, question, code.map((x) => x.id)) })
+  const ask = useMutation({ mutationFn: () => askAssistant(measurementId, workspace, question, code.map((x) => x.id), skill) })
   useWorkspace((s) => s.view) // the text below follows the graph
   const { signals, beside, start_ns, end_ns } = lookingAt()
   const files = useWorkspace((s) => s.compared)
@@ -105,15 +107,18 @@ function Question({ measurementId, canLog, workspace, mine, reads, read }: Place
       <textarea id="assistant-question" rows={3} maxLength={2000} value={question} placeholder="Why does the engine stall after 12 s?" onChange={(e) => set(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
       <div className="examples">{[...(code.length ? ofCode : canLog ? [OF_LOGS] : []), ...(beside ? [OF_FILES] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
-      {workspace && <KnowledgeTags workspace={workspace} />}
-      {workspace && reads && <CodeChoice workspace={workspace} chosen={code} mine={mine} read={read} />}
-      <div className="ask-row">
+      <div className="ask-settings">
+        {workspace && <KnowledgeTags workspace={workspace} />}
+        {workspace && reads && <CodeChoice workspace={workspace} chosen={code} mine={mine} read={read} />}
+        {workspace && <SkillChoice space={workspace} code={code.length > 0} know={know} disabled={ask.isPending} />}
         <AiWhere disabled={ask.isPending} />
-        <button type="submit" className="primary" disabled={blocked}>Ask the assistant</button>
       </div>
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
-      <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.{beside && ` It can read all files in this window: A and ${files.map((x) => x.letter).join(', ')}, as long as they are in the same workspace.`}</p>
-      <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge with their titles and tags, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.{code.length > 0 && <> <b>It also gets parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}</p>
+      <div className="ask-row">
+        <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.{beside && ` It can read all files in this window: A and ${files.map((x) => x.letter).join(', ')}, as long as they are in the same workspace.`}</p>
+        <button type="submit" className="primary" disabled={blocked}>Ask the assistant</button>
+      </div>
+      <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge with their titles and tags, skills, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.{code.length > 0 && <> <b>It also gets parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}</p>
     </form>
   )
 }
@@ -149,27 +154,29 @@ function CodeChoice({ workspace, chosen, mine, read }: { workspace: string; chos
   }
   const more = chosen.length > 0 && chosen.length < MOST_CODES && options()
   return (
-    <div className="code-choice">
+    <div className="ask-setting">
       <span className="muted small">Source code</span>
-      {why ? <span className="muted small">{why}</span> : (
-        <>
-          {data!.length + others.length > 0 && (chosen.length ? chosen : [undefined]).map((x, i) => (
-            <select key={x?.id ?? ''} aria-label={i ? `Source code ${i + 1}` : 'Source code'} title="The assistant looks for the reason in this software, and checks its conditions with the recording" value={x?.id ?? ''} disabled={bring.isPending} onChange={(e) => pick(e.target.value, x?.id)}>
-              <option value="">Do not use it</option>
-              {options(x)}
-            </select>
-          ))}
-          {more && (
-            <select aria-label="Add another project" title="For a problem between several control units, or when the code is in several repositories" value="" disabled={bring.isPending} onChange={(e) => pick(e.target.value)}>
-              <option value="">Add another project</option>
-              {more}
-            </select>
-          )}
-          {mine ? <button type="button" className="link small" onClick={() => read({ show: 'list' })}>{data!.length + others.length ? 'Import other software' : 'Import the software, to look for the reason in it'}</button>
-            : <span className="muted small">This is sample software. For your own, open a recording in a workspace that you can edit.</span>}
-        </>
-      )}
-      {bring.error && <Notice tone="error">{bring.error.message}</Notice>}
+      <div>
+        {why ? <span className="muted small">{why}</span> : (
+          <>
+            {data!.length + others.length > 0 && (chosen.length ? chosen : [undefined]).map((x, i) => (
+              <select key={x?.id ?? ''} aria-label={i ? `Source code ${i + 1}` : 'Source code'} title="The assistant looks for the reason in this software, and checks its conditions with the recording" value={x?.id ?? ''} disabled={bring.isPending} onChange={(e) => pick(e.target.value, x?.id)}>
+                <option value="">Do not use it</option>
+                {options(x)}
+              </select>
+            ))}
+            {more && (
+              <select aria-label="Add another project" title="For a problem between several control units, or when the code is in several repositories" value="" disabled={bring.isPending} onChange={(e) => pick(e.target.value)}>
+                <option value="">Add another project</option>
+                {more}
+              </select>
+            )}
+            {mine ? <button type="button" className="link small" onClick={() => read({ show: 'list' })}>{data!.length + others.length ? 'Import other software' : 'Import the software, to look for the reason in it'}</button>
+              : <span className="muted small">This is sample software. For your own, open a recording in a workspace that you can edit.</span>}
+          </>
+        )}
+        {bring.error && <Notice tone="error">{bring.error.message}</Notice>}
+      </div>
     </div>
   )
 }
@@ -183,11 +190,13 @@ function KnowledgeTags({ workspace }: { workspace: string }) {
   if (!chosen.length && !sets.some((x) => x.tags.length && x.count)) return null
   const general = sets.find((x) => !x.tags.length)?.count ?? 0
   return (
-    <div className="folder-tags" role="group" aria-label="Tags of the knowledge that is used" title="With tags, the assistant only uses knowledge that has all of them, and what has no tag at all">
+    <div className="ask-setting" role="group" aria-label="Tags of the knowledge that is used" title="With tags, the assistant only uses knowledge that has all of them, and what has no tag at all">
       <span className="muted small">Knowledge for</span>
-      <button type="button" className="tag" aria-pressed={!chosen.length} onClick={() => setAssistantTags(workspace, [])}>Everything</button>
-      <TagChips of={sets} chosen={chosen} set={(tags) => setAssistantTags(workspace, tags)} />
-      {chosen.length > 0 && general > 0 && <span className="muted small">and {general} without a tag</span>}
+      <div className="folder-tags">
+        <button type="button" className="tag" aria-pressed={!chosen.length} onClick={() => setAssistantTags(workspace, [])}>Everything</button>
+        <TagChips of={sets} chosen={chosen} set={(tags) => setAssistantTags(workspace, tags)} />
+        {chosen.length > 0 && general > 0 && <span className="muted small">and {general} without a tag</span>}
+      </div>
     </div>
   )
 }

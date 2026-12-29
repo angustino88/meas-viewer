@@ -965,6 +965,18 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .verdict.right { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
 .verdict.wrong, .verdict.none { color: var(--text-2); border-style: dashed; }
 .question-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.skills .knowledge-list { max-height: none; }
+.skills { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 8px; }
+.skills > :is(h3, p) { margin: 0; }
+.skills section { margin-top: 10px; }
+.skills h4 { margin: 0; }
+.skills h4 + p { margin: 2px 0 8px; }
+.skills .not-used .entry > :is(b, .excerpt) { color: var(--text-2); }
+.knowledge-entry .text code { font-family: var(--mono); font-size: 0.93em; }
+.knowledge-dialog .entry-form .long-text + .folder-tags { max-height: none; }
+.skill-text .long-text > p, .skill-text.long-text > :is(p, select) { flex-basis: 100%; }
+.skill-actions { margin: 10px 0; }
+.knowledge-entry .skill-facts { margin: 0 0 8px; }
 .knowledge-list li + li { border-top: 1px solid var(--grid); }
 .knowledge-list .entry { display: block; width: 100%; height: auto; padding: 7px 10px; background: none; border: 0; border-radius: 0; text-align: left; white-space: normal; font-weight: 400; overflow-wrap: anywhere; }
 .knowledge-list .entry:hover { background: var(--raised); }
@@ -977,7 +989,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .knowledge-entry section { padding: 6px 0; }
 .knowledge-entry section.wanted { margin: 0 -12px; padding: 6px 12px; background: var(--on-soft); }
 .knowledge-entry h4 { margin: 0; font-weight: 600; }
-.knowledge-dialog .knowledge-form { display: grid; gap: 10px; margin-top: 6px; }
+.knowledge-dialog .knowledge-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 6px; }
 .knowledge-dialog .knowledge-form label { display: grid; gap: 3px; }
 .knowledge-dialog .knowledge-form label.check { display: flex; align-items: flex-start; gap: 8px; }
 .knowledge-dialog .knowledge-form label.check input { flex: none; margin-top: 3px; }
@@ -1463,11 +1475,26 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .assistant-list [aria-pressed='true'], .assistant-list li [aria-pressed='true']:hover { background: var(--select); }
 .assistant-ask { display: grid; align-content: start; gap: 8px; max-width: 760px; padding: 12px 16px; }
 .assistant-ask p { margin: 0; }
-.assistant-ask .folder-tags { max-height: 90px; overflow: auto; }
 .assistant-ask textarea { width: 100%; }
 .examples { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.ask-row { display: flex; align-items: center; gap: 12px; }
-.ask-row .ai-where { flex: 1; margin: 0; }
+/* What the question uses: all labels are in one column, and all fields begin at the same place and are as wide. */
+.ask-settings { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 14px; margin: 2px 0; }
+.ask-settings > :is(.ask-setting, .ai-where) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: inherit; align-items: start; margin: 0; }
+.ask-settings > .ai-where { color: var(--text-2); font-size: 13px; line-height: 28px; white-space: normal; }
+.ask-settings > .ai-where input { width: 100%; font-size: 14px; }
+.ask-setting > span { line-height: 28px; }
+.ask-setting > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; min-height: 28px; }
+.ask-setting > .folder-tags { gap: 6px; max-height: 90px; overflow: auto; }
+.ask-setting select { flex: 0 1 320px; min-width: 0; }
+.ask-setting select, .knowledge-form select { padding-left: 6px; } /* The browser adds 4 px, so its text begins where that of the other fields does. */
+/* It stays in view in a low panel, when there are many projects or tags. */
+.ask-row { position: sticky; z-index: 1; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: -4px 0; padding: 4px 0; background: var(--plot); }
+.ask-row button { flex: none; }
+@container question (max-width: 420px) {
+  .ask-settings { grid-template-columns: minmax(0, 1fr); }
+  .ask-settings > .ai-where, .ask-setting > span { line-height: 20px; }
+  .ask-row { flex-wrap: wrap; }
+}
 .conversation { display: flex; flex-direction: column; height: 100%; }
 .talk-answers { flex: 1; min-height: 0; overflow: auto; container-type: size; }
 .assistant-answer + .assistant-answer { border-top: 1px solid var(--line); }
@@ -1526,6 +1553,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .ask-back-causes button { height: auto; min-height: 30px; padding: 4px 11px; text-align: left; white-space: normal; }
 .ask-back .cause-other { margin: 0; padding: 0; border: 0; }
 .ask-back-later { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.assistant-new { container: question / inline-size; }
 .assistant-new > .ask-back { max-width: 728px; margin: 4px 16px 16px; }
 .cause-wrong { display: flex; gap: 6px; margin-top: 4px; }
 .cause-wrong input { flex: 1; min-width: 0; }
@@ -2409,8 +2437,6 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .code-signal p { margin: 0; overflow-wrap: anywhere; }
 .code-signal .code-actions { display: flex; flex-wrap: wrap; gap: 2px 12px; }
 .code-value { margin-left: 24px; padding: 0 6px; background: var(--raised); border-radius: 3px; color: var(--text); font: 13px/17px var(--font); user-select: none; }
-.code-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.code-choice select { max-width: 320px; }
 .code-places { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
 .code-place { font: 12.500px/1.5 var(--mono); overflow-wrap: anywhere; }
 .logic > p { margin: 0 0 2px; }

@@ -14,6 +14,7 @@
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Diagnostics:** UDS (ISO 14229-1) on CAN, CAN FD and Ethernet (DoIP): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D, CDD or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back. Values that a tester reads again and again are curves
 - **AI Assistant:** ask why something happened. With an own AI, it searches the recording and the knowledge of the team step by step, and proposes causes, next steps, fixes and tests, each with its evidence, see [The assistant](#the-assistant)
+- **Skills:** 16 methods that come with Meadas say how to analyse problems in measurements and how to debug source code, and the assistant follows them. A team adds its own, as drafts that somebody tries first, and moves them between workspaces as files, see [Skills](#skills)
 - **Source code:** import the C and C++ project of a control unit, also some folders of a repository on GitHub or Bitbucket. The assistant looks for the reason in the code, and the server checks the conditions of the code with the recording, see [Source code](#source-code)
 - **Knowledge:** specifications, solved cases, rules and terms of a workspace, to search and for the assistant, with an overview for new colleagues. Answers of the assistant stay in an archive when their recording is deleted. A solved case keeps the steps and signals that have proved it. When the pattern of a case is in a new recording, its cause and fix are suggested, also without an AI
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
@@ -1940,10 +1941,11 @@ two of them, three scenarios set the same state, and only the line of the right 
 | `--only acc-active hood` | Only these questions. `--list` shows all of them, and asks nothing |
 | `--kind why` | Only the questions of this kind: `find`, `why` or `code` |
 | `--without-code` | Does not give the source code to the AI. This shows how much it helps |
+| `--without-skills` | Does not give the [skills](#skills) that come with Meadas to the AI. This shows how much they help |
 | `--at-once 1` | One question after the other, for an endpoint that is slow or refuses many requests. Usually 4, at most 8 |
 
 - The script looks for words and numbers, and no other AI judges the answers. A cause in unusual words can count as wrong, and whether the reasons for a right one are good is not checked. So read some of the answers too.
-- Each question is up to 13 requests to the AI, or 17 with source code, which cost tokens. They are not in the **AI usage** of the [administration](#administration).
+- Each question is up to 16 requests to the AI, or 20 with source code, which cost tokens. They are not in the **AI usage** of the [administration](#administration).
 - Only invented recordings are sent. The script has a database and files of its own, deletes them at the end, and does not touch the data of the server.
 - For your own recordings and knowledge, use **Standard questions** in the [knowledge](#knowledge).
 
@@ -2047,6 +2049,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 
 | Step | What it does |
 |---|---|
+| **Use a skill** | The whole text of one [skill](#skills), which says how to work on this kind of question. It does not count as one of the steps. Up to 3 for a question, or only the one that a person has chosen |
 | **Search the knowledge** | The 6 best passages of the documents, cases and rules with the tags under **Knowledge for**, those of the [domain](#knowledge) of the problem first, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
 | **Read a solved case** | One case of the knowledge with all its texts, the steps that have proved it, and which of its signals this recording has too, so that the same can be checked here |
 | **Find signals** | Up to 30 signals by their names, messages and comments, also with [learned signals](#learned-signals) |
@@ -2101,13 +2104,13 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
   kept until the page is loaded again.
 
 **What is sent:** the question, the format, length and number of signals of the recording and of the other files in the window with their offsets, the time that is visible, signals in the graph with names, messages, units, comments and states, the texts
-of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, up to 5 solved cases whose pattern is in the recording (title, pattern and all its texts), and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum, and the times when states change.
+of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, up to 5 solved cases whose pattern is in the recording (title, pattern and all its texts), the title and **When to use it** of each skill that can be used, with the tags and the domain of an own one, the whole text of those that are used, and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum, and the times when states change.
 **What is not sent:** curves and other lists of samples, frames, names of files (other recordings are called `R1`, `R2`) and of users. But the text of a bookmark, a document or
 a comment in the DBC file can have names in it. **Look only in** also holds for all steps: signals that it leaves out are not found, and findings about them are not told or counted.
 The AI is told how many signals are hidden, but not the text of the field, so that it does not take them for missing. A question is refused when no message and no channel of the recording fits.
 The answer and its report show the text of the field.
 
-**What it costs:** usually 5 to 13 questions to the AI, each with up to `AI_LIST_CHARS` characters of results. Old results are shortened when all together are longer. The
+**What it costs:** usually 5 to 13 questions to the AI, and one more for each skill that it chooses itself, each with up to `AI_LIST_CHARS` characters of results. Old results are shortened when all together are longer. The
 [administration](#administration) lists it as **AI Assistant**. The model needs to follow a JSON schema and should be a larger one: small ones choose poor steps.
 
 ### Source code
@@ -2188,6 +2191,7 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
 | **Case** | Symptom, cause, how it was proved, what it was not, fix and lesson learned, with a link to the recording, and the steps and signals that prove it. **This was it** below a cause makes it from an answer of the assistant, with one click. Names of people who ruled out a cause are left out |
 | **Rule** | A limit, or anything else that is good to know |
 | **Term** | What an abbreviation or a word means |
+| **Skill** | How to find the reason for a kind of problem, see [Skills](#skills) |
 
 ![A new recording with the pattern of a solved case](docs/manual/pictures/known-problem.webp)
 
@@ -2198,6 +2202,7 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
 | Documents, cases, rules and terms | Table `knowledge`, until somebody deletes them | Yes, except what is **outdated** |
 | The steps, signals and places in the source code that prove a case | In the case, column `evidence` | Yes, with **Read a solved case** |
 | The pattern of a case | In the case | Yes, and each new recording is searched for it |
+| Own [skills](#skills) | Table `knowledge` | Yes, as the way to work, but never as evidence. Not drafts and what is **outdated** |
 | Conversations: questions, all steps with their results, signals, answers and what people have ruled out | Table `analyses`, up to 100 questions for each recording. After it was deleted: table `kept_analyses`, the **Archive** | No, only in the same conversation, because nobody has checked them |
 | Curves and samples | Only in the recording | No |
 
@@ -2266,6 +2271,56 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   In a test, the assistant does not get cases from the same recording, its bookmarks and causes that were ruled out. The confirmed answer is only sent for the comparison.
   Each question needs about 6 to 14 questions to the AI, one after the other, while the page is open. Who can edit the workspace and is a member can test.
 - The assistant sends the passages that fit its search to the AI. Do not add documents that your AI endpoint must not see.
+
+### Skills
+
+A case says what the cause was. A skill says how to find one: what to look at, in which order, and which result means what. They are under **Skills** in the **Knowledge** of a workspace.
+
+| Comes with Meadas | Skills |
+|---|---|
+| **For recordings** (11) | A function acts although it should not, does not act or reports a fault, a signal or sensor that may be wrong, communication on the bus, trouble codes, supply voltage, a request and its actual value, vibration, problems that come and go, a good and a bad case, a value on its way through a control unit |
+| **For source code** (5) | Why the software has decided something, what a new version has changed, wrong numbers, timing, the code against its requirement |
+
+- **How the assistant uses them:** at first it only gets the title and **When to use it** of each skill, about 3,400 letters for the 16 of Meadas. When one fits, it asks for the whole text with **Use a skill**, and has it in full until the answer is written. This costs no step. It can have 3 for a question,
+  which together fill at most half of `AI_LIST_CHARS`. When there is no room for another one, the assistant is told so and goes on with those that it has.
+- **Skill** in a new question chooses one. The assistant then begins with it, and uses no other. With **The assistant chooses**, it decides itself. In a conversation it decides anew for each question, and can then also take the one that was chosen for the question before.
+- **Those for source code** are only offered when the question has some.
+- **Who can write them:** everybody who can edit the workspace. Up to 50 own ones, each with up to 6,000 letters in all fields together and 400 in **When to use it**. **When to use it** and **How to do it** are needed.
+- **Drafts:** a new skill is a draft unless its author says otherwise, and an imported one always is. The assistant only uses it when a person chooses it for a question. **Try it in this recording** does this, and **Use it for everybody** ends the draft.
+- **An own version** is a copy of a skill that comes with Meadas. As soon as it is no draft any more, it is used instead, and the other one is **Replaced**. If it has tags and **Knowledge for** has others, the one of Meadas is used. **Switch off** takes a skill of Meadas out of the whole workspace.
+- **Has it helped?** Each skill says in how many answers it was used, also those in the archive, for how many of them people have said what the cause was, and in how many the assistant had named it. This counts answers that a skill was used in. It does not prove that the skill was the reason. For that, use **Standard questions** before and after.
+- **Files:** **Save as file** and **Import files** use Markdown with a head, the format `SKILL.md` that other AI tools have too. Up to 100 kB each. A folder with skills can be kept in git, and imported by hand:
+
+  ```markdown
+  ---
+  name: who-brakes
+  title: "Find out who brakes the car"
+  area: recording
+  description: "The car brakes, and the question is whether the driver, the ACC or the AEB wants it."
+  tags: ["Model A"]
+  ---
+
+  ## What it needs
+
+  LongAccel, BrakePedalPressure and ACC_AccelRequest.
+
+  ## How to do it
+
+  1. **Find signals** for the acceleration and the brakes.
+  2. **What goes with it** while LongAccel is below -1 m/s²: what begins before it?
+
+  ## How to decide
+
+  - The pedal comes first: the driver brakes.
+
+  ## What to watch out for
+
+  The EBA adds pressure. This is no fault.
+  ```
+
+  `name` and `description` are needed, `description` is **When to use it**, and `area` is `recording` or `code`. Text under other headings stays in the part before it, and without any of these headings all of it is **How to do it**. Scripts and other files of a skill are not taken.
+- **What a skill cannot do:** it is text for the AI, like the rest of the knowledge. It gives the assistant no new steps and no more rights, it is never evidence for a cause, and the limits and checks of [the assistant](#the-assistant) stay. The AI is told so. But a wrong skill leads to wrong answers for the whole workspace, so somebody else should read it before everybody uses it.
+- The texts that come with Meadas are in `backend/app/skills`. A new file there is a new skill in every workspace after the next start, and the tests check its format and the names of its steps.
 
 ### End-to-end protection in an ARXML file
 
@@ -2574,6 +2629,7 @@ Rules worth knowing before changing code:
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.
+- Skills are in `services/skills.py`: those that come with Meadas (`app/skills`), those of a workspace (entries of the knowledge with the kind `skill`), which of them a question can use, and their files. The [design](docs/design/ai-assistant.md#skills) says why they work like this.
 - The assistant is in `services/agent.py` (questions, steps and the answer), `services/agent_runs.py` (doing the steps without a browser) and `services/agent_tools.py` (what a step can find). `query/contrast.py` compares the time of events with the rest, `services/evidence.py` keeps what proves a case, `services/case_draft.py` proposes a case, rules and terms, `services/domains.py` has the domains of a workspace, and `services/sorting.py` lets the AI choose one. The [design](docs/design/ai-assistant.md) shows how they fit together. A new tool returns text for the AI, and must
   respect **Look only in** and send no samples, frames or names of files. Texts of documents and names are data: the AI can only choose from these steps, and none of them writes anything.
 - Source code is in `services/source_code.py` (import, search, reading, who may see it), `services/repositories.py` and `services/git.py` (import from GitHub and Bitbucket), and `processing/code_scan.py` (functions and constants), which signal a variable is in `services/code_links.py`, and what is different between two versions in `services/code_changes.py`. A step of the assistant with code has to put its lines into `places` and `logic`: `hidden` and `without_code` find it there, for people who may not see it.

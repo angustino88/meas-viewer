@@ -88,6 +88,7 @@ class KnowledgeKind(StrEnum):
     CASE = "case"
     RULE = "rule"
     TERM = "term"  # an abbreviation or a word, and what it means here
+    SKILL = "skill"  # a method that the assistant follows, see services/skills.py
 
 
 class KnowledgeState(StrEnum):
@@ -291,6 +292,8 @@ class Workspace(Base):
     bus_check: Mapped[dict | None] = mapped_column(JSON)
     # Of its knowledge, see services/domains.py. None: the usual ones
     domains: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
+    # Skills that come with Meadas and that the assistant does not use here, see services/skills.py
+    skills_off: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
     # Whoever has this key in a link takes part by opening it. None: only chosen people
     link_key: Mapped[str | None] = mapped_column(String(32))
     link_edit: Mapped[bool] = mapped_column(default=False)
@@ -1035,8 +1038,8 @@ class Learned(Base):
 
 
 class Knowledge(Base):
-    """What a workspace knows about its vehicles: a document, a case that somebody has confirmed, or
-    a rule. See services/knowledge.py"""
+    """What a workspace knows about its vehicles: a document, a case that somebody has confirmed, a
+    rule, a term, or a skill of the assistant. See services/knowledge.py"""
 
     __tablename__ = "knowledge"
 

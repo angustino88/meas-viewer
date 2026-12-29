@@ -233,6 +233,16 @@ def test_wrong_answers_and_no_answers(endpoint, tmp_path):
     assert code == 1 and "3 questions in a row had no answer" in said
 
 
+def test_with_and_without_skills(endpoint):
+    for given, there in (((), True), (("--without-skills",), False)):
+        endpoint.asked.clear()
+        endpoint.says(action("finish"), {"summary": "From 107 s to 117.5 s", "causes": []})
+        code, said = run(endpoint, "--only", "hood", *given)
+        assert code == 0 and "Right: 1 of 1" in said, said
+        asked = str(endpoint.asked[0])
+        assert ("From a trouble code to its cause" in asked) == ("use_skill" in asked) == there
+
+
 @pytest.mark.parametrize(("answer", "right"), [
     ("Active from 14.004 s and from 43.004 s.", True),
     ("Ab 14,0 s und 43 s", True),

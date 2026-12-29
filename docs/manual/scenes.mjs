@@ -943,7 +943,7 @@ export const SCENES = {
     return t.dialog()
   },
   'assistant-ask': async (t) => {
-    await t.size(1240, 760)
+    await t.size(1240, 800)
     await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
     await higher(t, 360)
     await t.button('New question').click()
@@ -995,7 +995,7 @@ export const SCENES = {
     await t.page.locator('.answer-report section', { hasText: 'Rule and recording' }).evaluate((x) => x.scrollIntoView())
   },
   'examples-code': async (t) => {
-    await t.size(1240, 780)
+    await t.size(1240, 880)
     await t.open('sample', { lanes: ['FCW_Status', 'AEB_TTC'], view: [48, 60], p1: 53.71, bottom: 'assistant', list: false })
     await higher(t, 360)
     await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Driver assistance 2.4.1' })
@@ -1004,7 +1004,7 @@ export const SCENES = {
     return t.around('.bottom', 0)
   },
   'assistant-projects': async (t) => {
-    await t.size(1240, 780)
+    await t.size(1240, 960)
     await t.page.route('**/api/v1/code?*', async (route) => {
       const response = await route.fetch(), all = await response.json()
       await route.fulfill({ response, json: [...all, { ...all[0], id: 'b'.repeat(32), project: 'Radar control', version: '1.8' }, { ...all[0], id: 'c'.repeat(32), project: 'Brake control', version: '5.2' }] })
@@ -1013,8 +1013,10 @@ export const SCENES = {
     await higher(t, 360)
     await t.button('New question').click()
     await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Driver assistance 2.4.1' })
-    await t.page.getByLabel('Add another project').selectOption({ label: 'Radar control 1.8' })
-    await t.page.getByLabel('Source code 2').waitFor()
+    // Meadas remembers the choice, so it is there already when this picture is taken again.
+    const second = t.page.getByLabel('Source code 2')
+    if (!(await second.count())) await t.page.getByLabel('Add another project').selectOption({ label: 'Radar control 1.8' })
+    await second.waitFor()
     await t.page.fill('#assistant-question', 'Why does the FCW report a fault from 60 s on? Is the reason in the radar or in the driver assistance?')
     return t.around('.bottom', 0)
   },
@@ -1212,7 +1214,31 @@ export const SCENES = {
     await t.open('motorway', { lanes: ['LongAccel', 'ACC_AccelRequest', 'BrakePressure'], view: [55, 75], bottom: 'assistant', list: false })
     await higher(t, 400)
     await analyzed(t)
-    await t.page.locator('[data-step=E2] summary').click()
+    await t.page.locator('[data-step=E3] summary').click()
+  },
+  skills: async (t) => {
+    await knowledge(t, 760)
+    await t.button('Skills').click()
+    await t.page.waitForSelector('.skills li')
+    await t.page.mouse.move(2, 2)
+    return t.around('.knowledge-dialog', 0)
+  },
+  skill: async (t) => {
+    await t.size(1240, 900)
+    await t.open('motorway', { lanes: ['LongAccel', 'BrakePressure'], bottom: 'assistant', list: false })
+    await t.button('New question').click()
+    await t.page.getByLabel('Skill', { exact: true }).selectOption({ label: 'Find out who brakes the car' })
+    await t.button('What it says').click()
+    await t.page.waitForSelector('.knowledge-entry .text h4')
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'skill-form': async (t) => {
+    await knowledge(t, 860)
+    await t.button('Skills').click()
+    await t.page.locator('.skills .entry', { hasText: 'Find out who brakes the car' }).click()
+    await t.button('Change this skill').click()
+    await t.page.waitForSelector('[aria-label="Steps of the assistant"]')
+    return t.around('.knowledge-dialog', 0)
   },
   'knowledge-case': async ({ page, around, ...t }) => {
     await knowledge({ page, ...t }, 1100)
