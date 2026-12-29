@@ -114,6 +114,12 @@ class Settings(BaseSettings):
     # only with the key of the server, or "all" also with the own token of a person.
     ai_source_code: Literal["off", "server", "all"] = "off"
 
+    # Servers whose repositories people can import as source code. All others are refused, so that
+    # nobody can use this server to reach addresses in the own network. For GitHub Enterprise:
+    # '["github.com", "github.example.com"]'. Bitbucket Cloud is "bitbucket.org", and Bitbucket
+    # Data Center cannot be read. Empty: none. The name is that of doc-parse.
+    github_hosts: list[str] = ["github.com", "bitbucket.org"]
+
     @property
     def authors(self) -> list[str]:
         return [name.strip() for name in self.tool_author.split(";") if name.strip()]

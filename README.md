@@ -14,7 +14,7 @@
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Diagnostics:** UDS (ISO 14229-1) on CAN, CAN FD and Ethernet (DoIP): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D, CDD or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back. Values that a tester reads again and again are curves
 - **Assistant:** ask why something happened. With an own AI, it searches the recording and the knowledge of the team step by step, and proposes causes, next steps, fixes and tests, each with its evidence, see [The assistant](#the-assistant)
-- **Source code:** import the C and C++ project of a control unit. The assistant looks for the reason in the code, and the server checks the conditions of the code with the recording, see [Source code](#source-code)
+- **Source code:** import the C and C++ project of a control unit, also some folders of a repository on GitHub or Bitbucket. The assistant looks for the reason in the code, and the server checks the conditions of the code with the recording, see [Source code](#source-code)
 - **Knowledge:** specifications, solved cases, rules and terms of a workspace, to search and for the assistant, with an overview for new colleagues. Answers of the assistant stay in an archive when their recording is deleted. When the pattern of a solved case is in a new recording, its cause and fix are suggested, also without an AI
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **Table:** the recorded samples as rows, one for each sample or each change of a signal, with the values of the others at this time
@@ -2092,6 +2092,16 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
 - **Unclear** is a condition that changes within one cycle of its slowest signal (200 ms at most) before or after the moment. The software has calculated with values that are a bit older than those on the bus.
 - **Import:** a folder in the browser, in parts of up to 200 files, or a ZIP file of up to 50 MB. A version has up to 50,000 files and 100 MB of text, and a workspace 50 versions. Files over 2 MB, folders such as `.git`, files that are no source code, and
   those whose names say that they have passwords or keys in them are left out. From a folder, they are not even sent to the server. A version does not change after its import. It counts for the storage of the owner of the workspace.
+- **From GitHub or Bitbucket:** the address of a repository, or the link of a folder, and a branch, tag or commit if it is not the usual branch. Meadas shows its source files as a tree, and people tick the folders
+  and files that they need, because a repository often has many projects. Only these are loaded, with `git` on the server. The paths begin at the folder that has all ticked ones in it, also when rules leave out some of them. The commit does
+  not change between choosing and loading. Repositories with up to 200,000 source files can be shown.
+  - Rules leave out ticked files: **Include only** and **Exclude** take names with `*`, `?` and `**`. Without a `/`, a rule fits to a file or folder anywhere, else from the top of the repository. Upper and lower case are the same. **Exclude** is stronger.
+    The browser applies them (`features/code/patterns.ts`) and sends the list of files. They are not saved: the next version needs them again.
+  - `GITHUB_HOSTS` in `.env` has the servers that are allowed, `["github.com", "bitbucket.org"]` if not set. For GitHub Enterprise, add its name. `[]` switches it off. All others are refused, so that nobody can reach addresses in the own network with it. Bitbucket Data Center cannot be read.
+  - A private repository needs a token that can read its contents: for GitHub a fine-grained one with **Contents: Read-only**, for Bitbucket an API token with the scope `read:repository:bitbucket`, or an access token of the repository. When the organization uses single sign-on, a classic token
+    of GitHub has to be allowed for it. The token is only in the memory for the two requests, never on the disk, in the log or in a command, and it does not follow a redirect to another address.
+  - Up to 500 MB and 9 minutes for one import, and 3 repositories at once in each process of the API. Links, submodules and files of Git LFS are not loaded. The window names the submodules.
+  - The server has to reach github.com or bitbucket.org, if needed through the [proxy](#company-proxy). For a server inside of the company, add it to `BACKEND_NO_PROXY`.
 - **Languages:** functions and constants are found in C and C++, also with the macros of AUTOSAR such as `FUNC(void, BRK_CODE)`. This is a scanner and no compiler: it does not know which `#if` was built, and a function that is made by a macro is not found.
   Other texts, such as A2L, XML, Python and Markdown, can be searched and read.
 - **Speed:** in a test, the server read 76 MB of C and C++ (5,600 files) in 14 s, and a search in them took 0.4 to 1.7 s. All places of a variable took 0.3 s, and 3 to 6 s for a name that is in very many files, such as `status_`.
@@ -2476,7 +2486,7 @@ Rules worth knowing before changing code:
 - What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.
 - The assistant is in `services/agent.py` (questions, steps and the answer) and `services/agent_tools.py` (what a step can find). A new tool returns text for the AI, and must
   respect **Look only in** and send no samples, frames or names of files. Texts of documents and names are data: the AI can only choose from these steps, and none of them writes anything.
-- Source code is in `services/source_code.py` (import, search, reading, who may see it) and `processing/code_scan.py` (functions and constants), which signal a variable is in `services/code_links.py`, and what is different between two versions in `services/code_changes.py`. A step of the assistant with code has to put its lines into `places` and `logic`: `hidden` and `without_code` find it there, for people who may not see it.
+- Source code is in `services/source_code.py` (import, search, reading, who may see it), `services/repositories.py` and `services/git.py` (import from GitHub and Bitbucket), and `processing/code_scan.py` (functions and constants), which signal a variable is in `services/code_links.py`, and what is different between two versions in `services/code_changes.py`. A step of the assistant with code has to put its lines into `places` and `logic`: `hidden` and `without_code` find it there, for people who may not see it.
 - Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `editable_measurement`.
 - Bus findings are counted in the backend (`processing/findings.py`) and listed in the browser (`features/analysis/bus.ts`). The tests of
   both use `findings.fixture.json`, so change them together.
@@ -2500,7 +2510,7 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 
 ## Not included yet
 
-- Source code directly from a Git server, or the code of several control units in one question. Warnings when the version of the code is not the one in the recording
+- Source code from Bitbucket Data Center or GitLab, or the code of several control units in one question. Warnings when the version of the code is not the one in the recording
 - Several videos of one recording, for example from more than one camera, and their sound
 - Files other than pictures in the feedback
 - Parking sensors that send one distance for each zone, such as ultrasonic ones. A warning of them can be shown

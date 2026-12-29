@@ -1213,6 +1213,43 @@ class CodeIn(BaseModel):
     version: str = Field(max_length=100)
 
 
+class CodeHosts(BaseModel):
+    hosts: list[str]  # whose repositories can be read. Empty: none
+
+
+class CodeRepositoryIn(BaseModel):
+    address: str = Field(max_length=2000)  # also the link of a folder
+    ref: str = Field(default="", max_length=300)  # branch, tag or commit. Empty: the usual one
+    token: SecretStr = Field(default=SecretStr(""), max_length=4000)  # used once, never kept
+
+
+class CodeFolder(BaseModel):
+    path: str  # "" is the repository itself
+    files: list[str]  # names of the source files directly in it
+
+
+class CodeRepository(BaseModel):
+    """The source files of a repository, to choose from"""
+
+    address: str
+    ref: str
+    commit: str
+    project: str
+    version: str
+    folder: str
+    folders: list[CodeFolder]
+    skipped: dict[str, int]  # why files are not listed, and how many
+    others: list[str]  # repositories inside of it (submodules), which are not loaded
+
+
+class CodeRepositoryLoad(BaseModel):
+    address: str = Field(max_length=2000)
+    commit: str = Field(pattern=r"^([0-9a-f]{40}|[0-9a-f]{64})$")
+    files: list[Annotated[str, Field(max_length=4096)]] = Field(max_length=50_000)
+    top: str = Field(default="", max_length=4096)  # the folder that the paths begin at
+    token: SecretStr = Field(default=SecretStr(""), max_length=4000)
+
+
 class CodeWorkspace(BaseModel):
     id: str
     name: str

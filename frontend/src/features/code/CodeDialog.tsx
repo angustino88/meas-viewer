@@ -8,6 +8,8 @@ import { useAiState } from '../analysis/ai'
 import { canEdit, useSpaces } from '../spaces/spaces'
 import { Browse, type Recording } from './Browse'
 import { Compare } from './Compare'
+import { Repository } from './Repository'
+import { services, useHosts } from './folders'
 import { bringCode, byProject, chooseCode, closeImport, type CodeView, count, guess, importCode, isZip, MOST_ZIP, nameIn, nameOf, projectOf, stopImport, usable, useCode, useElsewhere, useImporting, versionsBefore, whyNoCode } from './code'
 
 const LIST: CodeView = { show: 'list' }
@@ -31,6 +33,7 @@ function Content({ space, name, edit, start, recording }: { space: string; name:
       {view.show !== 'list' && <button type="button" className="link small" onClick={back}><Icon name="back" size={13} /> {before.show === 'compare' ? 'Back to the changes' : 'All versions'}</button>}
       {view.show === 'list' ? <List space={space} name={name} edit={edit} go={setView} />
         : view.show === 'add' ? <Add space={space} files={view.files} done={back} />
+        : view.show === 'repository' ? <Repository space={space} done={back} />
           : view.show === 'compare' ? (versions ? <Compare view={view} versions={versions} recording={recording} go={(to) => { if (to.show === 'code') setBefore(view); setView(to) }} /> : <Spinner label="Loading" />)
           : <Browse key={view.id} view={view} edit={!!versions?.find((x) => x.id === view.id)?.can_edit} recording={recording} />}
     </>
@@ -43,6 +46,7 @@ function List({ space, name, edit, go }: { space: string; name: string; edit: bo
   const bring = useMutation({ mutationFn: (x: CodeVersion) => bringCode(x, { id: space, name }) })
   const running = useImporting((s) => s.now?.running)
   const why = whyNoCode(useAiState())
+  const hosts = useHosts(edit).data?.hosts ?? []
   const pick = (folder: boolean) => {
     const input = Object.assign(document.createElement('input'), { type: 'file', webkitdirectory: folder, ...(!folder && { accept: '.zip' }) })
     input.onchange = () => { if (input.files?.length) go({ show: 'add', files: [...input.files] }) }
@@ -56,6 +60,7 @@ function List({ space, name, edit, go }: { space: string; name: string; edit: bo
       {edit && <div className="learned-tools">
         <button type="button" title="The folder with the project, with all folders inside of it" disabled={running} onClick={() => pick(true)}><Icon name="folder" /> Import a folder</button>
         <button type="button" title={`A ZIP file with the project, at most ${MOST_ZIP / 1e6} MB`} disabled={running} onClick={() => pick(false)}><Icon name="upload" /> Import a ZIP file</button>
+        {hosts.length > 0 && <button type="button" title="The address of a repository. You choose the folders that you need" disabled={running} onClick={() => go({ show: 'repository' })}><Icon name="download" /> Import from {services(hosts)}</button>}
         {others.length > 0 && <select aria-label="Use from another workspace" title="It is there already, so there is no second import" value="" disabled={bring.isPending} onChange={(e) => bring.mutate(others.find((x) => x.id === e.target.value)!)}>
           <option value="" disabled>Use from another workspace</option>
           {others.map((x) => <option key={x.id} value={x.id}>{nameIn(x, space)}</option>)}
@@ -138,8 +143,8 @@ export function ImportState({ space }: { space: string }) {
     <div className="knowledge-sending" role="status">
       {now.running ? (
         <>
-          <progress value={now.sent} max={now.of} />
-          <span>{now.sent < now.of ? `Importing the source code ${now.name}: ${formatCount(now.sent)} of ${count(now.of, 'file')}` : `Reading ${now.name}`}{now.waiting && '. Waiting for the connection'}</span>
+          {now.from ? <progress /> : <progress value={now.sent} max={now.of} />}
+          <span>{now.from ? `Importing the source code ${now.name} from ${now.from}` : now.sent < now.of ? `Importing the source code ${now.name}: ${formatCount(now.sent)} of ${count(now.of, 'file')}` : `Reading ${now.name}`}{now.waiting && '. Waiting for the connection'}</span>
           <button type="button" onClick={stopImport}>Stop</button>
         </>
       ) : now.error ? <Notice tone="error">{now.error}</Notice> : <span><Icon name="check" size={14} /> The source code {now.name} was imported.</span>}

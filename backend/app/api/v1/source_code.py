@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, Db, EditWorkspace, OpenWorkspace, Storage, ready_measurement
 from app.api.schemas import (
@@ -15,6 +16,7 @@ from app.api.schemas import (
     CodeFile,
     CodeFound,
     CodeFunction,
+    CodeHosts,
     CodeIn,
     CodeLinkIn,
     CodeLinkOut,
@@ -22,10 +24,15 @@ from app.api.schemas import (
     CodeOut,
     CodePlace,
     CodePlaceLine,
+    CodeRepository,
+    CodeRepositoryIn,
+    CodeRepositoryLoad,
     CodeWorkspace,
 )
+from app.core.config import get_settings
+from app.core.db import give_back, session_scope
 from app.domain.models import CodeVersion, Workspace
-from app.services import code_changes, code_links, source_code
+from app.services import code_changes, code_links, repositories, source_code
 from app.services.errors import ServiceError
 from app.services.workspaces import Access
 
@@ -90,6 +97,47 @@ def add_files(
         given = ((f.filename or "", f.size or 0, iter([f.file.read()])) for f in files)
         source_code.add_files(s, storage, x, user, given)
     s.commit()
+
+
+@router.get("/repository")
+def list_hosts() -> CodeHosts:
+    """The servers whose repositories can be read"""
+    return CodeHosts(hosts=get_settings().github_hosts)
+
+
+@router.post("/repository/folders")
+async def list_folders(
+    body: CodeRepositoryIn, s: Db, w: EditWorkspace, storage: Storage
+) -> CodeRepository:
+    """The files of a repository on GitHub or Bitbucket, to choose from"""
+    await give_back(s)  # the other server can need minutes
+    token = body.token.get_secret_value().strip()
+    found = await run_in_threadpool(
+        repositories.folders, body.address, body.ref, token, storage.tmp
+    )
+    return CodeRepository.model_validate(found, from_attributes=True)
+
+
+@router.post("/{version_id}/repository", status_code=204)
+async def add_repository(
+    version_id: str, body: CodeRepositoryLoad, s: Db, user: CurrentUser, storage: Storage
+) -> None:
+    """Some files of a repository, instead of files from the browser"""
+    await run_in_threadpool(source_code.find, s, user, version_id, ready=False, change=True)
+    await give_back(s)
+    token = body.token.get_secret_value().strip()
+
+    def load() -> None:
+        chosen = body.address, body.commit, body.files, body.top
+        with (
+            repositories.files(*chosen, token, storage.tmp) as some,
+            session_scope() as own,
+        ):
+            # Again: somebody can have lost the right meanwhile.
+            x = source_code.find(own, user, version_id, ready=False, change=True)
+            source_code.add_files(own, storage, x, user, some)
+
+    await run_in_threadpool(load)
 
 
 @router.post("/{version_id}/finish")

@@ -639,6 +639,9 @@ export type CauseArea = 'software' | 'calibration' | 'vehicle' | 'bus' | 'design
 /** The source code of a control unit, in one version. `skipped`: why files were left out, and how many */
 /** `home`: the workspace where it was imported. `shared_with`: others that can use the whole project, only for who can edit it */
 export interface CodeVersion { id: string; home: { id: string; name: string }; can_edit: boolean; shared_with: { id: string; name: string }[]; project: string; version: string; files: number; lines: number; functions: number; size_bytes: number; skipped: Record<string, number>; by: string; created_at: string }
+/** A repository on GitHub or Bitbucket, to choose from. `folder`: of the link. `files`: names of the source files directly in a folder, whose path is '' for the repository itself. `skipped`: why files are not listed. `others`: repositories inside of it, which are not loaded */
+export interface CodeRepository { address: string; ref: string; commit: string; project: string; version: string; folder: string; folders: CodeFolder[]; skipped: Record<string, number>; others: string[] }
+export interface CodeFolder { path: string; files: string[] }
 /** `writes`: something that was looked for gets a value there. `similar`: names that were searched instead of a wanted one */
 export interface CodeFound { places: { path: string; line: number; function: string; writes: boolean; lines: { line: number; text: string }[] }[]; more: number; similar: Record<string, string[]> }
 export interface CodeFile { path: string; text: string; functions: { name: string; line: number; end: number }[] }

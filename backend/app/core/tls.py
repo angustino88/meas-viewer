@@ -1,4 +1,5 @@
 import ssl
+from pathlib import Path
 
 from app.core.config import get_settings
 
@@ -22,3 +23,17 @@ def tls_context() -> ssl.SSLContext:
             "See “Company proxy” in README.md."
         ) from exc
     return context
+
+
+def tls_bundle(target: Path) -> Path | None:
+    """The same certificates for git, which needs all of them in one file. None: there is no file
+    with the public ones, and git finds them itself."""
+    public = Path(ssl.get_default_verify_paths().cafile or "/etc/ssl/certs/ca-certificates.crt")
+    if not public.is_file():
+        return None
+    path = get_settings().ca_file
+    data = path.read_bytes() if path and path.is_file() else b""
+    if data and b"-----BEGIN" not in data:
+        data = ssl.DER_cert_to_PEM_cert(data).encode()
+    target.write_bytes(public.read_bytes() + b"\n" + data)
+    return target

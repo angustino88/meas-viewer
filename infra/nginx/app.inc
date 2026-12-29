@@ -32,6 +32,12 @@ location /api/ {
         proxy_pass http://backend:8000;
     }
 
+    # A repository with source code is loaded from GitHub or Bitbucket first. services/git.py gives up after 540 s.
+    location ~ ^/api/v1/code/(repository/folders|[^/]+/repository)$ {
+        proxy_read_timeout 600s;
+        proxy_pass http://backend:8000;
+    }
+
     # Nobody should try out here which of many tokens work.
     location = /api/v1/ai/token {
         limit_req zone=aitoken burst=5 nodelay;

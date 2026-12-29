@@ -1,5 +1,5 @@
 import type {
-  Aligned, CodeChange, CodeDifferenceLine, CodeFile, CodeFound, CodeLink, CodeName, CodeVersion,
+  Aligned, CodeChange, CodeDifferenceLine, CodeFile, CodeFound, CodeLink, CodeName, CodeRepository, CodeVersion,
   AccessRequest, AiFoundList, AiState, Analysis, AnalysisInput, AnalysisRow, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeText, Outcome, KnownProblems, OpenQuestion, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, VideoState,
@@ -337,6 +337,10 @@ export const api = {
     for (const { path, file } of files) body.append('files', file, path)
     return request<void>(`/code/${id}/files`, { method: 'POST', body, signal })
   },
+  codeHosts: () => request<{ hosts: string[] }>('/code/repository'),
+  codeFolders: (workspace: string, body: { address: string; ref: string; token: string }, signal: AbortSignal) => send<CodeRepository>('POST', at('/code/repository/folders', workspace), body, signal),
+  /** Some files of a repository, instead of files from this computer. Their paths begin at the folder `top` */
+  loadCode: (id: string, body: { address: string; commit: string; files: string[]; top: string; token: string }, signal: AbortSignal) => send<void>('POST', `/code/${id}/repository`, body, signal),
   finishCode: (id: string, signal: AbortSignal) => send<CodeVersion>('POST', `/code/${id}/finish`, undefined, signal),
   removeCode: (id: string) => send<void>('DELETE', `/code/${id}`),
   codePaths: (id: string) => request<string[]>(`/code/${id}/paths`),

@@ -1062,6 +1062,36 @@ export const SCENES = {
     await page.getByLabel('Version').fill('2.5.0')
     return around('.code-dialog[open]', 0)
   },
+  'code-repository': async ({ files, page, around, button, size }) => {
+    await size(1240, 960)
+    await files('drives')
+    // The answer that the server gives after it has asked GitHub. The repository is invented.
+    const some = (prefix, n, type = 'c') => Array.from({ length: n }, (_, i) => `${prefix}_${i + 1}.${type}`)
+    const folders = {
+      '': ['CMakeLists.txt', 'README.md'], docs: some('Guide', 6, 'md'), 'libs/com-stack': some('Com', 31), 'libs/common/inc': some('Std', 14, 'h'),
+      'projects/brake-control': some('Brake', 11),
+      'projects/driver-assistance/Aeb': ['Aeb.c', 'Aeb.h'], 'projects/driver-assistance/Cfg': ['Assist_Cfg.h', 'Assist_Types.h'], 'projects/driver-assistance/Com': ['Assist_Com.c', 'Assist_Com.xml'],
+      'projects/driver-assistance/Fcw': ['Fcw.c', 'Fcw.h'], 'projects/driver-assistance/test': some('Test', 5), 'projects/steering': some('Steering', 24), tools: some('build', 9, 'py'),
+    }
+    await page.route('**/code/repository/folders*', (route) => route.fulfill({ json: {
+      address: 'https://github.com/example/vehicle-software', ref: 'main', commit: '4be1c7d2'.repeat(5), project: 'vehicle-software', version: '2026-03-04 4be1c7d2',
+      folder: 'projects/driver-assistance', folders: Object.entries(folders).map(([path, files]) => ({ path, files })), skipped: { 'no source files': 48 }, others: [],
+    } }))
+    await button('Source code').click()
+    await button('Import from GitHub or Bitbucket').click()
+    await page.getByLabel('Address of the repository').fill('https://github.com/example/vehicle-software/tree/main/projects/driver-assistance')
+    await button('Show the folders').click()
+    const row = (name) => page.getByRole('treeitem', { name, exact: true })
+    await row('libs').click()
+    await row('common/inc').getByRole('checkbox').click()
+    await row('Com').click()
+    await row('test').hover()
+    await row('test').getByRole('button', { name: 'Exclude' }).click()
+    await page.getByLabel('Exclude', { exact: true }).fill('*.xml,')
+    await page.getByRole('textbox', { name: 'Project', exact: true }).fill('Driver assistance')
+    await row('Aeb').hover()
+    return around('.code-dialog[open]', 0)
+  },
   'known-problem': async (t) => {
     await t.size(1240, 620)
     await t.open('vehicle', { lanes: [['WheelSpeedFL', 'WheelSpeedFR'], 'BrakePressure'], view: [62, 72], bottom: null, list: false, known: true })
