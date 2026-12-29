@@ -1098,6 +1098,26 @@ def test_a_project_for_two_workspaces(two):
     assert len(listed(ann, home)) == 3
 
 
+def test_what_other_workspaces_have(two):
+    ann, bob, carla, home, target, x = two
+
+    def elsewhere(b, w):
+        r = b.get(f"{API}/code/elsewhere", params={"workspace": w})
+        return [v["id"] for v in r.json()] if r.status_code == 200 else r.status_code
+
+    assert elsewhere(ann, target) == [x["id"]] and elsewhere(ann, home) == []
+    assert elsewhere(bob, target) == [], "he cannot edit where it is"
+    assert (elsewhere(carla, target), elsewhere(bob, home)) == (403, 404)
+    ann.put(f"{API}/code/{x['id']}/shares/{target}")
+    assert elsewhere(ann, target) == [], "it is there now"
+    own = create(bob, "Of Bob")
+    assert elsewhere(bob, own) == [], "he cannot pass on what is shared with him"
+    ann.delete(f"{API}/code/{x['id']}/shares/{target}")
+    ann.delete(f"{API}/workspaces/{home}")
+    assert elsewhere(ann, target) == [], "it is among the deleted ones"
+    bob.delete(f"{API}/workspaces/{own}")
+
+
 def test_only_who_can_edit_both_can_share(two):
     ann, bob, _, home, target, x = two
     own = create(bob, "Of Bob")

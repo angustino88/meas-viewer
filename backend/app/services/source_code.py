@@ -92,6 +92,23 @@ def versions(s: Session, workspace_id: str) -> list[CodeVersion]:
     )
 
 
+def elsewhere(s: Session, user: User, workspace_id: str) -> list[CodeVersion]:
+    """What this user could share with a workspace: it is in others that they can edit too."""
+    homes = Access(s, user).editable() - {workspace_id}
+    return list(
+        s.scalars(
+            select(CodeVersion)
+            .where(
+                CodeVersion.workspace_id.in_(homes),
+                ~_shared_with([workspace_id]),
+                CodeVersion.ready,
+            )
+            .options(joinedload(CodeVersion.added_by))
+            .order_by(CodeVersion.created_at.desc(), CodeVersion.id)
+        )
+    )
+
+
 def can_read(s: Session, user: User, workspace_id: str) -> bool:
     """Everybody can read the examples. Only this server can add code to them."""
     access = Access(s, user)

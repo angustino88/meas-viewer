@@ -8,7 +8,7 @@ import { useAiState } from '../analysis/ai'
 import { canEdit, useSpaces } from '../spaces/spaces'
 import { Browse, type Recording } from './Browse'
 import { Compare } from './Compare'
-import { byProject, chooseCode, closeImport, type CodeView, count, guess, importCode, isZip, MOST_ZIP, nameOf, projectOf, stopImport, usable, useCode, useImporting, versionsBefore, whyNoCode } from './code'
+import { bringCode, byProject, chooseCode, closeImport, type CodeView, count, guess, importCode, isZip, MOST_ZIP, nameIn, nameOf, projectOf, stopImport, usable, useCode, useElsewhere, useImporting, versionsBefore, whyNoCode } from './code'
 
 const LIST: CodeView = { show: 'list' }
 
@@ -16,12 +16,12 @@ const LIST: CodeView = { show: 'list' }
 export function CodeDialog({ space, edit = true, open, onClose, start = LIST, recording }: { space: { id: string; name: string }; edit?: boolean; open: boolean; onClose: () => void; start?: CodeView; recording?: Recording }) {
   return (
     <Dialog title={`Source code of “${space.name}”`} open={open} onClose={onClose} className="code-dialog">
-      <Content space={space.id} edit={edit} start={start} recording={recording} />
+      <Content space={space.id} name={space.name} edit={edit} start={start} recording={recording} />
     </Dialog>
   )
 }
 
-function Content({ space, edit, start, recording }: { space: string; edit: boolean; start: CodeView; recording?: Recording }) {
+function Content({ space, name, edit, start, recording }: { space: string; name: string; edit: boolean; start: CodeView; recording?: Recording }) {
   const [view, setView] = useState(start)
   const [before, setBefore] = useState<CodeView>(LIST) // the comparison that a place was opened from
   const versions = useCode(space).data
@@ -29,7 +29,7 @@ function Content({ space, edit, start, recording }: { space: string; edit: boole
   return (
     <>
       {view.show !== 'list' && <button type="button" className="link small" onClick={back}><Icon name="back" size={13} /> {before.show === 'compare' ? 'Back to the changes' : 'All versions'}</button>}
-      {view.show === 'list' ? <List space={space} edit={edit} go={setView} />
+      {view.show === 'list' ? <List space={space} name={name} edit={edit} go={setView} />
         : view.show === 'add' ? <Add space={space} files={view.files} done={back} />
           : view.show === 'compare' ? (versions ? <Compare view={view} versions={versions} recording={recording} go={(to) => { if (to.show === 'code') setBefore(view); setView(to) }} /> : <Spinner label="Loading" />)
           : <Browse key={view.id} view={view} edit={!!versions?.find((x) => x.id === view.id)?.can_edit} recording={recording} />}
@@ -37,8 +37,10 @@ function Content({ space, edit, start, recording }: { space: string; edit: boole
   )
 }
 
-function List({ space, edit, go }: { space: string; edit: boolean; go: (view: CodeView) => void }) {
+function List({ space, name, edit, go }: { space: string; name: string; edit: boolean; go: (view: CodeView) => void }) {
   const { data, error } = useCode(space)
+  const others = useElsewhere(space, edit).data ?? []
+  const bring = useMutation({ mutationFn: (x: CodeVersion) => bringCode(x, { id: space, name }) })
   const running = useImporting((s) => s.now?.running)
   const why = whyNoCode(useAiState())
   const pick = (folder: boolean) => {
@@ -54,7 +56,12 @@ function List({ space, edit, go }: { space: string; edit: boolean; go: (view: Co
       {edit && <div className="learned-tools">
         <button type="button" title="The folder with the project, with all folders inside of it" disabled={running} onClick={() => pick(true)}><Icon name="folder" /> Import a folder</button>
         <button type="button" title={`A ZIP file with the project, at most ${MOST_ZIP / 1e6} MB`} disabled={running} onClick={() => pick(false)}><Icon name="upload" /> Import a ZIP file</button>
+        {others.length > 0 && <select aria-label="Use from another workspace" title="It is there already, so there is no second import" value="" disabled={bring.isPending} onChange={(e) => bring.mutate(others.find((x) => x.id === e.target.value)!)}>
+          <option value="" disabled>Use from another workspace</option>
+          {others.map((x) => <option key={x.id} value={x.id}>{nameIn(x, space)}</option>)}
+        </select>}
       </div>}
+      {bring.error && <Notice tone="error">{bring.error.message}</Notice>}
       <ImportState space={space} />
       {error ? <Notice tone="error">{error.message}</Notice> : !data ? <Spinner label="Loading" /> : !data.length ? <p className="empty">There is no source code yet.</p> : (
         byProject(data).map((some) => (

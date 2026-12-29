@@ -22,6 +22,15 @@ export const openCode = (view: CodeView) => useCodeWindow.setState({ view })
 
 const codeKey = (workspace: string) => ['code', workspace]
 export const useCode = (workspace: string, enabled = true) => useQuery({ queryKey: codeKey(workspace), queryFn: () => api.code(workspace), staleTime: 0, enabled })
+/** In other workspaces, and this person can share it with this one */
+export const useElsewhere = (workspace: string, enabled: boolean) => useQuery({ queryKey: [...codeKey(workspace), 'elsewhere'], queryFn: () => api.codeElsewhere(workspace), staleTime: 0, enabled })
+/** Its project can be used here too, after a question: more people can read it then. The assistant takes this version next. */
+export async function bringCode(x: CodeVersion, space: { id: string; name: string }) {
+  if (!confirm(`Use ${nameOf(x)} from “${x.home.name}” in “${space.name}” too? Everybody who can edit “${space.name}” can then read all versions of ${x.project}, also later ones.`)) return
+  await api.shareCode(x.id, space.id)
+  await queryClient.invalidateQueries({ queryKey: ['code'] })
+  chooseCode(space.id, x.id)
+}
 export const count = (n: number, one: string, more = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : more}`
 export const nameOf = (x: { project: string; version: string }) => `${x.project} ${x.version}`
 

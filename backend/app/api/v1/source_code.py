@@ -49,7 +49,16 @@ def _out(s: Db, user: CurrentUser, x: CodeVersion, shared: dict | None = None) -
 def list_versions(s: Db, w: OpenWorkspace, user: CurrentUser) -> list[CodeOut]:
     if not source_code.can_read(s, user, w.id):
         raise ServiceError(403, "You can only view this workspace.")
-    found = source_code.versions(s, w.id)
+    return _all(s, user, source_code.versions(s, w.id))
+
+
+@router.get("/elsewhere")
+def list_elsewhere(s: Db, w: EditWorkspace, user: CurrentUser) -> list[CodeOut]:
+    """In other workspaces, and this user can share it with this one"""
+    return _all(s, user, source_code.elsewhere(s, user, w.id))
+
+
+def _all(s: Db, user: CurrentUser, found: list[CodeVersion]) -> list[CodeOut]:
     shared = {home: source_code.shares(s, home) for home in {x.workspace_id for x in found}}
     return [_out(s, user, x, shared[x.workspace_id]) for x in found]
 

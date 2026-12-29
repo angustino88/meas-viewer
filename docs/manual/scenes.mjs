@@ -999,6 +999,13 @@ export const SCENES = {
     await page.locator('.code-share select').waitFor()
     return around('.code-dialog[open]', 0)
   },
+  'code-elsewhere': async ({ files, page, around, button, size }) => {
+    await size(1240, 700)
+    await files('engine')
+    await button('Source code').click()
+    await page.getByLabel('Use from another workspace').waitFor()
+    return around('.code-dialog[open]', 0)
+  },
   'code-import': async ({ files, page, around, button, size }) => {
     await size(1240, 800)
     await files('drives')
