@@ -155,7 +155,7 @@ function Version({ space, x, open, compare }: { space: string; x: CodeVersion; o
   return (
     <li>
       <button type="button" className="entry" title="Search and read the code" onClick={open}>
-        <b>{x.version}</b>
+        <b>{nameOf(x)}</b>
         <span className="muted small block">{[count(x.files, 'file'), count(x.lines, 'line'), count(x.functions, 'function'), formatBytes(x.size_bytes), x.by, new Date(x.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })].join(' · ')}</span>
         {skipped.length > 0 && <span className="muted small block">Left out: {skipped.map(([why, n]) => `${formatCount(n)} ${why}`).join(', ')}</span>}
         {remove.error && <span className="error-text small block">{remove.error.message}</span>}
