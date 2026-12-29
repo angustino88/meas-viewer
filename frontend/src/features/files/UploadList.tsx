@@ -16,7 +16,7 @@ export const useMeasurements = (enabled = true) => useQuery({
   queryKey: ['measurements'],
   queryFn: () => api.measurements(also()),
   enabled,
-  refetchInterval: (q) => (q.state.data?.some((m) => BUSY.has(m.status)) ? 1000 : q.state.data?.some((m) => m.checks?.state === 'PENDING') ? 2000 : 15_000),
+  refetchInterval: (q) => (q.state.data?.some((m) => BUSY.has(m.status)) ? 1000 : q.state.data?.some((m) => m.checks?.state === 'PENDING') ? 2000 : q.state.data?.some((m) => m.working.some((x) => !x.paused)) ? 3000 : 15_000),
 })
 
 /** The uploads of this tab, from the queue until the recording can be opened. */

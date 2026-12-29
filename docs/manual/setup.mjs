@@ -28,6 +28,8 @@ async function until(check, what) {
   }
   throw new Error(`Waited too long for ${what}`)
 }
+/** The server works on a question by itself. */
+const answered = (context, path) => until(async () => (await ask(context, 'GET', path)).state !== 'running', 'the answer')
 
 /** Uploads a recording and waits until it can be opened. A video is gone then, because it belongs to its recording. */
 async function upload(context, space, file, name, video = false) {
@@ -204,8 +206,8 @@ export async function setup(folder, ann, bob, page) {
   const all = (await ask(ann, 'GET', '/measurements')).filter((m) => m.workspace_id === 'e'.repeat(32))
   for (const [key, name] of [['bus', 'city.blf'], ['inside', 'city.mf4']]) ids[key] = all.find((m) => m.filename === name).id
   await until(async () => (await Promise.all([ids.bus, ids.inside].map((id) => ask(ann, 'GET', `/measurements/${id}`)))).every((m) => m.status === 'READY'), 'the two files')
-  let a = await ask(ann, 'POST', `/measurements/${ids.bus}/ai/analyses`, { question: FILES_QUESTION, beside: [{ id: ids.inside, letter: 'B', offset_ns: -3_250_000_000 }] })
-  while (a.state === 'running') a = await ask(ann, 'POST', `/measurements/${ids.bus}/ai/analyses/${a.id}/next`)
+  const a = await ask(ann, 'POST', `/measurements/${ids.bus}/ai/analyses`, { question: FILES_QUESTION, beside: [{ id: ids.inside, letter: 'B', offset_ns: -3_250_000_000 }] })
+  await answered(ann, `/measurements/${ids.bus}/ai/analyses/${a.id}`)
   const known = { ids, spaces }
   writeFileSync(join(folder, 'setup.json'), JSON.stringify(known))
   return known
@@ -277,8 +279,8 @@ async function prepare(ann, page, ids, spaces) {
   // Two questions that the knowledge could not answer. In one of them, a person knew that the cause was wrong.
   const asked = async (question, recording = ids.motorway, more = {}) => {
     const all = `/measurements/${recording}/ai/analyses`
-    let a = await ask(ann, 'POST', all, { question, ...more })
-    while (a.state === 'running') a = await ask(ann, 'POST', `${all}/${a.id}/next`)
+    const a = await ask(ann, 'POST', all, { question, ...more })
+    await answered(ann, `${all}/${a.id}`)
     return `${all}/${a.id}`
   }
   await asked('Why does the steering wheel vibrate on a rough road?')

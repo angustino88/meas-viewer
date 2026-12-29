@@ -917,6 +917,14 @@ export const SCENES = {
     await higher(t, 400)
     await analyzed(t)
   },
+  'assistant-working': async ({ files, size }) => {
+    await size(1240, 600)
+    const question = { id: 'x', most_steps: 12, paused: false }
+    await files('drives', { working: {
+      'motorway.blf': [{ ...question, question: 'Why does the steering wheel vibrate at 120 km/h?', by: 'Bob Example', step: 4 }],
+      'city.blf': [{ ...question, question: QUESTION, by: 'Carla Example', step: 2, paused: true }],
+    } })
+  },
   'assistant-talk': async (t) => {
     await t.size(1240, 800)
     await t.open('city', { lanes: ['LongAccel', 'BrakePressure'], view: [57, 64], bottom: 'assistant', list: false })

@@ -64,6 +64,7 @@ x-backend: &backend
     AI_LIST_CHARS: ${AI_LIST_CHARS:-40000}
     AI_MAX_TOKENS: ${AI_MAX_TOKENS:-4000}
     AI_DAY_TOKENS: ${AI_DAY_TOKENS:-0}
+    AI_BACKGROUND: ${AI_BACKGROUND:-4}
     AI_SOURCE_CODE: ${AI_SOURCE_CODE:-off}
     GITHUB_HOSTS: ${GITHUB_HOSTS:-["github.com", "bitbucket.org"]}
   volumes:
@@ -189,7 +190,7 @@ services:
   postgres:
     container_name: meadas-postgres
     image: postgres:18-alpine
-    command: ["postgres", "-c", "max_connections=200"] # each process of the API opens up to 35
+    command: ["postgres", "-c", "max_connections=200"] # each process of the API opens up to 40
     restart: unless-stopped
     environment:
       POSTGRES_USER: meas

@@ -46,6 +46,7 @@ from app.api.v1 import (
 )
 from app.core.config import get_settings
 from app.core.tls import tls_context
+from app.services import agent_runs
 from app.services.errors import ServiceError
 from app.storage.local import get_storage
 
@@ -84,8 +85,11 @@ async def lifespan(app: FastAPI):
     stop = threading.Event()
     if get_settings().job_backend == "thread":
         threading.Thread(target=_development_loop, args=(stop,), daemon=True).start()
+    if get_settings().ai_background:
+        threading.Thread(target=agent_runs.run, args=(stop,), daemon=True).start()
     yield
     stop.set()
+    agent_runs.leave()
 
 
 app = FastAPI(

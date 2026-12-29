@@ -13,7 +13,8 @@ from app.core.config import get_settings
 # For each process. PostgreSQL allows 200 connections, see docker-compose.dev.yml: enough for four
 # of the API and the workers.
 REQUESTS = 30  # that use the database at the same time. The others wait for their turn
-KEPT, MOST = 10, REQUESTS + 5  # connections. The five are for what opens a session of its own
+# Connections. The ten are for the assistant in the background, and what opens a session of its own
+KEPT, MOST = 10, REQUESTS + 10
 _POOL = {"pool_size": KEPT, "max_overflow": MOST - KEPT}
 
 

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Group as PanelGroup, Panel, Separator } from 'react-resizable-panels'
-import { api } from '../../api/client'
+import { ApiError, api } from '../../api/client'
 import type { Analysis, AnalysisRow, Cause, CodeVersion, Group, Measurement, Offer } from '../../api/types'
 import { Icon, type IconName, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useAi, useAiState, useAiWhere } from '../analysis/ai'
@@ -255,7 +255,8 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
       list.current?.closest('.assistant-answer')?.scrollIntoView({ block: 'start' })
     }
   }, [running, count])
-  if (error) return <div className="assistant-answer" data-answer={id}><Notice tone="error">{error.message}</Notice></div>
+  // Without a connection for a moment, what is there stays.
+  if (error && (!x || (error instanceof ApiError && error.status >= 400 && error.status < 500))) return <div className="assistant-answer" data-answer={id}><Notice tone="error">{error.message}</Notice></div>
   if (!x) return <div className="assistant-answer" data-answer={id}><Spinner label="Loading" /></div>
   const toggle = (step: string, on: boolean) => setOpen((now) => { const next = new Set(now); if (on) next.add(step); else next.delete(step); return next })
   /** The step that a cause relies on */
@@ -266,6 +267,7 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
     }}>{step}</button>
   ))
   const waiting = x.steps.at(-1)?.state === 'waiting'
+  const trouble = problem ?? error?.message
   const failed = stop.error ?? goOn.error ?? remove.error
   return (
     <div className="assistant-answer" data-answer={id}>
@@ -286,14 +288,16 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
       </>}
       {failed && <Notice tone="error">{failed.message}</Notice>}
       {x.state === 'failed' && <Notice tone="error">{x.error}</Notice>}
-      {running && problem && <Notice tone="warning">{problem} It is tried again.</Notice>}
+      {running && trouble && <Notice tone="warning">{trouble} It is tried again.</Notice>}
       {!whole ? <p className="answer-short"><span className="lines">{x.result?.summary ?? 'No answer.'}</span> <button type="button" className="link" onClick={unfold}>Show the whole answer</button></p> : <div className={`answer-body ${x.result ? '' : 'alone'}`}>
         {x.result && <Report x={x} place={place} evidence={evidence} know={know} read={x.code?.hidden ? null : read} />}
         <section className="answer-steps" aria-label="What the assistant did">
           <h4>What the assistant did</h4>
           <div ref={list}>
             {x.steps.map((s) => <Step key={s.id} step={s} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={know} code={x.code} read={x.code?.hidden ? null : read} />)}
-            {running && <div className="next-step"><AiWaiting timed={false}>{!x.mine ? `${x.by} has asked this, and it is not finished` : waiting ? 'Reading the recording' : x.steps.length >= x.most_steps ? 'Writing the report' : 'The AI thinks about the next step'}</AiWaiting></div>}
+            {x.paused && !x.mine && <p className="muted">Paused. It goes on when {x.by} opens this recording.</p>}
+            {running && (x.mine || !x.paused) && <div className="next-step"><AiWaiting timed={false}>{waiting ? 'Reading the recording' : x.steps.length >= x.most_steps ? 'Writing the report' : 'The AI thinks about the next step'}</AiWaiting></div>}
+            {running && x.mine && <p className="muted small">{x.background ? 'You can close Meadas meanwhile. The answer will be here.' : 'Leave this recording open until the answer is there. When you close it, the assistant waits for you.'}</p>}
             {!running && !x.steps.length && <p className="muted">Nothing yet.</p>}
           </div>
         </section>

@@ -140,6 +140,12 @@ def remove(s: Session, cookie: str) -> None:
     s.execute(delete(AiToken).where(AiToken.session_hash == auth.hash_of(cookie)))
 
 
+def is_chosen(s: Session, cookie: str) -> bool:
+    """Whether the questions of this browser use the own token, also when it does not work"""
+    x = _find(s, cookie)
+    return x is not None and x.used
+
+
 def in_use(cookie: str) -> Own | None:
     """In an own session, because it is only needed for a moment before a long question."""
     with session_scope() as s:
