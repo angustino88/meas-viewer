@@ -110,6 +110,10 @@ class Settings(BaseSettings):
     # That one person can use in a day with the key of the server. 0: no limit
     ai_day_tokens: int = Field(default=0, ge=0)
 
+    # Questions to the assistant that each process of the API works on at once, also when nobody has
+    # the recording open. 0: only while the browser of the person who asked has it open
+    ai_background: int = Field(default=4, ge=0, le=8)
+
     # Whether the assistant may read source code and send parts of it to the AI: "off", "server"
     # only with the key of the server, or "all" also with the own token of a person.
     ai_source_code: Literal["off", "server", "all"] = "off"

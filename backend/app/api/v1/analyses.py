@@ -1,5 +1,6 @@
-"""Questions to the assistant about a recording. The browser asks for each step, see
-services/agent.py. The proxy in front waits longer for addresses with /ai/."""
+"""Questions to the assistant about a recording. The server works on them, see
+services/agent_runs.py, or the browser asks for each step. The proxy in front waits longer for
+addresses with /ai/."""
 
 from fastapi import APIRouter, Response
 
@@ -21,7 +22,7 @@ from app.api.schemas import (
     SettledIn,
 )
 from app.domain.models import Analysis, Measurement, User
-from app.services import agent, kept_analyses, open_questions, roles, source_code
+from app.services import agent, agent_runs, kept_analyses, open_questions, roles, source_code
 from app.services.workspaces import Access
 
 router = APIRouter(prefix="/measurements/{measurement_id}/ai/analyses", tags=["ai"])
@@ -35,6 +36,8 @@ def _row(a: Analysis, user: User) -> dict:
         "thread": agent.thread_of(a),
         "begins": a.context.get("begins", ""),
         "state": a.state,
+        "background": agent.in_background(a),
+        "paused": agent.paused(a),
         "by": a.user.display_name,
         "mine": a.user_id == user.id,
         "created_at": a.created_at,
@@ -78,15 +81,17 @@ def list_analyses(measurement_id: str, s: Db, user: CurrentUser) -> list[Analysi
 
 @router.post("", status_code=201, dependencies=[FOR_MEMBERS])
 def ask(measurement_id: str, body: AnalysisIn, s: Db, user: CurrentUser) -> AnalysisOut:
-    """Only keeps the question. The work begins with the first `next`."""
+    """Keeps the question, and begins to work on it. With an own token, the first `next` does."""
     m = ready_measurement(s, measurement_id, user)
     after = agent.find(s, user, m, body.after) if body.after else None
     a = agent.start(
         s, user, m, body.question, body.where, body.tags, body.signals, body.start_ns, body.end_ns,
         [x for x in (body.code, *body.more_code) if x],
         agent.beside(s, user, m, [x.model_dump() for x in body.beside]), after,
+        agent_runs.possible(s, user),
     )  # fmt: skip
     s.commit()
+    agent_runs.begin(a)
     return AnalysisOut(**_whole(s, m, a, user))
 
 
@@ -100,7 +105,8 @@ def read(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> Ana
 def go_on(
     measurement_id: str, analysis_id: str, s: Db, user: CurrentUser, storage: Storage
 ) -> AnalysisNext:
-    """The next step. It takes as long as the AI thinks."""
+    """The next step, for a question that the server does not work on by itself. It takes as long as
+    the AI thinks."""
     m = ready_measurement(s, measurement_id, user)
     wait = agent.advance(s, user, m, agent.find(s, user, m, analysis_id, own=True), storage)
     a = agent.find(s, user, m, analysis_id)
@@ -120,8 +126,9 @@ def stop(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> Ana
 def resume(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> AnalysisOut:
     m = ready_measurement(s, measurement_id, user)
     a = agent.find(s, user, m, analysis_id, own=True)
-    agent.resume(s, user, m, a)
+    agent.resume(s, user, m, a, agent_runs.possible(s, user))
     s.commit()
+    agent_runs.begin(a)
     return AnalysisOut(**_whole(s, m, a, user))
 
 

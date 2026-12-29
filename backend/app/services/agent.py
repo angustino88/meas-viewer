@@ -4,10 +4,10 @@ In each step the AI chooses one action, a tool of agent_tools.py carries it out 
 and the AI gets the result as a text. At the end it writes a report, in which each cause names the
 steps that are its evidence.
 
-Nothing runs in the background. The browser asks for one step after the other, as it does for
-signals that are converted first, so a closed browser costs nothing, and the access is checked
-again with each step. What the AI says is never trusted: it can only read, what it proposes is
-checked here, and nothing of it happens until a person clicks it.
+The server does one step after the other, also when the browser is closed, see agent_runs.py. With
+an own token, the browser asks for each step instead. The access is checked again with each step.
+What the AI says is never trusted: it can only read, what it proposes is checked here, and nothing
+of it happens until a person clicks it.
 """
 
 import logging
@@ -79,6 +79,7 @@ SHORTENED = 600  # letters of an old result, when all together are too long
 OF_TALK = 5  # so much of the question is for earlier answers, and as much for their steps
 OF_ONE = 5  # one result can have this part of the question
 GIVE_UP = timedelta(minutes=10)  # so long a step waits for signals or a job
+PAUSED = timedelta(minutes=1)  # after so long without a step, no browser asks for the next one
 
 ACTIONS = {
     "search_knowledge": "Search the knowledge",
@@ -427,9 +428,11 @@ def start(
     code: list[str] | None = None,
     beside: list[Beside] | None = None,
     after: Analysis | None = None,
+    background: bool = False,
 ) -> Analysis:
     """`after`: goes on with the conversation of this question, with its settings. What the AI has
-    seen before is told to it again, so it may not see more than before."""
+    seen before is told to it again, so it may not see more than before. `background`: the caller
+    gives it to agent_runs.py after the commit. Else somebody has to call `advance`."""
     if not ai.available():
         raise ServiceError(404, "No AI is set up on this server.")
     if not (question := question.strip()):
@@ -452,6 +455,8 @@ def start(
         ]
     if code:
         context["code"] = source_code.for_question(s, user, code, m.workspace_id)
+    if background:
+        context["background"] = True
     a = Analysis(
         measurement_id=m.id,
         user_id=user.id,
@@ -609,22 +614,62 @@ def remove(s: Session, user: User, m: Measurement, analysis_id: str, whole: bool
     s.execute(delete(Analysis).where(Analysis.id.in_(ids)))
 
 
+def in_background(a: Analysis) -> bool:
+    """Whether the server works on it. Else the browser of the person who asked does."""
+    return bool(a.context.get("background")) and get_settings().ai_background > 0
+
+
+def paused(a: Analysis) -> bool:
+    """It is not finished, but goes on only when the person who asked opens the recording."""
+    if a.state != AnalysisState.RUNNING or in_background(a):
+        return False
+    now = utcnow()
+    return a.updated_at < now - PAUSED and (a.busy_until is None or a.busy_until < now)
+
+
+def working(s: Session, workspace_ids: Iterable[str]) -> dict[str, list[Analysis]]:
+    """The questions of each recording that are not finished, for the list of recordings"""
+    rows = s.scalars(
+        select(Analysis)
+        .join(Measurement, Measurement.id == Analysis.measurement_id)
+        .where(
+            Measurement.workspace_id.in_(workspace_ids),
+            Analysis.state == AnalysisState.RUNNING,
+            Analysis.test_id.is_(None),
+        )
+        .options(joinedload(Analysis.user))
+        .order_by(Analysis.created_at, Analysis.id)
+    )
+    found: dict[str, list[Analysis]] = {}
+    for a in rows:
+        found.setdefault(a.measurement_id, []).append(a)
+    return found
+
+
+def step_now(a: Analysis) -> int:
+    """The number of the step that it does or thinks about. The report is no step."""
+    done = len(a.steps) - bool(a.steps and a.steps[-1]["state"] == "waiting")
+    return min(done + 1, most_steps(a))
+
+
 def stop(s: Session, a: Analysis) -> None:
     if a.state == AnalysisState.RUNNING:
         a.state = AnalysisState.STOPPED
 
 
-def resume(s: Session, user: User, m: Measurement, a: Analysis) -> None:
-    """Only the last question of a conversation: the ones after it do not know of more steps."""
+def resume(s: Session, user: User, m: Measurement, a: Analysis, background: bool = False) -> None:
+    """Only the last question of a conversation: the ones after it do not know of more steps.
+    `background`: as for `start`, because the person can use another token now."""
     if a.test_id is None and _talk(s, user, m, thread_of(a))[-1].id != a.id:
         raise ServiceError(409, "The conversation has gone on. Ask again at its end.")
+    a.context = {**a.context, "background": background, "lost": 0}
     go_on(s, a)
 
 
 def go_on(s: Session, a: Analysis) -> None:
     """After it was stopped, or after the AI could not be reached"""
     if a.state in (AnalysisState.STOPPED, AnalysisState.FAILED):
-        a.state, a.error = AnalysisState.RUNNING, None
+        a.state, a.error, a.updated_at = AnalysisState.RUNNING, None, utcnow()
 
 
 # ---------------------------------------------------------------- one step
@@ -656,19 +701,22 @@ def advance(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalS
         s.rollback()
         if e.status == 503:  # too many questions of others
             return True
-        _save(s, analysis_id, state=AnalysisState.FAILED, error=e.message)
+        fail(s, analysis_id, e.message)
         return False
     except Exception:
         log.exception("A step of analysis %s failed", analysis_id)
         s.rollback()
-        problem = "Something went wrong in this step. Try it again."
-        _save(s, analysis_id, state=AnalysisState.FAILED, error=problem)
+        fail(s, analysis_id, "Something went wrong in this step. Try it again.")
         return False
     finally:
         s.rollback()
         s.execute(update(Analysis).where(Analysis.id == analysis_id).values(busy_until=None))
         s.commit()
         s.expire_all()
+
+
+def fail(s: Session, analysis_id: str, why: str) -> None:
+    _save(s, analysis_id, state=AnalysisState.FAILED, error=why)
 
 
 def _save(s: Session, analysis_id: str, **values) -> None:

@@ -16,7 +16,7 @@ import { type Range, useWorkspace } from '../workspace/store'
 import { openWith } from '../workspace/session'
 import { draftOf } from './pattern'
 
-/** The assistant answers a question about a recording in steps. This page asks for each of them, so a closed recording costs nothing. */
+/** The assistant answers a question about a recording in steps. The server does them by itself, and this page looks how far it is. With an own token, this page asks for each step. */
 const listKey = (measurementId: string) => ['analyses', measurementId]
 const oneKey = (measurementId: string, id: string) => ['analysis', measurementId, id]
 
@@ -45,18 +45,24 @@ export function setAssistantTags(workspace: string, tags: string[]) {
   saveSetting('assistant-tags', next)
 }
 
-/** Those of others go on in their browsers. */
-const ofOthers = (x?: AnalysisRow) => x?.state === 'running' && !x.mine
+/** My own questions with an own token go on here. All others go on elsewhere, so this page looks for news. */
+export const isElsewhere = (x?: AnalysisRow) => x?.state === 'running' && (x.background || !x.mine)
 export const useAnalyses = (measurementId: string) => useQuery({
   queryKey: listKey(measurementId), queryFn: () => api.analyses(measurementId), staleTime: 0,
-  refetchInterval: (q) => (q.state.data?.some(ofOthers) ? 5000 : false),
+  refetchInterval: (q) => (q.state.data?.some(isElsewhere) ? 5000 : 15_000), // others can ask something at any time
 })
 export const useAnalysis = (measurementId: string, id: string) => useQuery({
-  queryKey: oneKey(measurementId, id), queryFn: () => api.analysis(measurementId, id), staleTime: 0,
-  refetchInterval: (q) => (ofOthers(q.state.data) ? 3000 : false),
+  queryKey: oneKey(measurementId, id), staleTime: 0,
+  queryFn: async () => {
+    const now = await api.analysis(measurementId, id)
+    // The list looks less often, and it says when the next question can be asked.
+    queryClient.setQueryData<AnalysisRow[]>(listKey(measurementId), (rows) => rows?.map((x) => (x.id === id ? rowOf(now) : x)))
+    return now
+  },
+  refetchInterval: (q) => (isElsewhere(q.state.data) ? 2000 : false),
 })
 
-const rowOf = ({ id, question, thread, begins, state, by, mine, created_at, outcome }: Analysis): AnalysisRow => ({ id, question, thread, begins, state, by, mine, created_at, outcome })
+const rowOf = ({ id, question, thread, begins, state, background, paused, by, mine, created_at, outcome }: Analysis): AnalysisRow => ({ id, question, thread, begins, state, background, paused, by, mine, created_at, outcome })
 /** Takes over what the server says about one of them, and into the list. */
 export function keep(measurementId: string, now: Analysis) {
   queryClient.setQueryData(oneKey(measurementId, now.id), now)
@@ -71,6 +77,7 @@ export function conversations(rows: AnalysisRow[]): AnalysisRow[][] {
 /** What to say about a conversation as a whole: that it works, that a cause is confirmed, or that somebody still has to say it. */
 export function stateOf(all: AnalysisRow[]): string {
   const last = all.at(-1)!
+  if (last.paused) return 'Paused'
   if (last.state !== 'done') return STATES[last.state]
   const outcome = (['confirmed', 'open'] as const).find((o) => all.some((x) => x.outcome === o))
   return outcome ? OUTCOMES[outcome] : ''
@@ -93,9 +100,9 @@ export async function forget(measurementId: string, x: AnalysisRow, whole = fals
 const SOON = 1500 // ms, while signals are read or the AI is busy
 const LATER = 10_000 // after an error of the connection
 
-/** Goes on with my running analysis for as long as the recording is open, also when another panel is shown. */
+/** Goes on with my running analysis that the server cannot do alone, for as long as the recording is open, also when another panel is shown. */
 export function useAssistantSteps(measurementId: string, enabled: boolean) {
-  const running = useAnalyses(measurementId).data?.find((x) => x.mine && x.state === 'running')?.id
+  const running = useAnalyses(measurementId).data?.find((x) => x.state === 'running' && !isElsewhere(x))?.id
   useEffect(() => {
     if (!running || !enabled) return
     let ended = false

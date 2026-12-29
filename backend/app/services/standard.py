@@ -4,8 +4,9 @@ A test asks the assistant all of them, one after the other, and the AI says for 
 answer has the confirmed one in it. So people see whether other documents, another model or a new
 version of this tool make the answers better or worse.
 
-As with all questions, the browser asks for each step. In a test, the assistant does not get what
-would tell the answer: cases from the same recording, its bookmarks, and causes that were ruled out.
+The browser asks for each step, also with the token of the server. In a test, the assistant does not
+get what would tell the answer: cases from the same recording, its bookmarks, and causes that were
+ruled out.
 """
 
 import logging

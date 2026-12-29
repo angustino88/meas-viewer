@@ -32,6 +32,7 @@ export interface Measurement {
   expires_at: string | null
   live: string[] // names of the people who look at it together now. Only in the list of recordings
   unconfirmed: number // answers of the assistant that nobody has confirmed. Only in the list, for people who can edit
+  working: { id: string; question: string; by: string; step: number; most_steps: number; paused: boolean }[] // questions that the assistant works on. Only in the list
 }
 
 /** A place in the graph, said by what is there, because every window has other sizes. */
@@ -598,12 +599,13 @@ export interface StandardTestRow { id: string; by: string; mine: boolean; note: 
 export interface StandardAnswer { id: string; measurement_id: string; filename: string; question: string; expected: string; verdict: Verdict | null; why: string; by: string | null; before: Verdict | null; result: AnalysisResult | null }
 export interface StandardTest extends StandardTestRow { answers: StandardAnswer[]; problem: string | null }
 
-/** A question to the assistant about a recording. The browser asks for each step. */
+/** A question to the assistant about a recording. The server works on it, or the browser asks for each step. */
 export type AnalysisState = 'running' | 'done' | 'stopped' | 'failed'
 /** What people have said about the causes of an answer. settled: there is nothing to confirm */
 export type Outcome = 'open' | 'confirmed' | 'wrong' | 'settled'
 /** `thread`: of its conversation, the ID of the first question. `begins`: the first question, if it is not this one */
-export interface AnalysisRow { id: string; question: string; thread: string; begins: string; state: AnalysisState; by: string; mine: boolean; created_at: string; outcome: Outcome | null }
+/** `background`: the server works on it. Else the browser of who asked has to ask for each step, and it is `paused` while none does. */
+export interface AnalysisRow { id: string; question: string; thread: string; begins: string; state: AnalysisState; background: boolean; paused: boolean; by: string; mine: boolean; created_at: string; outcome: Outcome | null }
 export interface AnalysisStep {
   id: string // E1, as the evidence of the causes calls it
   title: string

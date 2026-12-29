@@ -21,9 +21,11 @@ from app.api.schemas import (
     GroupOut,
     MeasurementOut,
     MeasurementPatch,
+    WorkingOut,
 )
 from app.core.config import get_settings
 from app.domain.models import (
+    Analysis,
     ChannelGroup,
     Job,
     JobState,
@@ -34,6 +36,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.services import (
+    agent,
     auto_checks,
     cleanup,
     databases,
@@ -72,7 +75,22 @@ def list_measurements(s: Db, access: Listed) -> list[MeasurementOut]:
     )
     together = live.names(s)
     waiting = kept_analyses.unconfirmed(s, access.editable())
-    return [MeasurementOut.of(m, access, together, waiting) for m in rows]
+    working = {
+        i: [_working(a) for a in asked]
+        for i, asked in agent.working(s, access.workspaces()).items()
+    }
+    return [MeasurementOut.of(m, access, together, waiting, working) for m in rows]
+
+
+def _working(a: Analysis) -> WorkingOut:
+    return WorkingOut(
+        id=a.id,
+        question=a.question,
+        by=a.user.display_name,
+        step=agent.step_now(a),
+        most_steps=agent.most_steps(a),
+        paused=agent.paused(a),
+    )
 
 
 @router.get("/measurements/{measurement_id}")

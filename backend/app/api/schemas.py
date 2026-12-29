@@ -97,6 +97,17 @@ class VideoState(BaseModel):
     waiting: list[ComingVideo]  # in the workspace, without a recording of the same name
 
 
+class WorkingOut(BaseModel):
+    """A question that the assistant works on"""
+
+    id: str
+    question: str
+    by: str
+    step: int
+    most_steps: int
+    paused: bool
+
+
 class MeasurementOut(BaseModel):
     id: str
     filename: str
@@ -128,6 +139,7 @@ class MeasurementOut(BaseModel):
     live: list[str] = []  # names of the people in a session, only in the list of recordings
     # Answers of the assistant that nobody has confirmed. Only in the list, for who can edit
     unconfirmed: int = 0
+    working: list[WorkingOut] = []  # only in the list, for who can open the workspace
 
     @classmethod
     def of(
@@ -136,6 +148,7 @@ class MeasurementOut(BaseModel):
         access: Access,
         live: dict[str, list[str]] | None = None,
         unconfirmed: dict[str, int] | None = None,
+        working: dict[str, list[WorkingOut]] | None = None,
     ) -> MeasurementOut:
         fields = {name: getattr(m, name) for name in cls.model_fields if hasattr(m, name)}
         start = None if m.start_time_ns is None else str(m.start_time_ns)
@@ -156,6 +169,7 @@ class MeasurementOut(BaseModel):
                 "video": m.video and VideoOut.model_validate(m.video, from_attributes=True),
                 "live": (live or {}).get(m.id, []),
                 "unconfirmed": (unconfirmed or {}).get(m.id, 0),
+                "working": (working or {}).get(m.id, []),
             }
         )
 
@@ -1411,6 +1425,8 @@ class AnalysisRow(BaseModel):
     thread: str = ""  # of its conversation: the ID of the first question
     begins: str = ""  # the first question, if it is not this one
     state: AnalysisState
+    background: bool = False  # the server works on it. False: the browser of who asked has to
+    paused: bool = False  # it is running, but no browser asks for the next step
     by: str
     mine: bool
     created_at: datetime

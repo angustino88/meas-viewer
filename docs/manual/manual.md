@@ -1564,6 +1564,8 @@ Meadas provides a token for the AI, the **Token of the server**, so you do not n
 
 From then on, all your questions use it: the assistant, and everywhere where you click **Ask the AI**. Questions of others never do. To go back, choose **Token of the server**. **Delete my token** removes yours at once.
 
+With your own token, the assistant only works while you have the recording open, see [Ask a question](#assistant-ask).
+
 When your token does not work any more, for example because its limit is reached, Meadas tells you, and does not use the token of the server by itself.
 
 ::: note
@@ -1603,7 +1605,11 @@ Ask a question about a recording, such as “Why does the front left wheel lock?
 
 ![A new question](assistant-ask.png)
 
-You see each step as it happens. This can take some minutes, and you can go on working. Leave the tab with the recording open: when you close it, the assistant waits until you open the recording again. **Stop** ends the work, and **Continue** goes on.
+You see each step as it happens. This can take some minutes, and you can go on working. You can also close the recording or the browser: the assistant goes on, and the answer is there when you open the recording again. **Stop** ends the work, and **Continue** goes on.
+
+::: note
+With [your own token](#ai-token), leave the recording open. Only your browser can open this token, so the assistant waits when you close the recording. It goes on when you open it again.
+:::
 
 All questions about this recording are in the list on the left. When a long question does not fit, drag the line between the list and the question to make the list wider, or hold the mouse on the question to read all of it.
 
@@ -1614,6 +1620,17 @@ The assistant finds signals by their names and comments. When the names say litt
 :::
 
 With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your vehicle and its version. The assistant then only uses knowledge that has all of them, and what has no tag at all. This choice stays for your next questions in this workspace. You only see it if the knowledge has tags.
+
+## See how far it is {#assistant-progress}
+
+The list of files shows where the assistant works, for everybody in the workspace. Administrators see it in every workspace that they open.
+
+![The assistant works on one recording, and waits in another one](assistant-working.png)
+
+- **Assistant: step 4, Bob Example** means that Bob has asked, and that the assistant is at its fourth step. Click it to open the recording with this question and its steps. Hold the mouse on it to read the question.
+- **Assistant: paused** means that this person uses an own token, and has closed the recording. It goes on when this person opens it again.
+
+Everybody in the workspace can read the steps and the answer. Only the person who asked can click **Stop** and **Continue**.
 
 ## Ask more {#assistant-talk}
 
@@ -2267,7 +2284,7 @@ You can also choose the role of each person in the list **People and roles**, wi
 
 - **Visitor:** has less storage and only one workspace, and cannot share, keep recordings or ask the AI. Nothing is deleted when you make a member a visitor again. What this person has shared stays shared: open the workspace with **Manage** to end that.
 - **Member:** can use everything. An administrator who is made a member loses access to the workspaces of others.
-- **Administrator:** can also open, change and delete everything in all workspaces, and give roles. Give this role to few people. An administrator has 100 GB.
+- **Administrator:** can also open, change and delete everything in all workspaces, see [where the assistant works](#assistant-progress) there, and give roles. Give this role to few people. An administrator has 100 GB.
 
 **What the roles can do** shows all of this in a table. **Changes of roles** lists who has given which role to whom, and when. Search for a role, for example `visitor`, to see only these people.
 
@@ -2441,6 +2458,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **I do not see “Assistant”.**
 : It needs an AI that your administrator has connected, and you must be a [member](#membership). The [knowledge](#knowledge) works without it, under **Share** of the workspace.
+
+**Can I close the browser while the assistant works?**
+: Yes. The answer is in the recording when you come back. Only with [your own token](#ai-token) you have to leave the recording open.
 
 **My recording was deleted. Where is the answer of the assistant?**
 : Open **Knowledge** under **Share** of the workspace, and click **Archive**. When you have deleted the recording yourself, the answer comes there after 7 days. Until then, bring the recording back with **Recently deleted**.
