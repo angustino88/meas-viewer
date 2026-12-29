@@ -36,7 +36,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing import passages
-from app.services import auto_checks, kept_analyses
+from app.services import auto_checks, evidence, kept_analyses
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
 from app.storage.local import LocalStorage, get_storage
@@ -128,7 +128,10 @@ def _put(s: Session, x: Knowledge, pieces: Iterable[Piece]) -> None:
 
 def _index(s: Session, x: Knowledge, found: Iterable[passages.Passage | KnowledgePart]) -> None:
     # The title counts for each passage: it is often the only place with the name of a part.
-    x.lengths, words = passages.counted([f"{x.title} {p.heading} {p.text}" for p in found])
+    texts = [f"{x.title} {p.heading} {p.text}" for p in found]
+    if texts:  # who only knows the name of a signal finds the cases that it has proved
+        texts[0] = f"{texts[0]} {evidence.words(x.evidence)}"
+    x.lengths, words = passages.counted(texts)
     s.execute(delete(KnowledgeWord).where(KnowledgeWord.knowledge_id == x.id))
     rows = [{"word": w, "knowledge_id": x.id, "found": at} for w, at in words.items()]
     if rows:
@@ -329,11 +332,15 @@ def save(
     outdated: bool = False,
     pattern: dict | None = None,
     start_here: bool = False,
+    proof: dict | None = None,
 ) -> Knowledge:
     """A case, a rule or a term: a new one, or `x` with other texts. `recording`: where the case was
-    found, which only people see. `pattern`: the search that finds a case in new recordings."""
+    found, which only people see. `pattern`: the search that finds a case in new recordings.
+    `proof`: the steps that have proved a case, see services/evidence.py."""
     if pattern and kind != KnowledgeKind.CASE:
         raise ServiceError(400, "Only a case can have a pattern.")
+    if proof and kind != KnowledgeKind.CASE:
+        raise ServiceError(400, "Only a case can have steps that prove it.")
     before, was = x and _searched(x), x and x.pattern
     if pattern and not (x and x.pattern):
         have = select(func.count()).where(
@@ -344,7 +351,7 @@ def save(
                 409, f"{auto_checks.MOST_PATTERNS} cases have a pattern. Remove another one first."
             )
     title, texts = _typed(kind, title, given)
-    size = sum(map(len, texts.values()))
+    size = sum(map(len, texts.values())) + evidence.size(proof)
     if x is None:
         _check_count(s, workspace_id)
         _check_size(s, workspace_id, size)
@@ -358,7 +365,7 @@ def save(
     x.title, x.size, x.updated_at = title, size, utcnow()
     x.tags, x.outdated, x.start_here = clean_tags(tags), outdated, start_here
     x.details = texts | ({"recording": recording} if recording else {})
-    x.pattern = pattern
+    x.pattern, x.evidence = pattern, proof
     s.flush()
     write(s, x)
     if _searched(x) != before:
@@ -471,7 +478,6 @@ def search(
     wanted = list(dict.fromkeys(passages.words_of(text)))[:MOST_WORDS]
     if not workspace_id or not wanted:
         return []
-    chosen = {x.casefold() for x in tags}
     rows = s.execute(
         select(Knowledge.id, Knowledge.tags, Knowledge.outdated, Knowledge.lengths)
         .where(Knowledge.workspace_id == workspace_id, Knowledge.state == KnowledgeState.READY)
@@ -480,14 +486,13 @@ def search(
     entries = [
         x
         for x in rows
-        if (chosen <= {t.casefold() for t in x.tags} or (for_ai and not x.tags))
-        and not (for_ai and x.outdated)
+        if (fits(x.tags, tags) or (for_ai and not x.tags)) and not (for_ai and x.outdated)
     ]
     if without:
         details = select(Knowledge.id, Knowledge.details).where(
             Knowledge.workspace_id == workspace_id, Knowledge.kind == KnowledgeKind.CASE
         )
-        own = {i for i, x in s.execute(details) if (x.get("recording") or {}).get("id") == without}
+        own = {i for i, x in s.execute(details) if _found_in(x) == without}
         entries = [x for x in entries if x.id not in own]
     place = {x.id: i for i, x in enumerate(entries)}
     found: dict[str, list[tuple[int, bytes]]] = {w: [] for w in wanted}
@@ -511,3 +516,40 @@ def search(
         if len(hits) == most:
             break
     return hits
+
+
+def fits(has: Iterable[str], wanted: Iterable[str]) -> bool:
+    """Whether an entry with these tags has all that are wanted"""
+    return {x.casefold() for x in wanted} <= {x.casefold() for x in has}
+
+
+def _found_in(details: dict) -> str | None:
+    return (details.get("recording") or {}).get("id")
+
+
+def case_called(
+    s: Session, workspace_id: str, title: str, tags: Collection[str], without: str | None
+) -> Knowledge | None:
+    """For the AI: the solved case with this title, or else the one that a search finds first. It
+    gets none that `search` would not give it."""
+    wanted = " ".join(title.split()).strip(" “”\"'").casefold()
+    if not wanted:
+        return None
+    rows = s.scalars(
+        select(Knowledge)
+        .where(
+            Knowledge.workspace_id == workspace_id,
+            Knowledge.kind == KnowledgeKind.CASE,
+            Knowledge.outdated.is_(False),
+        )
+        .order_by(Knowledge.updated_at.desc(), Knowledge.id)
+    )
+    for x in rows:
+        if (
+            x.title.casefold() == wanted
+            and (fits(x.tags, tags) or not x.tags)
+            and not (without and _found_in(x.details) == without)
+        ):
+            return x
+    found = search(s, workspace_id, title, 20, tags, True, without)
+    return next((x.entry for x in found if x.entry.kind == KnowledgeKind.CASE), None)

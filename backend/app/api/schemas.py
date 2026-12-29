@@ -1115,9 +1115,88 @@ class KnowledgeIn(BaseModel):
     analysis_id: str | None = None  # the question to the assistant that it answers
     # Which cause of its answer it was. None: another one
     cause_number: int | None = Field(default=None, ge=0)
+    # Of a case: the steps of this answer that prove it, such as E4. When a case is changed: those
+    # that stay. None: those that the cause names, or all that the case has
+    evidence: list[Annotated[str, Field(max_length=8)]] | None = Field(default=None, max_length=50)
     tags: KnowledgeTags = []
     outdated: bool = False
     start_here: bool = False
+
+
+class EvidenceStep(BaseModel):
+    id: str  # that it had in the conversation, such as E4
+    title: str
+    detail: str
+    text: str
+    signals: list[str]  # by their names
+
+
+class EvidenceSignal(BaseModel):
+    name: str
+    unit: str | None
+    group: str
+    source: str
+    origin: str | None
+
+
+class EvidencePlace(BaseModel):
+    path: str
+    line: int
+    function: str
+
+
+class EvidenceCode(BaseModel):
+    project: str
+    version: str
+
+
+class EvidenceOut(BaseModel):
+    """What has proved a case, see services/evidence.py"""
+
+    steps: list[EvidenceStep]
+    signals: list[EvidenceSignal]
+    places: list[EvidencePlace]  # in the source code, without its lines
+    code: list[EvidenceCode]
+
+
+class DraftIn(BaseModel):
+    """For the AI, that reads the conversation of an answer and proposes what to write"""
+
+    cause_number: int | None = Field(default=None, ge=0)  # that was right. None: another one
+    case: bool = True  # else only rules and terms
+    # What the person has already written. It counts more than the conversation
+    title: str = Field(default="", max_length=200)
+    symptom: Paragraphs = ""
+    cause: Paragraphs = ""
+    proof: Paragraphs = ""
+    not_it: Paragraphs = ""
+    fix: Paragraphs = ""
+    lesson: Paragraphs = ""
+
+
+class DraftCase(BaseModel):
+    title: str
+    symptom: str
+    cause: str
+    proof: str
+    not_it: str
+    fix: str
+    lesson: str
+    evidence: list[str]  # steps, such as E4
+
+
+class DraftEntry(BaseModel):
+    kind: Literal[KnowledgeKind.RULE, KnowledgeKind.TERM]
+    title: str
+    text: str
+    evidence: list[str]
+
+
+class DraftOut(BaseModel):
+    """Nothing of it is saved."""
+
+    case: DraftCase | None
+    more: list[DraftEntry]  # what is also useful for other recordings
 
 
 class KnowledgeAbout(BaseModel):
@@ -1202,6 +1281,7 @@ class KnowledgeText(KnowledgeOut):
     kept_analysis: str | None  # the answer of the assistant in the archive that a case is about
     sightings: list[Sighting]  # the newest ones
     seen_in: int  # all of them
+    evidence: EvidenceOut | None  # of a case
 
 
 class KnowledgeHit(PassageOut):

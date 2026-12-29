@@ -64,14 +64,19 @@ def confirm(
 ) -> KeptAnalysis | None:
     """There is a case for this answer now. `number`: which of its causes it was, None: another
     one. Returns the answer if it is in the archive."""
-    kept = s.get(KeptAnalysis, analysis_id)
-    x = kept if kept and kept.workspace_id == workspace_id else _here(s, workspace_id, analysis_id)
-    if x is None or x.result is None:
+    if (x := answer(s, workspace_id, analysis_id)) is None:
         return None
     x.outcome, x.case_id = Outcome.CONFIRMED, case_id
     x.cause = number if number is not None and number < len(x.result["causes"]) else None
     _settle_others(s, x)
-    return kept if x is kept else None
+    return x if isinstance(x, KeptAnalysis) else None
+
+
+def answer(s: Session, workspace_id: str, analysis_id: str) -> Analysis | KeptAnalysis | None:
+    """A finished one of this workspace, also when it is in the archive"""
+    kept = s.get(KeptAnalysis, analysis_id)
+    x = kept if kept and kept.workspace_id == workspace_id else _here(s, workspace_id, analysis_id)
+    return x if x and x.result is not None else None
 
 
 def _settle_others(s: Session, x: Analysis | KeptAnalysis) -> None:

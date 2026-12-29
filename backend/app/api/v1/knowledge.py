@@ -5,8 +5,19 @@ from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Query, UploadFile
 
-from app.api.deps import CurrentUser, Db, EditWorkspace, OpenWorkspace, Storage, ready_measurement
+from app.api.deps import (
+    CurrentUser,
+    Db,
+    EditWorkspace,
+    OpenWorkspace,
+    Storage,
+    needs,
+    ready_measurement,
+)
 from app.api.schemas import (
+    DraftIn,
+    DraftOut,
+    EvidenceOut,
     FrequentCase,
     KnowledgeAbout,
     KnowledgeAdded,
@@ -29,6 +40,7 @@ from app.api.schemas import (
 )
 from app.decoders.documents import EXTENSIONS
 from app.domain.models import (
+    Analysis,
     CheckState,
     KeptAnalysis,
     Knowledge,
@@ -38,10 +50,13 @@ from app.domain.models import (
 )
 from app.services import (
     auto_checks,
+    case_draft,
+    evidence,
     kept_analyses,
     knowledge,
     open_questions,
     overview,
+    roles,
     workspaces,
 )
 from app.services.cleanup import expires_at
@@ -68,6 +83,7 @@ def _whole(s: Db, x: Knowledge) -> dict:
     return {
         "recording_there": first in there,
         "kept_analysis": kept_analyses.of_case(s, x),
+        "evidence": evidence.of_case(s, x),
         "seen_in": len(seen),
         "sightings": [
             Sighting(
@@ -199,6 +215,7 @@ def _save(
     x = knowledge.save(
         s, workspace_id, user.id, KnowledgeKind(body.kind), body.title, texts, recording, x,
         body.tags, body.outdated, body.pattern and body.pattern.model_dump(), body.start_here,
+        _proof(s, workspace_id, body, x),
     )  # fmt: skip
     if body.analysis_id:
         open_questions.close(s, workspace_id, body.analysis_id)
@@ -209,9 +226,40 @@ def _save(
     return KnowledgeOut(**_out(x))
 
 
+def _proof(s: Db, workspace_id: str, body: KnowledgeIn, x: Knowledge | None) -> dict | None:
+    if body.kind != KnowledgeKind.CASE:
+        return None
+    if body.analysis_id and (a := kept_analyses.answer(s, workspace_id, body.analysis_id)):
+        return evidence.of_answer(s, a, body.cause_number, body.evidence)
+    if x is None:
+        return None
+    has = evidence.of_case(s, x)
+    return has if body.evidence is None else evidence.only(has, body.evidence)
+
+
 @router.post("", status_code=201)
 def add(body: KnowledgeIn, s: Db, w: EditWorkspace, user: CurrentUser) -> KnowledgeOut:
     return _save(s, user, w.id, body)
+
+
+def _answer(s: Db, workspace_id: str, analysis_id: str) -> Analysis | KeptAnalysis:
+    if x := kept_analyses.answer(s, workspace_id, analysis_id):
+        return x
+    raise HTTPException(404, "This analysis does not exist or was deleted.")
+
+
+@router.get("/answers/{analysis_id}/steps")
+def list_steps(analysis_id: str, s: Db, w: EditWorkspace) -> EvidenceOut:
+    """All steps of the conversation of an answer, to choose those that prove a case. Also when its
+    recording was deleted."""
+    return EvidenceOut(**evidence.offered(s, _answer(s, w.id, analysis_id)))
+
+
+# The proxy in front waits longer for this one, because the AI has to read a lot.
+@router.post("/answers/{analysis_id}/draft", dependencies=[needs(roles.Feature.AI)])
+def draft(analysis_id: str, body: DraftIn, s: Db, w: EditWorkspace, user: CurrentUser) -> DraftOut:
+    x, given = _answer(s, w.id, analysis_id), body.model_dump(exclude={"cause_number", "case"})
+    return DraftOut(**case_draft.write(s, user, x, w.id, body.cause_number, given, body.case))
 
 
 @router.get("/found/{measurement_id}")

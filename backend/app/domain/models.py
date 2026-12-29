@@ -1056,6 +1056,9 @@ class Knowledge(Base):
     start_here: Mapped[bool] = mapped_column(default=False)
     # Of a case: the event search that finds it in new recordings, see services/auto_checks.py
     pattern: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    # Of a case: the steps of the assistant that have proved it, with their signals, see
+    # services/evidence.py. None: it was written before they were kept, or without the assistant
+    evidence: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     state: Mapped[str] = mapped_column(String(8), default=KnowledgeState.READY)
     error: Mapped[str | None] = mapped_column(Text)
     tries: Mapped[int] = mapped_column(Integer, default=0)

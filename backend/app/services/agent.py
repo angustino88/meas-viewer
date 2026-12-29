@@ -12,7 +12,7 @@ of it happens until a person clicks it.
 
 import logging
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Annotated, Any
@@ -30,6 +30,7 @@ from app.domain.models import (
     ChannelGroup,
     CheckResult,
     FrameIdSummary,
+    KeptAnalysis,
     KnowledgeKind,
     Measurement,
     Signal,
@@ -83,12 +84,16 @@ PAUSED = timedelta(minutes=1)  # after so long without a step, no browser asks f
 
 ACTIONS = {
     "search_knowledge": "Search the knowledge",
+    "read_case": "Read a solved case",
     "find_signals": "Find signals",
     "statistics": "Statistics",
     "state_changes": "Changes of states",
     "what_changed": "What changed",
+    "what_goes_with": "What goes with it",
     "find_events": "Search events",
     "other_recordings": "Search other recordings",
+    "usual_values": "Usual values",
+    "frequencies": "Frequencies",
     "compare_files": "Compare the files",
     "bus_findings": "Bus health",
     "trouble_codes": "Trouble codes",
@@ -103,6 +108,7 @@ ACTIONS = {
 }
 _OF_CODE = source_code.STEPS
 _OF_FILES = ("compare_files",)  # only when several files are in the window
+_OF_A_TIME = ("statistics", "state_changes", "what_changed", "what_goes_with", "frequencies")
 AREAS = ("software", "calibration", "vehicle", "bus", "design")  # where a cause is
 
 
@@ -112,13 +118,13 @@ def _maybe(value: object) -> float | None:
     return float(found[0]) if found else None
 
 
-def _list(value: object) -> object:
+def as_list(value: object) -> object:
     return [] if value is None else value
 
 
 Seconds = Annotated[float | None, BeforeValidator(_maybe)]
-Texts = Annotated[list[Text], BeforeValidator(_list)]
-Conditions = Annotated[list[Condition], BeforeValidator(_list)]
+Texts = Annotated[list[Text], BeforeValidator(as_list)]
+Conditions = Annotated[list[Condition], BeforeValidator(as_list)]
 Match = Annotated[str, BeforeValidator(lambda x: "any" if x == "any" else "all"),
                   Field(json_schema_extra={"enum": ["all", "any"]})]  # fmt: skip
 
@@ -141,7 +147,7 @@ class _Action(ai.Answer):
     end_s: Seconds = None
 
 
-Checks = Annotated[list[CodeCheck], BeforeValidator(_list)]
+Checks = Annotated[list[CodeCheck], BeforeValidator(as_list)]
 
 
 class _CodeAction(_Action):
@@ -191,9 +197,9 @@ class _Offer(ai.Answer):
 
 class _Report(ai.Answer):
     summary: Text
-    causes: Annotated[list[_Cause], BeforeValidator(_list)] = []
-    advice: Annotated[list[_Advice], BeforeValidator(_list)] = []
-    offers: Annotated[list[_Offer], BeforeValidator(_list)] = []
+    causes: Annotated[list[_Cause], BeforeValidator(as_list)] = []
+    advice: Annotated[list[_Advice], BeforeValidator(as_list)] = []
+    offers: Annotated[list[_Offer], BeforeValidator(as_list)] = []
     open: Texts = []
 
 
@@ -203,7 +209,7 @@ class _CodeCause(_Cause):
 
 
 class _CodeReport(_Report):
-    causes: Annotated[list[_CodeCause], BeforeValidator(_list)] = []
+    causes: Annotated[list[_CodeCause], BeforeValidator(as_list)] = []
     logic: Text = ""
 
 
@@ -219,6 +225,9 @@ Actions, and the fields that they use:
 - search_knowledge: `text` with the words to look for. Finds passages in the documents, confirmed \
 cases, rules and terms of the team. Names of parts, symptoms and codes of errors work best. Tags \
 in brackets after a title say what it is for, such as a project, a vehicle or a version.
+- read_case: `text` with the title of a solved case that search_knowledge has found, or that is \
+named below. Gives all of it, with the signals and the steps that have proved it, and says which \
+of these signals this recording has.
 - find_signals: `text` with words that the names, messages or comments of the wanted signals could \
 contain, also abbreviations and other languages, such as "brake brems pressure druck". One \
 topic at a time. The signals get short names such as S1, which the other actions need.
@@ -238,8 +247,17 @@ whether all or any of them must be true, \
 and `least_s` for how long. With `signals`, it also tells the values of these during each event.
 - other_recordings: the same `conditions`, `match` and `least_s` in the newest other recordings of \
 the team, to see whether something is new or always there.
+- what_goes_with: the same `conditions`, `match` and `least_s`, or `start_s` and `end_s` of one \
+time. Compares all signals during it with the rest of the recording, and lists those that are \
+clearly different, also the ones that you did not think of, and whether each begins before or \
+after it. In a recording with very many signals, `text` says which ones to compare.
+- usual_values: `signals`. The range of each in the newest other recordings of the team, to see \
+whether the values here are normal.
+- frequencies: `signals`, and `start_s` and `end_s` for a part. Whether something vibrates or \
+swings, how fast and how strong.
 - bus_findings: missing frames, wrong counters and checksums, invalid values and error frames.
-- trouble_codes: the DTCs that a tester has read during the recording.
+- trouble_codes: the DTCs that a tester has read during the recording, and whether each fault is \
+there now or only stored.
 In statistics, state_changes and conditions, a formula can stand for a signal, such as "S2 - S1", \
 "abs(S3)", "derivative(S1)" or "true_for(S4 == 1)". Formulas know + - * / **, comparisons, and, \
 or, not, and {FUNCTION_NAMES}. In them, a state is its number.
@@ -251,13 +269,19 @@ How to work:
 what fits.
 - When you know the time of the problem, use what_changed there. What changed first is often \
 closer to the cause than what changed most.
+- When something happens several times, or for a longer time, use what_goes_with. What begins \
+before it can be a cause, what begins after it is rather an effect.
+- A DTC is set by a condition in a control unit, often long before a tester reads it. Look for the \
+moment when this condition was true, not for the time of the reading.
 - A signal can be wrong itself. Compare it with others that measure the same or must fit to it, \
 such as the four wheel speeds, or a request and the actual value.
 - Look at the time right before and during an event, and compare it with a time without it.
-- A limit from the knowledge is better than one that you assume.
+- A limit from the knowledge is better than one that you assume. Without one, usual_values says \
+what is normal.
 - If the pattern of a solved case is in this recording, check first whether its cause fits here \
 too. The same pattern can have another cause, so look for what speaks against it.
-- A case can say how its cause was proved, and what it was not. Check the same things here.
+- When a solved case could fit, use read_case. It says how its cause was proved, and what it was \
+not. Check the same things here, with the same signals. Its values are from another recording.
 - Causes that people have ruled out for this recording were wrong. Look for others.
 - Do not do the same twice. If an action finds nothing, try other words or limits.
 - `notes` are only for you, and you get them back in the next turn: the possible causes, what \
@@ -865,6 +889,8 @@ def _run(x: _CodeAction, tools: Tools) -> Result:
     match x.action:
         case "search_knowledge":
             return tools.search_knowledge(x.text)
+        case "read_case":
+            return tools.read_case(x.text)
         case "find_signals":
             return tools.find_signals(x.text)
         case "statistics":
@@ -873,6 +899,12 @@ def _run(x: _CodeAction, tools: Tools) -> Result:
             return tools.state_changes(x.signals, start, end)
         case "what_changed":
             return tools.what_changed(x.text, start, start + 10**9 if x.end_s is None else end)
+        case "what_goes_with":
+            return tools.what_goes_with(x.conditions, x.match, least, x.text, start, end)
+        case "usual_values":
+            return tools.usual_values(x.signals)
+        case "frequencies":
+            return tools.frequencies(x.signals, start, end)
         case "find_events":
             return tools.find_events(x.conditions, x.match, least, x.signals)
         case "other_recordings":
@@ -914,7 +946,7 @@ def _detail(x: _CodeAction, tools: Tools) -> str:
     def value(text: str) -> str:
         return re.sub(r"\bS\d+\b", lambda x: name(x[0]), text)
 
-    if x.action in ("search_knowledge", "find_signals", "find_in_code", "read_code"):
+    if x.action in ("search_knowledge", "read_case", "find_signals", "find_in_code", "read_code"):
         return x.text
     if x.action in ("where_set", "who_set"):
         text = f"{x.text.strip()} = {x.value.strip()}" if x.value.strip() else x.text.strip()
@@ -937,11 +969,9 @@ def _detail(x: _CodeAction, tools: Tools) -> str:
         )
     if x.signals:
         parts.append(", ".join(map(name, x.signals)))
-    if x.action in ("what_changed", "compare_files") and x.text.strip():
+    if x.action in ("what_changed", "what_goes_with", "compare_files") and x.text.strip():
         parts.append(x.text.strip())
-    if x.action in ("statistics", "state_changes", "what_changed") and (
-        x.start_s is not None or x.end_s is not None
-    ):
+    if x.action in _OF_A_TIME and (x.start_s is not None or x.end_s is not None):
         end = "the end" if x.end_s is None else seconds(to_ns(x.end_s, 0))
         parts.append(f"{seconds(to_ns(x.start_s, 0))} to {end}")
     return "; ".join(parts)
@@ -1045,7 +1075,8 @@ def _known(s: Session, m: Measurement, a: Analysis, tools: Tools) -> list[str]:
         )
     if lines:
         lines = lines[:MOST_KNOWN]
-        lines.insert(0, "Solved cases of the team whose pattern is in this recording:")
+        lines.insert(0, "Solved cases of the team whose pattern is in this recording. read_case "
+                        "says how each was proved:")  # fmt: skip
     return lines
 
 
@@ -1079,8 +1110,15 @@ def _steps_of(s: Session, user: User, a: Analysis, talk: list[Analysis]) -> list
 
 
 def _told_before(talk: list[Analysis], steps: list[dict]) -> str:
-    """The conversation so far. The newest parts are complete, as far as there is room."""
     room = get_settings().ai_list_chars // OF_TALK
+    before = conversation(talk, steps, room, room)
+    return f"{before}\n\nThat was before. Now the new question, as above."
+
+
+def conversation(
+    talk: Sequence[Analysis | KeptAnalysis], steps: list[dict], room: int, of_steps: int
+) -> str:
+    """The conversation so far. The newest parts are complete, as far as there is room."""
     turns = []
     for n, x in reversed(list(enumerate(talk, 1))):
         said = f"Question {n}: {x.question}\nAnswer {n}: {_said(x)}"
@@ -1090,7 +1128,7 @@ def _told_before(talk: list[Analysis], steps: list[dict]) -> str:
         if (room := room - len(said)) <= 0 and n > 1:
             turns.append("Older questions are left out.")
             break
-    room, results = get_settings().ai_list_chars // OF_TALK, []
+    room, results = of_steps, []
     for x in reversed(steps):
         text = x["text"] if len(x["text"]) <= room else f"{x['text'][:SHORTENED]}\n… (shortened)"
         if len(text) > room:
@@ -1100,11 +1138,10 @@ def _told_before(talk: list[Analysis], steps: list[dict]) -> str:
         results.append(f"{x['id']}: {x.get('title', '')} ({x.get('detail', '')})\nResult:\n{text}")
     return "\n\n".join([
         "The conversation so far:", *reversed(turns), "Its steps:", *reversed(results),
-        "That was before. Now the new question, as above.",
     ])  # fmt: skip
 
 
-def _said(a: Analysis) -> str:
+def _said(a: Analysis | KeptAnalysis) -> str:
     if not a.result:
         return "None, because it was stopped or could not be finished."
     lines = [a.result["summary"]]
