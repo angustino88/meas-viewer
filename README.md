@@ -596,6 +596,7 @@ and says which one is wrong.
   When something new happens later, there is another one, also when the notification before is still unread.
 - **Send me a test** sends from `backend`. All other e-mails are sent by `worker-light`, and `beat` starts it every minute. When only the test arrives, these two may still
   run with old settings: `docker compose up -d` without the name of a service gives the settings to all. Then `docker compose logs worker-light` says what was refused.
+- The subject of each e-mail starts with `[MEADAS]`, for example `[MEADAS] Test of Meadas`.
 - What happened before the mail server was set up is not sent later. It is only behind the bell.
 - Everyone chooses in the menu behind the own name about what to get e-mails.
 - The address is the user name of the login. When these are no mailboxes in your company, add the optional claim `email` for ID tokens to the app registration in Entra ID

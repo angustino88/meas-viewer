@@ -15,6 +15,7 @@ from app.core.tls import tls_context
 
 TIMEOUT = 10  # seconds
 WHY = "You get this e-mail from Meadas. In Meadas, click your name to choose which e-mails you get."
+SUBJECT = "[MEADAS]"  # each subject starts with it
 AUTOMATIC = "This is an automated message, please do not reply."
 
 
@@ -51,7 +52,7 @@ def message(mail: Mail) -> EmailMessage:
     name, sender = parseaddr(get_settings().default_from_email)
     m = EmailMessage()
     m["From"], m["To"] = formataddr((name or "Meadas", sender)), mail.to
-    m["Subject"] = " ".join(mail.title.split())  # a line break would be a new header
+    m["Subject"] = " ".join([SUBJECT, *mail.title.split()])  # a line break would be a new header
     m["Date"], m["Message-ID"] = formatdate(), f"<{mail.id}@{sender.rpartition('@')[2]}>"
     m["Auto-Submitted"] = "auto-generated"  # so that no absence note answers
     link = f"{get_settings().public_url.rstrip('/')}/{mail.place}"
