@@ -143,12 +143,39 @@ is built, see [docs/manual/README.md](docs/manual/README.md).
    AAD_CLIENT_ID=<application (client) ID>
    BIND_ADDRESS=0.0.0.0
    CERTS_PATH=/srv/meas-viewer-certs
+   SERVER_NAME=meadas.example.com # the domain name, only the name
    COMPOSE_FILE=docker-compose.prod.yml
    ```
 
 4. `docker compose up --build -d`
 
 The browser and the backend both need to reach `login.microsoftonline.com`.
+
+### New domain name or certificate
+
+The certificate has to be for the domain name. Its file begins with the certificate of the server, and the certificates of the authorities in between follow. The key has no password.
+
+1. **DNS:** the name has to lead to the server.
+2. **Check the files.** The first command has to show the name, and the other two have to show the same text:
+
+   ```bash
+   openssl x509 -in server.crt -noout -ext subjectAltName -enddate
+   ```
+
+   ```bash
+   openssl x509 -in server.crt -noout -pubkey | openssl sha256
+   ```
+
+   ```bash
+   openssl pkey -in server.key -pubout | openssl sha256
+   ```
+
+3. **Copy both files** into the folder of `CERTS_PATH`.
+4. **Entra ID:** add the redirect URI `https://<new name>/` to the app registration. Without it, nobody can sign in. Remove the old one later.
+5. **`.env`:** set `SERVER_NAME` to the new name, and `PUBLIC_URL` to `https://<new name>` for the links in e-mails.
+6. Run `docker compose up --build -d`. When only the certificate is new, `docker compose restart web` is enough.
+
+With `SERVER_NAME`, the old name and the IP address lead to the new one, so old links still work. With HTTPS, a browser warns before that if the new certificate is not for the old name too. Everybody signs in again at the new address, and what a browser itself keeps, such as an upload that is not finished, stays at the old one.
 
 ### Company proxy
 
