@@ -1713,7 +1713,7 @@ The code belongs to a workspace, like the recordings. Import it once, and use it
 
 ![Before the import](code-import.png)
 
-Files that are no source code stay on your computer, and so do files whose names say that they have passwords or keys in them. Meadas only reads the code as text. It never builds or runs it. A version does not change: import the next one with another **Version**.
+Files that are no source code stay on your computer, and so do files whose names say that they have passwords or keys in them. Meadas only reads the code as text. It never builds or runs it. The files of a version do not change: import the next one with another **Version**.
 
 **Import it from GitHub or Bitbucket:** a repository often has the projects of many control units. You choose only the folders and files that you need.
 
@@ -1724,6 +1724,12 @@ Files that are no source code stay on your computer, and so do files whose names
 5. Click a folder to open it, and tick the folders or files of your control unit. A tick also takes everything inside, and you can take single folders and files out again. Tick folders with shared headers too. **Find a file or folder** searches in a large repository.
 6. Leave out what you do not need, for example tests: point at a folder or file and click **Exclude**. See below for rules.
 7. Check **Project** and **Version**, and click **Import**. Keep the page open until it says that the version was imported.
+
+**Next time, choose instead of typing:** click the empty field **Address of the repository**, or the arrow in it, to see the repositories that you have used before. Click one: Meadas also fills in the version that you entered last. **Branch, tag or commit** has the same arrow, with the versions of this repository that you have used. Type a few letters to find one, or enter something new. The cross removes a repository from the list.
+
+![Repositories that were used before](code-history.png)
+
+Only you see this list, and it is the same on every PC. Tokens are never in it, so enter a token each time.
 
 ![Choosing the files of a repository](code-repository.png)
 
@@ -1751,6 +1757,8 @@ As **Version**, Meadas suggests the tag, or else the day and the number of the c
 :::
 
 You do not see the button? Then your server does not allow it. Repositories in Bitbucket Data Center, on a server of your company, cannot be read: import a folder or a ZIP file instead.
+
+**Change a name:** click the pencil next to a project or a version, enter the new name, and click **Rename**. A project gets the new name in all its versions. It stays shared, and the variables keep their signals. Older answers of the assistant still show the old name. You must be able to edit the workspace where it was imported.
 
 **Use it in more than one workspace:** you do not have to import it again.
 
@@ -1846,6 +1854,7 @@ The code has colors, as in an editor. Move through it like this:
 | Go back | Click the arrow above the code. The other arrow goes forward again |
 | Go to a function of this file | Choose it in the list above the code |
 | Search again | Click the cross next to the name |
+| Read long paths in the list | Drag the line between the list and the code. Double-click it for the usual width. Meadas keeps the width, also for **Compare** |
 
 ![A name in the code, with its definition and its uses](code-names.png)
 

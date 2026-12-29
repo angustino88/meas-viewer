@@ -1,36 +1,21 @@
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, useMemo, useState } from 'react'
 import type { DiagnosticField, DiagnosticMessage } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { Icon, IconButton, Notice } from '../../shared/ui'
 import { InWindowButton } from '../trace/TraceWindow'
 import { wantsWindow } from '../trace/window'
-import { saveWidths, setDetailsWidth, useDetailsWidth } from './widths'
+import { PaneBorder } from './PaneBorder'
+import { usePaneWidth } from './widths'
 
 const BYTES = 1024 // that are drawn one by one
 
 /** A list, and the details beside it while something is chosen. The border between them can be dragged. */
 export function WithDetails({ open, children }: { open: boolean; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null)
-  const width = useDetailsWidth()
-  const dragging = useRef(false)
-  const move = (e: PointerEvent) => { if (dragging.current) setDetailsWidth(box.current!.getBoundingClientRect().right - e.clientX) }
-  const end = () => { if (dragging.current) saveWidths(); dragging.current = false }
-  function onKey(e: KeyboardEvent) {
-    const step = { ArrowLeft: 20, ArrowRight: -20 }[e.key]
-    if (!step) return
-    e.preventDefault()
-    e.stopPropagation() // the arrows also move the probe
-    setDetailsWidth(box.current!.querySelector('.diagnostic')!.getBoundingClientRect().width + step)
-    saveWidths()
-  }
+  const width = usePaneWidth('details')
   return (
-    <div ref={box} className={`diagnostics ${open ? 'with-details' : ''}`} style={width === null ? undefined : { '--details': `${width}px` } as CSSProperties}>
+    <div className={`diagnostics ${open ? 'with-details' : ''}`} style={width === null ? undefined : { '--details': `${width}px` } as CSSProperties}>
       {children}
-      {open && (
-        <i className="details-border" role="separator" aria-orientation="vertical" aria-label="Width of the details" tabIndex={0} title="Drag to change the width. Double-click for the usual width"
-          onPointerDown={(e) => { if (e.button) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); dragging.current = true }}
-          onPointerMove={move} onPointerUp={end} onPointerCancel={end} onDoubleClick={() => { setDetailsWidth(null); saveWidths() }} onKeyDown={onKey} />
-      )}
+      {open && <PaneBorder pane="details" side="right" least={280} className="details-border" label="Width of the details" />}
     </div>
   )
 }

@@ -1098,6 +1098,66 @@ def test_a_project_for_two_workspaces(two):
     assert len(listed(ann, home)) == 3
 
 
+def renamed(client, x, project, version, status=200):
+    body = {"project": project, "version": version}
+    r = client.put(f"{API}/code/{x['id']}/name", json=body)
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def test_a_project_and_a_version_can_be_renamed(client, code):
+    newer = send(client, [("Assist/a.c", b"int a;")], version="2.0")
+    other = send(client, [("Other/a.c", b"int a;")], project="Other")
+    x = renamed(client, code, "  Assist   ECU ", code["version"])
+    assert (x["project"], x["version"], x["files"]) == ("Assist ECU", "1.0", code["files"])
+    names = {(v["project"], v["version"]) for v in client.get(f"{API}/code").json()}
+    assert names == {("Assist ECU", "1.0"), ("Assist ECU", "2.0"), ("Other", "1.0")}
+    assert renamed(client, newer, "Assist ECU", "2.1")["version"] == "2.1"
+    assert client.get(f"{API}/code/{newer['id']}/paths").json() == ["a.c"]
+    assert "already" in renamed(client, newer, "Assist ECU", "1.0", 409)["detail"]
+    assert "already" in renamed(client, other, "Assist ECU", "3.0", 409)["detail"]
+    renamed(client, other, " ", "1.0", 400)
+    assert renamed(client, other, "other", "1.0")["project"] == "other"
+
+
+def test_a_stopped_import_does_not_block_a_name(client, code):
+    for project, version in (("Brake", "1.0"), ("Brake", "9"), ("Assist", "3"), ("Assist", "4")):
+        client.post(f"{API}/code", json={"project": project, "version": version})
+    assert renamed(client, code, "Assist", "3")["version"] == "3"
+    with session_scope() as s:
+        here = CodeVersion.workspace_id == code["home"]["id"], CodeVersion.project == "Assist"
+        left = s.scalars(select(CodeVersion.version).where(*here))
+        assert sorted(left) == ["3", "4"], "another import can still run"
+    assert renamed(client, code, "Brake", "1.0")["project"] == "Brake"
+    with session_scope() as s:
+        here = select(CodeVersion).where(CodeVersion.workspace_id == code["home"]["id"])
+        found = {(v.project, v.version, v.ready) for v in s.scalars(here)}
+    assert found >= {("Brake", "1.0", True), ("Brake", "9", False)}
+    assert ("Brake", "1.0", False) not in found
+
+
+def test_what_belongs_to_a_project_gets_its_new_name(two):
+    a, b, _, home, target, x = two
+    assert a.put(f"{API}/code/{x['id']}/shares/{target}").status_code == 204
+    say = {"name": "Fcw_State_en", "path": "", "signal_name": "FCW_Status", "group": ""}
+    assert a.put(f"{API}/code/{x['id']}/links", json=say).status_code == 204
+    with session_scope() as s:  # of a project with the new name that was deleted
+        link = s.scalars(select(CodeLink).where(CodeLink.workspace_id == home)).one()
+        same = {"workspace_id": home, "project": "New", "path": "", "group_name": "",
+                "by_id": link.by_id}  # fmt: skip
+        s.add(CodeLink(**same, name="Fcw_State_en", signal_name="Wrong"))
+        s.add(CodeLink(**same, name="Other", signal_name="Kept"))
+    renamed(b, x, "New", x["version"], 403)
+    renamed(a, x, "New", x["version"])
+    (seen,) = [v for v in listed(b, target) if v["id"] == x["id"]]
+    assert seen["project"] == "New"
+    with session_scope() as s:
+        there = s.scalars(select(CodeLink).where(CodeLink.workspace_id == home)).all()
+        assert {(k.project, k.name, k.signal_name) for k in there} == {
+            ("New", "Fcw_State_en", "FCW_Status"), ("New", "Other", "Kept"),
+        }  # fmt: skip
+
+
 def test_what_other_workspaces_have(two):
     ann, bob, carla, home, target, x = two
 

@@ -21,12 +21,21 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path, PurePosixPath
 
-from sqlalchemy import ColumnElement, delete, or_, select
+from sqlalchemy import ColumnElement, delete, or_, select, update
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.config import get_settings
-from app.domain.models import Analysis, CodeShare, CodeVersion, Measurement, User, Workspace, utcnow
+from app.domain.models import (
+    Analysis,
+    CodeLink,
+    CodeShare,
+    CodeVersion,
+    Measurement,
+    User,
+    Workspace,
+    utcnow,
+)
 from app.parsers.zip_file import UnpackError, ZipReader
 from app.processing import code_scan, code_writes, names
 from app.processing.passages import words_of
@@ -231,6 +240,43 @@ def add(s: Session, storage: LocalStorage, w: Workspace, user: User, project: st
             "CREATE TABLE names (name TEXT PRIMARY KEY, words TEXT);"
         )
     return x
+
+
+def rename(s: Session, storage: LocalStorage, x: CodeVersion, project: str, version: str) -> None:
+    """The version, and its project with all versions. With whom the project is shared, and which
+    signals its variables are, belongs to the name of the project, so it gets the new one too."""
+    project, version = " ".join(project.split()), " ".join(version.split())
+    if not project or not version:
+        raise ServiceError(400, "Enter a project and a version.")
+    old, home = x.project, x.workspace_id
+    there = s.scalars(select(CodeVersion).where(CodeVersion.workspace_id == home)).all()
+    if project != old and any(o.project == project and o.ready for o in there):
+        raise ServiceError(409, f"There is a project {project} already. Enter another name.")
+    ours = [o for o in there if o.project == old]
+    if any(o is not x and o.version == version and o.ready for o in ours):
+        raise ServiceError(409, f"{project} {version} is there already. Enter another version.")
+    names = {version if o is x else o.version for o in ours}
+    for o in there:  # imports that were stopped, which nobody sees
+        taken = {version} if o.project == old else names if o.project == project else set()
+        if o is not x and not o.ready and o.version in taken:
+            _delete(s, storage, o)
+    if project != old:
+        # What is left of a deleted project with the new name
+        s.execute(
+            delete(CodeShare).where(CodeShare.workspace_id == home, CodeShare.project == project)
+        )
+        both = CodeLink.workspace_id == home, CodeLink.project.in_([old, project])
+        links = s.scalars(select(CodeLink).where(*both)).all()
+        known = {(k.name, k.path) for k in links if k.project == old}
+        for k in links:
+            if k.project == project and (k.name, k.path) in known:
+                s.delete(k)
+        s.flush()
+        for table in (CodeVersion, CodeShare, CodeLink):
+            s.execute(update(table).where(table.workspace_id == home, table.project == old)
+                      .values(project=project))  # fmt: skip
+    x.version = version
+    s.flush()
 
 
 def why_not(path: str, size: int) -> str:

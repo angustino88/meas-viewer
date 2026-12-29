@@ -342,6 +342,8 @@ export const api = {
   /** Some files of a repository, instead of files from this computer. Their paths begin at the folder `top` */
   loadCode: (id: string, body: { address: string; commit: string; files: string[]; top: string; token: string }, signal: AbortSignal) => send<void>('POST', `/code/${id}/repository`, body, signal),
   finishCode: (id: string, signal: AbortSignal) => send<CodeVersion>('POST', `/code/${id}/finish`, undefined, signal),
+  /** The project gets the new name in all of its versions */
+  renameCode: (id: string, body: { project: string; version: string }) => send<CodeVersion>('PUT', `/code/${id}/name`, body),
   removeCode: (id: string) => send<void>('DELETE', `/code/${id}`),
   codePaths: (id: string) => request<string[]>(`/code/${id}/paths`),
   searchCode: (id: string, text: string) => request<CodeFound>(`/code/${id}/search?${new URLSearchParams({ text })}`),

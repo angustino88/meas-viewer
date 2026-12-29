@@ -90,10 +90,12 @@ function Project({ space, edit, x }: { space: string; edit: boolean; x: CodeVers
   const others = (useSpaces().data ?? []).filter((w) => canEdit(w) && w.id !== x.home.id && !x.shared_with.some((s) => s.id === w.id))
   const busy = share.isPending || stop.isPending, error = share.error ?? stop.error
   const here = x.home.id === space
+  const [renaming, setRenaming] = useState(false)
   return (
     <>
       <div className="code-project-head">
-        <h3>{x.project}</h3>
+        {renaming ? <Rename x={x} what="project" done={() => setRenaming(false)} /> : <h3>{x.project}</h3>}
+        {here && x.can_edit && !renaming && <IconButton icon="edit" label={`Rename the project ${x.project}`} onClick={() => setRenaming(true)} />}
         {!here && <span className="muted small">from the workspace “{x.home.name}”</span>}
         {here && x.can_edit && !choosing && <button type="button" title="Use it in another workspace too, without a second import" onClick={() => setChoosing(true)}><Icon name="share" size={14} /> Share</button>}
         {!here && edit && <button type="button" disabled={busy} title="The code stays in its own workspace" onClick={() => { if (confirm(`Stop using ${x.project} in this workspace? The people here can then no longer read its code. Answers of the assistant stay, but without the code in them.`)) stop.mutate(space) }}>Stop using it here</button>}
@@ -121,6 +123,9 @@ function Version({ space, x, open, compare }: { space: string; x: CodeVersion; o
     onSuccess: () => { void client.invalidateQueries({ queryKey: ['code'] }); void client.invalidateQueries({ queryKey: ['analysis'] }) },
   })
   const skipped = Object.entries(x.skipped)
+  const [renaming, setRenaming] = useState(false)
+  const change = x.can_edit && x.home.id === space
+  if (renaming) return <li><Rename x={x} what="version" done={() => setRenaming(false)} /></li>
   return (
     <li>
       <button type="button" className="entry" title="Search and read the code" onClick={open}>
@@ -130,8 +135,28 @@ function Version({ space, x, open, compare }: { space: string; x: CodeVersion; o
         {remove.error && <span className="error-text small block">{remove.error.message}</span>}
       </button>
       {compare && <button type="button" title="What has changed since another version of this project" onClick={compare}>Compare</button>}
-      {x.can_edit && x.home.id === space && <IconButton icon="trash" label={`Delete ${nameOf(x)}`} disabled={remove.isPending} onClick={() => { if (confirm(`Delete the source code ${nameOf(x)}?${x.shared_with.length ? ` It is also used in ${x.shared_with.map((w) => w.name).join(', ')}.` : ''} Answers of the assistant stay, but without the code in them.`)) remove.mutate() }} />}
+      {change && <IconButton icon="edit" label={`Rename the version ${nameOf(x)}`} onClick={() => setRenaming(true)} />}
+      {change && <IconButton icon="trash" label={`Delete ${nameOf(x)}`} disabled={remove.isPending} onClick={() => { if (confirm(`Delete the source code ${nameOf(x)}?${x.shared_with.length ? ` It is also used in ${x.shared_with.map((w) => w.name).join(', ')}.` : ''} Answers of the assistant stay, but without the code in them.`)) remove.mutate() }} />}
     </li>
+  )
+}
+
+/** In place of the name. A project gets the new one in all of its versions. */
+function Rename({ x, what, done }: { x: CodeVersion; what: 'project' | 'version'; done: () => void }) {
+  const client = useQueryClient()
+  const [name, setName] = useState(x[what])
+  const save = useMutation({
+    mutationFn: () => api.renameCode(x.id, { project: x.project, version: x.version, [what]: name.trim() }),
+    onSuccess: async () => { await client.invalidateQueries({ queryKey: ['code'] }); done() },
+  })
+  const submit = (e: FormEvent) => { e.preventDefault(); if (name.trim() === x[what]) done(); else if (name.trim() && !save.isPending) save.mutate() }
+  return (
+    <form className="code-rename" onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); done() } }}>
+      <input autoFocus aria-label={what === 'project' ? `New name of the project ${x.project}` : `New name of the version ${x.version}`} maxLength={100} value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />
+      <button type="submit" className="primary" disabled={!name.trim() || save.isPending}>Rename</button>
+      <button type="button" onClick={done}>Cancel</button>
+      {save.error && <span className="error-text small">{save.error.message}</span>}
+    </form>
   )
 }
 

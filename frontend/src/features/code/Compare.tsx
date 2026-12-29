@@ -7,6 +7,7 @@ import { Notice, Spinner } from '../../shared/ui'
 import type { Recording } from './Browse'
 import { changeSays, type CodeView, count, isAbout, linksOf, nameOf, signalsIn, versionsBefore } from './code'
 import { insideComment, isCode, tokens } from './highlight'
+import { ListAndCode } from './ListAndCode'
 
 const ROW = 19
 const NONE: CodeDifferenceLine[] = []
@@ -42,7 +43,7 @@ function Changes({ now, old, recording, go }: { now: CodeVersion; old: CodeVersi
   if (!data.changes.length) return <p className="empty">The code is the same. Only comments or spaces can be different.</p>
   const shown = chosen ?? parts.flatMap((p) => p.rows)[0]?.x
   return (
-    <div className="code-browse">
+    <ListAndCode>
       <div className="code-find">
         <input type="search" aria-label="Search the changes" placeholder="Name, file or signal" value={text} onChange={(e) => { setText(e.target.value); setChosen(null) }} />
         <div className="code-hits">
@@ -63,7 +64,7 @@ function Changes({ now, old, recording, go }: { now: CodeVersion; old: CodeVersi
         </div>
       </div>
       {shown && <Difference now={now} old={old} change={shown} go={go} />}
-    </div>
+    </ListAndCode>
   )
 }
 

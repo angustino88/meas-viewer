@@ -47,12 +47,11 @@ export function useResized<C extends Pick<Column, 'width'>>(table: string, keys:
   return { columns, resizing }
 }
 
-const DETAILS = 'details' // the pane on the right of both lists
-/** How wide the details are, or null for the usual width. */
-export const useDetailsWidth = () => useWidths((s) => s.widths[DETAILS] ?? null)
-export function setDetailsWidth(width: number | null) {
-  const { [DETAILS]: _, ...others } = useWidths.getState().widths
-  useWidths.setState({ widths: width === null ? others : { ...others, [DETAILS]: clampWidth(Math.max(width, 280)) } })
+/** How wide a pane next to a list is, or null for the usual width. See PaneBorder.tsx. */
+export const usePaneWidth = (pane: string) => useWidths((s) => s.widths[pane] ?? null)
+export function setPaneWidth(pane: string, width: number | null, least = LEAST) {
+  const { [pane]: _, ...others } = useWidths.getState().widths
+  useWidths.setState({ widths: width === null ? others : { ...others, [pane]: clampWidth(Math.max(width, least)) } })
 }
 export const saveWidths = () => saveSetting(SAVED, Object.fromEntries(Object.entries(useWidths.getState().widths).slice(-KEPT)))
 

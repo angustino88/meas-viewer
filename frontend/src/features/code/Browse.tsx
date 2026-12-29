@@ -12,6 +12,7 @@ import { useProbeValues } from '../workspace/data'
 import { useWorkspace } from '../workspace/store'
 import { type CodeView, count, howKnown, linkOf, linksOf, type Named } from './code'
 import { insideComment, isCode, tokens } from './highlight'
+import { ListAndCode } from './ListAndCode'
 
 const MOST_PATHS = 300
 const ROW = 19 // px, as .code-line in styles.css
@@ -49,7 +50,7 @@ export function Browse({ view, edit, recording }: { view: Extract<CodeView, { sh
   return (
     <>
       <h3>{view.name}</h3>
-      <div className="code-browse">
+      <ListAndCode>
         <div className="code-find">
           <input type="search" aria-label="Search the code" placeholder="AEB_Status, Aeb_*, 0x501 or a file" value={text} onChange={(e) => { setText(e.target.value); setNamed(null) }} />
           {named ? <About id={id} named={named} mark={mark} links={links} edit={edit} recording={recording} go={line} close={() => setNamed(null)} /> : <Hits id={id} wanted={wanted} mark={mark} go={go} />}
@@ -58,7 +59,7 @@ export function Browse({ view, edit, recording }: { view: Extract<CodeView, { sh
           <IconButton icon="back" label="Back to the place before" disabled={seen.at <= 0} onClick={() => step(-1)} />
           <IconButton icon="right" label="Forward again" disabled={seen.at >= seen.marks.length - 1} onClick={() => step(1)} />
         </File> : <p className="empty">Search for a signal, a function or a message, or choose a file.</p>}
-      </div>
+      </ListAndCode>
     </>
   )
 }

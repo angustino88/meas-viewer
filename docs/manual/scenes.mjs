@@ -1062,6 +1062,29 @@ export const SCENES = {
     await page.getByLabel('Version').fill('2.5.0')
     return around('.code-dialog[open]', 0)
   },
+  'code-history': async (t) => {
+    const { page, button, files, around } = t
+    await files('drives')
+    // The answers that the server gives after it has asked GitHub. The repositories are invented.
+    await page.route('**/code/repository/folders*', (route) => {
+      const { address, ref } = route.request().postDataJSON()
+      return route.fulfill({ json: { address, ref: ref || 'main', commit: '4be1c7d2'.repeat(5), project: 'software', version: '1', folder: '', folders: [{ path: '', files: ['Main.c'] }], skipped: {}, modules: [] } })
+    })
+    await button('Source code').click()
+    await button('Import from GitHub or Bitbucket').click()
+    const field = page.getByRole('combobox', { name: 'Address of the repository' })
+    for (const [address, ref] of [['https://bitbucket.org/example/gateway', ''], ['https://github.com/example/brake-control', 'v3.1'], ['https://github.com/example/vehicle-software/tree/main/projects/driver-assistance', 'v2.4']]) {
+      await field.fill(address)
+      await page.getByRole('combobox', { name: 'Branch, tag or commit' }).fill(ref)
+      await button('Show the folders').click()
+      await button('Change').click()
+    }
+    await field.fill('')
+    await page.getByRole('combobox', { name: 'Branch, tag or commit' }).fill('')
+    await field.click()
+    await page.locator('.history-list > div').first().hover()
+    return around('.code-dialog[open]', 0)
+  },
   'code-repository': async ({ files, page, around, button, size }) => {
     await size(1240, 960)
     await files('drives')

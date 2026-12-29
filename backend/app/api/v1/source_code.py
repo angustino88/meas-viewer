@@ -148,6 +148,15 @@ def finish(version_id: str, s: Db, user: CurrentUser, storage: Storage) -> CodeO
     return _out(s, user, x)
 
 
+@router.put("/{version_id}/name")
+def rename(version_id: str, body: CodeIn, s: Db, user: CurrentUser, storage: Storage) -> CodeOut:
+    """The name of the version, and that of its project, which is for all of its versions"""
+    x = source_code.find(s, user, version_id, change=True)
+    source_code.rename(s, storage, x, body.project, body.version)
+    s.commit()
+    return _out(s, user, x)
+
+
 @router.delete("/{version_id}", status_code=204)
 def remove(version_id: str, s: Db, user: CurrentUser, storage: Storage) -> None:
     source_code.remove(s, storage, source_code.find(s, user, version_id, change=True))
