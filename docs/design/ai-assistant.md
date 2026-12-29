@@ -26,7 +26,8 @@ Which part of the server does it. [The parts](#the-parts) has all files:
 
 ![The architecture of the AI Assistant](pictures/ai-assistant-parts.png)
 
-Both are drawn in the pages with the same names in `pictures/`. After a change there, run `node docs/design/pictures.mjs`.
+Both are drawn with [draw.io](https://app.diagrams.net): [ai-assistant-simple.drawio](pictures/ai-assistant-simple.drawio) and [ai-assistant-parts.drawio](pictures/ai-assistant-parts.drawio).
+To change one, open its file there, or in the draw.io desktop app. Then save it, and export it with **File > Export as > PNG** (zoom 200%, border 40) over the picture with the same name.
 
 ## The principles
 
