@@ -183,6 +183,34 @@ const HOW_FAST = {
     causes: [], advice: [], offers: [], open: [],
   },
 }
+/** A question about what goes together. The numbers are really calculated. */
+const TOGETHER = {
+  steps: [
+    () => ({ action: 'find_signals', text: 'acceleration brake', why: 'Which signal shows that the car brakes?' }),
+    (S) => ({ action: 'what_goes_with', conditions: [{ signal: S('LongAccel'), operator: '<', value: '-1' }], why: 'What is different in these moments than in the rest of the drive?' }),
+    (S) => ({ action: 'usual_values', signals: [S('LongAccel'), S('BrakePressure')], why: 'Is this much for our drives?' }),
+    () => ({ action: 'finish', why: 'The results answer the question.' }),
+  ],
+  report: {
+    summary: 'The ACC brakes, not the driver. Each of the 4 times, ACC_AccelRequest falls 0.36 s before the car slows down, and BrakePressure rises after it. The object ahead is slower each time. Both signals stay in their usual range.',
+    causes: [], advice: [], offers: [], open: [],
+  },
+}
+/** What it proposes to write into the knowledge after the conversation about the wheel that locks */
+const DRAFT = {
+  title: 'One front wheel locks in a hard stop, because its tire has less grip',
+  symptom: 'In a hard stop only the front left wheel locks, two times for 0.2 s at most. WheelSpeedFL falls below 10 km/h, while WheelSpeedFR still has more than 12 km/h.',
+  cause: 'The tire at the front left had less grip than the other one. Both wheels got the same BrakePressure, so only this one lost its speed, and the ABS had to let the pressure out.',
+  proof: 'Search for WheelSpeedFL < 10 km/h and WheelSpeedFR > 12 km/h: 2 times in this drive, and never in the other drives.\nCompare BrakePressure in these moments: it was the same for both wheels.',
+  not_it: '', fix: 'Compare the tread of both front tires, and replace them together. This is a proposal, nobody has done it yet.',
+  lesson: 'When only one wheel locks, look at its tire before you look at the brakes.', evidence: ['E4', 'E5', 'E6'],
+}
+const LESSONS = [
+  { kind: 'rule', title: 'How to find a wheel that locks', text: 'Search for a WheelSpeed signal below 10 km/h while the wheel on the other side has more than 12 km/h. In a turn the difference is smaller, so this finds only wheels that lock.', evidence: ['E4', 'E6'] },
+  { kind: 'rule', title: 'Time until the ABS ends the locking of a wheel', text: 'The ABS lets a wheel turn again after 0.2 s at most. If a WheelSpeed signal stays near 0 km/h for longer while the car drives, look at the ABS.', evidence: ['E4'] },
+  { kind: 'term', title: 'WheelSpeedFL, FR, RL and RR', text: 'The speeds of the four wheels: front left, front right, rear left and rear right.', evidence: ['E2'] },
+]
+
 function assistant(question, reporting) {
   // After somebody has written a rule about it, the answer is another one.
   if (question.split('\n')[1].includes('vibrate') && question.includes('flat spot')) return reporting ? KNOWN : UNKNOWN.steps[1]
@@ -194,6 +222,7 @@ function assistant(question, reporting) {
     const own = question.split('That was before.').at(-1).match(/^E\d+: /gm)?.length ?? 0
     return reporting ? { ...report, offers: report.offers.map((x) => ({ ...x, signals: x.signals.map(S) })) } : steps[own](S)
   }
+  if (question.split('\n')[1].includes('whenever')) return reporting ? TOGETHER.report : TOGETHER.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (question.split('\n')[1].includes('both files')) return reporting ? BOTH_FILES.report : BOTH_FILES.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (question.split('\n')[1].includes('Which place')) return reporting ? WHICH_PLACE.report : WHICH_PLACE.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (question.split('\n')[1].includes('ever report')) return reporting ? ALWAYS.report : ALWAYS.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
@@ -204,6 +233,8 @@ function assistant(question, reporting) {
 
 function answer(question, instructions) {
   if (instructions.startsWith('You compare the answer')) return judge(question)
+  if (instructions.includes('Write the case.')) return { ...DRAFT, more: LESSONS }
+  if (instructions.includes('Say what is worth keeping.')) return { more: LESSONS }
   if (question.startsWith('Question of the user:')) return assistant(question, instructions.includes('Now write the report'))
   const list = (question.split('Signals of the recording:')[1] ?? '').split('\n')
   if (question.startsWith('The user looks for:')) {

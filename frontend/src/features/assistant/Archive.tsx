@@ -6,8 +6,9 @@ import { formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { namesOf } from '../code/code'
 import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { useAi } from '../analysis/ai'
 import { groupsOf } from './archived'
-import { caseOf, LIKELIHOOD, offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
+import { askedFor, caseOf, LIKELIHOOD, offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
 import { date, type KnowledgeView } from './KnowledgeDialog'
 import { patternsOf } from './pattern'
 import { ReportButton } from './ReportButton'
@@ -58,6 +59,7 @@ export function Archive({ space, search, setSearch, go }: { space: string; searc
 /** One answer, with everything that it relies on. */
 export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }) {
   const client = useQueryClient()
+  const ai = useAi()
   const key = ['knowledge', 'archived', id]
   const { data: x, error } = useQuery({ queryKey: key, queryFn: () => api.archived(id), staleTime: 0 })
   const refresh = () => client.invalidateQueries({ queryKey: ['knowledge'] })
@@ -113,7 +115,7 @@ export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }
                 )
               })}
             </ul>
-            {edit && (outcome === 'open' || outcome === 'wrong') && <p><button type="button" className="link" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, ...from } })}>It was something else: write a case</button></p>}
+            {edit && (outcome === 'open' || outcome === 'wrong') && <p><button type="button" className="link" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', symptom: askedFor(x), ...from } })}>It was something else: write a case</button></p>}
           </section>
         )}
         {rule && <section><h4>Rule and recording</h4><RuleCheck rule={rule} code={x.code} read={null} groups={groups} gone /></section>}
@@ -140,6 +142,7 @@ export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }
       </div>
       {edit && (
         <p className="question-actions">
+          {ai && x.steps.length > 0 && <button type="button" title="The AI proposes from the whole conversation what may help with other recordings too. You choose what is saved" onClick={() => go({ show: 'learn', from: { analysis_id: x.id }, tags: x.tags })}><Icon name="spark" /> Find rules and terms</button>}
           {(outcome === 'open' || (outcome === 'settled' && causes.length > 0)) && <button type="button" title="For an answer that is not about a problem" disabled={change.isPending} onClick={() => change.mutate({ settled: outcome === 'open' })}>{outcome === 'open' ? 'No case needed' : 'Not confirmed yet'}</button>}
           <button type="button" title={x.outdated ? undefined : 'It stays here, but at the end of the list'} disabled={change.isPending} onClick={() => change.mutate({ outdated: !x.outdated })}>{x.outdated ? 'Not outdated' : 'Mark as outdated'}</button>
         </p>

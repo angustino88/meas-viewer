@@ -6,6 +6,8 @@ import { count, date, factsOf, type KnowledgeView, MANY, Marks, useOverview } fr
 
 type Go = (view: KnowledgeView) => void
 
+const millions = (letters: number) => (letters > 0 && letters < 1e5 ? 'less than 0.1' : (letters / 1e6).toFixed(1))
+
 /** What new colleagues read first, which problems happen often here, and what is still to do. `recording`: the one that is open */
 export function Overview({ space, edit, recording, go, close }: { space: string; edit: boolean; recording: string; go: Go; close: () => void }) {
   const { data: x, error } = useOverview(space)
@@ -58,6 +60,11 @@ export function Overview({ space, edit, recording, go, close }: { space: string;
         ) : <p className="empty">Every answer is confirmed.</p>}
         {x.waiting_total > x.waiting.length && <p className="muted small">The first {x.waiting.length} of {formatCount(x.waiting_total)}.</p>}
         {x.archived > 0 && <p className="small">Of {count(x.archived, 'answer')} in the <button type="button" className="link" onClick={() => go({ show: 'archive' })}>Archive</button>, {formatCount(x.archived_open)} {x.archived_open === 1 ? 'is' : 'are'} not confirmed.</p>}
+      </section>
+      <section>
+        <h4>What is saved</h4>
+        <p className="small">{formatCount(kinds.reduce((n, k) => n + x.counts[k]!, 0))} of {formatCount(x.most)} entries, with {millions(x.letters)} of {formatCount(x.most_letters / 1e6)} million letters.{!!x.counts.case && ` ${formatCount(x.proved)} of the cases ${x.proved === 1 ? 'has' : 'have'} the steps and signals that prove ${x.proved === 1 ? 'it' : 'them'}.`}</p>
+        <p className="muted small">The conversations with the assistant are saved too: {count(x.answers, 'answer')} with {x.answers === 1 ? 'its recording' : 'their recordings'}, and {formatCount(x.archived)} in the archive. The assistant does not learn from them by itself, because nobody has checked them. It learns from a conversation when you save a case, a rule or a term from it.</p>
       </section>
       {x.solved > 0 && <p className="small">People have checked {count(x.solved, 'answer')}. In {formatCount(x.named)} of them, the assistant had named the cause.</p>}
     </div>

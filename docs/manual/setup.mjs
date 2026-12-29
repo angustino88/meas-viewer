@@ -286,6 +286,7 @@ async function prepare(ann, page, ids, spaces) {
   await asked('Why does the steering wheel vibrate on a rough road?')
   const wrong = await asked('Why does the steering wheel vibrate at 120 km/h?')
   await ask(ann, 'PUT', `${wrong}/causes/0`, { ruled_out: true, note: 'The wheels were balanced the day before' })
+  await asked('What else is different whenever the car brakes?')
   await asked(QUESTION, ids.vehicle)
   await software(ann, spaces.drives, `${SOFTWARE}-2.3`, '2.3')
   const code = await software(ann, spaces.drives, SOFTWARE, '2.4.1')
@@ -295,7 +296,7 @@ async function prepare(ann, page, ids, spaces) {
   await asked('How fast was it then, and how long did it need to stop?', ids.city, { after: hardest })
   // The archive: one answer is confirmed, and one is not.
   const analysis_id = (await asked('Why does the front left wheel lock in the third brake test?', lost[0])).split('/').at(-1)
-  await ask(ann, 'PUT', `/knowledge/${solvedId}`, { ...solved, analysis_id, cause_number: 0 })
+  await ask(ann, 'PUT', `/knowledge/${solvedId}`, { ...solved, analysis_id, cause_number: 0, evidence: ['E4', 'E5', 'E6'] })
   await asked('Why does the steering wheel vibrate with the old wheels?', lost[1])
   for (const action of ['delete', 'remove']) await ask(ann, 'POST', '/measurements/bulk', { ids: lost, action })
   await until(async () => (await ask(ann, 'GET', `/kept-analyses${know}`)).total === 2, 'the archive')

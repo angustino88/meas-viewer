@@ -66,6 +66,12 @@ def test_what_goes_with_events_is_found_and_chance_is_not(table):
     assert count == 5 and after == [-S // 5] * 5
 
 
+def test_noise_at_the_limit_makes_no_more_events():
+    starts, ends = np.array([10, 10.05, 10.1, 30]) * 1e9, np.array([10.03, 10.08, 12, 31]) * 1e9
+    found = contrast.joined(starts.astype(np.int64), ends.astype(np.int64))
+    assert [(x / 1e9).tolist() for x in found] == [[10, 30], [12, 31]]
+
+
 def test_events_are_put_in_order():
     a, b = contrast.events(np.array([5, 1, 2, 9]) * S, np.array([6, 3, 4, 99]) * S, 10 * S)
     assert (a // S).tolist() == [1, 5, 9] and (b // S).tolist() == [4, 6, 10]

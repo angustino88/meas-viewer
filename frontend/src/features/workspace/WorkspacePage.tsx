@@ -70,7 +70,7 @@ const TABS: { panel: BottomPanel; name: string; can?: true }[] = [ // `can`: onl
   { panel: 'trace', name: 'Trace', can: true }, { panel: 'statistics', name: 'Statistics P1 to P2' }, { panel: 'events', name: 'Events' },
   { panel: 'table', name: 'Table' }, { panel: 'histogram', name: 'Histogram' }, { panel: 'spectrum', name: 'Spectrum' }, { panel: 'xy', name: 'XY plot' },
   { panel: 'vehicle', name: 'Vehicle' }, { panel: 'video', name: 'Video' }, { panel: 'bookmarks', name: 'Bookmarks' }, { panel: 'bus', name: 'Bus health', can: true },
-  { panel: 'diagnostics', name: 'Diagnostics', can: true }, { panel: 'assistant', name: 'Assistant' },
+  { panel: 'diagnostics', name: 'Diagnostics', can: true }, { panel: 'assistant', name: 'AI Assistant' },
 ]
 
 export function WorkspacePage({ id, live }: { id: string; live: boolean }) {

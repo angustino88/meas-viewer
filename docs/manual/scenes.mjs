@@ -1158,8 +1158,42 @@ export const SCENES = {
     await t.button('Save as case').click()
     const texts = ['One front wheel locks before the other', 'In a hard stop only one front wheel locks, and the ABS works several times.', 'The tire of this wheel was worn, so it had less grip.',
       'With the front wheels swapped, the right wheel locked first.', 'The brake: both front wheels got the same pressure.', 'New tires on both sides of the axle.', 'When only one wheel locks, measure the tread of both tires first.']
-    for (const [i, text] of texts.entries()) await t.page.locator('.knowledge-form').locator('input:not([type]), textarea').nth(i).fill(text)
+    for (const [i, text] of texts.entries()) await t.page.getByRole('textbox', { name: ['Title', 'Symptom', 'Cause', 'How it was proved', 'What it was not', 'Fix', 'Lesson learned'][i] }).fill(text)
     return t.around('.knowledge-dialog[open]', 0)
+  },
+  'case-form': async (t) => {
+    await t.size(1280, 1180)
+    await t.open('vehicle', { lanes: ['WheelSpeedFL', 'WheelSpeedFR'], bottom: 'assistant', list: false })
+    await higher(t, 400)
+    await analyzed(t)
+    await t.button('This was it: save as case').first().click()
+    await t.page.waitForSelector('.proof-step')
+    await t.button('Write it with AI').click()
+    await t.page.waitForSelector('.proposals li')
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'case-more': async (t) => {
+    await SCENES['case-form'](t)
+    await t.page.locator('.proposals input[type=checkbox]').first().check()
+    await t.page.locator('.proposals').evaluate((x) => x.scrollIntoView({ block: 'end' }))
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'knowledge-learn': async (t) => {
+    await t.size(1240, 900)
+    await t.open('vehicle', { lanes: ['WheelSpeedFL', 'WheelSpeedFR'], bottom: 'assistant', list: false })
+    await higher(t, 400)
+    await analyzed(t)
+    await t.button('Find rules and terms').click()
+    await t.page.waitForSelector('.proposals li')
+    for (const i of [0, 1]) await t.page.locator('.proposals input[type=checkbox]').nth(i).check()
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'assistant-together': async (t) => {
+    await t.size(1440, 1000)
+    await t.open('motorway', { lanes: ['LongAccel', 'ACC_AccelRequest', 'BrakePressure'], view: [55, 75], bottom: 'assistant', list: false })
+    await higher(t, 400)
+    await analyzed(t)
+    await t.page.locator('[data-step=E2] summary').click()
   },
   'knowledge-case': async ({ page, around, ...t }) => {
     await knowledge({ page, ...t }, 1100)

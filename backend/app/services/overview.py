@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.domain.models import (
     Analysis,
+    AnalysisState,
     CaseSighting,
     KeptAnalysis,
     Knowledge,
@@ -16,7 +17,7 @@ from app.domain.models import (
     Measurement,
     Outcome,
 )
-from app.services import kept_analyses
+from app.services import kept_analyses, knowledge
 
 MOST_START = 50
 MOST_FREQUENT = 10
@@ -40,8 +41,24 @@ def of(s: Session, workspace_id: str) -> dict:
     waiting = kept_analyses.waiting(s, workspace_id)
     archive = kept_analyses.counts(s, workspace_id)
     answered, named = _answers(s, workspace_id)
+    letters = s.scalar(select(func.sum(Knowledge.size)).where(here)) or 0
+    asked = (
+        select(func.count())
+        .select_from(Analysis)
+        .join(Measurement, Measurement.id == Analysis.measurement_id)
+        .where(
+            Measurement.workspace_id == workspace_id,
+            Analysis.state == AnalysisState.DONE,
+            Analysis.test_id.is_(None),
+        )
+    )
     return {
         "counts": dict(s.execute(counts).all()),
+        "most": knowledge.MOST,
+        "letters": letters,
+        "most_letters": knowledge.MOST_LETTERS,
+        "proved": sum(bool(x.evidence and x.evidence["steps"]) for x in cases),
+        "answers": s.scalar(asked) or 0,
         "start": list(s.scalars(start.limit(MOST_START))),
         "frequent": _frequent(s, cases),
         "lessons": [x for x in cases if x.details.get("lesson")][:MOST_LESSONS],

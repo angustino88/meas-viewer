@@ -574,6 +574,17 @@ export interface KnowledgeEntry {
   by: string
   updated_at: string
 }
+/** The steps of the assistant that have proved a case, with the names of their signals. `places`: in the source code, without its lines */
+export interface Evidence {
+  steps: { id: string; title: string; detail: string; text: string; signals: string[] }[]
+  signals: { name: string; unit: string | null; group: string; source: string; origin: string | null }[]
+  places: { path: string; line: number; function: string }[]
+  code: { project: string; version: string }[]
+}
+/** What the AI proposes to write after a conversation. Nothing of it is saved. `more`: what is also useful for other recordings */
+export interface DraftEntry { kind: 'rule' | 'term'; title: string; text: string; evidence: string[] }
+export interface Draft { case: (Required<CaseTexts> & { title: string; evidence: string[] }) | null; more: DraftEntry[] }
+export interface DraftInput extends CaseTexts { cause_number?: number; case: boolean; title?: string }
 export interface Passage { number: number; page: number | null; heading: string; text: string }
 export interface KnowledgeText extends KnowledgeEntry {
   parts: Passage[]
@@ -581,10 +592,11 @@ export interface KnowledgeText extends KnowledgeEntry {
   kept_analysis: string | null // the answer in the archive that a case is about
   sightings: { filename: string; measurement_id: string | null; total: number; seen_at: string }[] // recordings with its pattern, the newest ones. null: deleted
   seen_in: number // all of them
+  evidence: Evidence | null // of a case that was written for an answer
 }
 export interface KnowledgeHit extends Passage { entry: KnowledgeEntry }
-/** `cause_number`: which cause of the answer `analysis_id` it was */
-export interface KnowledgeInput extends CaseTexts { kind: Exclude<KnowledgeKind, 'document'>; title: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; cause_number?: number; tags?: string[]; outdated?: boolean; start_here?: boolean }
+/** `cause_number`: which cause of the answer `analysis_id` it was. `evidence`: the steps that prove the case, such as E4 */
+export interface KnowledgeInput extends CaseTexts { kind: Exclude<KnowledgeKind, 'document'>; title: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; cause_number?: number; evidence?: string[]; tags?: string[]; outdated?: boolean; start_here?: boolean }
 /** Solved cases whose pattern is in a recording. */
 export interface KnownProblems { checking: boolean; found: { entry: KnowledgeEntry; total: number; total_ns: number; first_ns: number }[] }
 /** What the knowledge could not answer. nothing: nothing in it has helped, wrong: people have ruled out all causes. */
@@ -704,6 +716,11 @@ export interface KeptAnalysis extends Analysis {
 /** The knowledge of a workspace at a glance. */
 export interface KnowledgeOverview {
   counts: Partial<Record<KnowledgeKind, number>>
+  most: number // entries that a workspace can have
+  letters: number // of all entries together
+  most_letters: number
+  proved: number // cases that have the steps which prove them
+  answers: number // of the assistant, whose recording is still there
   start: KnowledgeEntry[]
   frequent: { entry: KnowledgeEntry; recordings: number; last_at: string }[]
   lessons: KnowledgeEntry[]

@@ -234,6 +234,11 @@ export function openAnswer(measurementId: string, id: string | null, openNow: st
   else openWith(measurementId, show)
 }
 
+const LEAST_WORDS = 4 // of a question that says something without the first one of its conversation. “continue” does not
+
+/** What was asked, for the symptom of a case: the first question of the conversation, and the last one if it adds something. */
+export const askedFor = ({ question, begins }: { question: string; begins?: string }) => (begins ? [begins, question.split(/\s+/).filter(Boolean).length >= LEAST_WORDS && question].filter(Boolean).join('\n') : question)
+
 /** The start of a case for the knowledge, with what was looked at and what was ruled out. The user corrects it: only what was really the cause helps the next time. The AI reads it later, so it has no names of people. */
 export function caseOf({ question, begins, steps, ruled_out, ...x }: Pick<Analysis, 'question' | 'steps' | 'ruled_out' | 'result'> & { begins?: string }, cause: number): KnowledgeInput {
   const result = x.result!
@@ -242,5 +247,5 @@ export function caseOf({ question, begins, steps, ruled_out, ...x }: Pick<Analys
   const proof = steps.filter((s) => evidence.includes(s.id) && !s.sources.length).map((s) => `${s.title}${s.detail && `: ${s.detail}`}${s.search ? ` (found ${formatCount(s.search.total)} time${s.search.total === 1 ? '' : 's'})` : ''}`)
   const others = result.causes.flatMap((c, i) => (ruled_out[i] && i !== cause ? [`${c.title}${ruled_out[i].note && `: ${ruled_out[i].note}`}`] : []))
   const fixes = result.advice.filter((x) => x.kind === 'fix').map((x) => x.text)
-  return { kind: 'case', title: title.slice(0, 200), symptom: [begins, question].filter(Boolean).join('\n'), cause: [title, why].filter(Boolean).join('\n'), proof: proof.join('\n'), not_it: others.join('\n'), fix: fixes.join('\n'), cause_number: cause }
+  return { kind: 'case', title: title.slice(0, 200), symptom: askedFor({ question, begins }), cause: why || title, proof: proof.join('\n'), not_it: others.join('\n'), fix: fixes.join('\n'), cause_number: cause, evidence }
 }

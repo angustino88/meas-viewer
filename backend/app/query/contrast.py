@@ -32,6 +32,7 @@ BAND = 0.1  # so much better must a condition with two limits be than one with a
 STATES = 12  # a signal with so few values has states, also without names
 AFTER = 1_000_000_000  # ns after its last sample, a signal is not there any more
 SHORTEST = 1_000_000  # ns of an event
+JOINED = 200_000_000  # ns. Events with a shorter time between them are one with some noise
 MOST_VALUES = 10_000_000  # that are read at once
 
 
@@ -89,6 +90,13 @@ def events(starts: np.ndarray, ends: np.ndarray, length: int) -> tuple[np.ndarra
     last = np.r_[first[1:], True][: len(a)]
     a, b = a[first], b[last]
     return a[b > a], b[b > a]
+
+
+def joined(starts: np.ndarray, ends: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Of `events`: a value that is close to its limit crosses it many times. To count the events,
+    and to say what begins before them, this is one."""
+    apart = starts[1:] - ends[:-1] >= JOINED
+    return starts[np.r_[True, apart]], ends[np.r_[apart, True]]
 
 
 def moments(starts: np.ndarray, ends: np.ndarray, length: int) -> Moments:

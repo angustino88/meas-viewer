@@ -27,7 +27,7 @@ You need a current browser, such as Edge, Chrome or Firefox, and your company ac
 | See trouble codes (DTCs), and read other diagnostics of a tester | [Diagnostics](#diagnostics) |
 | See the car, the traffic and the driver assistance | [The vehicle view](#vehicle) |
 | Let an AI find signals | [AI suggestions](#ai) |
-| Ask why something happened, and collect what your team knows | [The assistant](#assistant), [Knowledge](#knowledge) |
+| Ask why something happened, and collect what your team knows | [The AI Assistant](#assistant), [Knowledge](#knowledge) |
 | Report a problem, ask for a feature, or get help | [Feedback](#feedback) |
 | Manage people, storage and the feedback of others | [Administration](#administration) |
 | Look something up | [Keys](#keys), [Limits](#limits), [Questions and answers](#faq) |
@@ -679,7 +679,7 @@ The bus log is A, and the measurement file is B. Click A or B above the list of 
 
 **The time.** Meadas puts the measurement file at the right place by itself. It uses the start times of both files, or, when they do not help, the signals that are in both. Is it not right? Click B, then **Automatic** or **By hand**, see [Match the time of two files](#move).
 
-**Ask the assistant.** Open **Assistant** and ask your question. It finds signals in both files, and it can compare them: does the control unit say the same as the bus, how late is the bus, and where are they different? For example, ask “Do both files say the same, and what is the reason for a difference?”. The answer says which files it could read.
+**Ask the assistant.** Open **AI Assistant** and ask your question. It finds signals in both files, and it can compare them: does the control unit say the same as the bus, how late is the bus, and where are they different? For example, ask “Do both files say the same, and what is the reason for a difference?”. The answer says which files it could read.
 
 ![The assistant has compared both files](two-files-answer.png)
 
@@ -1590,7 +1590,7 @@ What people confirm with **Keep these signals** or in a search is remembered in 
 
 ![What people in this workspace have confirmed](learned-signals.png)
 
-# The assistant {#assistant}
+# The AI Assistant {#assistant}
 
 Ask a question about a recording, such as “Why does the front left wheel lock?”. The assistant looks at the recording step by step, reads what your team [knows](#knowledge), and proposes causes and what to do next. It is only there if your administrator has connected an AI, and only [members](#membership) can ask.
 
@@ -1599,7 +1599,7 @@ Ask a question about a recording, such as “Why does the front left wheel lock?
 ## Ask a question {#assistant-ask}
 
 1. Open the recording. A log needs its [DBC or ARXML file](#attach), else the assistant does not know the signals.
-2. Click **Assistant** in the lower panel, or press `Shift` `K`.
+2. Click **AI Assistant** in the lower panel, or press `Shift` `K`.
 3. Write what you want to know. Say what you have seen and when, for example “The engine stops at 80 s. Why?”.
 4. Click **Ask the assistant**.
 
@@ -1627,8 +1627,8 @@ The list of files shows where the assistant works, for everybody in the workspac
 
 ![The assistant works on one recording, and waits in another one](assistant-working.png)
 
-- **Assistant: step 4, Bob Example** means that Bob has asked, and that the assistant is at its fourth step. Click it to open the recording with this question and its steps. Hold the mouse on it to read the question.
-- **Assistant: paused** means that this person uses an own token, and has closed the recording. It goes on when this person opens it again.
+- **AI Assistant: step 4, Bob Example** means that Bob has asked, and that the assistant is at its fourth step. Click it to open the recording with this question and its steps. Hold the mouse on it to read the question.
+- **AI Assistant: paused** means that this person uses an own token, and has closed the recording. It goes on when this person opens it again.
 
 Everybody in the workspace can read the steps and the answer. Only the person who asked can click **Stop** and **Continue**.
 
@@ -1670,6 +1670,7 @@ This cannot be undone. You can delete your own questions. Who can edit the works
 | **Fixes** | What to change on the vehicle, in the software or in the DBC file |
 | **Further tests** | What to measure or check next |
 | **What is still open** | What the assistant could not check |
+| **For the next time** | **Find rules and terms**: what others should know from this answer, see [Keep what you have learned](#knowledge-learn) |
 | **What the assistant did** | Every step with its result |
 
 1. Click a number such as `E4` next to a cause. The step opens that the cause relies on.
@@ -1713,9 +1714,19 @@ The report has names of people, files and signals. Lines of the source code are 
 
 The assistant only learns from what people have confirmed. So when you know what it really was, write it down as a case.
 
-1. Click **This was it: save as case** below the cause.
-2. Correct the text. Meadas has filled in what the assistant has looked at, and what you have ruled out. [A good case](#knowledge-case) says what to write.
-3. Check the [pattern](#knowledge-pattern), and click **Save**.
+1. Click **This was it: save as case** below the cause. Meadas has filled in what the assistant has looked at, and what you have ruled out.
+2. Click **Write it with AI**. The AI reads the whole conversation, and writes all texts of the case. This can take a minute or two. You can also write them yourself.
+3. Read the text and correct it. The next analysis relies on it. **Undo** brings back what was there before. [A good case](#knowledge-case) says what to write.
+4. Look at **What proves it** on the right. These steps stay with the case. Take out what does not matter, or click **Choose from all 5 steps of the conversation** to add others. **Result** shows what a step has found.
+5. Check the [pattern](#knowledge-pattern).
+6. Below **Also worth keeping**, the AI proposes rules and terms. Tick those that are right. They are saved together with the case.
+7. Click **Save**.
+
+![The form of a case, after the AI has written it](case-form.png)
+
+![Below the case, the AI proposes rules and terms](case-more.png)
+
+What you have typed before you click **Write it with AI** counts more than what the assistant has said. So write down first what you know better, for example what the workshop has found.
 
 Now the cause says **This was it**, with a link to the case. The next question finds this case, and Meadas suggests it when a new recording has the same pattern.
 
@@ -1751,7 +1762,7 @@ The code belongs to a workspace, like the recordings. Import it once, and use it
 
 **Import the software once:**
 
-1. Click **Source code** above the list of files, or in **Assistant**.
+1. Click **Source code** above the list of files, or in **AI Assistant**.
 2. Click **Import a folder**, and choose the folder of the project. **Import a ZIP file** does the same with a ZIP.
 3. Enter **Project** and **Version**. Take the version that was in the vehicle when it was recorded.
 4. Click **Import**. Keep the page open until it says that the version was imported.
@@ -1809,7 +1820,7 @@ You do not see the button? Then your server does not allow it. If a message says
 
 **Use it in more than one workspace:** you do not have to import it again.
 
-1. Open a recording in the workspace that needs the software, and open **Assistant**.
+1. Open a recording in the workspace that needs the software, and open **AI Assistant**.
 2. Under **Source code**, choose the software under **In your other workspaces**.
 3. Meadas says who can read the code then. Click **OK**.
 
@@ -1831,7 +1842,7 @@ Now everybody who can edit the other workspace can read the code there, and ask 
 **Ask about the recording:**
 
 1. Go to the place in the graph where something is wrong.
-2. Open **Assistant**, and choose the version under **Source code**. The software is not in the list? Click **Import other software**.
+2. Open **AI Assistant**, and choose the version under **Source code**. The software is not in the list? Click **Import other software**.
 3. Say what you have seen and when, for example “The camera works. Why does the FCW report a fault from 60 s on?”.
 4. Click **Ask the assistant**.
 
@@ -1970,19 +1981,27 @@ It chooses from these steps, at most 12 for a question:
 
 - search the knowledge of the workspace
 - find signals by their names, messages and comments
+- read a solved case with the steps that have proved it, and do the same steps in your recording
 - minimum, maximum, mean and states of signals, also for a part of the time
 - list when a state changes, for example when the ACC goes from standby to active
 - compare a moment with the time right before it, for all signals of the recording. So it also finds a cause that nobody has asked for, such as a blind radar. In a recording with more than 2,000 signals, it first chooses which ones to compare
+- compare all the time in which something happens with the rest of the recording, for all signals: what goes with it, and what begins before it?
 - search events, and read the values of other signals during them
 - calculate with signals, and compare one with another: when is a wheel 8 km/h slower than the car?
 - search for the same in up to 10 other recordings of the workspace
+- compare the values of a signal with those in up to 10 other recordings: is this normal for your vehicles?
+- find out whether a signal vibrates, and how often in a second
 - with [several files in the window](#two-files): find signals in all of them, and compare whether two files say the same, also with other units and with a delay
 - read **Bus health** and the trouble codes of **Diagnostics**
 - with [source code](#assistant-code): search the code, read functions, check their conditions with the recording, find out which of several places has set a state, and compare it with an older version. A question can then have 16 steps
 
+![The step “What goes with it” has found that the ACC brakes, and not the driver](assistant-together.png)
+
+In this picture, the question was what else is different whenever the car brakes. The step has compared the 4 times with the rest of the drive. The first lines say which signals fit best, and which of them begin before the car slows down. What goes together is no proof: it says where to look next.
+
 After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. **Never** curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Of a solved case, these are also the steps that prove it. When you click **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. **Never** curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
 
@@ -1992,7 +2011,7 @@ Collect what your team knows in the workspace. Everybody there can search it, al
 
 ![The knowledge of a workspace](knowledge.png)
 
-Open it with **Knowledge** in **Assistant**, or with **Knowledge** under **Share** of the workspace.
+Open it with **Knowledge** in **AI Assistant**, or with **Knowledge** under **Share** of the workspace.
 
 | Click | To add |
 |---|---|
@@ -2005,6 +2024,7 @@ Open it with **Knowledge** in **Assistant**, or with **Knowledge** under **Share
 - Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. **All entries** goes back to the list.
 - Click **Documents**, **Cases**, **Rules** or **Terms** above the list to see only these.
 - The pencil in an entry changes it, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
+- While you write, **Cancel** goes back without saving. Meadas asks before something that you have typed is lost.
 
 ## Overview: start here {#knowledge-overview}
 
@@ -2018,6 +2038,7 @@ Are you new in the team, or new to a vehicle? Click **Overview** above the entri
 | **Frequent problems** | Solved cases whose [pattern](#knowledge-pattern) was found in the most recordings. Recordings that are deleted now count too |
 | **Lessons learned** | What to do better the next time, from the newest cases |
 | **Not confirmed yet** | Answers of the assistant for which nobody has said [what it was](#assistant-confirm). Those whose recording is deleted soonest come first |
+| **What is saved** | How full the knowledge is, and how many conversations with the assistant are kept, see [What is saved, and what the assistant learns from](#knowledge-saved) |
 
 Click an entry to read it. The last line says how many answers of the assistant people have checked, and how often it had named the cause.
 
@@ -2041,18 +2062,51 @@ A case helps most when it also says how you know it. Then others can trust it, a
 
 | Field | What to write |
 |---|---|
-| **Symptom** | What you saw, and in which signals or messages |
-| **Cause** | What it really was |
+| **Title** | The problem and its cause in a few words |
+| **Symptom** | What somebody notices, and in which signals, messages or trouble codes |
+| **Cause** | What was really wrong, and how it led to the symptom |
 | **How it was proved** | The measurement or test that shows it, with values |
 | **What it was not** | What else you checked, and why it was not the cause |
 | **Fix** | What has helped |
 | **Lesson learned** | What to look at first the next time, or how to avoid the problem |
 
-You can leave fields empty, and add them later with the pencil. **Seen in** lists the recordings in which Meadas has found the pattern of this case, also deleted ones.
+Only the title, the symptom and the cause are needed. You can add the other fields later with the pencil. The fields grow with your text.
+
+**Proved with** shows the steps of the assistant that belong to the case. Click one to see its result. **Signals** lists the names of their signals. When you have a recording open, **Show them in this recording** adds those that it has too to the graph. A case that you have written without the assistant has no such steps. **Seen in** lists the recordings in which Meadas has found the pattern of this case, also deleted ones.
 
 ::: note
 The assistant sends fitting cases to the AI. Do not write names of people or customers into them.
 :::
+
+## Keep what you have learned {#knowledge-learn}
+
+An answer often shows more than one cause: a limit, a normal value, how signals depend on each other, or what a name means. This helps with other recordings too. The AI can find it for you.
+
+1. Click **Find rules and terms** below **For the next time** in an answer. For an answer in the [archive](#knowledge-archive), the button is at the bottom.
+2. Wait until the AI has read the conversation. This can take a minute or two.
+3. Read each proposal. Correct it, and choose **Rule** or **Term**. Below it you see which steps of the assistant show it.
+4. Tick what is right. **Add a rule** and **Add a term** are for your own.
+5. Enter [tags](#knowledge-tags) if this is only true for one vehicle or version.
+6. Click **Save 2 entries**. The number says how many you have ticked.
+
+![Rules and terms that the AI proposes](knowledge-learn.png)
+
+::: note
+The AI can be wrong here too. What you save is used in every next question of the workspace, so only tick what you are sure of. Nothing is saved when you click **Cancel**.
+:::
+
+## What is saved, and what the assistant learns from {#knowledge-saved}
+
+| What | How long | Does the assistant use it for other questions? |
+|---|---|---|
+| Documents, cases, rules and terms | Until somebody deletes them | Yes, except what is **Outdated** |
+| The steps and signals that prove a case | As long as the case, also when the recording is deleted | Yes. For a similar problem, it does the same steps |
+| Your questions, all steps with their results, and the answers | As long as the recording, then in the [archive](#knowledge-archive) | No, only when you [ask more](#assistant-talk) in the same conversation |
+| The curves | As long as the recording | No |
+
+The assistant does not learn from its conversations by itself. Nobody has checked them, and it would repeat its own mistakes. It learns when you [confirm a cause](#assistant-confirm), or [keep a rule or a term](#knowledge-learn).
+
+A workspace has room for 5,000 entries. **What is saved** in the [overview](#knowledge-overview) shows how many you have.
 
 ## Recognize a solved problem in a new recording {#knowledge-pattern}
 
@@ -2088,7 +2142,7 @@ The same pattern can have another cause. The case is a suggestion, so check it b
 - Leave a little room: when the voltage fell to 6.8 V, search for below 7 V.
 - Signals are found by their names. A recording without these names cannot be searched, and Meadas does not compare the shape of curves.
 
-To change the pattern of a case, open a recording, search in **Events** for the new one, open the case under **Knowledge** in **Assistant**, and click the pencil. Recordings that are already there are searched when you click **Check all recordings again** in [Checks](#checks). A workspace can have 200 cases with a pattern. A case that is **Outdated** is not suggested.
+To change the pattern of a case, open a recording, search in **Events** for the new one, open the case under **Knowledge** in **AI Assistant**, and click the pencil. Recordings that are already there are searched when you click **Check all recordings again** in [Checks](#checks). A workspace can have 200 cases with a pattern. A case that is **Outdated** is not suggested.
 
 ## Write entries without Meadas {#knowledge-template}
 
@@ -2164,12 +2218,13 @@ Recordings are large, so they are [deleted](#expiry) after some time. What the a
 You see the question, the causes with what people have said about them, all steps with their results, and the names of the signals. The recording itself, its curves and its frames are gone. If somebody uploads the same file again, there is a link to it.
 
 - Did you find out later what it was? Click **This was it: save as case**, or **It was something else: write a case**.
+- **Find rules and terms** proposes what is also useful for other recordings, see [Keep what you have learned](#knowledge-learn).
 - **No case needed** is for an answer that is not about a problem.
 - **Mark as outdated** puts an answer at the end of the list.
 - **Report** shows the answer on one page, to print or save. The bin deletes the answer for good: the person who asked can do this, and everybody who can edit the workspace.
 
 ::: note
-The assistant never uses the archive, because an answer that nobody has checked can be wrong. It only learns from the cases that people write.
+The assistant never uses the archive, because an answer that nobody has checked can be wrong. It only learns from the cases, rules and terms that people save, see [What is saved](#knowledge-saved).
 :::
 
 An answer comes into the archive when its recording is deleted for good. When you delete a recording yourself, that is after its days in **Recently deleted**. Questions without an answer, and those that somebody has deleted, are not kept. The archive is deleted together with its workspace.
@@ -2350,7 +2405,7 @@ The installation, the login and all settings of the server are described in the 
 | `Shift` `Space` | Play and pause |
 | `S` | Displays |
 | `Shift` `B` | New bookmark |
-| `Shift` `K` | Assistant |
+| `Shift` `K` | AI Assistant |
 | `W` / `Shift` `W` | Export / import a signal list |
 | `Shift` `S`, `Shift` `C`, `Shift` `R` | Save a picture, copy it, save a video |
 | `Shift` `A` / `Shift` `O` | Compare / open more files as tabs |
@@ -2383,6 +2438,7 @@ The installation, the login and all settings of the server are described in the 
 | Answers in the [archive](#knowledge-archive) | No limit |
 | Knowledge of a workspace | 5,000 entries with 150 million letters together, about 60,000 pages |
 | Cases with a pattern in a workspace | 200 |
+| Steps and signals that prove a case | 12 steps and 20 signals |
 | A document in the knowledge | 50 MB, 5,000 pages |
 | Messages in **Diagnostics** | The first 100,000 |
 | Open requests of a person in **Feedback** | 100 |
@@ -2456,7 +2512,7 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 **“Vehicle” says that there is no picture of the car.**
 : The message above it says why, for example that the signal for the speed has no numbers, only texts. Choose another one under **Signals**.
 
-**I do not see “Assistant”.**
+**I do not see “AI Assistant”.**
 : It needs an AI that your administrator has connected, and you must be a [member](#membership). The [knowledge](#knowledge) works without it, under **Share** of the workspace.
 
 **Can I close the browser while the assistant works?**
@@ -2464,6 +2520,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **My recording was deleted. Where is the answer of the assistant?**
 : Open **Knowledge** under **Share** of the workspace, and click **Archive**. When you have deleted the recording yourself, the answer comes there after 7 days. Until then, bring the recording back with **Recently deleted**.
+
+**Does the assistant learn from our conversations?**
+: Not by itself, because nobody has checked them. It learns from the cases, rules and terms that you save. **Write it with AI** and **Find rules and terms** do most of the writing for you, see [What is saved, and what the assistant learns from](#knowledge-saved).
 
 **The assistant does not find my signals.**
 : Attach a DBC or ARXML file first. Then look at the top of the answer: if it says **Look only in**, the assistant did not see the other messages. Click **New question**, empty this field, and ask again. If the names are hard to guess, write them into your question, or add a rule such as “KBI_angez is the speed”.
@@ -2511,7 +2570,7 @@ The files are also in the project, in the folder `docs/example`. For your own ca
 
 **Examples** also has the software of an invented control unit, **Driver assistance 2.4.1**. It is written in C and fits to the recordings. The version before, **2.3**, is there too, to compare them. Everyone can read it, and who can use the AI can ask about it.
 
-1. Open one of the recordings below in **Examples**, and click **Assistant**.
+1. Open one of the recordings below in **Examples**, and click **AI Assistant**.
 2. Under **Source code**, choose **Driver assistance 2.4.1**.
 3. Enter a question from the table, and click **Ask the assistant**.
 4. Compare the answer with the last column. So you see how good your AI is.

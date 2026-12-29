@@ -265,7 +265,7 @@ function CopyLink({ hash }: { hash: string }) {
   return <><IconButton icon="copy" label="Copy a link to this folder" onClick={() => void copy()} />{copied && <span className="muted" role="status">Link copied</span>}</>
 }
 
-const working = ({ by, step, paused }: Measurement['working'][number]) => `Assistant: ${paused ? 'paused' : `step ${step}`}, ${by}`
+const working = ({ by, step, paused }: Measurement['working'][number]) => `AI Assistant: ${paused ? 'paused' : `step ${step}`}, ${by}`
 const unconfirmed = (n: number) => `${formatCount(n)} answer${n === 1 ? '' : 's'} not confirmed`
 
 function offerRestore(files: Measurement[]) {

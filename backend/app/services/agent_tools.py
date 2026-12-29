@@ -641,10 +641,15 @@ class Tools:
             states = {x.column for x in some if x.value_table}
             different = contrast.compare(self.folder / file, list(by_column), states, at)
             rows += [(-d.score, by_column[c], d) for c, d in different.items()]
+        parts = len(starts)
+        starts, ends = contrast.joined(starts, ends)
         count = len(starts)
+        near = f" (those less than {seconds(contrast.JOINED)} apart count as one)"
+        noise = "" if count == parts else near
         lines = [
-            f"During it: {about}. {_count(count, 'event')}, {seconds(during)} in total, compared "
-            f"with the other {seconds(length - during)} of the recording. {len(good)} signals."
+            f"During it: {about}. {_count(count, 'event')}{noise}, {seconds(during)} in total, "
+            f"compared with the other {seconds(length - during)} of the recording. "
+            f"{len(good)} signals."
         ]
         best = _first_of_each(rows)
         for x, d, alike in best[:MOST_CHANGED]:
@@ -679,7 +684,7 @@ class Tools:
             text += f"; in {count} of {len(starts)} events"
         if after:
             middle = int(np.median(after))
-            when = "at the same time" if not middle else (
+            when = "at the same time" if abs(middle) < contrast.SHORTEST else (
                 f"{seconds(abs(middle))} {'before' if middle < 0 else 'after'} it"
             )  # fmt: skip
             text += f"; begins {when}" + " (median)" * (len(after) > 1)

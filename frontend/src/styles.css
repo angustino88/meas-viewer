@@ -968,6 +968,43 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .knowledge-dialog .knowledge-form label { display: grid; gap: 3px; }
 .knowledge-dialog .knowledge-form label.check { display: flex; align-items: flex-start; gap: 8px; }
 .knowledge-dialog .knowledge-form label.check input { flex: none; margin-top: 3px; }
+.knowledge-dialog:has(.case-form) { width: 1160px; }
+.entry-form h4 { margin: 0; padding-bottom: 3px; border-bottom: 1px solid var(--line); color: var(--text-2); font-weight: 600; }
+.entry-form header { margin: 0; }
+.entry-form .plain { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.entry-form .entry-title input { font-size: 16px; }
+.entry-form label { font-weight: 600; }
+.entry-form :is(label.check, label .muted, label input) { font-weight: 400; }
+.case-columns { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; gap: 14px 24px; }
+.case-columns > div { display: grid; gap: 16px; min-width: 0; }
+.case-columns section { display: grid; gap: 12px; }
+.long-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; }
+.knowledge-dialog .entry-form .long-text label { display: block; }
+.long-text p { margin: 0; }
+.entry-form textarea { width: 100%; max-height: 340px; padding: 7px 9px; line-height: 1.45; resize: vertical; field-sizing: content; }
+.long-text textarea { min-height: 54px; }
+.entry-form footer { position: sticky; z-index: 1; bottom: 0; margin: 4px -20px -20px; padding: 10px 20px; background: var(--chrome); border-top: 1px solid var(--line); }
+.entry-form footer p { flex: 1; min-width: 0; margin: 0; }
+.entry-form .pattern-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; margin: 0; }
+.knowledge-dialog .entry-form label.check { align-items: flex-start; white-space: normal; }
+.knowledge-dialog .entry-form label.check > span { min-width: 0; overflow-wrap: anywhere; }
+.knowledge-dialog .entry-form .pattern-field label.check input { margin-top: 3px; }
+.pattern-field > .link { justify-self: start; }
+.entry-form .pattern-field p { margin: 0; }
+.pattern-field summary, .knowledge-entry .proof summary { cursor: pointer; }
+.proof-step { min-width: 0; }
+.proof-step details { margin-left: 21px; font-size: 13px; }
+.proof-step pre, .knowledge-entry .proof pre { max-height: 220px; margin: 4px 0 6px; padding: 7px 9px; overflow: auto; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; font: 12.500px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.proof-signals .tag { display: inline-block; margin: 2px 0 0 4px; overflow-wrap: anywhere; }
+.proposals { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
+.proposals li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; min-height: 0; padding: 10px; border: 1px solid var(--line); border-radius: 4px; }
+.proposals li.kept { border-color: var(--on); }
+.proposals li > input { margin-top: 8px; }
+.proposals li > div { display: grid; gap: 6px; min-width: 0; }
+.proposals p { margin: 0; }
+.proposal-head { display: flex; gap: 6px; }
+.proposal-head input { flex: 1; min-width: 0; }
+@media (max-width: 900px) { .case-columns { grid-template-columns: minmax(0, 1fr); } }
 .knowledge-overview h4 { margin: 16px 0 0; font-weight: 600; }
 .knowledge-overview section > p.small { margin: 0 0 5px; }
 .knowledge-overview .knowledge-list { max-height: 30vh; }

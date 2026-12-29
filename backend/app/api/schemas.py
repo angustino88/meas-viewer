@@ -1683,6 +1683,11 @@ class Overview(BaseModel):
     """The knowledge of a workspace at a glance, see services/overview.py"""
 
     counts: dict[KnowledgeKind, int]
+    most: int  # entries that a workspace can have
+    letters: int  # of all entries together
+    most_letters: int
+    proved: int  # cases that have the steps which prove them
+    answers: int  # of the assistant, whose recording is still there
     start: list[KnowledgeOut]
     frequent: list[FrequentCase]
     lessons: list[KnowledgeOut]

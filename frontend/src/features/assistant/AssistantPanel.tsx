@@ -13,7 +13,7 @@ import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { useReadsCode, useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { accept, askAssistant, askNext, canForget, caseOf, conversations, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, ruledOut, setAssistantTags, stateOf, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
+import { accept, askAssistant, askedFor, askNext, canForget, caseOf, conversations, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, ruledOut, setAssistantTags, stateOf, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
 import { KnowledgeDialog, type KnowledgeView, TagChips } from './KnowledgeDialog'
 import { patternsOf } from './pattern'
 import { ReportButton } from './ReportButton'
@@ -318,6 +318,7 @@ function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place;
     know?.({ show: 'form', patterns, fill: { ...caseOf(x, i), pattern: patterns[0]?.pattern, ...from } })
   }
   const client = useQueryClient()
+  const ai = useAi()
   const settle = useMutation({
     mutationFn: (on: boolean) => api.settle(measurementId, x.id, on),
     onSuccess: (now) => { keep(measurementId, now); void client.invalidateQueries({ queryKey: ['knowledge'] }); void client.invalidateQueries({ queryKey: ['measurements'] }) },
@@ -346,7 +347,7 @@ function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place;
                 was={confirmed && x.cause === i} save={mine && know && !confirmed ? () => writeCase(i) : null} />
             ))}
           </ul>
-          {x.outcome === 'wrong' && <p>None of these was it. Until somebody writes a case for it, the question is under <b>Open questions</b> in the knowledge.{mine && know && <> <button type="button" className="link" onClick={() => know({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, ...from } })}>I know what it was: write a case</button></>}</p>}
+          {x.outcome === 'wrong' && <p>None of these was it. Until somebody writes a case for it, the question is under <b>Open questions</b> in the knowledge.{mine && know && <> <button type="button" className="link" onClick={() => know({ show: 'form', fill: { kind: 'case', title: '', symptom: askedFor(x), ...from } })}>I know what it was: write a case</button></>}</p>}
         </section>
       )}
       {rule && <section><h4>Rule and recording</h4><RuleCheck rule={rule} code={x.code} read={read} groups={groups} /></section>}
@@ -356,6 +357,12 @@ function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place;
       {list('Fixes', texts('fix'))}
       {list('Further tests', texts('test'))}
       {!!open.length && <section><h4>What is still open</h4><ul>{open.map((o, i) => <li key={i}>{o}</li>)}</ul></section>}
+      {mine && know && ai && x.steps.length > 0 && (
+        <section>
+          <h4>For the next time</h4>
+          <p>Has this shown a limit, a normal value or a name that others should know? <button type="button" className="link" title="The AI proposes them from the whole conversation. You choose what is saved in the knowledge" onClick={() => know({ show: 'learn', from: { analysis_id: x.id, measurement_id: measurementId }, tags: x.tags })}>Find rules and terms</button></p>
+        </section>
+      )}
       <p className="muted small">The AI can be wrong. Please check the steps that it relies on.</p>
     </div>
   )

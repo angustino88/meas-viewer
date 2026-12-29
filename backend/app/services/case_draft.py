@@ -196,7 +196,8 @@ def _told(
 def _names(s: Session, talk: list[Analysis | KeptAnalysis], steps: list[dict]) -> dict[str, str]:
     signals = evidence.signals_of(s, talk).values()
     names = {y["short"]: y["name"] for y in signals if y["short"]}
-    return names | {r["name"]: r["filename"] for y in steps for r in y["recordings"]}
+    # The AI reads the case later, and the name of a file can say who a customer is.
+    return names | {r["name"]: "another recording" for y in steps for r in y["recordings"]}
 
 
 def _clean(text: str, names: dict[str, str]) -> str:

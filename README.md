@@ -13,9 +13,9 @@
 - **Search in many recordings:** the same search in any number of recordings, also of cars whose signals have other names, units or texts. One table shows all hits, and a click opens the recording there
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Diagnostics:** UDS (ISO 14229-1) on CAN, CAN FD and Ethernet (DoIP): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D, CDD or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back. Values that a tester reads again and again are curves
-- **Assistant:** ask why something happened. With an own AI, it searches the recording and the knowledge of the team step by step, and proposes causes, next steps, fixes and tests, each with its evidence, see [The assistant](#the-assistant)
+- **AI Assistant:** ask why something happened. With an own AI, it searches the recording and the knowledge of the team step by step, and proposes causes, next steps, fixes and tests, each with its evidence, see [The assistant](#the-assistant)
 - **Source code:** import the C and C++ project of a control unit, also some folders of a repository on GitHub or Bitbucket. The assistant looks for the reason in the code, and the server checks the conditions of the code with the recording, see [Source code](#source-code)
-- **Knowledge:** specifications, solved cases, rules and terms of a workspace, to search and for the assistant, with an overview for new colleagues. Answers of the assistant stay in an archive when their recording is deleted. When the pattern of a solved case is in a new recording, its cause and fix are suggested, also without an AI
+- **Knowledge:** specifications, solved cases, rules and terms of a workspace, to search and for the assistant, with an overview for new colleagues. Answers of the assistant stay in an archive when their recording is deleted. A solved case keeps the steps and signals that have proved it. When the pattern of a case is in a new recording, its cause and fix are suggested, also without an AI
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **Table:** the recorded samples as rows, one for each sample or each change of a signal, with the values of the others at this time
 - **Histogram:** how long a signal had which values or was in which state, and a click lists every such time range
@@ -2040,19 +2040,24 @@ names and by the AI. This tells you if the suggestions are good.
 
 ### The assistant
 
-**Assistant** in the lower panel, or `Shift` `K`, answers a question about the open recording, such as "Why does the front left wheel lock?". It needs the
+**AI Assistant** in the lower panel, or `Shift` `K`, answers a question about the open recording, such as "Why does the front left wheel lock?". It needs the
 [AI endpoint](#ai-suggestions), and only members can ask. The AI does not get the recording. It chooses one step after the other, the server carries it out
-on the original samples, and the AI gets the result. After 12 steps at most, or 16 with [source code](#source-code), or when it knows enough, it writes the answer:
+on the original samples, and the AI gets the result. After 12 steps at most, or 16 with [source code](#source-code), or when it knows enough, it writes the answer.
+How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 
 | Step | What it does |
 |---|---|
 | **Search the knowledge** | The 6 best passages of the documents, cases and rules with the tags under **Knowledge for**, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
+| **Read a solved case** | One case of the knowledge with all its texts, the steps that have proved it, and which of its signals this recording has too, so that the same can be checked here |
 | **Find signals** | Up to 30 signals by their names, messages and comments, also with [learned signals](#learned-signals) |
 | **Statistics** | Minimum and maximum with their times, mean and deviation, or the share of each state, of up to 10 signals |
 | **Changes of states** | When each state began, up to 30 for each of up to 10 signals. Only of signals with states |
 | **What changed** | A moment compared with the same length of time before it, at least 1 s: up to 15 new states, 15 values that have moved in an unusual way, and 6 numbered signals, such as objects of a radar |
+| **What goes with it** | While up to 5 conditions are true, or in a part of the time: the up to 15 signals that are most different from the rest of the recording, with the values, and whether each begins before or after it |
 | **Search events** | Up to 5 conditions. The times of the first 20 events, with the values of other signals during the first 10 |
-| **Other recordings** | The same conditions in the 10 newest other recordings of the workspace that have these signals |
+| **Search other recordings** | The same conditions in the 10 newest other recordings of the workspace that have these signals |
+| **Usual values** | The range or the states of up to 10 signals, compared with the 10 newest other recordings of the workspace that have them in the same unit |
+| **Frequencies** | The strongest frequencies of up to 4 signals, also in a part of the time, and up to which frequency the samples can show one. The same as **Spectrum** |
 | **Compare the files** | Only with [several files in the window](#bus-log-and-measurement-file-together): whether two signals of different files say the same, or all signals with the same name in A and another file, up to 20. For each pair: how much later one is (up to 1 s), the largest and the mean difference, and the first 5 times when they differ |
 | **Bus health**, **Trouble codes** | What the panels with these names find, without the raw bytes. Only of the open recording |
 
@@ -2066,6 +2071,10 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
   A difference counts if it is more than 2% of the range of the signal and more than one step of its values, and lasts at least 50 ms and two samples. When most pairs are apart by the same time of 0.1 s or more, the result says that the files are not aligned.
 - **What changed** compares all signals, or the up to 300 that fit to some words if the assistant may see more than 2,000. It says how a signal differs from what it does in the 5 minutes before and after, so
   a value that always moves like this is left out. It took 2 to 9 s for 1,500 signals in a test, most of it for reading signals for the first time.
+- **What goes with it** compares the same signals as **What changed**. For each signal it looks for the state, or the range of values with one or two limits, that is true most of the time during the events and rarely else. Both shares have to differ by at least 50 percentage points.
+  A signal that drifts can differ by chance, so the same events are also put at up to 40 other places of the recording: a signal that is as different at more than 10% of them is left out. Events that are less than 0.2 s apart count as one. What is true for more than 90% of the recording has no rest to compare with.
+  It took 0.3 to 1.4 s for 300 signals with 60,000 samples each in a test, and found all 4 signals that were made to fit. 2 to 3 of the 300 others were left by chance, so the result says that it is no proof.
+- **Trouble codes** say their status in words: whether the fault is there now, or was only stored earlier. The time when a tester has read a code is not the time of the fault, and the AI is told so.
 - **Notes:** with each step, the AI writes down what speaks for and against each cause, and gets these notes back with the next one. They are only for the AI, and are kept with the question.
 - **The answer** has possible causes with how likely they are, fixes, further tests, what is still open, and up to 5 things to do with one click: show signals, search
   events, add a bookmark, or create a computed signal. Each cause names its steps (`E1`, `E2`), and each step shows its result and its sources.
@@ -2099,11 +2108,11 @@ The AI is told how many signals are hidden, but not the text of the field, so th
 The answer and its report show the text of the field.
 
 **What it costs:** usually 5 to 13 questions to the AI, each with up to `AI_LIST_CHARS` characters of results. Old results are shortened when all together are longer. The
-[administration](#administration) lists it as **Assistant**. The model needs to follow a JSON schema and should be a larger one: small ones choose poor steps.
+[administration](#administration) lists it as **AI Assistant**. The model needs to follow a JSON schema and should be a larger one: small ones choose poor steps.
 
 ### Source code
 
-**Source code** above the list of files, or in **Assistant**, has the software of the control units of a workspace. With it, the assistant can say whether a problem is in the software, and in which line.
+**Source code** above the list of files, or in **AI Assistant**, has the software of the control units of a workspace. With it, the assistant can say whether a problem is in the software, and in which line.
 It works as in an editor with an own AI: nothing is sent anywhere when the code is imported, and the AI at `AI_BASE_URL` searches it and only gets the parts that it asks for. This is off until an
 administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can still import, search and read code.
 
@@ -2166,24 +2175,42 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
   in the workspace can read these.
 - **Deleting a version** also deletes its code from all answers, also from those that have compared another version with it. The places and results stay.
 - **What is sent to the AI:** the project and version, and with each step the lines that it has found or read, with the names of the files, also of another version that it compares. **Look only in** limits the signals, not the code.
-- **To try it:** `docs/example/software` has the invented software of a control unit, which fits to the [sample recordings](#try-it-without-real-data), and the version 2.3 before it. It is already in the workspace **Examples**. Open `country_road.blf` there, choose **Driver assistance 2.4.1** under **Source code** in **Assistant**, and ask:
+- **To try it:** `docs/example/software` has the invented software of a control unit, which fits to the [sample recordings](#try-it-without-real-data), and the version 2.3 before it. It is already in the workspace **Examples**. Open `country_road.blf` there, choose **Driver assistance 2.4.1** under **Source code** in **AI Assistant**, and ask:
   "The camera works. Why does the FCW report a fault from 60 s on?" or "The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it?"
 
 ### Knowledge
 
-Every workspace has a **Knowledge**: under **Share**, or in **Assistant**. It works without an AI.
+Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It works without an AI.
 
 | Kind | Content |
 |---|---|
 | **Document** | PDF, Word (`.docx`), Markdown or text (UTF-8), up to 50 MB and 5,000 pages. Many at once, or a whole folder |
-| **Case** | Symptom, cause, how it was proved, what it was not, fix and lesson learned, with a link to the recording. **This was it: save as case** fills it in from an answer of the assistant. Names of people who ruled out a cause are left out |
+| **Case** | Symptom, cause, how it was proved, what it was not, fix and lesson learned, with a link to the recording, and the steps and signals that prove it. **This was it: save as case** fills it in from an answer of the assistant. Names of people who ruled out a cause are left out |
 | **Rule** | A limit, or anything else that is good to know |
 | **Term** | What an abbreviation or a word means |
 
 ![A new recording with the pattern of a solved case](docs/manual/pictures/known-problem.webp)
 
+**What is saved, and what the assistant learns from:**
+
+| What | Where | Does the assistant use it for other questions? |
+|---|---|---|
+| Documents, cases, rules and terms | Table `knowledge`, until somebody deletes them | Yes, except what is **outdated** |
+| The steps, signals and places in the source code that prove a case | In the case, column `evidence` | Yes, with **Read a solved case** |
+| The pattern of a case | In the case | Yes, and each new recording is searched for it |
+| Conversations: questions, all steps with their results, signals, answers and what people have ruled out | Table `analyses`, up to 100 questions for each recording. After it was deleted: table `kept_analyses`, the **Archive** | No, only in the same conversation, because nobody has checked them |
+| Curves and samples | Only in the recording | No |
+
+- **Evidence of a case:** when a case is written for an answer, up to 12 steps of its conversation are copied into the case, each with up to 2,000 letters of its result, and up to 20 signals with their names, units and messages, and up to 10 places in the source code
+  (file, line and function, never the lines). At first these are the steps that the cause names. With **What proves it** in the form, a person chooses others. They stay when the recording is deleted, and the search of the knowledge finds a case by its signals too.
+  A case from before this version shows the steps of its linked answer. They are saved in the case when somebody changes it.
+- **Write it with AI** in the form of a case sends the whole conversation to the AI: the questions and answers, the results of the steps, up to three quarters of `AI_LIST_CHARS`, causes that were ruled out with their reasons, what the person has already typed, and up to 6 entries of the knowledge about it.
+  It proposes all texts of the case, the steps that prove it, and up to 5 rules and terms that may help with other recordings. **Find rules and terms** below an answer, and in the archive, only asks for the latter. It is one question to the AI, and counts for `AI_DAY_TOKENS`.
+  Nothing is saved until a person does it. Names of files are not in the proposals. Source code that this person may not see is not sent.
+- **Why conversations are not used by themselves:** an answer can be wrong, and the assistant would take its own mistakes for facts. So a person decides what is kept, and the tool makes this as little work as possible.
 - **Overview** is for new colleagues: entries that are marked with **Start here**, the 10 cases whose pattern was found in the most recordings, the 10 newest cases with a lesson, and
-  answers that nobody has confirmed. It also says how many answers people have checked, and in how many of them the assistant had named the cause.
+  answers that nobody has confirmed. It also says how many answers people have checked, and in how many of them the assistant had named the cause,
+  and **What is saved**: how full the knowledge is, how many cases have steps that prove them, and how many answers are kept.
 - **Seen in** a case, and the frequent problems, count each file once, also when it was uploaded again. They are kept in the table `case_sightings` when a recording is deleted, and
   begin again when the pattern of the case is changed.
 - **Archive:** when a recording is deleted for good, its finished answers are kept as text in the table `kept_analyses`: the question with its tags, who asked and when, name, format, start and length of the
@@ -2529,7 +2556,7 @@ Rules worth knowing before changing code:
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.
-- The assistant is in `services/agent.py` (questions, steps and the answer), `services/agent_runs.py` (doing the steps without a browser) and `services/agent_tools.py` (what a step can find). A new tool returns text for the AI, and must
+- The assistant is in `services/agent.py` (questions, steps and the answer), `services/agent_runs.py` (doing the steps without a browser) and `services/agent_tools.py` (what a step can find). `query/contrast.py` compares the time of events with the rest, `services/evidence.py` keeps what proves a case, and `services/case_draft.py` proposes a case, rules and terms. The [design](docs/design/ai-assistant.md) shows how they fit together. A new tool returns text for the AI, and must
   respect **Look only in** and send no samples, frames or names of files. Texts of documents and names are data: the AI can only choose from these steps, and none of them writes anything.
 - Source code is in `services/source_code.py` (import, search, reading, who may see it), `services/repositories.py` and `services/git.py` (import from GitHub and Bitbucket), and `processing/code_scan.py` (functions and constants), which signal a variable is in `services/code_links.py`, and what is different between two versions in `services/code_changes.py`. A step of the assistant with code has to put its lines into `places` and `logic`: `hidden` and `without_code` find it there, for people who may not see it.
 - Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `editable_measurement`.

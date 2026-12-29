@@ -3,7 +3,7 @@ import type { Analysis, AnalysisRow, Group, Offer, SignalInfo } from '../../api/
 import { useEvents } from '../analysis/events'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { accept, canForget, caseOf, conversations, isElsewhere, lookingAt, offerText, readable, stateOf } from './assistant'
+import { accept, askedFor, canForget, caseOf, conversations, isElsewhere, lookingAt, offerText, readable, stateOf } from './assistant'
 
 vi.mock('../../api/client', () => ({ api: {}, ApiError: Error }))
 
@@ -67,7 +67,7 @@ const analysis: Analysis = {
 
 it('starts a case with what was confirmed', () => {
   expect(caseOf(analysis, 0)).toEqual({
-    kind: 'case', title: 'Air leak', symptom: 'Why <b>slow</b>?', cause: 'Air leak\nThe speed drops.', fix: 'Replace the hose', cause_number: 0,
+    kind: 'case', title: 'Air leak', symptom: 'Why <b>slow</b>?', cause: 'The speed drops.', fix: 'Replace the hose', cause_number: 0, evidence: ['E1'],
     proof: 'Statistics: EngineSpeed', not_it: 'Fuel: The <i>pump</i> is new', // and not who has said it, because the AI reads it
   })
   const search = { conditions: [], match: 'all' as const, least_ns: 0, total: 3 }
@@ -75,6 +75,14 @@ it('starts a case with what was confirmed', () => {
   expect([found.proof, found.not_it]).toEqual(['Statistics: EngineSpeed (found 3 times)', ''])
   const sources = [{ name: 'K1', id: 'k', kind: 'case' as const, title: 'Air leak', page: null, part: 0 }]
   expect(caseOf({ ...analysis, steps: [{ ...analysis.steps[0]!, sources }] }, 0).proof).toBe('') // of another vehicle
+  expect(caseOf(analysis, 1).cause).toBe('Fuel') // without a reason, it is at least named
+})
+
+it('leaves out a question that says nothing without the one before', () => {
+  const begins = 'Why is the DTC 0x910197 set?'
+  expect(askedFor({ question: 'continue', begins })).toBe(begins)
+  expect(askedFor({ question: 'Which signal has caused it?', begins })).toBe(`${begins}\nWhich signal has caused it?`)
+  expect(askedFor({ question: 'Why?', begins: '' })).toBe('Why?')
 })
 
 it('puts the questions of a conversation together', () => {
