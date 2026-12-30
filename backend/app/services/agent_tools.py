@@ -75,6 +75,7 @@ from app.storage.local import LocalStorage
 
 MOST_SIGNALS = 10  # in one step
 MOST_FOUND = 30  # signals of one search
+MOST_TO_CHECK = 10  # of each search for the check of an answer
 MOST_CONDITIONS = 5
 MOST_EVENTS = 20
 MOST_MEASURED = 10  # events for which the values of other signals are told
@@ -464,9 +465,20 @@ class Tools:
             of += count
         return found, of
 
-    def find_signals(self, text: str) -> Result:
+    def check_answer(self, searches: list[tuple[str, str]]) -> Result:
+        """The signals that the AI needs to check its answer: words, and why it looks for them"""
+        parts, signals = [], []
+        for text, why in searches:
+            found = self.find_signals(text[:300], MOST_TO_CHECK)
+            said = f" {why.strip()[:300]}" if why.strip() else ""
+            parts.append(f"Search for “{text.strip()[:300]}”.{said}\n{found.text}")
+            signals += found.signals
+        text = "\n\n".join(parts) or "No other signals are needed for the check."
+        return Result(text, list(dict.fromkeys(signals)))
+
+    def find_signals(self, text: str, most: int = MOST_FOUND) -> Result:
         memory = learned.inputs(self.s, self.workspace_id)
-        found, of = self._by_words(text, MOST_FOUND, memory)
+        found, of = self._by_words(text, most, memory)
         if not found:
             told = (
                 f"None of the {of} signals has one of these words in its name, message or comment. "

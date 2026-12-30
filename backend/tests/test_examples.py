@@ -8,7 +8,7 @@ from conftest import API, signals_by_name, wait_for
 from fake_ai import endpoint  # noqa: F401
 from sqlalchemy import func, select
 from test_admin import root  # noqa: F401
-from test_assistant import action
+from test_assistant import FINISH, action
 from test_auth import entra  # noqa: F401
 from test_workspaces import WS, add, me, person
 
@@ -216,7 +216,7 @@ def test_everyone_can_ask_about_the_source_code(ann, endpoint, monkeypatch):  # 
     r = ann.post(all_of_them, json=body)
     assert r.status_code == 403 and "Ask an administrator" in r.json()["detail"]
     monkeypatch.setattr(get_settings(), "ai_source_code", "server")
-    endpoint.says(action("read_code", text="Fcw_HasFault"), action("finish"), {"summary": "So"})
+    endpoint.says(action("read_code", text="Fcw_HasFault"), FINISH, {"summary": "So"})
     a = ann.post(all_of_them, json=body).json()
     while a["state"] == "running":
         a = ann.post(f"{all_of_them}/{a['id']}/next").json()

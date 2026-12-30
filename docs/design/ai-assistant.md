@@ -36,6 +36,7 @@ To change one, open its file there, or in the draw.io desktop app. Then save it,
 |---|---|---|
 | The AI chooses, the server calculates | A model cannot read millions of samples, and is bad at counting. Every number comes from the original samples | `agent.py` `_run`, `agent_tools.py` |
 | Each cause names its evidence | An answer that nobody can check is worth nothing in a fault analysis | `agent.py` `_checked` |
+| It doubts its own answer | A model stops at the first cause that fits, and calls something missing that it has never looked for | `agent.py` `_DOUBT`, `_doubted` |
 | It can only read | None of its steps writes anything. A bookmark, a signal or a case is made when a person clicks | `agent.py` `ACTIONS` |
 | It learns only from what people have confirmed | It would take its own mistakes for facts, see [How it learns](#how-it-learns) | `kept_analyses.py`, `evidence.py` |
 | The tool collects, a person only says yes | Nobody fills in a form after the problem is solved, see [How it collects](#how-it-collects) | `collecting.py` |
@@ -122,6 +123,11 @@ sequenceDiagram
     T-->>R: Text, signals, times, sources
     R->>R: Save the step as E1, E2, …
   end
+  Note over R,M: Once, when it wants to write the report or 3 steps are left
+  R->>M: What would prove your answer wrong?
+  M-->>R: Its answer, what speaks against it, up to 4 searches
+  R->>T: Do these searches at once
+  R->>R: Save it as the step “Check the answer”, go on with the loop
   R->>M: Write the report from these steps
   M-->>R: Summary, causes, advice, offers, what is open
   R->>R: Check it, save it as done
@@ -149,6 +155,23 @@ The numbers go on in a conversation, so that an answer can rely on `E4` of the a
 
 **What the server checks in the report** (`_checked`): a step that does not exist is no evidence, and a cause without evidence is never more than *low*. A cause in the software
 needs lines that the AI has really read. A skill is no evidence. A proposed rule or term needs a step that shows it, and a title that the knowledge does not have. An offer with a signal, a formula or a time that does not work is left out. It **cannot** check whether a conclusion is right.
+
+### The check of the answer
+
+The rules have always said "look for what would prove it wrong". It was not enough. In the benchmark, a model said that a recording has no signal for the temperature of the battery, but it had never searched for one.
+In another question it stopped at the function that the question names, and did not look at the steering that had prevented it. So the check is a step of its own (`_DOUBT`):
+
+| Decision | Why |
+|---|---|
+| The server asks for it, the AI cannot choose it | Who is sure of an answer does not think of checking it |
+| The AI also names what it would call missing, and the server searches for it at once | It was the reason of one of the two wrong answers above, and the search costs no question to the AI |
+| It comes when 3 steps are left at the latest (`FOR_THE_CHECK`) | In the benchmark, each question for a cause took all 12 steps. A check after them could not look at anything |
+| It does not count as a step, but there are no more steps for it | Estimated from the tokens of the benchmark, three more steps would cost about 40% more for a question, and the check alone about 10% |
+| Not for questions that only ask for facts | There is no other cause to look for. The AI says so with `finish`, or with an empty `answer` |
+| The step is no evidence, and is in no case | It is what the AI has thought, not what the recording shows |
+| The same model, in the same loop | It has all results already. A second model would have to read everything again |
+
+The report may only say that something is not in the recording if a search for it has found nothing.
 
 ### The states of a question
 
@@ -547,7 +570,8 @@ into the proposal of a case is an instruction to the model, and the server does 
 
 | Limit | Value | Why |
 |---|---|---|
-| Steps of a question | 12, with source code 16 | Time and costs. Code needs some more to follow it |
+| Steps of a question | 12, with source code 16. The last 3 are for [the check](#the-check-of-the-answer) | Time and costs. Code needs some more to follow it |
+| Searches of the check | 4 with 10 signals each | It has to stay short, because the steps after it look at only a few signals |
 | One result | `AI_LIST_CHARS` / 5 | One long result would push out all others |
 | Skills of a question | 3, together `AI_LIST_CHARS` / 2 | The AI reads them again in each turn |
 | Own skills of a workspace | 50 with 6,000 letters, 400 of them for when to use it | The titles of all of them are in each question. A long method is followed badly |
@@ -559,14 +583,14 @@ into the proposal of a case is an instruction to the model, and the server does 
 | Recordings that are searched after one click | The 100 newest | A click must not keep the workers busy for hours |
 | Knowledge of a workspace | 5,000 entries, 150 million letters | Measured with 1,000 documents |
 
-A question needs about 80,000 tokens, and a proposal, or a case with one click, one more question to the AI with up to three quarters of `AI_LIST_CHARS`.
+A question needs about 100,000 to 150,000 tokens, and a proposal, or a case with one click, one more question to the AI with up to three quarters of `AI_LIST_CHARS`.
 
 ## How we know that it is good
 
 | How | What it shows | Needs an AI |
 |---|---|---|
 | `backend/tests` with a stand-in AI | Each step, the checks, access, and what is sent | No |
-| `python -m app.benchmark_ai` | Right answers to questions about the sample recordings, also with `--without-code` and `--without-skills` | Yes |
+| `python -m app.benchmark_ai` | Right answers to questions about the sample recordings, also with `--without-code`, `--without-skills` and `--without-check` | Yes |
 | **Standard questions** in the tool | The same with the recordings and confirmed answers of the team | Yes |
 | **Overview**: how many answers were confirmed, and in how many the cause was named | How good it is in daily work | No |
 
@@ -618,6 +642,7 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 | Train or fine-tune a model | Needs far more confirmed cases than a team has, and nobody could take a wrong case out again |
 | Tool calls of the endpoint instead of a form | Not all servers for own models have them. A form with a schema works with all, and one step at a time is easy to show and to stop |
 | Several assistants that work together | More tokens and more places for mistakes. One loop with good steps is easier to check |
+| A second model that judges the report | It has not seen the recording, so it can only say whether the text sounds right. Or it does all steps again, for twice the price |
 | Keep curves with a case | Large, and the assistant cannot read them. The steps say what the curves have shown, and the pattern finds them again |
 | Let the AI run Python on the samples | Much more is possible, but the server would run code that nobody has read |
 
@@ -627,6 +652,7 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 |---|---|
 | How much the new steps, the evidence and the proposals improve the answers with a real model. So far they are only tested with a stand-in | Run `benchmark_ai.py` before and after with the `AI_MODEL` of the team, and add a question for each new step |
 | How much the skills improve the answers, and whether a small model chooses the right one. So far they are only tested with a stand-in | Run `benchmark_ai.py` with and without `--without-skills`, and look at how often each skill is used after some weeks |
+| How much the check of the answer helps with a real model. So far it is only tested with a stand-in | Run `benchmark_ai.py --kind why --repeat 3` with and without `--without-check` |
 | Nobody writes a skill from an empty form | Let the AI propose one from several confirmed cases of the same kind, as a draft |
 | A changed skill does not say what it was before | Keep the older versions, and show in the standard test which one was used |
 | A skill for all workspaces of a company | Today: a file in `app/skills`, or the import into each workspace |

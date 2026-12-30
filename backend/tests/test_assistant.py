@@ -52,7 +52,9 @@ def report(**fields):
     return {"summary": "The driver brakes.", **fields}
 
 
-FINISH = action("finish")
+# The question asks only for facts, so there is no check of the answer. See test_checked.py
+FINISH = action("finish", text="facts")
+NOTHING_TO_CHECK = {"answer": ""}
 
 
 def brake(value="Released", **more):
@@ -460,7 +462,7 @@ def test_an_mf4_file(client, mf4, endpoint):
 
 def test_it_ends_when_it_only_repeats_itself(client, blf, endpoint):
     same = action("find_signals", text="brake")
-    endpoint.says(same, same, same, report())
+    endpoint.says(same, same, same, NOTHING_TO_CHECK, report())
     a = run(client, blf["id"], ask(client, blf["id"]))
     assert a["state"] == "done" and len(a["steps"]) == 3
     assert "see E1" in a["steps"][1]["text"]
@@ -468,7 +470,8 @@ def test_it_ends_when_it_only_repeats_itself(client, blf, endpoint):
 
 def test_it_ends_after_all_steps(client, blf, endpoint, monkeypatch):
     monkeypatch.setattr(agent, "MOST_STEPS", 2)
-    endpoint.says(*(action("find_signals", text=x) for x in ("brake", "gear")), report())
+    brakes, gears = (action("find_signals", text=x) for x in ("brake", "gear"))
+    endpoint.says(brakes, NOTHING_TO_CHECK, gears, report())
     a = run(client, blf["id"], ask(client, blf["id"]))
     assert a["state"] == "done" and len(a["steps"]) == a["most_steps"] == 2
 
@@ -485,7 +488,8 @@ def test_answers_that_cannot_be_read(client, blf, endpoint):
     # Small models leave out fields, or fill them with null.
     client.post(url(blf["id"], a["id"], "continue"))
     empty = {"action": "find_signals", "text": "brake", "signals": None, "conditions": None}
-    endpoint.says(empty, {"action": "finish"}, {"summary": "Yes.", "causes": None})
+    endpoint.says(empty, {"action": "finish"}, {"answer": "Yes", "searches": None})
+    endpoint.says({"action": "finish"}, {"summary": "Yes.", "causes": None})
     a = run(client, blf["id"], a)
     assert a["state"] == "done" and a["result"]["causes"] == [] and a["error"] is None
 
