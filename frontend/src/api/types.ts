@@ -705,6 +705,8 @@ export type Outcome = 'open' | 'confirmed' | 'wrong' | 'settled'
 /** `thread`: of its conversation, the ID of the first question. `begins`: the first question, if it is not this one */
 /** `background`: the server works on it. Else the browser of who asked has to ask for each step, and it is `paused` while none does. */
 export interface AnalysisRow { id: string; question: string; thread: string; begins: string; state: AnalysisState; background: boolean; paused: boolean; by: string; mine: boolean; created_at: string; outcome: Outcome | null; tickets?: TicketRow[] }
+/** Something wrong that a ticket reports, in the words of the AI. `solved`: says the ticket */
+export interface TicketIssue { ticket: string; title: string; solved: boolean }
 export interface AnalysisStep {
   ticket?: TicketRow | null // that it has read
   id: string // E1, as the evidence of the causes calls it

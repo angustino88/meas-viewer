@@ -1568,11 +1568,18 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .ask-setting .ticket { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; flex-basis: 100%; align-items: center; gap: 2px 8px; min-width: 0; padding: 4px 4px 5px 6px; background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; }
 .ticket .ticket-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ticket-about { display: flex; flex-wrap: wrap; grid-column: 1 / -1; align-items: center; gap: 2px 10px; }
+.ticket-issues { display: grid; flex-basis: 100%; gap: 6px; min-width: 0; }
+.ticket-find { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.ticket-issues ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ticket-issues label { display: flex; align-items: flex-start; gap: 8px; line-height: 20px; }
+.ticket-issues label > input { flex: none; margin: 4px 0 0; }
+.ticket-issues label > span { min-width: 0; overflow-wrap: anywhere; }
+.ticket-issues .ticket-key { height: 18px; padding: 0 5px 0 4px; font-size: 12px; vertical-align: middle; }
 .ticket-key { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 22px; padding: 0 7px 0 5px; background: var(--plot); border: 1px solid var(--edge); border-radius: 4px; color: var(--text); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; text-decoration: none; white-space: nowrap; }
 a.ticket-key:hover { background: var(--raised); }
 .ticket-status { display: inline-block; flex: none; padding: 0 8px; border-radius: 10px; line-height: 20px; }
-.ticket-status.doing { background: var(--on-soft); color: var(--text); }
-.ticket-status.done { background: var(--good-soft); color: var(--good); }
+.ticket-status.stage-doing { background: var(--on-soft); color: var(--text); }
+.ticket-status.stage-done { background: var(--good-soft); color: var(--good); }
 .ticket-links { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
 .ticket-links li, div.ticket-links { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ticket-links .ticket-title { min-width: 0; overflow-wrap: anywhere; }

@@ -411,6 +411,58 @@ def test_a_question_about_several(signed_in, blf, endpoint):
         assert "several tickets" in x["messages"][0]["content"]
 
 
+# ---------------------------------------------------------------- the issues in a ticket
+
+
+def issues(b, *texts, status=200):
+    r = b.post(f"{URL}/issues", json={"tickets": texts})
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def said(*rows):
+    return {"issues": [{"ticket": t, "title": x, "solved": y} for t, x, y in rows]}
+
+
+def test_the_ai_lists_the_issues(signed_in, endpoint):
+    lamp = "The brake lamp stays on"
+    endpoint.says(said(("", " The pedal\nvibrates ", None), ("X-1", lamp, "true"), ("", "", False),
+                       ("", "the pedal vibrates", False), ("", "long " * 100, False)))  # fmt: skip
+    found = issues(signed_in, "BRAKE-152")
+    assert found[:2] == [
+        {"ticket": "BRAKE-152", "title": "The pedal vibrates", "solved": False},
+        {"ticket": "BRAKE-152", "title": lamp, "solved": True},
+    ]
+    assert len(found) == 3 and len(found[2]["title"]) <= 140
+    assert endpoint.question() == ticket(signed_in, "BRAKE-152")["text"], "what the form shows"
+
+
+def test_the_issues_of_several_tickets(signed_in, endpoint):
+    rows = [("brake-98", "The speed is 0", True), ("BRAKE-147", "The wheel locks", False)]
+    endpoint.says(said(*rows, ("BRAKE-5", "Of no ticket", False)))
+    found = issues(signed_in, "BRAKE-147", "BRAKE-98")
+    assert [x["ticket"] for x in found] == ["BRAKE-98", "BRAKE-147"]
+    endpoint.says(said(*(("BRAKE-98", f"Issue {i}", False) for i in range(30))))
+    assert len(issues(signed_in, "BRAKE-147", "BRAKE-98")) == 10
+
+
+def test_a_ticket_without_issues(signed_in, endpoint):
+    endpoint.says({"issues": None})
+    assert issues(signed_in, "BRAKE-152") == []
+    endpoint.says("What?", said(("", "It locks", False)))
+    assert len(issues(signed_in, "BRAKE-152")) == 1, "it is asked a second time"
+
+
+def test_no_issues_without_a_token_or_an_ai(client, endpoint, jira, monkeypatch):
+    issues(client, "BRAKE-152", status=409)
+    issues(client, status=422)
+    enter(client)
+    monkeypatch.setattr(get_settings(), "ai_base_url", "")
+    issues(client, "BRAKE-152", status=404)
+    assert not endpoint.asked and not any("BRAKE-152" in x for x in jira.asked)
+    client.delete(f"{URL}/token")
+
+
 # ---------------------------------------------------------------- the assistant
 
 

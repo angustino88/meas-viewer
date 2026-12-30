@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../../api/client'
+import type { TicketIssue } from '../../api/types'
 import { queryClient } from '../../api/queryClient'
 import { whichJira } from '../account/tokens'
 import { useWorkspace } from '../workspace/store'
 import { askAssistant, keep, resetAssistant, useAssistant } from './assistant'
-import { countsOf, linkedWith, questionAfter, questionFor } from './ticket'
+import { countsOf, linkedWith, questionAfter, questionFor, questionWith } from './ticket'
 
 beforeEach(() => useWorkspace.getState().reset())
 afterEach(() => { vi.restoreAllMocks(); resetAssistant() })
@@ -25,6 +26,27 @@ it('changes only a question that nobody has written', () => {
   expect(questionAfter(questionFor([a]), [a], [a, b])).toBe(questionFor([a, b]))
   expect(questionAfter(questionFor([a]), [a], [])).toBe('')
   expect(questionAfter('Why?', [a], [a, b])).toBe('Why?')
+})
+
+it('puts the chosen issues into the question', () => {
+  const [a, b] = [made('ABC-1'), made('ABC-2')]
+  const [locks, lamp] = ['It locks', 'The lamp is on'].map((title) => ({ ticket: 'ABC-1', title, solved: false })) as [TicketIssue, TicketIssue]
+  const one = questionWith(questionFor([a]), [], [locks], [a])
+  expect(one).toBe('What is the cause of this issue in ABC-1?\n1. It locks')
+  const two = questionWith(one, [locks], [locks, lamp], [a])
+  expect(two).toBe('What is the cause of these issues in ABC-1?\n1. It locks\n2. The lamp is on')
+  expect(questionWith(two, [locks, lamp], [lamp], [a])).toBe('What is the cause of this issue in ABC-1?\n1. The lamp is on')
+  expect(questionWith(two, [locks, lamp], [], [a])).toBe(questionFor([a]))
+  expect(questionWith('', [], [locks, lamp], [a, b])).toBe('What is the cause of these issues?\n1. ABC-1: It locks\n2. ABC-1: The lamp is on')
+})
+
+it('keeps what somebody has written around the issues', () => {
+  const a = made('ABC-1')
+  const [locks, lamp] = ['It locks', 'The lamp is on'].map((title) => ({ ticket: 'ABC-1', title, solved: false })) as [TicketIssue, TicketIssue]
+  const own = questionWith('Is it the software?', [], [locks], [a])
+  expect(own).toBe('Is it the software?\n1. It locks')
+  expect(questionWith(`${own}\n2. My own point`, [locks], [lamp], [a])).toBe('Is it the software?\n2. My own point\n1. The lamp is on')
+  expect(questionWith(own, [locks], [], [a])).toBe('Is it the software?')
 })
 
 it('offers the linked tickets that are not chosen yet', () => {

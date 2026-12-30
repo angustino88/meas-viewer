@@ -58,14 +58,14 @@ async function changing(t) {
 }
 
 /** A new question about a ticket of tests/fake_jira.py */
-async function withTicket(t, height = 800, panel = 360) {
+async function withTicket(t, height = 800, panel = 360, key = 'BRAKE-147') {
   await t.size(1320, height)
   await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
   await higher(t, panel)
   await t.button('New question').click()
   // Meadas remembers the choice of another picture.
   await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Do not use it' })
-  await t.page.getByRole('textbox', { name: 'Jira ticket' }).fill('BRAKE-147')
+  await t.page.getByRole('textbox', { name: 'Jira ticket' }).fill(key)
   await t.button('Read the ticket').click()
   await t.button('What the AI gets').waitFor()
 }
@@ -1011,6 +1011,13 @@ export const SCENES = {
   },
   'assistant-ticket': async (t) => {
     await withTicket(t)
+    return t.around('.bottom', 0)
+  },
+  'ticket-issues': async (t) => {
+    await withTicket(t, 900, 480, 'BRAKE-152')
+    await t.button('Find the issues').click()
+    await t.page.getByRole('checkbox', { name: /front left wheel/ }).check()
+    await t.page.getByRole('checkbox', { name: /rises about/ }).check()
     return t.around('.bottom', 0)
   },
   'assistant-tickets': async (t) => {

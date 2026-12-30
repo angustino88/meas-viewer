@@ -6,8 +6,9 @@ import { Dialog, IconButton, Notice } from '../../shared/ui'
 import { openJiraToken, useJira } from '../account/JiraToken'
 import { useSpaces } from '../spaces/spaces'
 import { useAssistant } from './assistant'
+import { TicketIssues } from './TicketIssues'
 import { TicketBadge, TicketStatus } from './TicketBadge'
-import { countsOf, linkedWith, MOST_TICKETS, questionAfter } from './ticket'
+import { countsOf, questionWith, linkedWith, MOST_TICKETS, questionAfter } from './ticket'
 
 /** Everybody can read the questions in the examples, so a ticket must not be there. */
 const useExamples = (workspace: string | null) => !!useSpaces().data?.find((w) => w.id === workspace)?.examples
@@ -35,7 +36,8 @@ export function TicketChoice({ workspace, disabled }: { workspace: string | null
   // The tickets share the room that there is for them, so the texts can change with each one more or less.
   const texts = useQuery({ queryKey: queryKey(keys), queryFn: () => api.tickets(keys), enabled: keys.length > 0, staleTime: Infinity, placeholderData: keepPreviousData })
   const chosen = keys.length ? (texts.data ?? []).filter((x) => keys.includes(x.key)) : []
-  const choose = (now: Ticket[]) => useAssistant.setState(({ question }) => ({ tickets: now.map((x) => x.key), question: questionAfter(question, chosen, now) }))
+  // With other tickets, the list of their issues is another one.
+  const choose = (now: Ticket[]) => useAssistant.setState(({ question, issues }) => ({ tickets: now.map((x) => x.key), issues: null, question: questionAfter(issues?.chosen.length ? questionWith(question, issues.chosen, [], chosen) : question, chosen, now) }))
   const read = useMutation({
     mutationFn: ({ text }: { text: string; typed: boolean }) => api.tickets([...keys, text]),
     onSuccess: (found, { text, typed }) => {
@@ -68,7 +70,7 @@ export function TicketChoice({ workspace, disabled }: { workspace: string | null
                   <div key={key} className="ticket">
                     {x ? <TicketBadge ticket={x} link /> : <span className="ticket-key">{key}</span>}
                     <span className="ticket-title" title={x?.title}>{x?.title}</span>
-                    <IconButton icon="close" label={keys.length > 1 ? `Ask without ${key}` : 'Ask without this ticket'} disabled={blocked} onClick={() => { read.reset(); if (chosen.length === keys.length) choose(chosen.filter((y) => y.key !== key)); else useAssistant.setState({ tickets: keys.filter((y) => y !== key) }) }} />
+                    <IconButton icon="close" label={keys.length > 1 ? `Ask without ${key}` : 'Ask without this ticket'} disabled={blocked} onClick={() => { read.reset(); if (chosen.length === keys.length) choose(chosen.filter((y) => y.key !== key)); else useAssistant.setState({ tickets: keys.filter((y) => y !== key), issues: null }) }} />
                     {x && (
                       <div className="ticket-about">
                         <TicketStatus ticket={x} />
@@ -79,6 +81,7 @@ export function TicketChoice({ workspace, disabled }: { workspace: string | null
                   </div>
                 )
               })}
+              {chosen.length > 0 && chosen.length === keys.length && <TicketIssues key={keys.join()} tickets={chosen} disabled={blocked || texts.isPlaceholderData} />}
               {keys.length < MOST_TICKETS && (
                 <>
                   <input aria-label={keys.length ? 'Another Jira ticket' : 'Jira ticket'} title="The assistant begins with this ticket: its description, history and comments" autoComplete="off" spellCheck={false} maxLength={2000} placeholder={keys.length ? 'Another ticket' : 'ABC-123, or its link'} value={typed} disabled={disabled}

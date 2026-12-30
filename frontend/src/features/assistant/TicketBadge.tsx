@@ -8,7 +8,7 @@ export function TicketBadge({ ticket: { key, title, url }, link = false }: { tic
 }
 
 /** In the words of this Jira. The color says whether somebody works on it, or whether it is done. */
-export const TicketStatus = ({ ticket: { status, stage } }: { ticket: Pick<TicketRow, 'status' | 'stage'> }) => (status ? <span className={`tag ticket-status ${stage}`}>{status}</span> : null)
+export const TicketStatus = ({ ticket: { status, stage } }: { ticket: Pick<TicketRow, 'status' | 'stage'> }) => (status ? <span className={`tag ticket-status ${stage && `stage-${stage}`}`}>{status}</span> : null)
 
 /** The tickets of a question that was asked */
 export const TicketLinks = ({ tickets }: { tickets: TicketRow[] }) => (

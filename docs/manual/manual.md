@@ -1735,11 +1735,26 @@ Good to know:
 - **What is left out:** pictures and other attached files, and comments that only some people in Jira may read. See also [what Meadas does with the text](#ticket-filter).
 - **Meadas changes nothing in Jira.** To put the answer into the ticket, click **Report**, then **Save report**, and attach the file in Jira.
 
-## Several problems in one ticket {#ticket-problems}
+## Several issues in one ticket {#ticket-issues}
 
-Sometimes a ticket has more than one problem, or people add another one in a comment. You do not have to do anything: the assistant should collect all of them, check them one after the other, and say for each whether this recording shows it, does not show it, or that it was not checked.
+Sometimes a ticket has more than one issue, or people add another one in a comment. The AI can list them for you, and you choose what your question is about.
 
-The number of steps is limited, so an answer is better when you ask for less. When you only need some of the problems, say it in your question, for example “What is the cause of problem 2 in BRAKE-147, the noise in the brake pedal?”. For the others, [ask more](#assistant-talk) afterwards. The assistant still knows the ticket.
+1. Read the ticket, as above. If you want to ask about several tickets, read all of them first.
+2. Click **Find the issues**. The AI gets the text of the ticket now, before you ask your question. It can take a minute.
+3. Tick the issues that you want to know more about. Meadas writes them into your question. **Solved** means that the ticket says so.
+4. Read the question, and change it if you like. Then click **Ask the assistant**.
+
+![The issues in a ticket](ticket-issues.png)
+
+The assistant should say for each issue of the question whether this recording shows it, does not show it, or that it was not checked.
+
+Good to know:
+
+- **Choose only a few.** The number of steps is limited, and all issues share them. For the others, [ask more](#assistant-talk) afterwards. The assistant still knows the ticket.
+- **The AI can miss an issue**, or understand one wrong. Click **What the AI gets** to compare the list with the ticket. You can also write an issue into the question yourself.
+- **Your own text stays.** If you have written a question already, the issues are added below it.
+- **With another ticket**, the list goes away. Click **Find the issues** again.
+- **You do not have to use it.** Without a list, the assistant should look for all issues of the ticket itself.
 
 ## Several tickets {#assistant-tickets}
 

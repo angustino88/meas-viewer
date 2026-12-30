@@ -4,8 +4,9 @@ an own token. The assistant itself is in analyses.py."""
 from fastapi import APIRouter, Response
 
 from app.api.deps import CurrentUser, Db, needs
-from app.api.schemas import JiraState, JiraTokenIn, TicketOut, TicketsIn
-from app.services import ai, jira, jira_tokens, roles
+from app.api.schemas import JiraState, JiraTokenIn, TicketIssue, TicketOut, TicketsIn
+from app.services import ai, jira, jira_tokens, roles, ticket_issues
+from app.services.errors import ServiceError
 
 router = APIRouter(prefix="/jira", tags=["jira"])
 FOR_MEMBERS = needs(roles.Feature.AI)
@@ -45,3 +46,14 @@ def read_tickets(body: TicketsIn, s: Db, user: CurrentUser) -> list[TicketOut]:
     s.commit()
     found = jira.read(login, body.tickets)
     return [TicketOut.model_validate(x, from_attributes=True) for x in found]
+
+
+@router.post("/issues", dependencies=[FOR_MEMBERS])
+def find_issues(body: TicketsIn, s: Db, user: CurrentUser) -> list[TicketIssue]:
+    """What is wrong according to these tickets. Their text goes to the AI for this."""
+    if not ai.available():
+        raise ServiceError(404, "No AI is set up on this server.")
+    login = jira_tokens.find(s, user.cookie)
+    s.commit()  # gives the connection to the database back while Jira and the AI are asked
+    found = ticket_issues.find(user, jira.read(login, body.tickets))
+    return [TicketIssue(**x) for x in found]

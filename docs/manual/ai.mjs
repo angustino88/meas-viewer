@@ -254,7 +254,16 @@ const sorted = (question) => ({
   entries: question.split('\n\n').filter((x) => /^K\d+: /.test(x)).map((x) => ({ entry: x.split(':')[0], domain: [x.split('\n')[0], x].map((text) => DOMAINS.find(([words]) => words.test(text))?.[1]).find(Boolean) ?? 'General' })),
 })
 
+/** What is wrong according to BRAKE-152 of backend/tests/fake_jira.py */
+const ISSUES = [
+  ['The front left wheel locks in a hard stop from about 70 km/h'],
+  ['BrakePressure rises about 0.3 s after the pedal'],
+  ['The brake pedal vibrates below 20 km/h'],
+  ['The brake lamp stays on for 2 s after the pedal is released', true],
+].map(([title, solved = false]) => ({ ticket: 'BRAKE-152', title, solved }))
+
 function answer(question, instructions) {
+  if (instructions.includes('List the separate')) return { issues: ISSUES }
   if (instructions.includes('to which domain it')) return sorted(question)
   if (instructions.startsWith('You compare the answer')) return judge(question)
   if (instructions.includes('Write the case.')) return question.includes('ever report') ? { ...RULE_DRAFT, more: RULE_LESSONS } : { ...DRAFT, more: LESSONS }

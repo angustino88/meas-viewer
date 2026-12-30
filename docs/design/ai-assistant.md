@@ -166,7 +166,8 @@ The request with the question reads the tickets, at most 3, and saves each as a 
 | Each person has an own token, and the server none | Else everybody could read what the account of the server can read |
 | Fixed rules make the text clear (`ticket_text.py`), and no AI writes a summary | A summary can lose the one detail that matters, such as a speed or a version, and can be wrong. It would cost one more request, and the person could not see where a sentence comes from |
 | Several tickets share the room, and a short one leaves more for the others (`_all_written`) | A question costs the same with one or three. The form reads all of them again when one is added, so **What the AI gets** always shows the real text |
-| A ticket with several problems has no list in the form, only rules for the AI (`_TICKET`, `_WRITE_TICKET`) | Fixed rules cannot tell a list of problems from a list of steps to repeat one. The notes are given back to the AI in each turn, so it does not forget one |
+| The AI lists the issues of a ticket when somebody asks for it (`ticket_issues.py`), and a person chooses | Fixed rules cannot tell a list of issues from a list of steps to repeat one. It costs a request and sends the text before the question, so it does not happen by itself |
+| The chosen issues are only text in the question | The person sees and can change what is asked, and the assistant needs no other rules. Without them, it collects the issues in its notes, which it gets back in each turn (`_TICKET`, `_WRITE_TICKET`) |
 | Linked tickets are offered, and not read | Everybody in the workspace could read them. A person has to decide this |
 | It is never shortened in later steps | It says what the problem is, and the first step is the oldest, which would be shortened first |
 | It is no evidence (`_NO_PROOF`), and not copied into a case | It has what people think, and often about another drive |

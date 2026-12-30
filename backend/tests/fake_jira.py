@@ -1,5 +1,6 @@
-"""Stands in for Jira, with two invented tickets: python -m tests.fake_jira. It is for the tests and
-for the pictures of the manual. The paths for changes are those of Jira Cloud and of Data Center."""
+"""Stands in for Jira, with three invented tickets: python -m tests.fake_jira. It is for the tests
+and for the pictures of the manual. The paths for changes are those of Jira Cloud and of Data
+Center."""
 
 import copy
 import json
@@ -132,6 +133,32 @@ OTHER_COMMENTS = [
     comment("01T14:10", BOB, "The plug of the sensor had water in it. With a new one it is good.")
 ]
 
+MANY = {
+    "key": "BRAKE-152",
+    "names": {},
+    "schema": {},
+    "fields": {
+        "project": PROJECT,
+        "summary": "Findings of the winter drive",
+        "issuetype": {"name": "Bug"},
+        "status": {"name": "Open", "statusCategory": {"key": "new"}},
+        "priority": {"name": "High"},
+        "created": "2026-03-06T09:00:00.000+0000",
+        "updated": "2026-03-07T10:00:00.000+0000",
+        "reporter": CARLA,
+        "components": [{"name": "Brake control"}],
+        "labels": ["winter"],
+        "description": "1. The front left wheel locks in a hard stop from about 70 km/h.\n"
+        "2. The brake pedal vibrates below 20 km/h.\n"
+        "3. The brake lamp stays on for 2 s after the pedal is released.",
+        "issuelinks": [],
+    },
+}
+MANY_COMMENTS = [
+    comment("06T15:30", BOB, "No. 3 was a wrong switch. With a new one, the lamp is good."),
+    comment("07T10:00", CARLA, "New today: BrakePressure rises about 0.3 s after the pedal."),
+]
+
 
 class Jira:
     """`issue`, `history` and `comments` can be changed by a test. `status`: what it answers.
@@ -139,7 +166,9 @@ class Jira:
 
     def __init__(self):
         self.issue, self.history, self.comments = copy.deepcopy((ISSUE, HISTORY, COMMENTS))
-        self.others = {"BRAKE-98": copy.deepcopy((OTHER, [], OTHER_COMMENTS))}
+        self.others = copy.deepcopy(
+            {"BRAKE-98": (OTHER, [], OTHER_COMMENTS), "BRAKE-152": (MANY, [], MANY_COMMENTS)}
+        )
         self.about = 200, ABOUT
         self.status, self.said = 200, None
         self.asked, self.headers = [], []

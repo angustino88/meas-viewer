@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import { ApiError, api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
-import type { Analysis, AnalysisInput, AnalysisRow, Group, Offer, Outcome } from '../../api/types'
+import type { Analysis, AnalysisInput, AnalysisRow, Group, Offer, Outcome, TicketIssue } from '../../api/types'
 import { formatSeconds } from '../../shared/format'
 import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 import { useAiWhere } from '../analysis/ai'
@@ -26,10 +26,11 @@ interface AssistantState {
   skill: string | null // that the next question has to use. null: the assistant chooses
   tickets: string[] // of Jira, for the next question: the keys of those that were read
   ticket: string // one more, as typed: its key or link
+  issues: { found: TicketIssue[]; chosen: TicketIssue[] } | null // that the AI has found in these tickets. null: nobody has asked
   next: Record<string, string> // the next question of a conversation, as typed
   problem: string | null // why the next step did not come. It is tried again
 }
-const initial: AssistantState = { shown: null, question: '', skill: null, tickets: [], ticket: '', next: {}, problem: null }
+const initial: AssistantState = { shown: null, question: '', skill: null, tickets: [], ticket: '', issues: null, next: {}, problem: null }
 export const useAssistant = create<AssistantState>()(() => initial)
 export const resetAssistant = () => useAssistant.setState(initial)
 
@@ -146,7 +147,7 @@ export async function askAssistant(measurementId: string, workspace: string | nu
   const tags = (workspace && useAssistantTags.getState()[workspace]) || []
   const now = await api.startAnalysis(measurementId, { question: question.trim(), where: useAiWhere.getState().where, tags, ...(code.length > 0 && { code: code[0], more_code: code.slice(1) }), ...(skill && { skill }), ...(tickets.length > 0 && { tickets }), ...lookingAt() })
   keep(measurementId, now)
-  useAssistant.setState({ shown: now.id, question: '', skill: null, tickets: [], ticket: '' })
+  useAssistant.setState({ shown: now.id, question: '', skill: null, tickets: [], ticket: '', issues: null })
 }
 
 /** Goes on with a conversation. The server takes its settings from there. */

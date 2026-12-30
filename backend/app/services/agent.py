@@ -559,7 +559,8 @@ recording.
 - A ticket can have several problems, also some that people have only added in a comment. Then \
 collect all of them first: write each into your `notes` with a number, its conditions, and whether \
 the ticket says that it is solved. Keep this list in your notes, and write behind each what you \
-have found. If the question is only about some of them, work on these. Else begin with the most \
+have found. If the question lists some of them with numbers, use these numbers, and work only on \
+these. If it is only about some of them, work on these. Else begin with the most \
 serious one that is not solved, and look for others in the same step where this is possible.
 - Use what people have tried already. If a part was changed and the problem is still there, this \
 part is less likely. What was written last can correct what is above it.

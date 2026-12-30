@@ -393,6 +393,14 @@ class TicketOut(TicketRow):
     others: list[LinkedTicket]  # that Jira links with it
 
 
+class TicketIssue(BaseModel):
+    """Something wrong that a ticket reports, in the words of the AI"""
+
+    ticket: str  # its key
+    title: str
+    solved: bool  # says the ticket
+
+
 class AiTokenIn(BaseModel):
     token: SecretStr = SecretStr("")  # empty: that of before
     model: str = Field(default="", max_length=180)  # empty: that of the server
