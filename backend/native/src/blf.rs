@@ -12,7 +12,7 @@ use std::path::Path;
 
 use flate2::{Decompress, FlushDecompress, Status};
 
-use crate::columns::{Columns, Row};
+use crate::columns::{Columns, Row, Source};
 
 const SIGNATURE: &[u8; 4] = b"LOBJ";
 
@@ -57,7 +57,7 @@ pub struct State {
 }
 
 /// Reads an object of a bus other than CAN, by its type and content, and adds its rows.
-pub trait Others {
+pub trait Others: Send {
     fn has(&self, kind: u32) -> bool;
     fn read(
         &mut self,
@@ -68,58 +68,22 @@ pub trait Others {
     ) -> Result<(), String>;
 }
 
-pub struct Reader {
+pub struct Reader<O> {
     file: BufReader<File>,
-    /// How much of the file was read
-    pub position: u64,
+    position: u64,
     /// What was unpacked, from the last object that is not complete yet
     data: Vec<u8>,
     at: usize,
     pub states: Vec<State>,
+    others: O,
 }
 
-impl Reader {
+impl<O: Others> Reader<O> {
     /// `start`: where the first container is, behind the header of the file.
-    pub fn open(path: &Path, start: u64) -> std::io::Result<Self> {
+    pub fn open(path: &Path, start: u64, others: O) -> std::io::Result<Self> {
         let mut file = BufReader::with_capacity(1 << 20, File::open(path)?);
         file.seek(SeekFrom::Start(start))?;
-        Ok(Self { file, position: start, data: Vec::new(), at: 0, states: Vec::new() })
-    }
-
-    /// Adds rows until there are `rows` or a few more. False: this was the end of the file.
-    /// After an error, the rows before the damaged place are there.
-    pub fn read(
-        &mut self,
-        rows: usize,
-        out: &mut Columns,
-        others: &mut impl Others,
-    ) -> Result<bool, String> {
-        while !out.is_full(rows) {
-            let Some(object) = Object::find(&self.data, self.at)? else {
-                if !self.next_container()? {
-                    return Ok(false);
-                }
-                continue;
-            };
-            self.at = object.end;
-            if object.version != 1 && object.version != 2 {
-                continue;
-            }
-            match object.kind {
-                CAN_MESSAGE | CAN_MESSAGE2 => out.push(&object.can_message()?),
-                CAN_FD_MESSAGE => out.push(&object.can_fd_message()?),
-                CAN_FD_MESSAGE_64 => out.push(&object.can_fd_message_64()?),
-                CAN_ERROR => out.push(&object.can_error()?),
-                CAN_ERROR_EXT => out.push(&object.can_error_ext()?),
-                CAN_FD_ERROR_64 => out.push(&object.can_fd_error_64()?),
-                DRIVER_ERROR | DRIVER_ERROR_EXT => self.states.extend(object.state()),
-                kind if others.has(kind) => {
-                    others.read(kind, object.content(), object.t_ns(), out)?;
-                }
-                _ => {}
-            }
-        }
-        Ok(true)
+        Ok(Self { file, position: start, data: Vec::new(), at: 0, states: Vec::new(), others })
     }
 
     /// Unpacks the next container behind what is left of the one before. False: there is none.
@@ -167,6 +131,41 @@ impl Reader {
         let read = self.file.by_ref().take(size).read_to_end(&mut found);
         self.position += read.map_err(|e| e.to_string())? as u64;
         Ok(found)
+    }
+}
+
+impl<O: Others> Source for Reader<O> {
+    fn read(&mut self, rows: usize, out: &mut Columns) -> Result<bool, String> {
+        while !out.is_full(rows) {
+            let Some(object) = Object::find(&self.data, self.at)? else {
+                if !self.next_container()? {
+                    return Ok(false);
+                }
+                continue;
+            };
+            self.at = object.end;
+            if object.version != 1 && object.version != 2 {
+                continue;
+            }
+            match object.kind {
+                CAN_MESSAGE | CAN_MESSAGE2 => out.push(&object.can_message()?),
+                CAN_FD_MESSAGE => out.push(&object.can_fd_message()?),
+                CAN_FD_MESSAGE_64 => out.push(&object.can_fd_message_64()?),
+                CAN_ERROR => out.push(&object.can_error()?),
+                CAN_ERROR_EXT => out.push(&object.can_error_ext()?),
+                CAN_FD_ERROR_64 => out.push(&object.can_fd_error_64()?),
+                DRIVER_ERROR | DRIVER_ERROR_EXT => self.states.extend(object.state()),
+                kind if self.others.has(kind) => {
+                    self.others.read(kind, object.content(), object.t_ns(), out)?;
+                }
+                _ => {}
+            }
+        }
+        Ok(true)
+    }
+
+    fn position(&self) -> u64 {
+        self.position
     }
 }
 

@@ -1,14 +1,17 @@
-"""The BLF reader in Rust (backend/native) has to give the same as the one in Python."""
+"""What is written in Rust (backend/native) has to give the same as Python."""
 
 import random
 import struct
 import zlib
+from pathlib import Path
 
+import can
 import pyarrow as pa
 import pytest
+from test_changes import START, rows_of
 from test_parsers import FRAME, blf_object, error_ext, write_blf
 
-from app.parsers import can_log
+from app.parsers import can_log, can_writer
 from app.parsers.bus_frames import BLF_OBJECTS
 
 pytest.importorskip("meadas_native", reason="Built with: pip install ./native")
@@ -19,7 +22,7 @@ def read(path, native: bool, batch=1000):
     with pytest.MonkeyPatch.context() as m:
         if not native:
             m.setattr(can_log, "meadas_native", None)
-        reader = can_log.CanLogReader(path, "blf")
+        reader = can_log.CanLogReader(path, path.suffix[1:])
     assert bool(reader._native) == native
     try:
         tables = list(reader.batches(batch))
@@ -59,6 +62,8 @@ def same(path, batch=1000, damaged=False) -> pa.Table | None:
 )
 def test_sample_recordings(samples, name):
     assert same(samples / f"{name}.blf", 777).num_rows > 1000
+    if (samples / f"{name}.asc").exists():
+        assert same(samples / f"{name}.asc", 777).num_rows > 1000
 
 
 def objects(rng: random.Random, count: int) -> list[bytes]:
@@ -191,3 +196,249 @@ def test_nothing_in_the_file(tmp_path):
     reader = can_log.CanLogReader(tmp_path / "x.blf", "blf")
     with pytest.raises(ValueError, match="The file ends too early"):
         list(reader.batches(10))
+
+
+# ASC
+
+
+def asc_lines(rng: random.Random, count: int, decimal: bool) -> list[str]:
+    """As the tools write them, and with everything that can be wrong"""
+
+    def number(most):
+        n = rng.randrange(most)
+        return str(n) if decimal else rng.choice(["{:x}", "{:X}", "{:02X}"]).format(n)
+
+    def data(n):
+        return " ".join(number(256) for _ in range(n))
+
+    def identifier():
+        return number(rng.choice([1 << 11, 1 << 29])) + rng.choice(["", "", "x", "X"])
+
+    def way():
+        return rng.choice(["Rx", "Rx", "Tx", "TxRq", "rx"])
+
+    def classic():
+        dlc = rng.choice([0, 1, 8, 8, 8, 12])
+        there = rng.choice([min(dlc, 8)] * 9 + [3])
+        length = f"Length = {rng.randrange(300_000)} BitCount = {rng.randrange(150)} ID = 12"
+        more = rng.choice(
+            ["", "", length, length.lower(), "Length = 7", "Length=1 BitCount=2", "x"]
+        )
+        size = str(dlc) if decimal else f"{dlc:x}"
+        kind = rng.choice("ddddddDr")
+        begin = f"{rng.randrange(1, 5)}  {identifier():<15} {way()}   {kind} {size}"
+        return f"{begin} {data(there)}  {more}"
+
+    def fd():
+        size = rng.choice([0, 1, 8, 8, 12, 64])
+        there = rng.choice([size] * 9 + [1])
+        name = rng.choice(["", "", "Speed", "Err0r_1", "ErrorFrameX"])
+        flags = rng.choice(["1000", "303000", "0", "10", "1010", "0x1000", "zz"])
+        timing = "46500250 460a0250 20011736 20010205"
+        rest = rng.choice(
+            [f"{rng.randrange(1 << 33)} 133 {flags} e0006659 {timing}"] * 5 + ["", "9"]
+        )
+        begin = f"CANFD {rng.randrange(1, 40):>3} {way()} {identifier():>8} {name} "
+        begin = rng.choice([begin] * 9 + [f"CANFD 1 {identifier()} Rx "])
+        dlc = can.util.len2dlc(size)
+        dlc = dlc if decimal else f"{dlc:x}"
+        middle = rng.choice([f"{dlc} {size}"] * 9 + [f"d {dlc} {size}"])
+        return f"{begin} {number(2)} {number(2)} {middle} {data(there)} {rest}"
+
+    others = [
+        "1  ErrorFrame",
+        "99999 100 Rx d 1 FF",
+        "CANFD 99999 Rx 100 0 0 1 1 FF",
+        "1 FFFFFFFFFFFFFFFFFF Rx d 1 FF",
+        "1 100 Rx d -2 FF",
+        "CANFD 1 Rx 100 0 0 1 1 FF -1300 133 303000 0 -46500250 460a0250 0 0",
+        "2 ErrorFrame Flags = 0xe CodeExt = 0x20a2 Code = 0x82 ID = 418119424x DLC = 8 Length = 1",
+        "CANFD 5 Tx ErrorFrame",
+        "CAN 1 Status:chip status error passive - TxErr: 132 RxErr: 0",
+        "CAN 2 Status:chip status busoff",
+        "CAN 99999 Status:chip status busoff",
+        "1  Statistic: D 0 R 0 XD 0 XR 0 E 0 O 0 B 0.00%",
+        "Start of measurement",
+        "Li 23 Rx 2 01 02 checksum = d9",
+        "ETH 1 Rx 3:010203",
+        "SV: 1 0 1 ::Speed::Value = 1",
+        "J1939TP FEE3p 6 0 0 - Rx d 23 A0 0F",
+        "1 100 Rx d 8 \N{ARABIC-INDIC DIGIT ONE} 2 3 4 5 6 7 8",
+        "1\N{NO-BREAK SPACE}100 Rx d 1 FF",
+        "",
+    ]
+    result, t = [], 0
+    for _ in range(count):
+        t += rng.randrange(3_000_000)
+        content = rng.choice([classic, classic, fd, fd, lambda: rng.choice(others)])()
+        time = rng.choice(
+            [f"{t / 1e6:.6f}"] * 9 + [f"{t / 1e6:.9f}", f"{t}", f"-{t}.5", f"{t}" * 9 + ".5"]
+        )
+        result.append(f"{rng.choice(['', ' ', '   '])}{time} {content}")
+        if rng.random() < 0.03:
+            noise = ["// comment", "base dec  timestamps absolute", "End TriggerBlock", "date x y"]
+            result.append(rng.choice(noise))
+    return result
+
+
+HEADERS = {
+    "usual": "date Tue Dec 22 19:00:00.000 2026\nbase {}  timestamps {}\ninternal events logged\n"
+    "Begin Triggerblock Tue Dec 22 08:00:00.000 2026\n",
+    "a frame ends it": "// made by a script\nbase {} timestamps {}\n",
+}
+
+
+@pytest.mark.parametrize("header", HEADERS)
+@pytest.mark.parametrize("times", ["absolute", "relative"])
+@pytest.mark.parametrize("base", ["hex", "dec"])
+@pytest.mark.parametrize("end", ["\n", "\r\n", "\r"])
+def test_all_lines(tmp_path, base, times, header, end):
+    path, frames = tmp_path / "x.asc", 0
+    for seed in range(4):
+        lines = asc_lines(random.Random(seed), 300, base == "dec")
+        text = HEADERS[header].format(base, times) + "\n".join(lines)
+        path.write_bytes(text.replace("\n", end).encode())
+        frames += same(path, 50).num_rows
+    assert frames > 400
+
+
+def test_usual_lines_are_not_read_by_python(tmp_path, samples):
+    """Otherwise the result would be right, but slow."""
+    written(tmp_path / "x.asc", True, START, [rows_of(any_rows(random.Random(1), 500))], None)
+    for path in (tmp_path / "x.asc", samples / "sample.asc"):
+        reader, lines = can_log.CanLogReader(path, "asc"), []
+        read_line = reader._reader.read
+        reader._reader.read = lambda x, r=read_line, lines=lines: lines.append(x) or r(x)
+        frames = pa.concat_tables(reader.batches(1000))
+        special = frames["error"].to_numpy() | frames["remote"].to_numpy()
+        assert len(lines) <= special.sum() + 5 and len(frames) > 4 * len(lines)
+
+
+def test_damaged_lines(tmp_path):
+    path = tmp_path / "x.asc"
+    for seed in range(150):
+        rng = random.Random(seed)
+        text = HEADERS["usual"].format("hex", "absolute") + "\n".join(asc_lines(rng, 40, False))
+        broken = bytearray(text.encode())
+        for _ in range(rng.choice([1, 5, 30])):
+            place = rng.randrange(len(broken))
+            broken[place] = rng.choice(
+                [broken[place] ^ 1 << rng.randrange(8), *b" \t\r\n\0\x1c.x1_+"]
+            )
+        path.write_bytes(broken[: rng.choice([len(broken), rng.randrange(150, len(broken))])])
+        same(path, 7)
+
+
+def test_letters_of_an_old_windows(tmp_path):
+    """Such a comment has ended the reading before."""
+    text = HEADERS["usual"].format("hex", "absolute")
+    text += "// Müller\n0.1 1 100 Rx d 1 FF\n0.2 1 100 Rx d 1 FF // für\n"
+    (tmp_path / "x.asc").write_bytes(text.encode("cp1252"))
+    assert same(tmp_path / "x.asc").num_rows == 2
+
+
+# Writing
+
+
+def any_rows(rng: random.Random, count: int) -> list[dict]:
+    result = []
+    for _ in range(count):
+        fd, error = rng.random() < 0.4, rng.random() < 0.1
+        size = rng.choice([0, 1, 8, 12, 48, 64] if fd else [0, 1, 7, 8])
+        row = {
+            "channel": rng.randrange(1, 256),
+            "can_id": rng.getrandbits(rng.choice([4, 11, 29])),
+            "extended": rng.random() < 0.5,
+            "fd": fd,
+            "brs": fd and rng.random() < 0.5,
+            "esi": fd and rng.random() < 0.5,
+            "rx": rng.random() < 0.5,
+            "error": error,
+            "data": rng.randbytes(size),
+            "length_ns": rng.choice([0, rng.getrandbits(32)]),
+            "length_bits": rng.getrandbits(16),
+            "timing": rng.choice([0, 0, rng.getrandbits(32)]),
+            "data_timing": rng.choice([0, 0, rng.getrandbits(32)]),
+        }
+        if error:
+            row |= {"error_type": rng.randrange(16), "error_place": rng.randrange(32)}
+        elif not fd and rng.random() < 0.1:
+            row |= {"remote": True, "data": b"", "dlc": rng.randrange(9)}
+        result.append(row)
+    return result
+
+
+def written(path, native: bool, start, tables, states) -> bytes:
+    with pytest.MonkeyPatch.context() as m:
+        if not native:
+            m.setattr(can_writer, "meadas_native", None)
+        writer = can_writer.CanWriter(path, path.suffix[1:], start, states)
+    assert bool(writer._native) == native
+    for table in tables:
+        writer.write(table)
+    writer.close()
+    content = path.read_bytes()
+    if path.suffix == ".asc":
+        return content
+    # Packed in another way, but with the same content and the same numbers in the header.
+    assert struct.unpack_from("<Q", content, 16)[0] == len(content)
+    result, at = content[:16] + content[24:144], 144
+    while at < len(content):
+        size, _, method, unpacked = struct.unpack_from("<LLH6xL", content, at + 8)
+        found = zlib.decompress(content[at + 32 : at + size])
+        assert content[at : at + 4] == b"LOBJ" and len(found) == unpacked
+        result += struct.pack("<HL", method, unpacked) + found
+        at += size + size % 4
+    assert at == len(content)
+    return result
+
+
+@pytest.mark.parametrize("fmt", ["blf", "asc"])
+@pytest.mark.parametrize("start", [START, None])
+def test_written_files_are_the_same(tmp_path, fmt, start):
+    rng = random.Random(1)
+    table = rows_of(any_rows(rng, 6000), step=1_234_567)
+    states = [
+        {
+            "t_ns": t,
+            "channel": rng.randrange(1, 5),
+            "state": rng.randrange(5),
+            "tx_errors": rng.choice([None, 3, 200, 300]),
+            "rx_errors": 7,
+            "code": rng.choice([None, 5]),
+            "chip_state": rng.choice([None, 2]),
+        }
+        for t in sorted(rng.randrange(8 * 10**9) for _ in range(300))
+    ]
+    states = pa.Table.from_pylist(states, can_log.STATE_SCHEMA)
+    # Parts of a table, and one without rows
+    parts = [table.slice(0, 1000), table.slice(1000, 0), table.slice(1000)]
+    parts.append(pa.concat_tables([table.slice(5990), table.slice(5995)]))
+    files = [
+        written(tmp_path / f"{native}.{fmt}", native, start, parts, states)
+        for native in (True, False)
+    ]
+    assert files[0] == files[1] and len(files[0]) > 100_000
+
+
+@pytest.mark.parametrize("fmt", ["blf", "asc"])
+def test_empty_values_and_no_frames(tmp_path, fmt):
+    empty = dict.fromkeys(("error_type", "error_place", "length_ns", "length_bits"))
+    table = rows_of([{"data": b"\1", "rx": True} | empty, {"data": b"", "error": True} | empty])
+    for parts in ([table], []):
+        files = [written(tmp_path / f"{n}.{fmt}", n, START, parts, None) for n in (True, False)]
+        assert files[0] == files[1]
+
+
+@pytest.mark.parametrize("wrong", [{"channel": 300, "fd": True}, {"channel": -1}, {"t_ns": -5}])
+def test_what_a_blf_file_cannot_have(tmp_path, wrong):
+    for native in (True, False):
+        with pytest.raises((ValueError, struct.error)):
+            written(tmp_path / "x.blf", native, START, [rows_of([{"data": b"\1"} | wrong])], None)
+
+
+@pytest.mark.skipif(not Path("/dev/full").exists(), reason="only on Linux")
+def test_a_full_disk():
+    writer = can_writer.meadas_native.Writer("/dev/full", False, [(0, 0, b"text")])
+    with pytest.raises(OSError, match="No space left"):
+        writer.finish()
