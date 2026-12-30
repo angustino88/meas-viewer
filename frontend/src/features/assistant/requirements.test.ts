@@ -41,5 +41,5 @@ it('has the requirements in the report, in the answer and in the step', () => {
 it('says what the assistant leaves out', () => {
   expect(leftOut({})).toBe('')
   expect(leftOut({ rejected: 1 })).toBe('1 is rejected: the assistant leaves it out, unless a question names the ID.')
-  expect(leftOut({ rejected: 1200, draft: 2 })).toBe('1,200 are rejected: the assistant leaves them out, unless a question names the ID. 2 are drafts: for the assistant, approved ones come first.')
+  expect(leftOut({ rejected: 1200, drafts: 2 })).toBe('1,200 are rejected: the assistant leaves them out, unless a question names the ID. 2 are drafts: for the assistant, approved ones come first.')
 })

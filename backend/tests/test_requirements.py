@@ -224,7 +224,7 @@ def for_ai(entry, text):
 
 def test_the_assistant_gets_no_rejected_requirements(client):
     x = upload(client, content=MANY)
-    assert x["details"] == {"requirements": 9, "rejected": 5, "draft": 2}
+    assert x["details"] == {"requirements": 9, "rejected": 5, "drafts": 2}
     assert for_ai(x, "brake light") == ["L-7", "L-8", "L-5", "L-6"], "approved ones first"
     assert for_ai(x, "L-3 brake light")[0] == "L-3", "it may ask for one"
     hits = client.get(f"{URL}/search", params={"text": "brake light"}).json()
@@ -286,7 +286,7 @@ def test_what_can_be_an_id(text, ids):
 
 def test_a_requirement_is_found_by_its_id(client):
     x = upload(client)
-    assert x["kind"] == "document" and x["details"] == {"requirements": 2, "draft": 1}
+    assert x["kind"] == "document" and x["details"] == {"requirements": 2, "drafts": 1}
     more = "".join(f"X-{i},Light,The brake light shall be on. BRK-REQ-2\n" for i in range(9))
     upload(client, "More.csv", "ID,Title,Text\n" + more)
     words = {"text": "what does brk-req-2 say about the light"}
@@ -307,7 +307,7 @@ def test_the_next_version_replaces_the_older_one(client):
     text = TABLE.replace("400", "300").replace("BRK-REQ-1", "BRK-REQ-3")
     new = upload(client, tag=["Model A"], content=text)
     assert new["details"] == {
-        "requirements": 2, "draft": 1,
+        "requirements": 2, "drafts": 1,
             "replaces": {"new": 1, "changed": 1, "removed": 1}}  # fmt: skip
     outdated = {x["id"]: x["outdated"] for x in client.get(f"{API}/knowledge").json()}
     assert outdated == {

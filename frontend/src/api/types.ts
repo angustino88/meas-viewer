@@ -643,7 +643,7 @@ export interface KnowledgeEntry {
   filename: string | null // of a document
   pages: number | null
   size: number // letters
-  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string }; requirements?: number; rejected?: number; draft?: number; replaces?: { new: number; changed: number; removed: number } } // what was typed. `requirements`: how many a document has, and how many of them are rejected or a draft. `replaces`: what is different from its version before
+  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string }; requirements?: number; rejected?: number; drafts?: number; replaces?: { new: number; changed: number; removed: number } } // what was typed. `requirements`: how many a document has, and how many of them are rejected or a draft. `replaces`: what is different from its version before
   pattern: NamedSearch | null // of a case, to find it in new recordings
   tags: string[]
   domain: string | null // the part of the vehicle. null: nobody has sorted it yet

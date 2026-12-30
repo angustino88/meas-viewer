@@ -16,11 +16,11 @@ export function requirementSays(x: RequirementCheck): string {
 }
 
 /** What the assistant does with those that nobody has approved */
-export function leftOut({ rejected = 0, draft = 0 }: { rejected?: number; draft?: number }): string {
+export function leftOut({ rejected = 0, drafts = 0 }: { rejected?: number; drafts?: number }): string {
   const some = (n: number, one: string, more: string) => `${formatCount(n)} ${n === 1 ? one : more}`
   return [
     rejected && `${some(rejected, 'is rejected: the assistant leaves it out', 'are rejected: the assistant leaves them out')}, unless a question names the ID.`,
-    draft && `${some(draft, 'is a draft', 'are drafts')}: for the assistant, approved ones come first.`,
+    drafts && `${some(drafts, 'is a draft', 'are drafts')}: for the assistant, approved ones come first.`,
   ].filter(Boolean).join(' ')
 }
 

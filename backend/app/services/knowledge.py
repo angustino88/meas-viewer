@@ -28,7 +28,7 @@ from app.core.config import get_settings
 from app.core.db import session_scope
 from app.decoders import documents
 from app.decoders.documents import InvalidDocument, Piece
-from app.decoders.requirements import REJECTED
+from app.decoders.requirements import DRAFT, REJECTED
 from app.domain.models import (
     Knowledge,
     KnowledgeKind,
@@ -340,8 +340,12 @@ def read_next() -> str | None:
                 _put(s, x, found.pieces)
                 x.size, x.pages = size, found.pages
                 if found.requirements:
-                    states = Counter(p.state for p in found.pieces if p.state)
-                    x.details = {REQUIREMENTS: found.requirements, **states} | _newer(s, x)
+                    # Not "draft", which marks a skill that is not finished
+                    states = Counter(p.state for p in found.pieces)
+                    counts = {"rejected": states[REJECTED], "drafts": states[DRAFT]}
+                    x.details = {
+                        REQUIREMENTS: found.requirements, **{k: n for k, n in counts.items() if n}
+                    } | _newer(s, x)  # fmt: skip
                 x.state, x.busy_until = KnowledgeState.READY, None
     except (InvalidDocument, ServiceError) as e:
         _fail(entry_id, str(e))
