@@ -1881,7 +1881,6 @@ An answer is often longer than the panel. Click **More room for this panel** at 
 | Part | What it says |
 |---|---|
 | At the top, in color | The answer in short |
-| **When it happened** | When the steps have found what the causes rely on, on one time axis. Click a bar to see this time in the graph |
 | **Possible causes** | The most likely one first: **Likely**, **Possible** or **Less likely**. The label is before each cause: the more bars it has and the stronger its color, the more likely the cause is. This is what the AI believes, not a calculated number |
 | **Next steps** | What you can do in Meadas with one click: **Show in graph**, **Search events**, **Add bookmark** or **Create signal** |
 | **Logic in the code** | Only with [source code](#assistant-code): which of its conditions were true |
@@ -1894,7 +1893,7 @@ An answer is often longer than the panel. Click **More room for this panel** at 
 | **For the next time** | Rules and terms that the assistant proposes: what others should know from this answer, see [Keep what you have learned](#knowledge-learn) |
 | **What the assistant did** | Every step with its result |
 
-**The colors say where something comes from.** They are the same for the steps, for numbers such as `E4`, and for the bars:
+**The colors say where something comes from.** They are the same for the steps and for numbers such as `E4`:
 
 | Color | Source |
 |---|---|

@@ -11,7 +11,7 @@ import { useAi } from '../analysis/ai'
 import { groupsOf } from './archived'
 import { offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
 import { ConfirmedCase, Lessons, SomethingElse, useConfirm } from './Collect'
-import { EvidenceChip, Head, Likelihood, SourceCounts, WhenChart } from './Evidence'
+import { EvidenceChip, Head, Likelihood, SourceCounts } from './Evidence'
 import { date, type KnowledgeView } from './KnowledgeDialog'
 import { ReportButton } from './ReportButton'
 import { Requirements } from './Requirements'
@@ -108,7 +108,6 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
       {x.again && <p className="small">The same file is here again: <a href={`#/m/${x.again.id}`}>{x.again.filename}</a></p>}
       <div className="text answer-report">
         <p className="lines summary">{say(summary)}</p>
-        <WhenChart steps={x.steps} causes={causes} gone open={showStep} />
         {!!causes.length && (
           <section>
             <Head>Possible causes</Head>

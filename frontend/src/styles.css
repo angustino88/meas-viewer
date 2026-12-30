@@ -1698,18 +1698,6 @@ summary .ticket-key { margin-left: 2px; vertical-align: middle; }
 .evidence { display: inline-flex; align-items: center; gap: 3px; height: 20px; margin-left: 2px; padding: 0 6px 0 4px; background: var(--from-soft); border: 1px solid transparent; border-radius: 4px; font-size: 13px; font-weight: 400; vertical-align: baseline; }
 .evidence svg { color: var(--from); }
 button.evidence:hover:not(:disabled) { border-color: var(--from); }
-.when { container-type: inline-size; padding: 6px 0 0; }
-.when-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: 10px; }
-.when-name .evidence { margin: 0 2px 0 0; }
-.when-name { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.when-lane { position: relative; height: 26px; margin-right: 14px; border-bottom: 1px solid var(--line); }
-.when-lane > i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--grid); }
-.when-lane .mark { position: absolute; top: 5px; min-width: 8px; height: 16px; padding: 0; background: var(--from); border: 0; border-radius: 3px; box-shadow: 0 0 0 1px var(--plot); }
-.when-lane .mark:hover { box-shadow: 0 0 0 1px var(--plot), 0 0 0 3px var(--from); }
-.when-axis .when-lane { height: 20px; border: 0; }
-.when-axis .when-lane span { position: absolute; top: 2px; color: var(--text-2); font-size: 13px; transform: translateX(-50%); }
-.when-axis > :first-child { text-align: right; }
-@container (width < 460px) { .when-row { grid-template-columns: 54px minmax(0, 1fr); } .when-name > span { display: none; } }
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 8px; }
 .suggestions button { height: auto; min-height: 30px; padding: 3px 12px 3px 9px; border-radius: 15px; font-weight: 400; text-align: left; white-space: normal; }
 .suggestions svg { flex: none; color: var(--on-text); }

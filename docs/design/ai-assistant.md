@@ -694,8 +694,8 @@ In a test, the assistant does not get what would tell the answer: cases from the
 | File | What it shows |
 |---|---|
 | `AssistantPanel.tsx`, `Step.tsx` | Questions, the answer, its steps, **For the next time** |
-| `sources.ts`, `Evidence.tsx` | Where a step has something from (this recording, knowledge, other recordings, source code) with its color, the label of the likelihood, and **When it happened** |
-| `report.ts`, `reportLook.ts` | The report, one file without scripts. It has its own copy of the styles and of the light colors, which a test compares. **When it happened** is not in it, because its curves shade the same events |
+| `sources.ts`, `Evidence.tsx` | Where a step has something from (this recording, knowledge, other recordings, source code) with its color, and the label of the likelihood |
+| `report.ts`, `reportLook.ts` | The report, one file without scripts. It has its own copy of the styles and of the light colors, which a test compares. |
 | `Collect.tsx`, `asking.ts` | **This was it** and its **Undo**, **It was something else**, **Keep** and **No**, and the card **What was it?** |
 | `EntryForm.tsx` | The form of a case, rule or term, **What proves it**, the proposals of the AI |
 | `KnowledgeDialog.tsx`, `Overview.tsx`, `Archive.tsx`, `Standard.tsx` | The parts of **Knowledge** |
@@ -704,7 +704,7 @@ In a test, the assistant does not get what would tell the answer: cases from the
 | `KnownProblems.tsx` | Solved cases whose pattern is in the open recording |
 | `assistant.ts` | Asks for the state, and does the steps with an own token |
 
-The color of a step comes from its tool (`action`), in `sources.ts`. A new tool belongs into this list, unless it looks into the open recording. **When it happened** shows the first 60 times of up to 6 steps that a cause names.
+The color of a step comes from its tool (`action`), in `sources.ts`. A new tool belongs into this list, unless it looks into the open recording.
 
 The form of a case has two columns: what a person writes, and what Meadas adds (proof, pattern, domain, tags). Fields grow with their text, **Save** is always visible, and
 it says what is missing. The title, the symptom and the cause are needed. Text that is not saved is never lost without a question.

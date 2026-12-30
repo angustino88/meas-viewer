@@ -43,7 +43,7 @@ const TEXT: [string, string][] = [
   ...[1, 2, 3, 4, 6, 7].map((n): [string, string] => [`series-${n}-text`, 'marked']), ['text-2', 'marked'], ['text', 'warning-soft'], ['plot', 'warning'], ...TYPES.map((x): [string, string] => ['on-type', x]), // the source code
 ]
 const SHAPES: [string, string][] = [
-  ...SOURCES.flatMap((x) => ['plot', 'raised', `${x}-soft`].map((on): [string, string] => [x, on])), ...SOURCES.map((x): [string, string] => ['plot', x]), // the assistant
+  ...SOURCES.flatMap((x) => ['plot', 'raised', `${x}-soft`].map((on): [string, string] => [x, on])), // the assistant
   ...['on', 'edge', 'focus'].flatMap((x) => ['plot', 'chrome'].map((on): [string, string] => [x, on])),
   ...['state-new', 'state-planned', 'state-declined', 'on-text', 'good'].map((x): [string, string] => [x, 'raised']), // the columns of the board
   ['live', 'page'], ['live', 'chrome'], ...[...PEOPLE, ...SERIES, ...FOLDERS].map((x): [string, string] => [x, 'plot']), ...FOLDERS.map((x): [string, string] => [x, 'chrome']),

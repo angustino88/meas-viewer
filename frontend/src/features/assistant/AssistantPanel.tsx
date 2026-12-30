@@ -17,7 +17,7 @@ import { useWorkspace } from '../workspace/store'
 import { SkillChoice, useChosenSkill } from './SkillPages'
 import { accept, askAssistant, askNext, canForget, conversations, forget, goTo, keep, lookingAt, OFFERS, offerText, ruledOut, setAssistantTags, stateOf, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
 import { AskBackCard, ConfirmedCase, Lessons, SomethingElse, useConfirm } from './Collect'
-import { EvidenceChip, Head, Likelihood, SourceCounts, SourceIcon, WhenChart } from './Evidence'
+import { EvidenceChip, Head, Likelihood, SourceCounts, SourceIcon } from './Evidence'
 import { KnowledgeDialog, type KnowledgeView, TagChips } from './KnowledgeDialog'
 import { ReportButton } from './ReportButton'
 import { Requirements } from './Requirements'
@@ -328,7 +328,7 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
       {x.state === 'failed' && <Notice tone="error">{x.error}</Notice>}
       {running && trouble && <Notice tone="warning">{trouble} It is tried again.</Notice>}
       {!whole ? <p className="answer-short"><span className="lines">{x.result?.summary ?? 'No answer.'}</span> <button type="button" className="link" onClick={unfold}>Show the whole answer</button></p> : <div className={`answer-body ${x.result ? '' : 'alone'}`}>
-        {x.result && <Report x={x} place={place} evidence={evidence} showStep={showStep} more={last && available && !running} know={know} read={x.code?.hidden ? null : read} />}
+        {x.result && <Report x={x} place={place} evidence={evidence} more={last && available && !running} know={know} read={x.code?.hidden ? null : read} />}
         <section className="answer-steps" aria-label="What the assistant did">
           <Head>What the assistant did</Head>
           {x.steps.length > 0 && <SourceCounts steps={x.steps} />}
@@ -348,7 +348,7 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
 const OFFER_ICONS: Record<Offer['kind'], IconName> = { signals: 'wave', events: 'search', bookmark: 'bookmark', formula: 'formula' }
 
 /** `more`: the next question can be asked */
-function Report({ x, place, evidence, showStep, more, know, read }: { x: Analysis; place: Place; evidence: (ids: string[]) => ReactNode; showStep: (id: string) => void; more: boolean; know: OpenKnowledge; read: OpenCode }) {
+function Report({ x, place, evidence, more, know, read }: { x: Analysis; place: Place; evidence: (ids: string[]) => ReactNode; more: boolean; know: OpenKnowledge; read: OpenCode }) {
   const { groups, mine, measurementId, workspace } = place
   const { summary, causes, advice, offers, open, logic, setters, rule, requirements, said = '', learned = [] } = x.result!
   const edit = mine && know && workspace
@@ -374,7 +374,6 @@ function Report({ x, place, evidence, showStep, more, know, read }: { x: Analysi
   return (
     <div className="answer-report">
       <p className="lines summary">{say(summary)}</p>
-      <WhenChart steps={x.steps} causes={causes} open={showStep} />
       {!!causes.length && (
         <section>
           <Head>Possible causes</Head>

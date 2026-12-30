@@ -1,6 +1,5 @@
-import type { AnalysisStep, Cause, TimeRange } from '../../api/types'
+import type { AnalysisStep, Cause } from '../../api/types'
 import type { IconName } from '../../shared/ui'
-import { digitsFor, timeTicks } from '../graph/time'
 
 /** Where the assistant has something from. Each has a color, an icon and a word, which are the same everywhere. */
 export type Source = 'recording' | 'team' | 'others' | 'code'
@@ -34,19 +33,3 @@ export function counted(steps: Of[]): { source: Source; count: number }[] {
 
 /** The steps that the answer relies on */
 export const reliedOn = (causes: Pick<Cause, 'evidence'>[], advice: { evidence: string[] }[] = []) => new Set([...causes, ...advice].flatMap((x) => x.evidence))
-
-const MOST_ROWS = 6
-/** Steps that have found something at a time and that a cause relies on */
-export const withTimes = (steps: AnalysisStep[], causes: Pick<Cause, 'evidence'>[]) => {
-  const used = reliedOn(causes)
-  return steps.filter((s) => used.has(s.id) && s.ranges.length > 0).slice(0, MOST_ROWS)
-}
-
-/** The part of the recording in which all of it is, with some room around, and round numbers for its axis. All in ns. */
-export function axisOf(ranges: TimeRange[]): { start: number; end: number; ticks: number[]; digits: number } {
-  const from = Math.min(...ranges.map((r) => r.start_ns)), to = Math.max(...ranges.map((r) => r.end_ns))
-  const room = Math.max((to - from) * 0.12, 5e7)
-  const view = { start: Math.max(from - room, 0), end: to + room }
-  const { step, ticks } = timeTicks(view, 500)
-  return { ...view, ticks, digits: digitsFor(step) }
-}
