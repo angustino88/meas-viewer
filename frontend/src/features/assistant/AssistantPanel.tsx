@@ -19,6 +19,7 @@ import { accept, askAssistant, askNext, canForget, conversations, forget, goTo, 
 import { AskBackCard, ConfirmedCase, Lessons, SomethingElse, useConfirm } from './Collect'
 import { KnowledgeDialog, type KnowledgeView, TagChips } from './KnowledgeDialog'
 import { ReportButton } from './ReportButton'
+import { Requirements } from './Requirements'
 import { type OpenKnowledge, OutcomeTag, Step } from './Step'
 import { TicketBadge, TicketLinks } from './TicketBadge'
 import { TicketChoice, useTickets } from './TicketChoice'
@@ -326,7 +327,7 @@ const OFFER_ICONS: Record<Offer['kind'], IconName> = { signals: 'wave', events: 
 
 function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place; evidence: (ids: string[]) => ReactNode; know: OpenKnowledge; read: OpenCode }) {
   const { groups, mine, measurementId, workspace } = place
-  const { summary, causes, advice, offers, open, logic, setters, rule, said = '', learned = [] } = x.result!
+  const { summary, causes, advice, offers, open, logic, setters, rule, requirements, said = '', learned = [] } = x.result!
   const edit = mine && know && workspace
   const solve = useConfirm(workspace ?? '', x.id)
   const readEntry = (id: string) => know?.({ show: 'entry', id })
@@ -367,6 +368,7 @@ function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place;
           {edit && (x.outcome === 'open' || x.outcome === 'wrong') && <SomethingElse label="It was something else" said={said} busy={solve.isPending} save={(text) => solve.mutate({ cause: null, said: text })} />}
         </section>
       )}
+      {!!requirements?.length && <section><h4>Requirements</h4><Requirements checks={requirements} groups={groups} know={know} evidence={evidence} /></section>}
       {rule && <section><h4>Rule and recording</h4><RuleCheck rule={rule} code={x.code} read={read} groups={groups} /></section>}
       {setters && <section><h4>Who has set it</h4><WhoSet setters={setters} code={x.code} read={read} groups={groups} /></section>}
       {!!logic?.length && <section><h4>Logic in the code</h4><Logic checks={logic} code={x.code} read={read} groups={groups} /></section>}

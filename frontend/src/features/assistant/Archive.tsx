@@ -13,6 +13,7 @@ import { LIKELIHOOD, offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
 import { ConfirmedCase, Lessons, SomethingElse, useConfirm } from './Collect'
 import { date, type KnowledgeView } from './KnowledgeDialog'
 import { ReportButton } from './ReportButton'
+import { Requirements } from './Requirements'
 import { OutcomeTag, Step } from './Step'
 import { TicketLinks } from './TicketBadge'
 
@@ -73,7 +74,7 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
   if (error) return <Notice tone="error">{error.message}</Notice>
   if (!x) return <Spinner label="Loading" />
   const { recording: r, outcome } = x
-  const { summary, causes, advice, offers, open: left, logic, setters, rule, said = '', learned = [] } = x.result!
+  const { summary, causes, advice, offers, open: left, logic, setters, rule, requirements, said = '', learned = [] } = x.result!
   const known = filesOf(x)
   const say = (text: string) => <Said text={text} known={known} code={x.code} read={null} />
   const toggle = (step: string, on: boolean) => setOpen((now) => { const next = new Set(now); if (on) next.add(step); else next.delete(step); return next })
@@ -125,6 +126,7 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
             {edit && (outcome === 'open' || outcome === 'wrong') && <SomethingElse label="It was something else" said={said} busy={solve.isPending} save={(text) => solve.mutate({ cause: null, said: text })} />}
           </section>
         )}
+        {!!requirements?.length && <section><h4>Requirements</h4><Requirements checks={requirements} groups={groups} know={go} evidence={evidence} gone /></section>}
         {rule && <section><h4>Rule and recording</h4><RuleCheck rule={rule} code={x.code} read={null} groups={groups} gone /></section>}
         {setters && <section><h4>Who has set it</h4><WhoSet setters={setters} code={x.code} read={null} groups={groups} gone /></section>}
         {!!logic?.length && <section><h4>Logic in the code</h4><Logic checks={logic} code={x.code} read={null} groups={groups} gone /></section>}

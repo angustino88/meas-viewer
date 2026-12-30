@@ -2140,6 +2140,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 | **Use a skill** | The whole text of one [skill](#skills), which says how to work on this kind of question. It does not count as one of the steps. Up to 3 for a question, or only the one that a person has chosen |
 | **Search the knowledge** | The 6 best passages of the documents, cases and rules with the tags under **Knowledge for**, those of the [domain](#knowledge) of the problem first, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
 | **Read a solved case** | One case of the knowledge with all its texts, the steps that have proved it, and which of its signals this recording has too, so that the same can be checked here |
+| **Check a requirement** | One [requirement](#requirements) of the knowledge, on the whole recording or a part of it: whether something is always true when its situation is there. Needs no source code |
 | **Find signals** | Up to 30 signals by their names, messages and comments, also with [learned signals](#learned-signals) |
 | **Statistics** | Minimum and maximum with their times, mean and deviation, or the share of each state, of up to 10 signals. For a part of up to 30 s, also [how the value goes](#the-assistant) |
 | **Changes of states** | When each state began, up to 30 for each of up to 10 signals. Only of signals with states |
@@ -2359,7 +2360,7 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
 
 | Kind | Content |
 |---|---|
-| **Document** | PDF, Word (`.docx`), Markdown or text (UTF-8), up to 50 MB and 5,000 pages. Many at once, or a whole folder |
+| **Document** | PDF, Word (`.docx`), Markdown or text (UTF-8), up to 50 MB and 5,000 pages, or [requirements](#requirements) as Excel (`.xlsx`) or CSV. Many at once, or a whole folder |
 | **Case** | Symptom, cause, how it was proved, what it was not, fix and lesson learned, with a link to the recording, and the steps and signals that prove it. **This was it** below a cause makes it from an answer of the assistant, with one click. Names of people who ruled out a cause are left out |
 | **Rule** | A limit, or anything else that is good to know |
 | **Term** | What an abbreviation or a word means |
@@ -2446,6 +2447,30 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   In a test, the assistant does not get cases from the same recording, its bookmarks and causes that were ruled out. The confirmed answer is only sent for the comparison.
   Each question needs about 5 to 13 questions to the AI, one after the other, while the page is open. Who can edit the workspace and is a member can test.
 - The assistant sends the passages that fit its search to the AI. Do not add documents that your AI endpoint must not see.
+
+#### Requirements
+
+An Excel (`.xlsx`) or CSV file with requirements is one entry of the [knowledge](#knowledge), with one passage for each requirement and its ID as the heading.
+
+- **Columns:** one of the first 20 rows has the names. The ID and the text (or a title) are needed. Known names are in `app/decoders/requirements.py`, in English, German, Chinese and Japanese, such as `ID`, `Req ID`, `Object Identifier`, `Key`, `需求编号` and `要件ID`.
+  Other columns become lines below the text. Those with people and dates are left out, because the assistant does not need them. A row without an ID is a chapter for the next ones, or goes on with the text above if it is longer than 200 letters.
+- **CSV:** with `;`, `,`, tab or `|`, as UTF-8, UTF-16 or Windows-1252. **Excel:** all sheets with such columns. Values of formulas are those that Excel has saved. Up to 50,000 rows, 200 columns and 100 MB when it is unpacked. ReqIF is not read.
+- **Search:** a word with a letter and a digit, or the whole search, can be an ID. The requirement with exactly this ID comes first, in small or capital letters. The other places go to the best words as usual, up to 5 requirements of one file.
+- **New version:** a file with the same name and the same tags, and at least half of the IDs of the smaller one, marks the older one as outdated. The new entry keeps how many are new, changed and removed. Deleting the new one does not bring the older one back: click **Not outdated**.
+- **Check a requirement** is a step of the assistant, only when the knowledge has requirements with the chosen tags. The AI gives the ID, a formula for the situation, a formula for what must be true then, and the time that is allowed. The server takes the text of the requirement from the knowledge, never from the AI, calculates both
+  on the original samples, and shows them together, so that a person can see whether they say the same.
+
+| Result | When |
+|---|---|
+| **Not met** | At least once, the situation was there and the other formula was not true, however short this was. The 20 longest times are kept with the values of the signals |
+| **Met** | The situation was there at least once, and it was true each time |
+| **Not tested** | The situation was never there, or it always ended within the time that is allowed |
+| **Cannot be checked** | The AI has found no signal for it, or the signals are missing at these times |
+
+- **Time:** it counts from the beginning of the situation, and is at least 0.1 s or 2 cycles of the slowest signal, because signals come one after the other. For the same reason, a difference of this length at the end of the situation is no violation. Without a situation, nothing is added: the time is how long it may be untrue at a time, 0 s if the
+  requirement does not say more. Where a signal is missing for more than 1 s or 10 cycles, nothing is known.
+- **In the answer:** the last check of each requirement, those that are not met first, also in **Save report** and in the archive. It takes one of the 12 steps for each.
+- **Limits:** the AI can misunderstand a text. **Met** is only about this recording. Requirements about pictures, sounds or anything else that is not a signal cannot be checked. The texts that the assistant reads are sent to the [AI endpoint](#ai-suggestions).
 
 ### Skills
 

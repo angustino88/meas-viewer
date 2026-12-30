@@ -25,9 +25,9 @@ description: "The car does this or that, and the question is why."
 tags: []
 
 # The steps of the assistant. Write their names in bold below, so that it knows what you mean.
-# For all skills: Search the knowledge, Read a solved case, Find signals, Statistics,
-#   Changes of states, What changed, What goes with it, Search events, Search other recordings,
-#   Usual values, Frequencies, Compare the files, Bus health, Trouble codes
+# For all skills: Search the knowledge, Read a solved case, Check a requirement, Find signals,
+#   Statistics, Changes of states, What changed, What goes with it, Search events,
+#   Search other recordings, Usual values, Frequencies, Compare the files, Bus health, Trouble codes
 # Only for source code: Search the code, Read the code, Check the logic, Where it is set,
 #   Who has set it, Check a rule, Compare the versions
 #

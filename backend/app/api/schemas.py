@@ -1845,6 +1845,7 @@ class AnalysisStep(BaseModel):
     logic: list[dict] = []  # conditions of the source code, calculated on the recording
     setters: dict | None = None  # which places of it can have set something at a moment
     rule: dict | None = None  # when the whole recording did something else than the code says
+    requirement: dict | None = None  # of the knowledge, and whether the recording meets it
     compared: dict | None = None  # the other version of the source code
     ticket: TicketRow | None = None  # that this step has read
     earlier: bool = False  # from an earlier question of the conversation

@@ -643,7 +643,7 @@ export interface KnowledgeEntry {
   filename: string | null // of a document
   pages: number | null
   size: number // letters
-  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string } } // what was typed
+  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string }; requirements?: number; replaces?: { new: number; changed: number; removed: number } } // what was typed. `requirements`: how many a document has. `replaces`: what is different from its version before
   pattern: NamedSearch | null // of a case, to find it in new recordings
   tags: string[]
   domain: string | null // the part of the vehicle. null: nobody has sorted it yet
@@ -730,6 +730,7 @@ export interface AnalysisStep {
   logic?: LogicCheck[]
   setters?: Setters | null
   rule?: Rule | null
+  requirement?: RequirementCheck | null
   earlier?: boolean // from an earlier question of the conversation
   compared?: { id: string; version: string; of?: string } | null // the other version of the source code, and the ID of the chosen one
 }
@@ -790,7 +791,14 @@ export interface Rule {
   delay_ns: number; same_ns: number; different_ns: number; unknown_ns: number; expected: number; recorded: number; short: number; total: number
   differences: (TimeRange & { kind: 'more' | 'less'; values: { signal: string; name: string; value: string }[] })[]
 }
-export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; domain?: string | null; logic?: LogicCheck[]; setters?: Setters | null; rule?: Rule | null; learned?: Lesson[]; said?: string }
+/** A requirement of the knowledge, and whether the recording meets it. `when` empty: it always applies. `must` empty: it cannot be checked */
+export interface RequirementCheck {
+  id: string; text: string; entry: string; title: string; part: number; when: string; must: string
+  state: 'met' | 'not_met' | 'untested' | 'unknown'; why: string; signals: string[]; delay_ns: number; applied: number; short: number; total: number; different_ns: number; unknown_ns: number; start_ns: number; end_ns: number
+  times: { start_ns: number; end_ns: number; values: { signal: string; name: string; value: string }[] }[]
+  step?: string // of an answer: which one has checked it
+}
+export interface AnalysisResult { requirements?: RequirementCheck[]; summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; domain?: string | null; logic?: LogicCheck[]; setters?: Setters | null; rule?: Rule | null; learned?: Lesson[]; said?: string }
 /** One version of the source code that a question has used. `folder`: with several of them, the paths of its files begin with it */
 export interface AnalysisCode { id: string; project: string; version: string; folder?: string }
 /** code.hidden: why this user cannot see it, or nothing */

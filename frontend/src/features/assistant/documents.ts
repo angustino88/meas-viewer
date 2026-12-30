@@ -6,7 +6,7 @@ import { sha256Hex } from '../files/digest'
 import { persist } from '../files/transfer'
 
 /** Sends documents into the knowledge of a workspace. The server then reads them without this page. */
-export const TYPES = ['.pdf', '.docx', '.md', '.txt']
+export const TYPES = ['.pdf', '.docx', '.md', '.txt', '.xlsx', '.csv']
 const MOST_BYTES = 50_000_000 // as on the server
 const AT_ONCE = 3
 const WORTH_ASKING = 1_000_000 // bytes. A smaller file is sent sooner than the server says that it has it
@@ -27,7 +27,7 @@ export interface Sending {
 export const useSending = create<{ now: Sending | null }>()(() => ({ now: null }))
 const change = (to: (x: Sending) => Partial<Sending>) => useSending.setState(({ now }) => ({ now: now && { ...now, ...to(now) } }))
 
-/** What can be read, and how many other files there are. "~$" is how Word marks an open document. */
+/** What can be read, and how many other files there are. "~$" is how Word and Excel mark an open file. */
 export function usable(files: File[]): { documents: File[]; others: number } {
   const documents = files.filter((f) => TYPES.some((x) => f.name.toLowerCase().endsWith(x)) && !/^(\.|~\$)/.test(f.name))
   return { documents, others: files.length - documents.length }

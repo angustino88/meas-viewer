@@ -47,7 +47,7 @@ from app.api.schemas import (
     Steps,
     WaitingAnswer,
 )
-from app.decoders.documents import EXTENSIONS
+from app.decoders.documents import EXTENSIONS, ONLY
 from app.domain.models import (
     Analysis,
     CheckState,
@@ -248,7 +248,7 @@ def add_document(
     """A worker reads it soon. The same file is only kept once."""
     name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     if not name.lower().endswith(EXTENSIONS):
-        raise HTTPException(400, "Only PDF, Word (.docx), Markdown and text files are supported.")
+        raise HTTPException(400, ONLY)
     content = file.file.read(knowledge.MOST_BYTES + 1)
     if len(content) > knowledge.MOST_BYTES:
         megabytes = knowledge.MOST_BYTES // 1_000_000

@@ -1882,6 +1882,7 @@ An answer is often longer than the panel. Click **More room for this panel** at 
 | **Next steps** | What you can do in Meadas with one click: **Show in graph**, **Search events**, **Add bookmark** or **Create signal** |
 | **Logic in the code** | Only with [source code](#assistant-code): which of its conditions were true |
 | **Who has set it** | Only with source code: which of all places in the software can have set a state |
+| **Requirements** | Only when it has checked [requirements](#assistant-requirements): which of them this recording meets |
 | **Rule and recording** | Only with source code: every time when the car did not follow a rule from the software or its requirement |
 | **Fixes** | What to change on the vehicle, in the software or in the DBC file |
 | **Further tests** | What to measure or check next |
@@ -1997,6 +1998,40 @@ You have checked a cause, and it was not the reason? Say so. Then the next quest
 The cause is crossed out, with your name and your reason, also in the [report](#assistant-report). **Undo** takes it back. Then ask again, below the answer or with **New question**. The assistant only knows this for the same recording, because the same cause can be right in another one.
 
 When all causes are wrong, the question goes to the [open questions](#knowledge-questions). Everybody who can edit the workspace can rule out causes.
+
+## Check requirements {#assistant-requirements}
+
+The assistant can tell you whether a recording meets the requirements of your project. It does not need the source code for this.
+
+**Before the first question,** somebody adds the requirements once, see [Add requirements](#knowledge-requirements). Then:
+
+1. Open the recording, and click **AI Assistant**.
+2. Choose the tags of your vehicle and version under **Knowledge for**.
+3. Ask with the IDs, for example “Does this drive meet BRK-12 and BRK-14?”. You can also ask without an ID, such as “Does the brake light work as required?”.
+4. Look at **Requirements** in the answer.
+
+![Four requirements were checked: one is not met](assistant-requirements.png)
+
+| It says | What it means |
+|---|---|
+| **Not met** | At least once, it was not as the requirement says, also for a short moment. Click a time to see it in the graph |
+| **Met** | The situation was there, and it was right each time. This is only true for this recording |
+| **Not tested** | The situation of the requirement was never in this recording, or not for long enough. So you do not know |
+| **Cannot be checked** | A signal is missing. The text says which one to record |
+
+The gray text is the requirement, exactly as it is in your file. Below it is what was checked:
+
+- **Checked when** is the situation, for example `BrakePressed == 1`. **Always** means all the time.
+- **Must be true** is what has to be right in this situation, and how much time there is for it. After a situation has begun, there is always at least 0.1 s, because signals do not come at the same moment.
+
+::: note
+The AI has turned the text into these conditions, and it can misunderstand it. Always compare both before you say that a requirement is met or not met. Look at the limits, the units and the time.
+:::
+
+- Click the ID to open the requirement in the **Knowledge**.
+- The assistant also uses requirements by itself: when your question, a [ticket](#assistant-ticket) or a comment in the [source code](#assistant-code) names an ID, it reads this requirement. So it can say whether something is a fault, or meant to be like this.
+- Each requirement is one of the 12 steps of a question. Ask about 5 at a time, then ask the next ones below the answer.
+- This does not replace a test of your project. It shows quickly where to look.
 
 ## Debug with the source code {#assistant-code}
 
@@ -2272,6 +2307,7 @@ It chooses from these steps, at most 12 for a question:
 - read your [Jira tickets](#assistant-ticket), if you have chosen some. These are always the first steps, and do not count as one of the 12
 - use a [skill](#knowledge-skills): the method for this kind of problem. This does not count as one of the 12 steps, and a question can use up to 3 skills
 - search the knowledge of the workspace
+- check a [requirement](#assistant-requirements) of the knowledge on the whole recording
 - find signals by their names, messages and comments
 - read a solved case with the steps that have proved it, and do the same steps in your recording
 - minimum, maximum, mean and states of signals, also for a part of the time
@@ -2308,7 +2344,7 @@ Open it with **Knowledge** in **AI Assistant**, or with **Knowledge** under **Sh
 
 | Click | To add |
 |---|---|
-| **Add documents** | Specifications, test procedures or manuals as PDF, Word (.docx), Markdown or text |
+| **Add documents** | Specifications, test procedures or manuals as PDF, Word (.docx), Markdown or text. [Requirements](#knowledge-requirements) as Excel (.xlsx) or CSV |
 | **Add a folder** | All documents in a folder of your computer, also in the folders inside of it |
 | **New case** | A solved problem: what happened, why, and how you know it, see [A good case](#knowledge-case) |
 | **New rule** | A limit or something that is good to know, such as “The supply voltage must stay above 11 V” |
@@ -2578,6 +2614,38 @@ You can also add the filled in file with **Add documents**. Then the search and 
 :::
 
 For [skills](#knowledge-skills), there is another template: click **Skills**, and then **Download template**. Meadas can import it, so nobody has to copy the texts.
+
+## Add requirements {#knowledge-requirements}
+
+Add the requirements of your project as a table. Then everybody finds each one by its ID, and the assistant can [check a recording](#assistant-requirements) with them.
+
+1. In the tool where your requirements are, such as DOORS, Polarion, Codebeamer or Jira, export them as Excel (.xlsx) or CSV.
+2. Look into the file: the first row needs the names of the columns, see below.
+3. Open **Knowledge**, and click **Add documents**. Choose the file.
+4. Enter **Tags** for the vehicle and the version, such as `Model A, Release 4`.
+5. Click **Add the document**.
+
+| ID | Title | Description | Status |
+|---|---|---|---|
+| BRK-12 | Brake light | The brake light shall be on 0.3 s after the driver has pressed the brake pedal at the latest. | Approved |
+| BRK-14 | No locked front wheel | While the vehicle drives faster than 15 km/h, no front wheel shall turn slower than 10 km/h. | Approved |
+
+- **The ID:** its column can be named for example `ID`, `Req ID`, `Requirement ID`, `Object Identifier`, `Key` or `Number`, also in German, Chinese or Japanese.
+- **The text:** `Description`, `Text`, `Requirement` or `Object Text`. A `Title`, `Name` or `Summary` is added to it.
+- **All other columns** are kept as lines below the text, such as `Status: Approved`. Columns with people and dates, such as `Author` or `Created on`, are left out.
+- A row with a text and no ID is a chapter for the rows below it.
+- An Excel file can have several sheets. Sheets without such columns are left out.
+- An old Excel file (.xls) cannot be read. Save it as .xlsx first.
+
+![The requirements of a file, and what is different from the version before](knowledge-requirements.png)
+
+**To find one,** type its ID into the search, such as `BRK-14`. It is always the first result.
+
+**When there is a new version,** export the file again with the same name, and add it with the same tags. Meadas marks the older one as **Outdated** by itself, so the assistant only uses the new one. The new entry says how many requirements are new, changed and removed. If the file has another name now, mark the older one yourself, see [Tags and old versions](#knowledge-tags).
+
+::: note
+What the assistant reads for a question is sent to the AI of your server, also the texts of these requirements. Ask first if your customer allows this.
+:::
 
 ## Add many documents {#knowledge-many}
 

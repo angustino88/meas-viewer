@@ -7,6 +7,7 @@ import { CodeResult } from '../code/CodeBlock'
 import { Logic, PlaceLinks, RuleCheck, WhoSet } from '../code/Logic'
 import { draw, goTo, OUTCOMES, timeOf } from './assistant'
 import type { KnowledgeView } from './KnowledgeDialog'
+import { Requirements } from './Requirements'
 import { partsOf } from './results'
 import { TicketBadge } from './TicketBadge'
 
@@ -26,6 +27,7 @@ export function Step({ step: s, open, toggle, groups, know, code = null, read = 
       {open && !!s.logic?.length && <Logic checks={s.logic} code={code} read={read} groups={groups} gone={gone} />}
       {open && s.setters && <WhoSet setters={s.setters} code={code} read={read} groups={groups} gone={gone} />}
       {open && s.rule && <RuleCheck rule={s.rule} code={code} read={read} groups={groups} gone={gone} />}
+      {open && s.requirement && <Requirements checks={[s.requirement]} groups={groups} know={know} gone={gone} />}
       {!s.logic?.length && !s.setters && !s.rule && places.length > 0 && <PlaceLinks places={places} code={code} read={read} />}
       {s.compared && code && read && <p className="code-places"><button type="button" className="link" onClick={() => read({ show: 'compare', id: s.compared!.of ?? code.id, before: s.compared!.id })}>Show all changes since {s.compared.version}</button></p>}
       {!gone && (few || !!s.ranges.length) && (

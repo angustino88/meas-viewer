@@ -202,6 +202,26 @@ const TOGETHER = {
   },
 }
 /** What it proposes to write into the knowledge after the conversation about the wheel that locks */
+/** A question about requirements. The results are really calculated. */
+const REQUIRED = {
+  steps: [
+    () => ({ action: 'search_knowledge', text: 'BRK-12 BRK-14 BRK-17 BRK-21', why: 'What do these requirements say?' }),
+    () => ({ action: 'find_signals', text: 'BrakePressed BrakeLight VehicleSpeed WheelSpeedFL WheelSpeedFR LongAccel HazardLights', why: 'The signals that the requirements are about.' }),
+    (S) => ({ action: 'check_requirement', text: 'BRK-12', when: `${S('BrakePressed')} == 1`, must: `${S('BrakeLight')} == 1`, least_s: 0.3, why: 'Does the brake light come on in time, each time?' }),
+    (S) => ({ action: 'check_requirement', text: 'BRK-14', when: `${S('VehicleSpeed')} > 15`, must: `${S('WheelSpeedFL')} > 10 and ${S('WheelSpeedFR')} > 10`, why: 'Does a front wheel lock while the car drives?' }),
+    () => ({ action: 'check_requirement', text: 'BRK-17', why: 'This recording has no signal with the temperature of the brake discs.' }),
+    (S) => ({ action: 'check_requirement', text: 'BRK-21', when: `${S('VehicleSpeed')} > 60 and ${S('LongAccel')} < -7`, must: `${S('HazardLights')} == 1`, least_s: 0.5, why: 'Do the hazard lights come on in an emergency stop?' }),
+    () => ({ action: 'finish', why: 'All four requirements are looked at.' }),
+  ],
+  report: {
+    summary: 'One of the four requirements is not met in this recording: BRK-14, because the front left wheel locks at 66.5 s. BRK-12 is met. BRK-17 and BRK-21 cannot be judged with this recording.',
+    causes: [], offers: [], open: [], domain: BRAKES,
+    advice: [
+      { kind: 'test', text: 'Record the temperature of the brake discs.', why: 'BRK-17 cannot be checked without it.', evidence: ['E5'] },
+      { kind: 'test', text: 'Brake as hard as possible from more than 60 km/h.', why: 'The situation of BRK-21 was never there.', evidence: ['E6'] },
+    ],
+  },
+}
 const DRAFT = {
   title: 'One front wheel locks in a hard stop, because its tire has less grip',
   symptom: 'In a hard stop only the front left wheel locks, two times for 0.2 s at most. WheelSpeedFL falls below 10 km/h, while WheelSpeedFR still has more than 12 km/h.',
@@ -240,6 +260,7 @@ function assistant(question, reporting) {
     return reporting ? { ...report, offers: report.offers.map((x) => ({ ...x, signals: x.signals.map(S) })) } : steps[own](S)
   }
   if (question.split('\n')[1].includes('whenever')) return reporting ? TOGETHER.report : TOGETHER.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
+  if (question.split('\n')[1].includes('BRK-')) return reporting ? REQUIRED.report : REQUIRED.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (question.split('\n')[1].includes('both files')) return reporting ? BOTH_FILES.report : BOTH_FILES.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (question.split('\n')[1].includes('Which place')) return reporting ? WHICH_PLACE.report : WHICH_PLACE.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (question.split('\n')[1].includes('ever report')) return reporting ? ALWAYS.report : ALWAYS.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)

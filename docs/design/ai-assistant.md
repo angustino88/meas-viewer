@@ -270,7 +270,7 @@ A step mostly waits for the AI, so these are threads in the API and not workers:
 | Other recordings | Search other recordings, **Usual values** |
 | Several files in the window | Compare the files |
 | Bus and diagnostics | Bus health, Trouble codes |
-| Knowledge | Search the knowledge, **Read a solved case**, **Use a skill** |
+| Knowledge | Search the knowledge, **Read a solved case**, **Use a skill**, **Check a requirement** |
 | Source code | Search the code, Read the code, Check the logic, Where it is set, Who has set it, Check a rule, Compare the versions |
 
 Bold ones came last. They close these gaps:
@@ -281,6 +281,7 @@ Bold ones came last. They close these gaps:
 | Say whether a value is normal without a limit in the knowledge | **Usual values** compares it with up to 10 other recordings, [those like this one](#which-other-recordings) first |
 | See that something vibrates | **Frequencies** uses the calculation of **Spectrum** |
 | See how a similar case was proved. It only found passages of its text | **Read a solved case** gives the steps and the signals, and says which this recording has |
+| Say whether a requirement is met without the source code | **Check a requirement**, see [Requirements](#requirements) |
 | Work as an experienced engineer does when nobody has solved such a case yet | **Use a skill** gives a method for this kind of problem, see [Skills](#skills) |
 
 ### Which other recordings
@@ -342,6 +343,23 @@ A case also has two parts that are more than text:
 `S1` becomes the name of the signal, because it is another signal in the next conversation. The IDs of signals are not kept, as they are only valid in one recording:
 `auto_checks.find_signal` finds the signal again by name, message and source. Lines of source code are never kept, because more people can read a case than the code.
 Older cases have no evidence. Then `evidence.of_case` takes the steps of the linked answer, as long as it exists.
+
+### Requirements
+
+An Excel or CSV file with requirements is a document with one passage for each of them. Its ID is the heading of the passage, so `knowledge.search` finds an exact ID before all words. That matters because IDs are what tickets, comments in the code and people use.
+
+**Check a requirement** splits the work, so that each side does what it is good at:
+
+| Who | What |
+|---|---|
+| The AI | Reads the text, finds the signals, and writes two formulas: when it applies, and what must be true then |
+| The server | Takes the text from the knowledge by its ID, calculates both formulas on all samples, and decides the result |
+| A person | Sees the text next to the formulas, and says whether they mean the same |
+
+It has its own rule in `processing/requirement.py` and does not use the comparison of **Check a rule**. That one looks in both directions and forgives each difference that is shorter than a delay, because the bus tells of a decision of the software later. A requirement such as “never below 11 V” is broken by a short moment too.
+So the time that is allowed only counts from the beginning of a situation. In `vehicle.blf`, a front wheel locks for 0.09 s: with the comparison, this was “met”.
+
+There are four results, not two. “Not tested” and “cannot be checked” are what an engineer has to know most, because they look like “met” in a simple list.
 
 ### Domains
 

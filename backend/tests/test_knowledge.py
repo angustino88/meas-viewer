@@ -260,7 +260,7 @@ def test_a_document_is_there_once_and_can_be_renamed(client):
 def test_limits(client, monkeypatch):
     monkeypatch.setattr("app.services.knowledge.MOST_BYTES", 10)
     send(client, "a.txt", b"x" * 11, status=413)
-    assert "Only PDF" in send(client, "a.xlsx", b"", status=400)["detail"]
+    assert "Only PDF" in send(client, "a.xls", b"", status=400)["detail"]
     monkeypatch.setattr("app.services.knowledge.MOST_LETTERS", 20)
     assert "Delete something" in write(client, 409, kind="rule", title="a", text="b" * 21)["detail"]
     monkeypatch.setattr("app.services.knowledge.MOST", 1)

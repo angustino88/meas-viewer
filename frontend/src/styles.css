@@ -2644,6 +2644,17 @@ button.code-block-head:hover .code-block-open { text-decoration: underline; }
 .logic-state.unchecked { color: var(--text-2); border-style: dashed; }
 .logic-state.out { color: var(--text-2); }
 .logic-state.more { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
+.requirements > ul > li { grid-template-columns: 158px minmax(0, 1fr); }
+.requirements p { margin: 0 0 4px; }
+.requirements blockquote { margin: 0 0 6px; padding: 2px 0 2px 10px; border-left: 2px solid var(--edge); color: var(--text-2); }
+.requirements dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; margin: 0 0 6px; }
+.requirements dt { color: var(--text-2); }
+.requirements dd { margin: 0; overflow-wrap: anywhere; }
+.requirements .requirement-times { margin: 0; padding: 0; list-style: none; }
+.requirements .requirement-times li { display: block; padding: 1px 0; border: 0; }
+.logic-state.met { background: var(--good-soft); border-color: transparent; color: var(--good); }
+.logic-state.not_met { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
+.logic-state.untested { color: var(--text-2); border-style: dashed; }
 .rule li { grid-template-columns: 128px minmax(0, 1fr); }
 .rule dl { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 4px 10px; margin: 4px 0 8px; }
 .rule dt { color: var(--text-2); }

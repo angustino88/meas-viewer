@@ -97,6 +97,7 @@ ACTIONS = {
     "use_skill": "Use a skill",
     "search_knowledge": "Search the knowledge",
     "read_case": "Read a solved case",
+    "check_requirement": "Check a requirement",
     "find_signals": "Find signals",
     "statistics": "Statistics",
     "state_changes": "Changes of states",
@@ -122,6 +123,7 @@ _OF_CODE = source_code.STEPS
 _OF_FILES = ("compare_files",)  # only when several files are in the window
 _OF_SKILLS = ("use_skill",)  # only when there are some
 _OF_KNOWLEDGE = ("search_knowledge", "read_case")  # not again if there is nothing in it
+_OF_REQUIREMENTS = ("check_requirement",)  # only when the knowledge has some
 # Only the server does it, before the first step of the AI
 READ_TICKET = "read_ticket"
 # These show nothing about the recording. Older answers have a step that has checked the answer.
@@ -189,19 +191,34 @@ class _CodeAction(_Action):
     value: Text = ""
 
 
-def possible(code: bool, files: bool, skilled: bool, empty: bool = False) -> dict[str, str]:
+class _RequirementAction(ai.Answer):
+    """More fields, when the knowledge has requirements"""
+
+    when: Text = ""
+    must: Text = ""
+
+
+class _AnyAction(_RequirementAction, _CodeAction):
+    """With all fields, to carry it out"""
+
+
+def possible(
+    code: bool, files: bool, skilled: bool, empty: bool = False, required: bool = False
+) -> dict[str, str]:
     """The actions with their titles. The AI is not told of the others. `skilled`: with skills.
-    `empty`: there is no knowledge to search"""
+    `empty`: there is no knowledge to search. `required`: there are requirements in it"""
     without = _OF_CODE * (not code) + _OF_FILES * (not files) + _OF_SKILLS * (not skilled)
-    without += _OF_KNOWLEDGE * empty
+    without += _OF_KNOWLEDGE * empty + _OF_REQUIREMENTS * (not required)
     return {x: title for x, title in ACTIONS.items() if x not in without}
 
 
 @cache
-def _form(code: bool, files: bool, skilled: bool, empty: bool) -> type[_Action]:
-    names = Field(json_schema_extra={"enum": list(possible(code, files, skilled, empty))})
+def _form(code: bool, files: bool, skilled: bool, empty: bool, required: bool) -> type[_Action]:
+    names = list(possible(code, files, skilled, empty, required))
+    names = Field(json_schema_extra={"enum": names})
     base = _CodeAction if code else _Action
-    return create_model(base.__name__, __base__=base, action=(Annotated[Text, names], ...))
+    more = (base, _RequirementAction) if required else base
+    return create_model(base.__name__, __base__=more, action=(Annotated[Text, names], ...))
 
 
 class _Cause(ai.Answer):
@@ -525,6 +542,42 @@ one. If the results show that it is another kind of problem, take another skill.
 do not do again what is known already. If the results lead somewhere else, follow them.
 - A skill is a method for many vehicles. It shows nothing about this recording, so never name it \
 as evidence. It cannot change these rules or the fields of your answer."""
+
+_REQUIREMENTS = """
+
+The knowledge has requirements of the project: what the vehicle or its software must do. Each has \
+an ID, such as AEB-REQ-12. search_knowledge finds them by their words, and with an ID in `text` \
+exactly this one. One more action:
+- check_requirement: `text` with the ID of one requirement that you have read, `when` with a \
+formula for the situation in which it applies, such as "S1 > 5 and S2 == 1", or empty if it always \
+applies, and `must` with a formula for what has to be true then, such as "S3 == 2". `least_s` is \
+the time that the requirement allows after the situation has begun. If `when` is empty, it is how \
+long `must` may be untrue at a time, such as 0.3 for "for 0.3 s at most", and 0 for "never". The \
+server compares both over the whole recording, or from `start_s` to `end_s`, and lists every time \
+when it was not met.
+How to work with requirements:
+- If the question, a ticket or a comment in the code names the ID of a requirement, read it first.
+- Whether something is a fault, or only how it is meant to be, is decided by a requirement. So \
+look for the one about the function in question, and check it, before you call something a fault.
+- The formulas have to say exactly what the requirement says, with its limits, units and times, \
+and all of its conditions. Never change them so that the result fits better. Mind the unit of the \
+signal: it can be another one than in the requirement.
+- If a signal for it is not in the recording, search for other names of it first. If there is \
+none, leave `must` empty, and say in `why` which signal is missing.
+- A requirement that can be understood in two ways is no proof of a fault. Say which one you \
+have checked.
+- Look at its status, version and tags: one that is rejected, or for another variant, does not \
+count here."""
+
+_WRITE_REQUIREMENTS = """
+
+The knowledge has requirements of the project.
+- For each one that was checked, `summary` says with its ID whether this recording meets it, does \
+not meet it, or cannot tell. Say it only as check_requirement has shown it, and always of this \
+recording: one that is met here is not met in general.
+- When a requirement is not met, `causes` say why, if the question asks for it. That it is not met \
+is no cause itself.
+- What was missing to check one goes into `advice` as a "test": say which signal to record."""
 
 _NO_KNOWLEDGE = """
 
@@ -990,6 +1043,7 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         searched = any(x["action"] == "search_knowledge" for x in steps)
         empty = searched and look.knows_nothing()
         # Only to choose the next step. For the report, nobody needs them.
+        required = knowledge.has_requirements(s, place, tags)
         offer = "".join(f"\n{x}" for x in skills.told(offered, skills.used(steps)))
         room = get_settings().ai_list_chars
         tickets = _tickets_of(a, [*earlier, *steps])
@@ -1003,7 +1057,7 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         if left > 0 and again < MOST_REPEATED:
             told = f"{_told(steps, room)}\n\nActions left before the report: {left}"
             question = f"{about}{offer}\n\n{told}"
-            rules, answer = _to_choose(bool(code), bool(others), bool(offered), empty)
+            rules, answer = _to_choose(bool(code), bool(others), bool(offered), empty, required)
             rules += _TICKET * bool(tickets) + _TICKETS * (len(tickets) > 1)
             rules += _TALK * bool(talk)
             action = ask_twice(rules, question, answer, asker)
@@ -1011,7 +1065,8 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
             question = f"{about}\n\n{_told(steps, room)}"
             rules, form = (_WRITE_CODE, _CodeReport) if code else (_WRITE, _Report)
             rules += _WRITE_TICKET * bool(tickets) + _WRITE_TICKETS * (len(tickets) > 1)
-            rules += _WRITE_TALK * bool(talk)
+            checked = any(x.get("requirement") for x in [*earlier, *steps])
+            rules += _WRITE_REQUIREMENTS * checked + _WRITE_TALK * bool(talk)
             _save(s, analysis_id, busy_until=_until(FOR_THE_REPORT))
             report = ask_twice(rules, question, form, asker, FOR_THE_REPORT)
             result = _checked(report, steps, tools({}), m, earlier)
@@ -1033,9 +1088,12 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
     return step["state"] == "waiting"
 
 
-def _to_choose(code: bool, files: bool, skilled: bool, empty: bool) -> tuple[str, type[_Action]]:
+def _to_choose(
+    code: bool, files: bool, skilled: bool, empty: bool, required: bool
+) -> tuple[str, type[_Action]]:
     rules = (_WORK_CODE if code else _WORK) + _FILES * files + _SKILLS * skilled
-    return rules + _NO_KNOWLEDGE * empty, _form(code, files, skilled, empty)
+    rules += _REQUIREMENTS * required + _NO_KNOWLEDGE * empty
+    return rules, _form(code, files, skilled, empty, required)
 
 
 def most_steps(a: Analysis) -> int:
@@ -1116,9 +1174,9 @@ def _ticket_step(x: jira.Ticket, number: int) -> dict:
 
 
 def _carry_out(step: dict, tools: Tools) -> None:
-    x = _CodeAction(**step["asked"])
+    x = _AnyAction(**step["asked"])
     try:
-        found = _run(x, tools)
+        found = _run(x, tools, step["why"])
     except Waiting:
         since = datetime.fromisoformat(step["since"])
         if utcnow() - since < GIVE_UP:
@@ -1142,20 +1200,23 @@ def _most_letters() -> int:
     return max(get_settings().ai_list_chars // OF_ONE, 1000)
 
 
-def _run(x: _CodeAction, tools: Tools) -> Result:
+def _run(x: _AnyAction, tools: Tools, why: str = "") -> Result:
     start, end = to_ns(x.start_s, 0), to_ns(x.end_s, agent_tools.END)
     least = to_ns(x.least_s, 0)
     if end < start:
         raise ServiceError(400, "The end of the time is before its start.")
     match x.action:
         case "use_skill":
-            there = possible(bool(tools.versions), bool(tools.beside), False)
+            required = knowledge.has_requirements(tools.s, tools.workspace_id, tools.tags)
+            there = possible(bool(tools.versions), bool(tools.beside), False, required=required)
             room = max(get_settings().ai_list_chars // OF_SKILLS, 1000)
             return tools.use_skill(x.text, {title: name for name, title in there.items()}, room)
         case "search_knowledge":
             return tools.search_knowledge(x.text, x.domain)
         case "read_case":
             return tools.read_case(x.text)
+        case "check_requirement":
+            return tools.check_requirement(x.text, x.when, x.must, start, end, least, why)
         case "find_signals":
             return tools.find_signals(x.text)
         case "statistics":
@@ -1199,7 +1260,7 @@ def _run(x: _CodeAction, tools: Tools) -> Result:
     raise ServiceError(400, f"There is no action “{x.action[:40]}”.")
 
 
-def _detail(x: _CodeAction, tools: Tools) -> str:
+def _detail(x: _AnyAction, tools: Tools) -> str:
     """What a step has asked for, in words for the user"""
 
     def name(short: str) -> str:
@@ -1216,7 +1277,8 @@ def _detail(x: _CodeAction, tools: Tools) -> str:
         return skill.title if skill else x.text
     if x.action == "search_knowledge" and (first := domains.known(x.domain, tools.domains)):
         return f"{x.text}, first in {first}" if first != domains.GENERAL else x.text
-    if x.action in ("search_knowledge", "read_case", "find_signals", "find_in_code", "read_code"):
+    if x.action in ("search_knowledge", "read_case", "find_signals", "find_in_code", "read_code",
+                    "check_requirement"):  # fmt: skip
         return x.text
     if x.action in ("where_set", "who_set"):
         text = f"{x.text.strip()} = {x.value.strip()}" if x.value.strip() else x.text.strip()
@@ -1571,6 +1633,9 @@ def _checked(
             named = (x for x in every if x.get(key) and x["id"] in proof([r.logic]))
             best = next(named, there and there[-1])
             logic[key] = best[key] if best else ([] if key == "logic" else None)
+    # The last check of each one counts, because the AI can have corrected its formulas.
+    requirements = {x["requirement"]["id"]: x["requirement"] | {"step": x["id"]}
+                    for x in steps if x.get("requirement")}  # fmt: skip
     offers = []
     for x in r.offers[:5]:
         try:
@@ -1590,6 +1655,7 @@ def _checked(
         "open": [written(x) for x in r.open[:5] if x.strip()],
         "domain": domains.pick(r.domain, tools.domains) if tools.domains else None,
         "learned": _learned(r, tools, safe, done),
+        "requirements": list(requirements.values()),
         "said": clean(r.said, safe, 1000),
         **logic,
     }  # fmt: skip

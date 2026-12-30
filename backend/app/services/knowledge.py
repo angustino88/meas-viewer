@@ -2,8 +2,9 @@
 
 There are documents, cases that somebody has confirmed, rules, and terms. Each is cut into
 passages, and a search finds those with the same words. That needs no AI. The file of a document is
-not kept, only its text. Skills are entries too, but the assistant gets them another way, see
-skills.py.
+not kept, only its text. A document can be a table of requirements: then each one is a passage, with
+its ID as the heading, and `details` has how many there are. Skills are entries too, but the
+assistant gets them another way, see skills.py.
 
 A worker reads the documents one after the other, because a folder can have a thousand of them. The
 rows of the entries are the queue: a message only says that something waits, so a lost one does no
@@ -57,6 +58,10 @@ FOR_ALL, OTHER = 0.75, 0.5
 NEAR = 30  # of the best passages. Further down, one has little to do with the search
 ALIKE = 0.4  # from 0 to 1: how much the words of two entries are the same, see `similar`
 MOST_ALIKE = 3
+OF_ENTRY = 2  # passages of the same entry that a search finds
+OF_REQUIREMENTS = 5  # each one is something else
+REQUIREMENTS = "requirements"  # in the details of a document: how many it has
+MOST_IDS = 20  # of requirements, in one search
 # What is typed in, by its kind, and how it is called in the text
 FIELDS = {
     KnowledgeKind.CASE: {
@@ -331,6 +336,8 @@ def read_next() -> str | None:
                 _check_size(s, x.workspace_id, size)
                 _put(s, x, found.pieces)
                 x.size, x.pages = size, found.pages
+                if found.requirements:
+                    x.details = {REQUIREMENTS: found.requirements} | _newer(s, x)
                 x.state, x.busy_until = KnowledgeState.READY, None
     except (InvalidDocument, ServiceError) as e:
         _fail(entry_id, str(e))
@@ -339,6 +346,49 @@ def read_next() -> str | None:
         _fail(entry_id, "Something went wrong while reading this file.")
     path.unlink(missing_ok=True)
     return entry_id
+
+
+def _requirements_of(s: Session, entry_id: str) -> dict[str, str]:
+    """The texts by their IDs. A long one has several passages."""
+    found: dict[str, str] = {}
+    rows = select(KnowledgePart.heading, KnowledgePart.text)
+    rows = rows.where(KnowledgePart.knowledge_id == entry_id).order_by(KnowledgePart.number)
+    for name, text in s.execute(rows):
+        found[name] = f"{found[name]}\n{text}" if name in found else text
+    return found
+
+
+def _newer(s: Session, x: Knowledge) -> dict:
+    """When a file of the same name and with the same tags is there already, this is its next
+    version. The older one becomes outdated, so that the assistant never mixes both. Two files that
+    only have the same name have other IDs in them. Returns what is different."""
+    now = None
+    rows = select(Knowledge).where(
+        Knowledge.workspace_id == x.workspace_id, Knowledge.kind == KnowledgeKind.DOCUMENT,
+        Knowledge.state == KnowledgeState.READY, Knowledge.outdated.is_(False),
+        Knowledge.id != x.id,
+    )  # fmt: skip
+    change: dict = {}
+    for old in s.scalars(rows.order_by(Knowledge.updated_at.desc())):
+        if not old.details.get(REQUIREMENTS) or old.title.casefold() != x.title.casefold():
+            continue
+        if not (fits(old.tags, x.tags) and fits(x.tags, old.tags)):
+            continue
+        now = now or _requirements_of(s, x.id)
+        before = _requirements_of(s, old.id)
+        same = now.keys() & before.keys()
+        if 2 * len(same) < min(len(now), len(before)):
+            continue
+        old.outdated = True
+        change = change or {
+            "replaces": {
+                "new": len(now) - len(same),
+                "changed": sum(now[i] != before[i] for i in same),
+                "removed": len(before) - len(same),
+            }
+        }
+        x.domain = x.domain or old.domain
+    return change
 
 
 def _claim() -> str | None:
@@ -605,8 +655,9 @@ def search(
     domain: str | None = None,
     only: bool = False,
 ) -> list[Hit]:
-    """The passages that fit best, at most two of each entry. With `tags` only entries that have all
-    of them: with a vehicle and a version, nothing of its other versions. For the AI also those
+    """The passages that fit best, at most two of each entry. The requirements whose IDs are in the
+    text come first. With `tags` only entries that have all of them: with a vehicle and a version,
+    nothing of its other versions. For the AI also those
     without any tag, because they are for everything, but nothing that is outdated and no skills,
     whose steps are no facts. `without`: not the cases that were found in this recording. `domain`:
     its entries come first, or `only` they are found."""
@@ -615,7 +666,7 @@ def search(
         return []
     x = Knowledge
     rows = s.execute(
-        select(x.id, x.kind, x.tags, x.outdated, x.lengths, x.domain)
+        select(x.id, x.kind, x.tags, x.outdated, x.lengths, x.domain, _count_of(x).label("table"))
         .where(Knowledge.workspace_id == workspace_id, Knowledge.state == KnowledgeState.READY)
         .order_by(Knowledge.updated_at.desc(), Knowledge.id)
     ).all()
@@ -645,13 +696,92 @@ def search(
     if domain and domain != domains.GENERAL and not only:
         weights = [_weight(x.domain, domain) for x in entries]
     best = passages.ranked([x.lengths or b"" for x in entries], found, weights)
-    hits: list[Hit] = []
-    for i, number in _first(best, most, weights):
+    named = named_in(text)
+    # A newer version first, for people who also find what is outdated
+    of = [x.id for x in sorted(entries, key=lambda x: x.outdated) if x.table]
+    hits = _with_ids(s, of, named, most) if named else []
+    there = {(x.entry.id, x.part.number) for x in hits}
+    tables = {i for i, x in enumerate(entries) if x.table}
+    for i, number in _first(best, most, weights, tables):
+        if len(hits) == most:
+            break
+        if (entries[i].id, number) in there:
+            continue
         # It can have been deleted just now.
         entry = s.get(Knowledge, entries[i].id)
         if entry and (part := s.get(KnowledgePart, (entry.id, number))):
             hits.append(Hit(entry, part))
     return hits
+
+
+def _count_of(x: type[Knowledge]):
+    return x.details[REQUIREMENTS].as_integer()
+
+
+def named_in(text: str) -> list[str]:
+    """What can be the ID of a requirement, in small letters: a word with a number in it, such as
+    AEB-REQ-12. A number alone only counts if there is nothing else."""
+    words = [
+        x.strip("()[]{}<>\"'“”„‘’.,;:!?。、，；：（）「」")
+        for x in re.split(r"[\s,;，；、]+", text)
+    ]
+    whole = " ".join(text.split()).casefold()
+    ids = [x.casefold() for x in words if re.search(r"\d", x) and re.search(r"[^\W\d]", x)]
+    return list(dict.fromkeys([*([whole] if len(whole) <= 100 else []), *ids]))[:MOST_IDS]
+
+
+def _with_ids(s: Session, entry_ids: Sequence[str], ids: Sequence[str], most: int) -> list[Hit]:
+    """The requirements with these IDs, in the order of the IDs and then of the entries"""
+    if not entry_ids:
+        return []
+    p, place = KnowledgePart, {x: i for i, x in enumerate(ids)}
+    order = {x: i for i, x in enumerate(entry_ids)}
+    wanted = {*ids, *(x.upper() for x in ids)}  # SQLite only knows the small letters of English
+    rows = select(p).where(p.knowledge_id.in_(entry_ids))
+    rows = rows.where(or_(func.lower(p.heading).in_(ids), p.heading.in_(wanted)))
+    found = [x for x in s.scalars(rows) if x.heading.casefold() in place]
+    found.sort(key=lambda x: (place[x.heading.casefold()], order[x.knowledge_id], x.number))
+    return [Hit(s.get_one(Knowledge, x.knowledge_id), x) for x in found[:most]]
+
+
+def _tables(s: Session, workspace_id: str | None, tags: Collection[str]) -> list[str]:
+    """The documents with requirements that the assistant may use"""
+    x = Knowledge
+    rows = select(x.id, x.tags).where(
+        x.workspace_id == workspace_id, x.kind == KnowledgeKind.DOCUMENT,
+        x.state == KnowledgeState.READY, x.outdated.is_(False), _count_of(x) > 0,
+    )  # fmt: skip
+    rows = rows.order_by(x.updated_at.desc(), x.id)
+    return [i for i, has in s.execute(rows) if fits(has, tags) or not has]
+
+
+def has_requirements(s: Session, workspace_id: str | None, tags: Collection[str] = ()) -> bool:
+    return bool(workspace_id and _tables(s, workspace_id, tags))
+
+
+@dataclass
+class Requirement:
+    entry: Knowledge
+    part: int  # its first passage
+    id: str
+    text: str
+
+
+def requirements(
+    s: Session, workspace_id: str | None, name: str, tags: Collection[str] = ()
+) -> list[Requirement]:
+    """Those with exactly this ID, that of the newest file first. Several files can have it."""
+    name = " ".join(name.split()).strip("“”\"'").casefold()
+    if not workspace_id or not name:
+        return []
+    order = _tables(s, workspace_id, tags)
+    found: dict[str, Requirement] = {}
+    for x in _with_ids(s, order, [name], passages.MOST_PASSAGES):
+        if x.entry.id in found:
+            found[x.entry.id].text += f"\n{x.part.text}"
+        else:
+            found[x.entry.id] = Requirement(x.entry, x.part.number, x.part.heading, x.part.text)
+    return sorted(found.values(), key=lambda x: order.index(x.entry.id))
 
 
 def is_empty(s: Session, workspace_id: str, tags: Collection[str] = ()) -> bool:
@@ -673,15 +803,16 @@ def _weight(has: str | None, wanted: str) -> float:
 
 
 def _first(
-    best: Iterable[tuple[int, int]], most: int, weights: Sequence[float] | None
-) -> list[tuple[int, int]]:
-    """Of the best passages, at most two of each entry. The last place is for another domain if
-    none of its own has come so far and a good one is there: a cause is often in another part of the
-    vehicle than the problem."""
+    best: Iterable[tuple[int, int]], most: int, weights: Sequence[float] | None,
+    tables: Collection[int] = (),
+) -> list[tuple[int, int]]:  # fmt: skip
+    """Of the best passages, at most two of each entry, or more of one with requirements. The last
+    place is for another domain if none of its own has come so far and a good one is there: a cause
+    is often in another part of the vehicle than the problem."""
     of_entry: Counter[int] = Counter()
     found: list[tuple[int, int]] = []
     for x in best:
-        if of_entry[x[0]] < 2:
+        if of_entry[x[0]] < (OF_REQUIREMENTS if x[0] in tables else OF_ENTRY):
             of_entry[x[0]] += 1
             found.append(x)
             if len(found) == (max(most, NEAR) if weights else most):

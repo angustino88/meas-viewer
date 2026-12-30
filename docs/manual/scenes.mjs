@@ -93,10 +93,10 @@ async function twoFiles(t, options) {
   await t.settle()
 }
 
-/** The knowledge of the drives. */
-async function knowledge({ page, files, button, size }, height) {
+/** The knowledge of the drives, or of another workspace. */
+async function knowledge({ page, files, button, size }, height, space = 'drives') {
   await size(1240, height)
-  await files('drives')
+  await files(space)
   await button('Shared with 1').click()
   await button('Knowledge').click()
   await page.waitForSelector('.knowledge-dialog[open] li')
@@ -1120,6 +1120,19 @@ export const SCENES = {
     await t.page.locator('.assistant-list li button', { hasText: 'ever report' }).first().click()
     await t.page.waitForSelector('.rule li')
     await t.page.locator('.answer-report section', { hasText: 'Rule and recording' }).evaluate((x) => x.scrollIntoView())
+  },
+  'assistant-requirements': async (t) => {
+    await t.size(1440, 1240)
+    await t.open('required', { lanes: [['WheelSpeedFL', 'WheelSpeedFR']], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 300)
+    await analyzed(t)
+    await t.page.waitForSelector('.requirements li')
+  },
+  'knowledge-requirements': async (t) => {
+    await knowledge(t, 900, 'supplier')
+    await t.page.locator('.knowledge-dialog .entry:not(:has(.outdated))', { hasText: 'Brake requirements' }).click()
+    await t.page.waitForSelector('.knowledge-entry .text h4')
+    return t.around('.knowledge-dialog[open]', 0)
   },
   'examples-code': async (t) => {
     await t.size(1240, 880)
