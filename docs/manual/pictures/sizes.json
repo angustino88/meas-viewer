@@ -156,6 +156,8 @@
   "vehicle-doors": [1207, 564],
   "vehicle-functions": [1207, 564],
   "vehicle-object": [1207, 564],
+  "vehicle-parts": [1207, 564],
+  "vehicle-parts-apart": [1207, 564],
   "vehicle-path": [1207, 564],
   "vehicle-signals": [1207, 624],
   "vehicle-signals-find": [410, 444],

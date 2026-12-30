@@ -1662,6 +1662,53 @@ own signals. Add them with **New sensor** under **Signals**, or in the mapping f
 - The road is flat. Hills and buildings are not drawn, because no signal describes them.
 - It needs a browser with WebGL. On a computer without a graphics card it is slow: use **Around the car** there.
 
+#### Car parts
+
+![The signal of a wheel speed, and a line to its wheel](docs/vehicle-parts.png)
+
+**Car parts** shows the car alone, in parts. A click on a signal draws a line to the part that it is about, and a click on a part lists its signals.
+**Take apart** moves the parts away from each other.
+
+- **Which signals.** Those that are chosen under **Signals**: of the own car, of its functions, and of its sensors. The list is by message:
+  first those of the own car, then of its functions, then of its sensors. It shows up to 400 signals at once. The search finds names of signals, messages and parts.
+- **Which part.** A fixed table in `frontend/src/features/analysis/carParts.ts`, by the input for which a signal is chosen. A sensor is found by its
+  name in the mapping, such as `rear_left_radar`, then by its place, or without a name by that of its message, such as `CrRL_Obj1`.
+- **Functions** point at the driver assistance unit and at the sensors that such a function usually uses, for example FCW at the front radar and the
+  front camera. No recording says it, so this is an assumption. Where the parts sit in the picture is not measured in your vehicle either.
+- **Not in this car** is for parts that the shown car does not have, such as the high voltage battery in a car with an engine only, or a rear camera.
+
+##### The car as a file
+
+Without a file, Meadas draws a simple car that has all parts. An administrator can put another one on the server, as a binary glTF file with the name `car.glb`
+in the data folder (`DATA_DIR`). It can be packed with gzip, and keeps its name then:
+
+```bash
+docker compose cp car.glb backend:/data/car.glb
+```
+
+**Car parts** and **3D** use it when the page is loaded again, without a restart. Everybody who is signed in gets this file, so **check that its license allows this, and
+name its authors if it asks for it**. No such file is in this repository. Browsers keep it and only ask whether it has changed. A file that cannot be read is
+not used: **Car parts** says so, and the simple car is shown.
+
+- **Place.** In metres, x ahead, y to the left and z up, with the middle of the rear axle above 0 and the road at z = 0. This is not the usual y up of glTF.
+- **Parts** are nodes with these names. All of them are optional, and everything that belongs to none of them is a part of `body`.
+
+| Nodes | Parts |
+|---|---|
+| `body`, `structure`, `cabin`, `windshield`, `hood`, `trunk`, `bumper_front`, `bumper_rear`, `door_fl`, `door_fr`, `door_rl`, `door_rr`, `mirror_l`, `mirror_r` | Body |
+| `headlight_l`, `headlight_r`, `taillight_l`, `taillight_r` | Lights |
+| `wheel_fl` … `wheel_rr`, `brake_fl` … `brake_rr`, `susp_fl` … `susp_rr`, `subframe` | Wheels, brakes, suspension |
+| `engine`, `alternator`, `gearbox`, `mounts`, `cooling`, `exhaust`, `tank`, `battery12`, `motor`, `hv_battery` | Drive |
+| `brake_unit`, `pedals`, `accelerator`, `parkbrake`, `steering`, `cluster`, `dash`, `seat_fl`, `seat_fr`, `seat_rear` | Brake booster and inside |
+| `radar`, `corner_fl`, `corner_fr`, `corner_rl`, `corner_rr`, `camera`, `uss_front`, `uss_rear`, `gps`, `adas`, `esp` | Sensors and control units |
+
+- In **3D**, the front wheels turn, doors, hood and trunk open, a wheel that slips is red, and the lamps are lit. For the lamps, only the meshes with
+  `bulb` (low and high beam) and `amber` (turn signal) in the name of their material are colored. Without them, the whole light is.
+- **More light and shadow**, optional: the attribute `_SHADE` with four values from 0 to 1 says how dark each point is, on the front in the whole car and in the
+  part alone, then the same for the back. `extras` of a material can have `shine` (strength of the reflections), `above` (paint that covers what lies in the same place) and
+  `rim` (a black edge of a window, where the first shade is above 0.5).
+- Larger files take longer to load. 1.5 million triangles, 23 MB with gzip, were tried, but not yet on many computers.
+
 #### The mapping file
 
 The mapping connects abstract signals with the signals of your car. Where those come from does not matter: from a bus, or from

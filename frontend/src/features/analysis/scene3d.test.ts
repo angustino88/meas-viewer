@@ -27,7 +27,7 @@ it('has the own car around its rear axle, with four wheels at the right places',
   expect([min.x, max.x]).toEqual([expect.closeTo(REAR, 1), expect.closeTo(FRONT, 1)])
   expect(front).toHaveLength(2)
   expect(lamps.length).toBeGreaterThan(1)
-  const at = Object.fromEntries(wheels.map(({ place, tyre }) => [place, tyre.parent!.position]))
+  const at = Object.fromEntries(wheels.map(({ place, tyre }) => [place, tyre[0]!.parent!.position]))
   expect([at.fl!.x > 2, at.fl!.y > 0, at.rr!.x, at.rr!.y < 0]).toEqual([true, true, 0, true])
 })
 

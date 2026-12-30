@@ -1114,3 +1114,21 @@ def test_setups_belong_to_a_user(entra, drive):  # noqa: F811
     assert bob.get(f"{API}/measurements/{drive}/vehicle-setup").status_code == 404
     body = {"signals": {"speed": "x"}, "start_ns": 0, "end_ns": 1}
     assert bob.post(f"{API}/measurements/{drive}/vehicle", json=body).status_code == 404
+
+
+def test_the_car_in_3d_comes_from_a_file_of_the_server(client):
+    from app.storage.local import get_storage
+
+    path = get_storage().car_model
+    assert client.get(f"{API}/car-model").status_code == 204  # the browser draws a simple one
+    path.write_bytes(b"glTF one")
+    try:
+        first = client.get(f"{API}/car-model")
+        assert (first.status_code, first.content) == (200, b"glTF one")
+        same = client.get(f"{API}/car-model", headers={"If-None-Match": first.headers["ETag"]})
+        assert (same.status_code, same.content) == (304, b"")
+        path.write_bytes(b"glTF another")
+        other = client.get(f"{API}/car-model", headers={"If-None-Match": first.headers["ETag"]})
+        assert (other.status_code, other.content) == (200, b"glTF another")
+    finally:
+        path.unlink()
