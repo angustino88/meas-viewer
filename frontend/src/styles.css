@@ -1682,8 +1682,14 @@ summary .ticket-key { margin-left: 2px; vertical-align: middle; }
 /* The archive has the answer in a frame that scrolls. Lines above and below are enough, so that all texts begin at the same edge. */
 .archived > header { gap: 8px; }
 .knowledge-entry.archived .text { padding: 12px 0; border-width: 1px 0; border-radius: 0; }
-/* Before the title of a cause, always at the same place and as wide. The stronger the color, the more likely it is. */
-.likelihood { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 90px; height: 22px; margin-right: 5px; padding: 0 8px; border: 1px solid transparent; border-radius: 4px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+/* Before the title of a cause, always at the same place and as wide. The stronger the color and the more bars, the more likely it is. */
+.likelihood { display: inline-flex; align-items: center; gap: 6px; min-width: 100px; height: 24px; margin-right: 5px; padding: 0 8px 0 7px; border: 1px solid transparent; border-radius: 4px; font-size: 13px; font-weight: 600; vertical-align: middle; white-space: nowrap; }
+/* As wide as the icons of the other labels, so that all words begin at the same place */
+.likelihood-bars { display: inline-flex; flex: none; align-items: flex-end; justify-content: space-between; width: 15px; height: 13px; }
+.likelihood-bars i { width: 4px; height: 5px; background: currentColor; border-radius: 1px; opacity: .3; }
+.likelihood-bars i:nth-child(2) { height: 9px; }
+.likelihood-bars i:nth-child(3) { height: 13px; }
+.likelihood-bars i.on { opacity: 1; }
 .likelihood.high { background: var(--on); color: var(--on-on); }
 .likelihood.medium { background: var(--on-soft); color: var(--on-text); }
 .likelihood.low { background: var(--raised); color: var(--text-2); }
