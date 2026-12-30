@@ -1,11 +1,11 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Group as PanelGroup, Panel, Separator, usePanelRef } from 'react-resizable-panels'
 import { ApiError, api } from '../../api/client'
 import type { Measurement } from '../../api/types'
 import { formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { useTitle } from '../../shared/title'
-import { FormatBadge, Icon, IconButton, Notice, Spinner, ThemeButton } from '../../shared/ui'
+import { FormatBadge, Icon, IconButton, type IconName, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { useAi } from '../analysis/ai'
 import { BusPanel } from '../analysis/BusPanel'
 import { resetBus } from '../analysis/bus'
@@ -36,7 +36,7 @@ import { FeedbackButton } from '../feedback/FeedbackButton'
 import { UploadsButton } from '../files/UploadList'
 import { GraphWindow } from '../graph/GraphWindow'
 import { VideoDialog } from '../graph/VideoDialog'
-import { StatisticsTable, StatisticsTools } from '../graph/StatisticsTable'
+import { StatisticsPanel } from '../graph/StatisticsTable'
 import { Guide } from '../guide/Guide'
 import { LiveBar } from '../live/LiveBar'
 import { LiveMenu } from '../live/LiveMenu'
@@ -69,11 +69,14 @@ const TALL = new Set<BottomPanel>(['table', 'histogram', 'spectrum', 'xy', 'vehi
 const sizes = { list: 264, tall: 45, code: 480 } // px, % and px. As they were in the file before
 const GRAPH = 220 // px, its least height
 const STRIP = 30 // px, the list of signals when it is closed
-const TABS: { panel: BottomPanel; name: string; can?: true }[] = [ // `can`: only for CAN logs
-  { panel: 'trace', name: 'Trace', can: true }, { panel: 'statistics', name: 'Statistics P1 to P2' }, { panel: 'events', name: 'Events' },
-  { panel: 'table', name: 'Table' }, { panel: 'histogram', name: 'Histogram' }, { panel: 'spectrum', name: 'Spectrum' }, { panel: 'xy', name: 'XY plot' },
-  { panel: 'vehicle', name: 'Vehicle' }, { panel: 'video', name: 'Video' }, { panel: 'bookmarks', name: 'Bookmarks' }, { panel: 'bus', name: 'Bus health', can: true },
-  { panel: 'diagnostics', name: 'Diagnostics', can: true }, { panel: 'assistant', name: 'AI Assistant' },
+interface Tab { panel: BottomPanel; name: string; icon: IconName; can?: true } // `can`: only for CAN logs
+/** What belongs together is next to each other: the bus, values, charts, the drive, and the assistant. */
+const TABS: Tab[][] = [
+  [{ panel: 'trace', name: 'Trace', icon: 'frames', can: true }, { panel: 'bus', name: 'Bus health', icon: 'checks', can: true }, { panel: 'diagnostics', name: 'Diagnostics', icon: 'plug', can: true }],
+  [{ panel: 'statistics', name: 'Statistics', icon: 'sum' }, { panel: 'table', name: 'Table', icon: 'table' }, { panel: 'events', name: 'Events', icon: 'search' }, { panel: 'bookmarks', name: 'Bookmarks', icon: 'bookmark' }],
+  [{ panel: 'histogram', name: 'Histogram', icon: 'bars' }, { panel: 'spectrum', name: 'Spectrum', icon: 'spectrum' }, { panel: 'xy', name: 'XY plot', icon: 'scatter' }],
+  [{ panel: 'vehicle', name: 'Vehicle', icon: 'car' }, { panel: 'video', name: 'Video', icon: 'video' }],
+  [{ panel: 'assistant', name: 'AI Assistant', icon: 'spark' }],
 ]
 
 export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
@@ -161,7 +164,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
     return () => cancelAnimationFrame(frame)
   }, [code])
   const codeWidth = useMemo(() => sizes.code, [id, code])
-  const height = useMemo(() => (tall ? `${sizes.tall}%` : canLog ? '40%' : '24%'), [id, tall, canLog, bottom === null])
+  const height = useMemo(() => (tall ? `${sizes.tall}%` : canLog ? '40%' : '30%'), [id, tall, canLog, bottom === null])
 
   const sources = useMemo((): Source[] => [{ recording: null, letter: null, groups: channels.data ?? [] }, ...compared.map((c, i) => ({ recording: c.id, letter: c.letter, groups: others[i]?.data ?? [] }))],
     [channels.data, compared, others])
@@ -255,14 +258,13 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
                   <section className="bottom">
                     <div className="tabs">
                       <Tabs canLog={!!canLog} assistant={hasAi || asked} open={bottom} />
-                      {bottom === 'statistics' && <StatisticsTools measurementId={id} filename={m.filename} />}
                       {bottom === 'trace' && <OutButton />}
                       {isMoving(bottom) && <button type="button" className="toggle" aria-pressed={together} title={hint('together')} onClick={() => run('together')}>Side by side</button>}
                       <IconButton icon={large ? 'small' : 'full'} label={large ? 'Back to the usual size' : 'More room for this panel'} onClick={enlarge} />
                       <IconButton icon="close" label="Close panel" onClick={() => setBottom(null)} />
                     </div>
                     {canLog && <div className="tab-body" hidden={bottom !== 'trace'}>{away ? <TraceIsAway /> : <TracePanel m={m} groups={groups} shown={bottom === 'trace'} />}</div>}
-                    {bottom === 'statistics' && <div className="tab-body"><StatisticsTable measurementId={id} /></div>}
+                    {bottom === 'statistics' && <div className="tab-body"><StatisticsPanel measurementId={id} filename={m.filename} /></div>}
                     {bottom === 'events' && <div className="tab-body"><EventsPanel measurementId={id} groups={channels.data} workspace={m.mine ? m.workspace_id : null} /></div>}
                     {bottom === 'bookmarks' && <div className="tab-body"><BookmarksPanel measurementId={id} mine={m.mine} /></div>}
                     {bottom === 'table' && <div className="tab-body"><TablePanel measurementId={id} groups={groups} /></div>}
@@ -316,14 +318,40 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   )
 }
 
-/** The panels. In a narrow window they scroll, and the open one is always in sight. */
+/** The panels. In a narrow window they scroll, and the open one is always in sight. A side where there are more of them fades out. */
 function Tabs({ canLog, assistant, open }: { canLog: boolean; assistant: boolean; open: BottomPanel }) {
   const list = useRef<HTMLDivElement>(null)
-  useEffect(() => { void list.current!.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [open])
+  const [more, setMore] = useState({ before: false, after: false })
+  const look = () => {
+    const { scrollLeft, clientWidth, scrollWidth } = list.current!
+    const [before, after] = [scrollLeft > 1, scrollLeft + clientWidth < scrollWidth - 1]
+    setMore((x) => (x.before === before && x.after === after ? x : { before, after }))
+  }
+  useEffect(() => { void list.current!.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [open])
+  useEffect(() => {
+    const observer = new ResizeObserver(look)
+    observer.observe(list.current!)
+    return () => observer.disconnect()
+  }, [])
+  /** The arrow keys go from tab to tab, and Enter opens one. */
+  function keys(e: KeyboardEvent) {
+    const all = [...list.current!.querySelectorAll<HTMLElement>('[role=tab]')]
+    const at = all.indexOf(e.target as HTMLElement)
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: all.length - 1 }[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    e.stopPropagation() // the graph uses these keys too
+    all[(to + all.length) % all.length]!.focus()
+  }
+  const shown = TABS.map((group) => group.filter((t) => (canLog || !t.can) && (t.panel !== 'assistant' || assistant || open === t.panel))).filter((group) => group.length)
   return (
-    <div className="tab-list" role="tablist" ref={list} onWheel={(e) => { if (!e.deltaX) list.current!.scrollLeft += e.deltaY }}>
-      {TABS.filter((t) => (canLog || !t.can) && (t.panel !== 'assistant' || assistant || open === t.panel)).map(({ panel, name }) => (
-        <button key={panel} type="button" role="tab" aria-selected={open === panel} onClick={() => useLayout.setState({ bottom: panel })}>{name}</button>
+    <div className={`tab-list${more.before ? ' more-before' : ''}${more.after ? ' more-after' : ''}`} role="tablist" aria-label="Panels" ref={list} onScroll={look} onKeyDown={keys} onWheel={(e) => { if (!e.deltaX) list.current!.scrollLeft += e.deltaY }}>
+      {shown.map((group) => (
+        <div key={group[0]!.panel} className="tab-group" role="presentation">
+          {group.map(({ panel, name, icon }) => (
+            <button key={panel} type="button" role="tab" aria-selected={open === panel} tabIndex={open === panel ? 0 : -1} onClick={() => useLayout.setState({ bottom: panel })}><Icon name={icon} size={15} />{name}</button>
+          ))}
+        </div>
       ))}
     </div>
   )

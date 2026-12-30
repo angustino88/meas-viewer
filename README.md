@@ -2,7 +2,7 @@
 
 **Meadas** is the **Mea**surement **D**ata **A**nalysis **S**ystem: a browser-based viewer for automotive measurement files and logs of CAN, LIN, FlexRay and Ethernet. Recordings are never changed: a CAN log with your changes is always a new recording.
 
-![CAN log with DBC decoding, charts and trace](docs/can-trace.png)
+![CAN log with DBC decoding, charts and trace](docs/manual/pictures/trace.webp)
 
 - **Files:** MF4, MDF, BLF, ASC and [ByteSoup](#bytesoup-files) (`.bs`, `.bytesoup`), up to 10 GB, also several of them in a ZIP
 - **Uploads:** in the background while you work, with pause, speed and time left. They continue after a lost connection, a reload or a restart, and every part is verified
@@ -703,7 +703,7 @@ A recording can have one video (MP4, M4V, MOV, AVI, MKV, WEBM, WMV, MPG, MPEG). 
   have the name, one without a video comes first, then one in the same folder, then a bus log, then the newest. If all have a video, the upload fails and says so.
 - **In a ZIP:** the recording with this name in the same folder, or, if a folder holds just one recording and one video, that one.
 - **Without a match** the video waits, also for a recording that comes later. **Video**, **Add a video** or **Use it** in an open recording
-  chooses by hand. **Replace** exchanges it.
+  chooses by hand, or drop the file into the panel. **Replace** exchanges it.
 - **Conversion:** ffmpeg makes an MP4 file with H.264, because no browser plays AVI or WMV. H.264 is only copied, which takes seconds and
   loses nothing. Anything else is encoded, which takes a part of the length of the video, and at most 2 hours. The time of each picture stays the same. Sound
   is left out, and the uploaded file is deleted. The MP4 file counts for the storage and lives as long as the recording.
@@ -750,7 +750,8 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Focus on a few of many signals | Untick the others: their lanes fold into one line below, and the ticked ones share the window. Click this line to list them and tick them again. Or select some and press `−` to show only these |
 | Read long names of signals | Drag the right edge of the signal list, up to 80 % of the window. When a name is still longer, the list scrolls to the side: with the bar below it, or `Shift` and the wheel. Units and buttons stay in sight |
 | Read long names of states | The legend and the Y axis make room for them. Drag the right edge of the legend for more, or point at the value to see all of it |
-| Change how a signal looks | Double-click or right-click it in the legend, or `Alt` `Enter`: color, line, thickness, connection, sample points, number format. With several selected, it changes all of them |
+| Change how a signal looks | Double-click or right-click it in the legend, or `Alt` `Enter`: color, line, thickness, connection, sample points, decimals. With several selected, it changes all of them |
+| Show hexadecimal or binary numbers | **123** in the toolbar, or `Shift` `X`, for the selected signals or for all. The legend, the Y axis, the values at the curves, the table, and the minimum and maximum in the statistics use them. Only whole numbers can be written so: an axis with other values stays decimal, and states keep their names. A binary number that is too long for the Y axis is hexadecimal there. Kept by the name of the signal, and in displays |
 | Set limits for a signal | Double-click it in the legend and enter them under **Limits**, see [Values of a signal](#values-of-a-signal) |
 | Bring back removed signals | `Ctrl` `Z`, or **Undo** in the message, up to 20 steps |
 | Zoom | Draw a rectangle over the curves; over several lanes it is a time range for all of them. `Esc` while drawing gives it up. Or turn the wheel for the time only |
@@ -803,7 +804,7 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Draw many signals | Search, then **Add all matches**, or **Add all** on a group (up to 500 signals) |
 | See only some of them | Select them and press `-`; press `-` again to see all. `Shift` `-` shows the others in gray |
 
-![Properties of a signal](docs/signal-properties.png)
+![Properties of a signal](docs/manual/pictures/signal-properties.webp)
 ![100 signals in one lane, only the one at the pointer is highlighted](docs/many-signals.png)
 ![Sample points on the two selected signals](docs/samples.png)
 
@@ -817,7 +818,7 @@ Press `F1` or the keyboard button at the top right for the complete list.
 
 ### Values of a signal
 
-![Histogram of a signal with limits](docs/histogram.png)
+![Histogram of a signal](docs/manual/pictures/histogram.webp)
 
 Three panels below the graph show the original samples of a signal in other ways. **Histogram** and **Spectrum** show the signal that is
 selected in the graph, or one that you choose there, for the visible time or from P1 to P2.
@@ -825,7 +826,7 @@ selected in the graph, or one that you choose there, for the visible time or fro
 | Panel | What it shows |
 |---|---|
 | **Table** | One row for each sample of one signal, or for each of its changes, with the values of all signals in the graph at this time. Gray values are from an earlier sample. It follows the active probe |
-| **Histogram** | For how much of the time the signal had which values. States have a table with their share, how many times each one came, and the longest time in one piece. Click a bar or a state to list the times in **Events** |
+| **Histogram** | For how much of the time the signal had which values. States have a table with their share, how many times each one came, and the longest time in one piece. Click a bar or a state to list the times in **Events**. The gray area has 5 to 95 % of the time, and lines show the mean, the median and the values at the probes |
 | **Spectrum** | The amplitude of each frequency, in the unit of the signal: a sine of 3 V is a peak of 3 V. Zoom with the wheel or by dragging. **Averaged** shows less noise, but less exact frequencies |
 
 - A value counts from its sample until the next one, as in **Events**. So a signal that is sent more often while it changes still has the right share of the time.
@@ -841,7 +842,7 @@ only the other. The curve, the values at the probes, the table, and the minimum 
 
 ### Columns of the tables
 
-The trace, **Statistics P1 to P2**, **Events**, **Table**, the states in **Histogram**, **Bookmarks**, the three lists of **Bus health** and both lists of **Diagnostics** work in the same way:
+The trace, **Statistics**, **Events**, **Table**, the states in **Histogram**, **Bookmarks**, the three lists of **Bus health** and both lists of **Diagnostics** work in the same way:
 
 - **Show and hide:** **Columns** above the table, or a right-click on its header. The columns that are gray in the menu are always there. A hidden column does not sort.
 - **Widths:** drag the right border of a column in the header. The borders appear when the mouse is there. A double-click fits the rows that are visible. With the keyboard: `Tab` to the border, `←` and `→`,
@@ -1109,7 +1110,7 @@ These frames are read from BLF and ASC files, together with those of CAN. **Ch**
 
 ## Trace
 
-![The trace in fixed position, with CAN FD data](docs/can-trace-fixed.png)
+![The trace in fixed position, with CAN FD data](docs/manual/pictures/trace-fixed.webp)
 
 | View | Rows |
 |---|---|
@@ -1171,7 +1172,9 @@ Besides the usual ones there are:
 double-click to change it. A double click in the empty column writes a new one. A bookmark between two frames is at the next frame
 that the trace shows, and a line marks the rows of a time range. In fixed position, only a frame with exactly the same time has the symbol.
 
-**Only what changes:** the list with **All frames** makes a long trace shorter. Only in chronological order, for recordings of up to
+**Filter** has what is not needed all the time: **Errors only**, the direction, and frames that change. The number in the button says how many of them are on.
+
+**Only what changes:** this makes a long trace shorter. Only in chronological order, for recordings of up to
 20 million frames.
 
 | Choice | Shows |
@@ -1351,10 +1354,10 @@ pick **Any of the … signals that match**. Then type a state such as `Failed`, 
 
 ### The vehicle from above
 
-![The car with other road users and lane lines, linked to the graph](docs/vehicle.png)
+![The car with other road users and lane lines](docs/manual/pictures/vehicle-around.webp)
 
 **Vehicle** shows the car at P1 on the path it drives. When P1 moves, the car moves, and the play button below the graph moves P1 by itself at
-0.1 to 10 times the recorded speed. In full screen it is above the picture. The two buttons there move P1 one step back or on. **Step** says how far: by default
+0.1 to 10 times the recorded speed. In full screen it is below the picture. The two buttons there move P1 one step back or on. **Step** says how far: by default
 about a 50th of the time that the graph shows, so zooming in gives finer steps, or a fixed time from 0.1 to 60 s. The front wheels turn with the steering, the brake lights are red while the brake is pressed, or as the signal **Brake light** says, because the car can also brake by itself,
 and white lights show the reverse gear. Turn the mouse wheel to zoom, drag to move the picture, and click the path to put P1 there.
 
@@ -1644,7 +1647,7 @@ own signals. Add them with **New sensor** under **Signals**, or in the mapping f
 
 #### 3D
 
-![The same traffic in 3D](docs/vehicle-3d.png)
+![The same traffic in 3D](docs/manual/pictures/vehicle-3d.webp)
 
 **3D** shows the same as **Around the car**, with the same signals. P1, playing and switching sensors off work in the same way.
 
@@ -1973,6 +1976,8 @@ an endpoint that wants a key then refuses everybody without an own one.
 - It is not in the log, and no copy of the memory is written after a crash.
 - When a token fails, the person is told. The key of the server is never used instead.
 - The report in **Administration** shows these questions as `<model> (own token)`.
+- **Token usage:** people see what their own tokens have used under their name, and with **Show the token usage** for each day, use and model, up to 365 days. It is what the endpoint says in `usage`, summed up for each UTC day and
+  kept for 400 days, also after the token is deleted. It has no question and no recording. `GET /api/v1/ai/usage?days=30` returns the same, only for the person who asks. An answer without `usage` counts as a request, and the window says so.
 - **Which tokens:** they should be for work. With a token of a private account, names of signals and passages of the knowledge go to the AI under a private contract. A separate token for this
   tool with a spending limit keeps the damage small if it is stolen.
 

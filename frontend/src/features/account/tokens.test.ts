@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import type { AiState, TokenServer } from '../../api/types'
-import { aboutToken, ending, howManyTokens, savedFor, tokenBody, whichToken } from './tokens'
+import type { AiDay, AiState, TokenServer } from '../../api/types'
+import { aboutToken, ending, howManyTokens, inLastDays, savedFor, tokenBody, usedText, whichToken } from './tokens'
 
 const state = (own: Partial<NonNullable<AiState['own']>> | null) => ({
   own: own && { ending: 'abcd', model: '', used: true, used_at: null, outdated: false, until: '2026-01-01T12:00:00Z', ...own },
@@ -18,6 +18,22 @@ test('what is sent and shown of a token', () => {
   expect(tokenBody(' sk-1\n', ' ')).toEqual({ token: 'sk-1', model: '' })
   expect(ending({ ending: 'abcd' })).toBe('…abcd')
   expect(ending({ ending: '' })).toBe('your token')
+})
+
+const day = (day: string, questions: number, prompt_tokens: number, answer_tokens = 0): AiDay => ({ day, questions, prompt_tokens, answer_tokens, failed: 0, uncounted: 0, seconds: 1 })
+
+test('adds up what the own token has used', () => {
+  // Over the end of a month and a change of the clocks. There is no row for the days without a question.
+  const history = [day('2026-03-02', 1, 5), day('2026-03-26', 2, 100, 10), day('2026-03-27', 3, 1000), day('2026-04-01', 4, 200_000, 34_000)]
+  const tokens = (days: number) => { const x = inLastDays(history, days); return [x.questions, x.prompt_tokens + x.answer_tokens] }
+  expect(tokens(1)).toEqual([4, 234_000])
+  expect(tokens(6)).toEqual([7, 235_000])
+  expect(tokens(7)).toEqual([9, 235_110])
+  expect(tokens(30)).toEqual([9, 235_110])
+  expect(tokens(31)).toEqual([10, 235_115])
+  expect(usedText(inLastDays(history, 1))).toBe('234K tokens')
+  expect(usedText(day('2026-04-01', 0, 0))).toBe('0 tokens')
+  expect(usedText(day('2026-04-01', 1, 0))).toBe('1 request')
 })
 
 const server = (address: string, own: Partial<NonNullable<TokenServer['own']>> | null = null, more: Partial<TokenServer> = {}): TokenServer => ({

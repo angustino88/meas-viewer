@@ -4,7 +4,7 @@ import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useMemo, u
 import { api } from '../../api/client'
 import type { Frame, Group, Measurement, TraceColumn, TraceFilter, TraceSort } from '../../api/types'
 import { formatCount, formatSeconds, parseSeconds } from '../../shared/format'
-import { Icon, IconButton, Notice } from '../../shared/ui'
+import { Empty, Icon, IconButton, Notice } from '../../shared/ui'
 import { useBookmarks } from '../analysis/bookmarks'
 import { ColumnsButton } from '../analysis/ChosenList'
 import { isLed, useLive } from '../live/state'
@@ -13,6 +13,7 @@ import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { byteCount } from './bytes'
 import { TRACE, useColumns } from './columns'
+import { FilterMenu } from './FilterMenu'
 import { FixedTrace } from './FixedTrace'
 import { CompareFrames } from './CompareFrames'
 import { marksOf, openMark } from './marks'
@@ -391,18 +392,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
           <option value="">All channels</option>
           {channels.data?.map((c) => <option key={c.channel} value={c.channel}>{c.name}</option>)}
         </select>
-        <select aria-label="Direction" value={filter.direction ?? ''} onChange={(e) => change({ direction: (e.target.value || null) as TraceFilter['direction'] })}>
-          <option value="">Rx and Tx</option><option value="rx">Rx</option><option value="tx">Tx</option>
-        </select>
-        {!fixed && (
-          <select className="changed-only" aria-label="Changes" value={filter.changed} onChange={(e) => change({ changed: e.target.value as TraceFilter['changed'] })}
-            title={'Compares a frame with the one before of the same message, and the same value of its multiplexer.\nCounters and CRCs are those that Bus health knows by name, see Names there'}>
-            <option value="">All frames</option>
-            <option value="data">Changed only</option>
-            <option value="values">Changed, except counters and CRCs</option>
-          </select>
-        )}
-        <label className="check"><input type="checkbox" checked={filter.errorsOnly} onChange={(e) => change({ errorsOnly: e.target.checked })} />Errors only</label>
+        <FilterMenu filter={filter} fixed={fixed} />
         <form className="find-data" role="search" onSubmit={(e) => { e.preventDefault(); find(false) }}>
           <label className="search">
             <Icon name="search" />
@@ -469,7 +459,9 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
             })}
           </div>
         </TraceSheet>
-        {count.data && total === 0 && <p className="empty">No frame matches this filter.</p>}
+        {count.data && total === 0 && (filtered
+          ? <Empty icon="filter" action={<button type="button" onClick={() => useTrace.setState({ filter: NO_FILTER, onlyFound: false })}>Show all frames</button>}>No frame matches this filter.</Empty>
+          : <Empty icon="frames">There are no frames in this recording.</Empty>)}
       </div>
       <MessagesDialog m={m} open={choosing} choice={filter.messages} onChange={(messages) => change({ messages })} onClose={() => setChoosing(false)} />
       <CompareFrames m={m} frames={compared} onClose={() => setCompared(null)} />

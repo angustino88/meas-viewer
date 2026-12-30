@@ -5,7 +5,7 @@ import { api } from '../../api/client'
 import type { Group, SignalInfo, XyData } from '../../api/types'
 import { formatCount, formatSeconds, formatValue } from '../../shared/format'
 import { cssVar, useTheme } from '../../shared/theme'
-import { Icon, Notice, Spinner } from '../../shared/ui'
+import { Empty, Icon, Notice, Spinner } from '../../shared/ui'
 import { compact, ticksBetween } from '../graph/scales'
 import { previewValue, useDebounced, useProbeValues, useSettledView } from '../workspace/data'
 import { PROBES, type Range, useWorkspace } from '../workspace/store'
@@ -51,9 +51,9 @@ export function XyPanel({ measurementId, groups }: { measurementId: string; grou
         <span className="muted small">{data && `${formatCount(data.samples)} points`}</span>
       </div>
       {query.error ? <Notice tone="error">{query.error.message}</Notice>
-        : !x || !y ? <p className="empty">Choose two signals. With two signals selected in the graph, they are taken from there.</p>
+        : !x || !y ? <Empty icon="scatter">Choose two signals. With two signals selected in the graph, they are taken from there.</Empty>
         : !data ? <div className="empty"><Spinner label="Reading the samples" /></div>
-        : !data.samples ? <p className="empty">The two signals have no common samples in this time range.</p>
+        : !data.samples ? <Empty icon="scatter">The two signals have no common samples in this time range.</Empty>
         : <Scatter measurementId={measurementId} data={data} x={x} y={y} range={range!} />}
     </div>
   )

@@ -3,10 +3,11 @@ import { type KeyboardEvent, type MouseEvent, useState } from 'react'
 import { api } from '../../api/client'
 import type { Group, HistogramBar, HistogramData, SignalInfo } from '../../api/types'
 import { formatCount, formatLength, formatValue } from '../../shared/format'
-import { Notice, Spinner } from '../../shared/ui'
+import { Empty, Notice, Spinner } from '../../shared/ui'
 import { compact, ticksBetween } from '../graph/scales'
 import { useLayout } from '../workspace/shortcuts'
-import { useWorkspace } from '../workspace/store'
+import { useProbeValues } from '../workspace/data'
+import { type ProbeName, PROBES, useWorkspace } from '../workspace/store'
 import { colorOf } from '../workspace/style'
 import { ChosenList, ColumnsButton } from './ChosenList'
 import { listTable } from './listTable'
@@ -15,7 +16,8 @@ import { RangeChoice, useRange, useSize } from './range'
 import { SignalPicker } from './SignalPicker'
 import { barName, formatShare, shareOf, shownSignal, useHistogram } from './values'
 
-const EDGE = { left: 56, right: 16, top: 14, bottom: 38 }
+const EDGE = { left: 56, right: 16, top: 18, bottom: 38 }
+const TAGS = 18 // px above the names of the mean and the median, for the probes
 
 /** How long a signal had which values, or was in which state. */
 export function HistogramPanel({ measurementId, groups }: { measurementId: string; groups: Group[] }) {
@@ -48,11 +50,11 @@ export function HistogramPanel({ measurementId, groups }: { measurementId: strin
         {data?.kind === 'states' && data.bars.length > 0 && <div className="tools-end"><ColumnsButton of={STATES} /></div>}
       </div>
       {query.error ? <Notice tone="error">{query.error.message}</Notice>
-        : !signal ? <p className="empty">Choose a signal, or select one in the graph, to see how long it had which values.</p>
+        : !signal ? <Empty icon="bars">Choose a signal, or select one in the graph, to see how long it had which values.</Empty>
         : !data ? <div className="empty"><Spinner label="Reading the samples" /></div>
-        : !data.bars.length ? <p className="empty">{signal.name} has no valid values in this time range.</p>
-        : data.kind === 'states' ? <States data={data} signal={signal} measure={measure} />
-        : <Bars data={data} signal={signal} measure={measure} />}
+        : !data.bars.length ? <Empty icon="bars">{signal.name} has no valid values in this time range.</Empty>
+        : data.kind === 'states' ? <States measurementId={measurementId} data={data} signal={signal} measure={measure} />
+        : <Bars measurementId={measurementId} data={data} signal={signal} measure={measure} />}
     </div>
   )
 }
@@ -85,6 +87,16 @@ function find(signal: SignalInfo, bar: HistogramBar, last: boolean) {
 /** The color of the signal, also when it is not in the graph. */
 const useColor = (id: string) => useWorkspace((s) => (s.signals[id] ? colorOf(s.signals[id]) : 'var(--series-1)'))
 
+/** The value of the signal at each probe */
+function useAtProbes(measurementId: string, id: string): { probe: ProbeName; value: number }[] {
+  const count = useWorkspace((s) => (s.probes ? s.probeCount : 0))
+  const result = useProbeValues(measurementId, [id]).values.get(id)
+  return result?.status !== 'ready' ? [] : PROBES.slice(0, count).flatMap((probe) => {
+    const { value } = result[probe]
+    return typeof value === 'number' ? [{ probe, value }] : []
+  })
+}
+
 const STATES = listTable('states', {
   state: { title: 'Value', width: 'minmax(110px, 1.4fr)', about: 'The state, or the number of a signal without states', always: true },
   share: { title: 'Share', width: '64px', right: true },
@@ -95,8 +107,9 @@ const STATES = listTable('states', {
   longest: { title: 'Longest', width: '84px', right: true, hint: 'The longest time in one piece' },
 })
 
-function States({ data, signal, measure }: { data: HistogramData; signal: SignalInfo; measure: 'time' | 'samples' }) {
+function States({ measurementId, data, signal, measure }: { measurementId: string; data: HistogramData; signal: SignalInfo; measure: 'time' | 'samples' }) {
   const color = useColor(signal.id)
+  const probes = useAtProbes(measurementId, signal.id)
   const total = totalOf(data, measure)
   const most = Math.max(...data.bars.map((b) => shareOf(b, measure)), 1)
   return (
@@ -105,7 +118,7 @@ function States({ data, signal, measure }: { data: HistogramData; signal: Signal
         const b = data.bars[i]!
         const name = barName(b, signal.value_table)
         return {
-          state: <span title={`${name}. Click to list every time range with it`}>{name}{signal.value_table?.[b.low] !== undefined && <span className="muted small"> {b.low}</span>}</span>,
+          state: <span title={`${name}. Click to list every time range with it`}>{name}{signal.value_table?.[b.low] !== undefined && <span className="muted small"> {b.low}</span>}{probes.map((p) => p.value === b.low && <b key={p.probe} className="probe-tag" title="The state at this probe">{p.probe.toUpperCase()}</b>)}</span>,
           share: formatShare(shareOf(b, measure), total),
           bar: <i className="share-bar" style={{ width: `${(shareOf(b, measure) / most) * 100}%`, background: color }} />,
           time: formatLength(b.time_ns), samples: formatCount(b.samples), times: formatCount(b.count!), longest: formatLength(b.longest_ns!),
@@ -114,7 +127,7 @@ function States({ data, signal, measure }: { data: HistogramData; signal: Signal
   )
 }
 
-function Bars({ data, signal, measure }: { data: HistogramData; signal: SignalInfo; measure: 'time' | 'samples' }) {
+function Bars({ measurementId, data, signal, measure }: { measurementId: string; data: HistogramData; signal: SignalInfo; measure: 'time' | 'samples' }) {
   const [box, size] = useSize<HTMLDivElement>()
   const [at, setAt] = useState<number | null>(null)
   const color = useColor(signal.id)
@@ -122,16 +135,21 @@ function Bars({ data, signal, measure }: { data: HistogramData; signal: SignalIn
   const total = totalOf(data, measure) || 1
   const parts = bars.map((b) => (shareOf(b, measure) / total) * 100)
   const top = Math.max(...parts) * 1.06 || 1
-  const [w, h] = [Math.max(size.width - EDGE.left - EDGE.right, 1), Math.max(size.height - EDGE.top - EDGE.bottom, 1)]
+  const edge = EDGE.top + TAGS
+  const [w, h] = [Math.max(size.width - EDGE.left - EDGE.right, 1), Math.max(size.height - edge - EDGE.bottom, 1)]
   const [low, high] = [bars[0]!.low, bars.at(-1)!.high]
   // One value alone has no width, so its bar stands in the middle.
   const single = low === high
   const x = (v: number) => EDGE.left + (single ? w / 2 : ((v - low) / (high - low)) * w)
-  const y = (v: number) => EDGE.top + h - (v / top) * h
+  const y = (v: number) => edge + h - (v / top) * h
   const slot = single ? 60 : w / bars.length
   const left = (i: number) => (single ? x(low) - slot / 2 : EDGE.left + i * slot)
   const gap = slot > 6 ? 2 : slot > 3 ? 1 : 0
   const here = at === null ? null : bars[at]
+  const probes = useAtProbes(measurementId, signal.id).filter((p) => p.value >= low && p.value <= high)
+  // They are weighted with the time, so they do not belong to the number of samples.
+  const { median, mean, p5, p95 } = data
+  const facts = measure === 'time' && !single && median !== null && mean !== null ? [{ name: 'Median', value: median }, { name: 'Mean', value: mean }].sort((a, b) => a.value - b.value) : []
   const pick = (i: number) => { if (bars[i]!.samples) find(signal, bars[i]!, i === bars.length - 1) }
   const barAt = (e: MouseEvent) => {
     const i = Math.floor((e.clientX - box.current!.getBoundingClientRect().left - left(0)) / slot)
@@ -149,22 +167,31 @@ function Bars({ data, signal, measure }: { data: HistogramData; signal: SignalIn
     <div className="xy-plot value-plot" ref={box} onPointerMove={(e) => setAt(barAt(e))} onPointerLeave={() => setAt(null)} onClick={(e) => { const i = barAt(e); if (i !== null) pick(i) }}>
       {size.height > 0 && (
         <svg width={size.width} height={size.height} role="img" tabIndex={0} aria-label={`Histogram of ${signal.name}. Use the arrow keys to read the bars`} onKeyDown={keys} onBlur={() => setAt(null)}>
+          {facts.length > 0 && p5 !== null && p95 !== null && <rect className="usual" x={x(p5)} y={edge} width={Math.max(x(p95) - x(p5), 1)} height={h}><title>90% of the time the signal was between these values</title></rect>}
           {ticksBetween(0, top, h, 32).map((v) => (
             <g key={v}>
               <line className="grid" x1={EDGE.left} x2={EDGE.left + w} y1={y(v)} y2={y(v)} />
               <text x={EDGE.left - 8} y={y(v) + 4} textAnchor="end">{compact(v)}%</text>
             </g>
           ))}
-          {(single ? [low] : ticksBetween(low, high, w, 70)).map((v) => <text key={v} x={x(v)} y={EDGE.top + h + 16} textAnchor="middle">{compact(v)}</text>)}
+          {(single ? [low] : ticksBetween(low, high, w, 70)).map((v) => <text key={v} x={x(v)} y={edge + h + 16} textAnchor="middle">{compact(v)}</text>)}
           {parts.map((p, i) => p > 0 && (
-            <path key={i} d={column(left(i) + gap / 2, y(p), slot - gap, EDGE.top + h)} fill={color} opacity={at === null || at === i ? 1 : 0.55} />
+            <path key={i} d={column(left(i) + gap / 2, y(p), slot - gap, edge + h)} fill={color} opacity={at === null || at === i ? 1 : 0.55} />
           ))}
-          <line className="base" x1={EDGE.left} x2={EDGE.left + w} y1={EDGE.top + h + 0.5} y2={EDGE.top + h + 0.5} />
+          <line className="base" x1={EDGE.left} x2={EDGE.left + w} y1={edge + h + 0.5} y2={edge + h + 0.5} />
+          {facts.map(({ name, value }) => <line key={name} className="fact" x1={x(value)} x2={x(value)} y1={edge - 12} y2={edge + h} />)}
+          {probes.map(({ probe, value }) => <line key={probe} className="probe" x1={x(value)} x2={x(value)} y1={EDGE.top} y2={edge + h} />)}
+          {/* The names stand away from each other, because the two values can be very close, and above the line of a probe. */}
+          {facts.map(({ name, value }, i) => {
+            const outwards = i === 0 ? (x(value) - EDGE.left > 60 ? 'end' : 'start') : (size.width - x(value) > 60 ? 'start' : 'end')
+            return <text key={name} className="fact" x={x(value) + (outwards === 'end' ? -5 : 5)} y={edge - 4} textAnchor={outwards}>{name}</text>
+          })}
         </svg>
       )}
+      {probes.map(({ probe, value }, i) => <b key={probe} className={`value-probe${probes.length > 1 && value < probes[1 - i]!.value ? ' left' : ''}`} style={{ left: x(value) }}>{probe.toUpperCase()}</b>)}
       <span className="xy-title x">{signal.name}{signal.unit && ` (${signal.unit})`}</span>
       {here && at !== null && (
-        <dl className="xy-tip" style={{ top: EDGE.top, ...(left(at) > size.width / 2 ? { right: size.width - left(at) + 8 } : { left: left(at) + slot + 8 }) }}>
+        <dl className="xy-tip" style={{ top: edge, ...(left(at) > size.width / 2 ? { right: size.width - left(at) + 8 } : { left: left(at) + slot + 8 }) }}>
           <dt>{barName(here, signal.value_table)} {signal.unit}</dt><dd><b>{formatShare(shareOf(here, measure), total)}</b></dd>
           <dt>{measure === 'time' ? 'Time' : 'Samples'}</dt><dd>{amount(here, measure)}</dd>
           {here.samples > 0 && <dd className="muted small">Click to list every time range</dd>}

@@ -18,6 +18,7 @@ import { DRAG_TYPE } from './LegendRow'
 import { Overview } from './Overview'
 import { Player } from './Player'
 import { useMoveByHand } from './moveByHand'
+import { longestNumber } from './numbers'
 import { usePan } from './pan'
 import { ProbeLayer } from './ProbeLayer'
 import { SampleTip } from './SampleTip'
@@ -59,7 +60,12 @@ export function GraphWindow({ measurementId, canLog, needsDbc, mine }: { measure
   const { values, current } = useProbeValues(measurementId, allPanes.flatMap((p) => p.signals).filter((id) => !locked.has(id)))
   // The names of states can come with the values only, when the file was not read for them before.
   const texts = [...values.values()].flatMap((r) => (r.status === 'ready' ? [r.p1.text, r.p2.text] : [])).map((text) => (text ? textWidth(text) : 0))
-  const longest = Math.max(0, ...texts, ...allPanes.flatMap((p) => p.signals).map((id) => tableWidth(signals[id]!.value_table)))
+  const widest = (id: string) => {
+    const { value_table: table, style } = signals[id]!
+    const r = values.get(id)
+    return table ? tableWidth(table) : textWidth(longestNumber(id, style, r?.status === 'ready' ? [r.p1.value, r.p2.value] : []))
+  }
+  const longest = Math.max(0, ...texts, ...allPanes.flatMap((p) => p.signals).map(widest))
   const names = Math.max(0, ...allPanes.flatMap((p) => p.signals).map((id) => textWidth(signals[id]!.name) + (signals[id]!.unit ? 6 + textWidth(signals[id]!.unit) : 0)))
   const { legend: narrow, value } = legendLayout(longest, probeCount, column, size.width * (beside ? 0.4 : 0.5), names, beside ? 200 : undefined)
   const legend = narrow + letters
@@ -80,7 +86,7 @@ export function GraphWindow({ measurementId, canLog, needsDbc, mine }: { measure
     return Math.min(shared, MOST_AXES) + (shared < keys.size ? 1 : 0) // stacked signals use one column
   })
   const axes = Math.max(1, ...counts)
-  const axis = yAxis ? axisWidth(Math.max(0, ...panes.flatMap((p) => drawnIds(p.signals)).map((id) => tableWidth(signals[id]!.value_table))), axes) : 0
+  const axis = yAxis ? axisWidth(Math.max(0, ...panes.flatMap((p) => drawnIds(p.signals)).map(widest)), axes) : 0
   const left = legend + axes * axis
   const plot = Math.max(0, size.width - left - RIGHT)
 

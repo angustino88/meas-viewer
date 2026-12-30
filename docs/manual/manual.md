@@ -125,7 +125,7 @@ Click your **name** next to the bell for your account:
 ![Your account](account.png)
 
 - You see your role, and how much of your storage is used.
-- Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
+- Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. If you have used your own token, you see [how many tokens](#token-usage) it has used. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
 - Next to **My tokens**, you see how many tokens you have entered for [Jira, GitHub and Bitbucket](#my-tokens). This is only there when your administrator has allowed one of these servers.
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute, and at most one in an hour about the same thing. The subject of each e-mail starts with `[MEADAS]`.
 - **About Meadas** names everybody who made the tool, says which **Version** it is, and opens this manual. The version is the day and time when it was built. This is only there when your administrator has entered who made it.
@@ -153,10 +153,10 @@ The tab of your browser says what is open: first **Meadas**, and then the name o
 |---|---|
 | Left | All signals of the recording. Search, then double-click one to draw it |
 | Top | The tabs with your open files. Below them **Find**, **Compare**, **Collaborate**, **Displays**, **Export**, **Import** and **Guide** |
-| Toolbar | Zoom, lanes, probes and the [grid](#grid). On the right, a bookmark, a picture and a video |
+| Toolbar | Zoom, lanes, probes, the [grid](#grid) and [hexadecimal numbers](#hex). On the right, a bookmark, a picture and a video |
 | Middle | The legend with the values at the probes, the curves, and the overview of the whole recording |
 | Player | Below the overview: the play button with its speed, one sample back or on, and the times of the probes |
-| Below | Panels, one at a time: **Trace** and **Bus health** (only for logs), **Statistics**, **Events**, **Table**, **Histogram**, **Spectrum**, **XY plot**, **Vehicle** and **Bookmarks** |
+| Below | Panels, one at a time. What belongs together is next to each other: **Trace**, **Bus health** and **Diagnostics** (only for logs), then **Statistics**, **Table**, **Events** and **Bookmarks**, then **Histogram**, **Spectrum** and **XY plot**, then **Vehicle** and **Video**, and **AI Assistant** |
 
 ## Help in the tool {#help}
 
@@ -460,15 +460,17 @@ When a camera has filmed the drive, Meadas shows its video below the graph. The 
 1. Give the video the same name as the recording, for example `drive_01.avi` and `drive_01.mf4`.
 2. Upload both, one after the other or together in a ZIP file. Meadas makes a video of it that every browser can play. That can take some minutes.
 3. Open the recording, and then the tab **Video** below the graph, or press `Shift` `M`.
-4. Move the probe. The video moves to the same time. Click the play button, and both play together.
+4. Move the probe. The video moves to the same time. Click the play button below the graph or below the video, and both play together.
+5. Below the video is a line for the whole recording. Click it or drag its point to go to another time. The thick part has the video, and the small marks above it are your [bookmarks](#bookmarks).
 
 ![The video shows what the camera saw at P1](video-panel.png)
 
 - With two probes, the video follows the one that you moved last.
 - To see the car next to it, click **Side by side**, see [The vehicle and the video together](#side-by-side).
-- **The names are different:** open the recording, then **Video**, and click **Add a video**. A video that is uploaded already is in the list there: click **Use it**.
+- **The names are different:** open the recording, then **Video**, and click **Add a video**, or drop the file into the panel. A video that is uploaded already is in the list there: click **Use it**.
 - **In a ZIP file:** a video and a recording that are alone in their folder belong together, whatever their names are.
 - **The video is too early or too late:** Meadas takes it that both were started at the same moment. If not, enter in **Video starts at** when the video begins, in seconds of the recording. If the camera was started first, enter a negative number, for example `-2.5`.
+- **P1 is before or after the video:** click **Go to its start** or **Go to its end**.
 - A recording has one video. **Replace** takes another one, and the bin removes it.
 
 ::: note
@@ -481,7 +483,26 @@ Double-click a signal in the legend, or press `Alt` `Enter`. With several signal
 
 ![Properties of a signal: color, line, number format and limits](signal-properties.png)
 
+With **Numbers** you choose [decimal, hexadecimal or binary numbers](#hex), and with **Decimals** how many digits come after the point.
+
 **Limits** are two lines for the lowest and the highest allowed value. Beyond them the curve and its values are red, and **Find every time beyond the limits** lists each time in **Events**. Meadas remembers the look and the limits by the name of the signal, for all recordings.
+
+## Hexadecimal and binary numbers {#hex}
+
+Counters, checksums and status bytes are easier to read as hexadecimal or binary numbers.
+
+1. Select the signals in the legend. With no signal selected, you change all of them.
+2. Click **123** in the toolbar, right of the grid button, and choose **Hexadecimal** or **Binary**. **Decimal** goes back.
+
+![A binary and a hexadecimal signal, and the menu to change them](number-format.png)
+
+- `Shift` `X` goes from one to the next: decimal, hexadecimal, binary.
+- The legend, the Y axis, the values at the curves, **P2 − P1**, **Table**, and **Min** and **Max** in **Statistics** all show these numbers. Point at a curve to see the decimal number too.
+- `0x` stands before a hexadecimal number, and `0b` before a binary one. Each group of four binary digits is one hexadecimal digit.
+- **Only whole numbers** can be written like this. A value such as 12.5 stays decimal, and so does the Y axis of its signal.
+- States keep their names. Point at the curve to see the number of a state.
+- When a binary number is too long for the Y axis, the axis shows hexadecimal numbers.
+- Meadas remembers the choice by the name of the signal, for all recordings.
 
 ## Many signals at once {#many}
 
@@ -497,7 +518,7 @@ The panels below the graph show the original samples in other ways. **Histogram*
 
 ## Statistics {#statistics}
 
-Click **2 probes**, and set P1 and P2. The panel **Statistics P1 to P2** shows the minimum, maximum, mean, RMS and standard deviation of every signal between them, and the number of samples. Click the name of a column to sort. The symbols at the right copy the table or save it as CSV.
+Click **2 probes**, and set P1 and P2. The panel **Statistics** shows the minimum, maximum, mean, RMS and standard deviation of every signal between them, and the number of samples. Click the name of a column to sort. Above the table, you see the time between the probes, and symbols that copy the table or save it as CSV.
 
 ![Statistics between the probes](statistics.png)
 
@@ -511,11 +532,13 @@ One row for each sample of a signal, or for each of its **changes**, with the va
 
 How long the signal had which values, or was in which state. Click a bar to list all these times in **Events**.
 
+The gray area has the usual values: for 90% of the time, the signal was inside of it. The lines **Mean** and **Median** show the mean, and the value that the signal was above and below for the same time. The line **P1** shows where the value at the probe is.
+
 ![For how long the engine ran at which speed](histogram.png)
 
 ## Choose the columns {#columns}
 
-All tables below the graph work in the same way: **Trace**, **Statistics P1 to P2**, **Events**, **Table**, **Histogram**, **Bookmarks**, **Bus health** and **Diagnostics**.
+All tables below the graph work in the same way: **Trace**, **Statistics**, **Events**, **Table**, **Histogram**, **Bookmarks**, **Bus health** and **Diagnostics**.
 
 1. Click **Columns** above the table, or right-click the header of the table.
 2. Click a column to show or hide it. The menu stays open, so you can change several. Columns in gray are always there.
@@ -882,10 +905,14 @@ Close the window, or click the symbol at its upper right, and the trace is back 
 |---|---|
 | See only some messages | Type IDs or names, several with a comma: `0x100, Vehicle*`. Or click **Messages** and tick them |
 | Hide a message | Right-click a row, then **Hide this message** |
-| See only changes | Choose **Changed only** in the list with **All frames**, or **Changed, except counters and CRCs** |
+| See only changes | Click **Filter**, and choose **Changed only** or **Changed, except counters and CRCs** |
+| See only errors, or one direction | Click **Filter**, and tick **Errors only**, or choose **Only Rx** or **Only Tx** |
+| See all frames again | **Clear these filters** in the same menu. When no frame is left, **Show all frames** also empties the search |
 | Find bytes | Type them into **Bytes**: `8B 30`, `8B ?? 30` for any byte between, `2: 8B` only at byte 2. `Enter` goes to the next frame |
 | Go to the next frame of this message | `Alt` `↓`, and `Alt` `↑` for the one before |
 | Keep a row in sight | The pin in front of a row in **Fixed position** |
+
+![The menu of the button Filter. The number says how many of its filters are on](trace-filter.png)
 
 ![Every message of the recording can be ticked](messages.png)
 
@@ -1462,8 +1489,8 @@ When a signal cannot be used, a message in **Vehicle** names it and says what yo
 
 ## Play it {#play}
 
-- The play button below the graph, or `Shift` `Space`, moves P1 by itself, see [Play the recording](#play-graph). In full screen, it is above the picture.
-- The two buttons above the picture go one step back or on. **Step** says how far.
+- The play button below the graph, or `Shift` `Space`, moves P1 by itself, see [Play the recording](#play-graph). In full screen, it is below the picture.
+- The two buttons below the picture go one step back or on. **Step** says how far.
 - Click the path or the graph to put P1 there.
 - `Shift` `R` saves it as a video.
 
@@ -1487,7 +1514,7 @@ See what the sensors have sent, and next to it what the camera has filmed.
 
 ![The path of a whole recording](vehicle-path.png)
 
-The best path comes from GPS, the four wheel speeds and the yaw rate together. Without GPS, small errors add up: it is good for single manoeuvres, but not for a whole drive. The line below the picture says what the path is made from.
+The best path comes from GPS, the four wheel speeds and the yaw rate together. Without GPS, small errors add up: it is good for single manoeuvres, but not for a whole drive. Below the picture, you choose with **Path from** what the path is made from, and read how exact it is.
 
 **Around the car** shows the car from above with the road to the right. Turn the wheel to zoom. Point at an object to see [which signals it comes from](#object-signals).
 
@@ -1643,6 +1670,27 @@ When your token does not work any more, for example because its limit is reached
 You can only choose **My own token** when the AI of your server uses HTTPS. If not, ask your administrator.
 :::
 
+## How many tokens you have used {#token-usage}
+
+With your own token, you pay for what you use. Meadas counts it for you.
+
+1. Click your **name** at the top right. Below **AI**, you see how many tokens your own token has used today, and in the last 30 days.
+2. Click **Show the token usage**. You also find this in the window where you enter your token.
+
+![The tokens of the last 30 days, and what they were used for](token-usage.png)
+
+- Above, you see the sums for **Today**, the **Last 7 days** and the **Last 30 days**. **90 days** and **365 days** show a longer time.
+- Point at a column to see the number of this day. Each day begins at 00:00 UTC.
+- The table says what the tokens were used for, and with which model. **Tokens sent** are your question with everything that the AI needs to answer it. **Tokens received** are the answer.
+- **Requests** can be more than your questions: the assistant asks the AI several times for one answer.
+- All your own tokens count together, from all your browsers. The numbers stay when you delete a token or sign out. Questions with the token of the server are not in them.
+
+Only you see this window. Administrators see how much each person uses the AI, but never your questions.
+
+::: note
+The numbers are what the AI says about each answer. When it does not say them, Meadas shows how often you have asked. The very short question that tries your token is not counted. What you have to pay is what your AI provider says.
+:::
+
 ## How your token is protected {#ai-token-safe}
 
 - **Until you sign out:** Meadas keeps your token until you click **Sign out**, at most 12 hours. After the next sign-in, your questions use the token of the server until you enter yours again. You also enter it again in another browser.
@@ -1686,7 +1734,7 @@ With [your own token](#ai-token), leave the recording open. Only your browser ca
 
 All questions about this recording are in the list on the left. When a long question does not fit, drag the line between the list and the question to make the list wider, or hold the mouse on the question to read all of it.
 
-With source code, the line above **Ask the assistant** says that **parts of the source code go to the AI of this server**. The text below it says what else the AI gets.
+The line next to **Ask the assistant** says what the assistant starts with. With source code, it also says that **parts of the source code go to the AI of this server**. The text below it says what else the AI gets.
 
 The assistant knows which signals are in your graph and which time you look at. So zoom to the interesting place before you ask.
 
@@ -3013,6 +3061,7 @@ The installation, the login and all settings of the server are described in the 
 | `M` / `G` | Sample points / grid on or off |
 | `−` / `Shift` `−` | Only the selected signals / the others in gray |
 | `Alt` `Enter` | Properties of the selected signals |
+| `Shift` `X` | Decimal, hexadecimal or binary numbers |
 | `Delete` / `Ctrl` `Z` | Remove the selected signals / bring them back |
 | `U` | New computed signal |
 | `J`, `Shift` `H`, `Shift` `Q`, `Shift` `L` | XY plot, histogram, spectrum, table |

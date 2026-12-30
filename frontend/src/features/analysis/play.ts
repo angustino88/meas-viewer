@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { clampRange, type Range, useWorkspace } from '../workspace/store'
+import { clampRange, type ProbeName, type Range, useWorkspace } from '../workspace/store'
 
 export const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 5, 10]
 export const STEPS = [0.1, 0.5, 1, 2, 5, 10, 30, 60] // s
@@ -66,11 +66,11 @@ export function autoStep(view: Range | null): number {
   return Number((digit * power).toPrecision(1))
 }
 
-/** Moves P1 one step back or on. */
-export function stepPlay(direction: -1 | 1) {
+/** Moves P1 one step back or on, or the other probe when a picture shows that one. */
+export function stepPlay(direction: -1 | 1, probe: ProbeName = 'p1') {
   stopPlay()
   const s = useWorkspace.getState()
   if (!s.probes) return
-  s.setProbe('p1', s.probes.p1 + direction * (usePlay.getState().step ?? autoStep(s.view)) * 1e9)
+  s.setProbe(probe, s.probes[probe] + direction * (usePlay.getState().step ?? autoStep(s.view)) * 1e9)
   useWorkspace.getState().showProbe()
 }

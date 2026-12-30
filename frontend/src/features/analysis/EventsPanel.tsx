@@ -4,7 +4,7 @@ import { api } from '../../api/client'
 import type { CheckedSignal, Group, Operator } from '../../api/types'
 import { formatCount, formatLength, formatSeconds } from '../../shared/format'
 import { createSearch } from '../../shared/search'
-import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { Empty, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useHits } from '../../shared/useHits'
 import { KnowledgeDialog, type KnowledgeView } from '../assistant/KnowledgeDialog'
 import { patternOfEvents } from '../assistant/pattern'
@@ -160,9 +160,9 @@ export function EventsPanel({ measurementId, groups, workspace }: { measurementI
           )}
           {showSignals ? <ColumnsButton of={CHECKED} /> : !!result?.total && <ColumnsButton of={EVENTS} />}
         </div>
-        {!result && !busy && !search.error && <p className="empty">Every time range in which the conditions are true appears here. Click one to put P1 and P2 on it.</p>}
+        {!result && !busy && !search.error && <Empty icon="search">Every time range in which the conditions are true appears here. Click one to put P1 and P2 on it.</Empty>}
         {showSignals && <CheckedList checked={checked} groups={groups ?? []} stale={stale} />}
-        {result && result.total === 0 && !busy && !showSignals && <p className="empty">The conditions are never true in this recording{query?.min_duration_ns ? ' for that long' : ''}.</p>}
+        {result && result.total === 0 && !busy && !showSignals && <Empty icon="search">The conditions are never true in this recording{query?.min_duration_ns ? ' for that long' : ''}.</Empty>}
         {!!result?.total && !showSignals && (
           <ChosenList table={EVENTS} without={checked ? undefined : 'signals'} label="Events" count={result.events.length} selected={current} stale={stale} pick={showEvent}
             cells={(i) => {

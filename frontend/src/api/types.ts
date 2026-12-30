@@ -218,6 +218,8 @@ export interface AiDay extends AiNumbers { day: string }
 export interface AiUse extends AiNumbers { kind: 'search' | 'vehicle' | 'find' | 'assistant'; model: string }
 /** `people` by the ID of the user */
 export interface AiReport { since: string | null; history: AiDay[]; uses: AiUse[]; people: Record<string, AiNumbers>; suggestions: Record<By, { kept: number; changed: number }> }
+/** What the person who is signed in has used with own tokens. `since` is null when there was no question yet. */
+export interface AiOwnUsage { days: number; since: string | null; history: AiDay[]; uses: AiUse[] }
 export interface Report {
   days: number
   ai: AiReport | null

@@ -3,7 +3,7 @@ import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } 
 import { Group as PanelGroup, Panel, Separator } from 'react-resizable-panels'
 import { ApiError, api } from '../../api/client'
 import type { Analysis, AnalysisRow, Cause, CodeVersion, Group, Measurement, Offer } from '../../api/types'
-import { Icon, type IconName, IconButton, Notice, Spinner } from '../../shared/ui'
+import { Empty, Icon, type IconName, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useAi, useAiState, useAiWhere } from '../analysis/ai'
 import { AiWaiting } from '../analysis/AiWaiting'
 import { AiWhere } from '../analysis/AiWhere'
@@ -59,7 +59,7 @@ export function AssistantPanel(place: Place) {
         <Separator className="separator vertical" />
         <Panel id="question" minSize={280}>
           {shown ? <Conversation key={talk?.[0]!.thread ?? shown} all={talk ?? []} shown={shown} place={place} know={workspace ? setKnowing : null} read={workspace && reads ? openCode : null} />
-            : available ? <div className="assistant-new"><Question {...place} reads={reads} read={openCode} know={setKnowing} /><AskBackCard openNow={measurementId} /></div> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
+            : available ? <div className="assistant-new"><Question {...place} reads={reads} read={openCode} know={setKnowing} /><AskBackCard openNow={measurementId} /></div> : <Empty icon="spark">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</Empty>}
         </Panel>
       </PanelGroup>
       {workspace && <KnowledgeDialog space={{ id: workspace, name }} edit={mine} open={!!knowing} onClose={() => setKnowing(null)} start={knowing ?? undefined} recording={measurementId} groups={groups} />}
@@ -129,10 +129,16 @@ function Question({ measurementId, canLog, workspace, mine, reads, read, know }:
         <label htmlFor="assistant-question">What do you want to know about this recording?</label>
         <p className="ask-sources"><span className="muted">It can look into</span>{sources.map((x) => <span key={x} title={SOURCES[x].about}><SourceIcon source={x} /> {SOURCES[x].label}</span>)}</p>
       </div>
-      <textarea id="assistant-question" rows={3} maxLength={2000} value={question} placeholder="Why does the engine stall after 12 s?" onChange={(e) => set(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
+      <div className="composer">
+        <textarea id="assistant-question" rows={3} maxLength={2000} value={question} placeholder="Why does the engine stall after 12 s?" onChange={(e) => set(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
+        <div className="ask-row">
+          <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.{beside && ` It can read all files in this window: A and ${files.map((x) => x.letter).join(', ')}, as long as they are in the same workspace.`}{code.length > 0 && <b> Parts of the source code go to the AI of this server.</b>}{tickets.length > 0 && <b> {tickets.length > 1 ? 'The tickets go' : 'The ticket goes'} to the AI of this server, and everybody in this workspace can read {tickets.length > 1 ? 'them' : 'it'} with the answer.</b>}</p>
+          <button type="submit" className="primary" disabled={blocked}>Ask the assistant</button>
+        </div>
+      </div>
       <div className="examples" role="group" aria-label="Examples">{examples.map(([source, x]) => <button key={x} type="button" onClick={() => set(x)}><SourceIcon source={source} /> {x}</button>)}</div>
-      <div className="ask-settings">
+      <div className="ask-settings" role="group" aria-label="What the assistant uses">
         <TicketChoice workspace={workspace} disabled={ask.isPending} />
         {workspace && <KnowledgeTags workspace={workspace} />}
         {workspace && reads && <CodeChoice workspace={workspace} chosen={code} mine={mine} read={read} />}
@@ -140,10 +146,6 @@ function Question({ measurementId, canLog, workspace, mine, reads, read, know }:
         <AiWhere disabled={ask.isPending} />
       </div>
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
-      <div className="ask-row">
-        <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.{beside && ` It can read all files in this window: A and ${files.map((x) => x.letter).join(', ')}, as long as they are in the same workspace.`}{code.length > 0 && <b> Parts of the source code go to the AI of this server.</b>}{tickets.length > 0 && <b> {tickets.length > 1 ? 'The tickets go' : 'The ticket goes'} to the AI of this server, and everybody in this workspace can read {tickets.length > 1 ? 'them' : 'it'} with the answer.</b>}</p>
-        <button type="submit" className="primary" disabled={blocked}>Ask the assistant</button>
-      </div>
       <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge with their titles and tags, skills, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.{code.length > 0 && <> <b>It also gets parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}{tickets.length > 0 && <> <b>It also gets the text of the ticket{tickets.length > 1 && 's'}</b> with the history and comments. The people in it are only called Reporter, Assignee or Person 1.</>}</p>
     </form>
   )
@@ -256,11 +258,13 @@ function NextQuestion({ last, measurementId }: { last: AnalysisRow; measurementI
   return (
     <form className="ask-next" onSubmit={submit}>
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
-      <textarea aria-label="Next question" rows={1} maxLength={2000} value={question} placeholder={running ? 'You can ask the next question when the answer is there' : 'Ask more about this, for example “How do you know that?”'}
+      <div className="composer">
+        <textarea aria-label="Next question" rows={1} maxLength={2000} value={question} placeholder={running ? 'You can ask the next question when the answer is there' : 'Ask more about this, for example “How do you know that?”'}
         title="The assistant knows the questions and answers above, and uses the same knowledge and source code. It also sees which signals and which time you look at now"
         onChange={(e) => useAssistant.setState(({ next }) => ({ next: { ...next, [last.thread]: e.target.value } }))}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
-      <button type="submit" className="primary" disabled={blocked}>Ask</button>
+        <button type="submit" className="primary" disabled={blocked}>Ask</button>
+      </div>
     </form>
   )
 }

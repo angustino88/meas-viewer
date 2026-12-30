@@ -3,8 +3,10 @@ import { IconButton } from '../../shared/ui'
 import { ShowInCode } from '../code/CodeWindow'
 import { findValues } from '../analysis/events'
 import { useLayout } from '../workspace/shortcuts'
+import { drawn } from '../workspace/data'
 import { COLORS, useWorkspace } from '../workspace/store'
-import { CONNECTIONS, FORMATS, isOutline, LINES, markerPath, MARKERS, MARKS, dashOf, type SignalStyle } from '../workspace/style'
+import { CONNECTIONS, DECIMALS, type Decimals, isOutline, LINES, markerPath, MARKERS, MARKS, dashOf, type SignalStyle } from '../workspace/style'
+import { type Base, BASES, baseOf, numbersIn } from './numbers'
 
 /** How one signal, or all selected ones, are drawn. Every change is visible at once. */
 export function StylePanel({ mine }: { mine: boolean }) {
@@ -41,6 +43,7 @@ export function StylePanel({ mine }: { mine: boolean }) {
 
   if (!first) return null
   const { style } = first
+  const base = baseOf(style.format)
   const set = (change: Partial<SignalStyle & { color: number }>) => setStyle(ids, change)
 
   return (
@@ -74,7 +77,13 @@ export function StylePanel({ mine }: { mine: boolean }) {
       <Pictures label="Sample points" options={MARKERS} value={style.marker} pick={(marker) => set({ marker })}
         draw={(marker) => <path d={markerPath(marker, 5)} transform="translate(18 9)" strokeWidth="1.8" fill={isOutline(marker) ? 'none' : 'currentColor'} />} />
       <Choice label="Show points" options={MARKS} value={style.marks} pick={(marks) => set({ marks })} />
-      <Choice label="Values" options={FORMATS} value={style.format} pick={(format) => set({ format })} />
+      <div className="style-row" role="group" aria-label="Numbers">Numbers
+        <span className="segmented">
+          {(Object.keys(BASES) as Base[]).map((x) => <button key={x} type="button" aria-pressed={base === x} onClick={() => { if (x !== base) set({ format: x === 'dec' ? 'auto' : x }) }}>{BASES[x]}</button>)}
+        </span>
+      </div>
+      {base === 'dec' && <Choice label="Decimals" options={DECIMALS} value={style.format as Decimals} pick={(format) => set({ format })} />}
+      {base !== 'dec' && ids.some((id) => drawn.has(id) && !numbersIn(drawn.get(id)!).whole) && <p className="muted small">Only whole numbers can be {base === 'hex' ? 'hexadecimal' : 'binary'}. Values with decimals stay as they are.</p>}
       <div className="style-limits" role="group" aria-label="Limits" title="A line for each limit, and what is beyond it in red. A line can only be seen when the Y axis reaches it">Limits
         <span>
           <Limit key={`low ${ids}`} label="Lowest allowed value" hint="from" value={style.low} set={(low) => set({ low })} /> to

@@ -58,4 +58,6 @@ it('finds round axis values', () => {
   expect(ticksBetween(0.3, 4.2, 100, 24)).toEqual([1, 2, 3, 4])
   expect(ticksBetween(0, 0.4, 100, 24, true)).toEqual([0])
   expect(ticksBetween(1, 1, 100, 24)).toEqual([])
+  expect(ticksBetween(3, 70, 100, 20, true, [1, 2, 4, 8, 16, 32])).toEqual([16, 32, 48, 64])
+  expect(ticksBetween(0, 100, 100, 20, true, [1, 2])).toEqual([])
 })

@@ -22,6 +22,12 @@ export const ROLES: { role: VehicleRole; label: string }[] = [
   { role: 'tyre_pressure', label: 'Tyre pressure warning' }, { role: 'fuel_low', label: 'Low fuel warning' }, { role: 'door_open', label: 'Any door open' }, { role: 'door_fl', label: 'Front left door open' }, { role: 'door_fr', label: 'Front right door open' },
   { role: 'door_rl', label: 'Rear left door open' }, { role: 'door_rr', label: 'Rear right door open' }, { role: 'trunk', label: 'Trunk open' }, { role: 'hood', label: 'Hood open' }, { role: 'power_limited', label: 'Power limited' }, { role: 'ev_system', label: 'Electric system warning' },
 ]
+/** The list of values next to the picture. Each group begins with this role. */
+const FIRST: [VehicleRole, string][] = [['speed', 'Movement'], ['wheel_speed_fl', 'Wheels'], ['yaw_rate', 'Movement'], ['steering', 'Steering and brakes'], ['gear', 'Movement'], ['latitude', 'Position'], ['turn_signal', 'Lights'], ['engine_speed', 'Drive and energy'], ['ready', 'Warnings and doors']]
+export const ROLE_GROUPS = ['Movement', 'Wheels', 'Steering and brakes', 'Lights', 'Drive and energy', 'Warnings and doors', 'Position'].map((title) => {
+  let group = ''
+  return { title, roles: ROLES.filter(({ role }) => { group = FIRST.find(([first]) => first === role)?.[1] ?? group; return group === title }) }
+})
 /** Only for the dashboard. The path and the picture do not need them. */
 export const DASHBOARD_ROLES: ReadonlySet<VehicleRole> = new Set(ROLES.slice(ROLES.findIndex((x) => x.role === 'engine_speed')).map((x) => x.role))
 /** The lamps of the car, and which of them each signal switches in the picture. */

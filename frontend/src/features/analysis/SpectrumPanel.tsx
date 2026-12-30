@@ -3,7 +3,7 @@ import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { Group, SignalInfo, SpectrumData } from '../../api/types'
 import { formatCount, formatLength, formatValue } from '../../shared/format'
-import { Icon, Notice, Spinner } from '../../shared/ui'
+import { Empty, Icon, Notice, Spinner } from '../../shared/ui'
 import { compact, ticksBetween } from '../graph/scales'
 import { useDebounced } from '../workspace/data'
 import { useWorkspace } from '../workspace/store'
@@ -58,7 +58,7 @@ export function SpectrumPanel({ measurementId, groups }: { measurementId: string
       </div>
       {data && data.bridged > 0.05 && <Notice tone="warning">For {Math.round(data.bridged * 100)}% of this time there are no samples. Straight lines are used there, so be careful with the result. Signals that are only sent when they change are not suitable.</Notice>}
       {query.error ? <Notice tone="error">{query.error.message}</Notice>
-        : !signal ? <p className="empty">Choose a signal, or select one in the graph, to see its frequencies.</p>
+        : !signal ? <Empty icon="spectrum">Choose a signal, or select one in the graph, to see its frequencies.</Empty>
         : !data ? <div className="empty"><Spinner label="Calculating the frequencies" /></div>
         : <Plot data={data} signal={signal} log={log} band={band ?? [0, data.highest_hz]} setBand={setBand} />}
     </div>

@@ -40,6 +40,20 @@ export function report(days = 30) {
   }
 }
 
+/** What somebody has used with an own token. Work days only, and always the same numbers. */
+export function ownUsage() {
+  const days = 30
+  const history = Array.from({ length: days }, (_, i) => days - 1 - i).flatMap((ago) => {
+    const at = new Date(Date.now() - ago * DAY)
+    if (ago && [0, 6].includes(at.getUTCDay())) return []
+    const questions = 6 + ((ago * 7) % 23)
+    return [{ day: at.toISOString().slice(0, 10), questions, failed: 0, uncounted: 0, prompt_tokens: questions * 14_200, answer_tokens: questions * 910, seconds: questions * 8 }]
+  })
+  const sum = (key) => history.reduce((n, x) => n + x[key], 0)
+  const use = (kind, model, part) => ({ kind, model, failed: 0, uncounted: 0, seconds: 1, ...Object.fromEntries(['questions', 'prompt_tokens', 'answer_tokens'].map((key) => [key, Math.round(sum(key) * part)])) })
+  return { days, since: history[0].day, history, uses: [use('assistant', 'example-model-large', 0.85), use('find', 'example-model-large', 0.1), use('vehicle', 'example-model-small', 0.05)] }
+}
+
 /** What Ann finds behind the bell. */
 export function notifications() {
   const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString()

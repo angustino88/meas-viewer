@@ -1,6 +1,8 @@
 import { formatValue } from '../../shared/format'
 import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 
+export type Decimals = 'auto' | '0' | '1' | '2' | '3' | '4' | '6'
+
 /** How one signal is drawn and written. The color slot is kept beside it, in the signal. */
 export interface SignalStyle {
   custom: string | null // "#rrggbb" instead of a color of the palette
@@ -11,7 +13,7 @@ export interface SignalStyle {
   marks: 'selected' | 'always' | 'never' // when the sample points are shown
   low: number | null // limits: what is drawn beyond them is marked
   high: number | null
-  format: 'auto' | '0' | '1' | '2' | '3' | '4' | '6' | 'hex' | 'bin' // decimals, or number base
+  format: Decimals | 'hex' | 'bin' // decimals, or number base
 }
 
 export const DEFAULT_STYLE: SignalStyle = { custom: null, line: 'solid', width: 1.5, connect: 'auto', marker: 'circle', marks: 'selected', low: null, high: null, format: 'auto' }
@@ -20,9 +22,7 @@ export const LINES: Record<SignalStyle['line'], string> = { solid: 'Line', dash:
 export const CONNECTIONS: Record<SignalStyle['connect'], string> = { auto: 'Automatic', line: 'Straight lines', steps: 'Steps', points: 'Points only' }
 export const MARKERS: Record<SignalStyle['marker'], string> = { circle: 'Circle', ring: 'Open circle', square: 'Square', diamond: 'Diamond', triangle: 'Triangle', cross: 'Cross' }
 export const MARKS: Record<SignalStyle['marks'], string> = { selected: 'When selected', always: 'Always', never: 'Never' }
-export const FORMATS: Record<SignalStyle['format'], string> = {
-  auto: 'Automatic', 0: 'No decimals', 1: '1 decimal', 2: '2 decimals', 3: '3 decimals', 4: '4 decimals', 6: '6 decimals', hex: 'Hexadecimal', bin: 'Binary',
-}
+export const DECIMALS: Record<Decimals, string> = { auto: 'Automatic', 0: 'No decimals', 1: '1 decimal', 2: '2 decimals', 3: '3 decimals', 4: '4 decimals', 6: '6 decimals' }
 
 /** Whether a value is beyond the limits of its signal. */
 export const isOutside = ({ low, high }: Pick<SignalStyle, 'low' | 'high'>, v: number | string | null | undefined) =>
@@ -60,7 +60,8 @@ export function writeValue(v: number | string | null, format: SignalStyle['forma
   if (format !== 'hex' && format !== 'bin') return v.toFixed(Number(format))
   if (!Number.isSafeInteger(v)) return usual // only whole numbers have a sensible hex form
   const [prefix, base] = format === 'hex' ? ['0x', 16] : ['0b', 2]
-  return `${v < 0 ? '−' : ''}${prefix}${Math.abs(v).toString(base).toUpperCase()}`
+  const digits = Math.abs(v).toString(base).toUpperCase()
+  return `${v < 0 ? '−' : ''}${prefix}${format === 'bin' ? digits.replace(/\B(?=(\d{4})+$)/g, ' ') : digits}` // 0b1111 1010, each group is one digit of the hex form
 }
 
 /** What the user has set, by signal name, so that the next recording looks the same. */
@@ -85,7 +86,7 @@ const CHECKS: { [K in keyof Required<SavedStyle>]: (v: unknown) => boolean } = {
   marks: (v) => Object.hasOwn(MARKS, String(v)),
   low: (v) => v === null || Number.isFinite(v),
   high: (v) => v === null || Number.isFinite(v),
-  format: (v) => Object.hasOwn(FORMATS, String(v)),
+  format: (v) => v === 'hex' || v === 'bin' || Object.hasOwn(DECIMALS, String(v)),
 }
 
 export const savedStyle = (name: string): SavedStyle => cleanStyle(Object.hasOwn(all(), name) ? all()[name] : null)

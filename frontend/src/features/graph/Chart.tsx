@@ -10,6 +10,7 @@ import { distance, eachPoint, type Frame, place, trace } from './curve'
 import { axisTextRoom, axisTextWidth } from './fit'
 import { dotTimes, useGrid } from './grid'
 import { type Touch, touchCurves, useHover } from './hover'
+import { axisBase, axisNumber, type Base, POWERS } from './numbers'
 import { hasPoints, nearestSample, pointRadius } from './samples'
 import { compact, rangeFor, scaleKey, shownAxes, ticksBetween } from './scales'
 import { timeTicks, toX } from './time'
@@ -72,6 +73,8 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
     }
     const font = `500 12px ${cssVar('--font')}`
     const ofKey = new Map(keys.map((key) => [key, signals.flatMap((s, i) => (keyOf(s) === key ? [i] : []))]))
+    // Asked for each time that the axis is drawn, because it depends on the values too.
+    const baseOn = (key: string): Base => { const of = ofKey.get(key) ?? []; return axisBase(of.map((i) => signals[i]!), of.map((i) => latest.current.data[i])) }
     const curves = createCurves(signals, keyOf, bands, new Set(gray.split(',')), samples, () => latest.current)
     const options: uPlot.Options = {
       width, height,
@@ -117,8 +120,8 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
               const y = u.valToPos(v, key)
               return y > 7 && y < latest.current.height - 7 ? v : null
             }),
-            incrs: key.startsWith('state:') ? [1, 2, 5, 10, 20, 50, 100, 1000, 10000, 1e5, 1e6, 1e7, 1e8, 1e9] : undefined,
-            values: (_u, ticks) => ticks.map((t) => (t === null || !size ? '' : table ? stateName(table, t, size) : compact(t))),
+            incrs: () => (!table && baseOn(key) !== 'dec' ? POWERS : key.startsWith('state:') ? WHOLE_STEPS : STEPS),
+            values: (_u, ticks) => { const base = baseOn(key); return ticks.map((t) => (t === null || !size ? '' : table ? stateName(table, t, size) : numberOn(t, base, size))) },
           }
         }),
       ],
@@ -127,11 +130,11 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
       plugins: [
         ...(dots ? [dots.plugin] : []),
         curves.plugin,
-        bandAxis(bands.map((id) => signals.find((s) => s.id === id)!), keyOf, () => latest.current.height, size, shown.length * size, gridOn),
+        bandAxis(bands.map((id) => signals.find((s) => s.id === id)!), keyOf, () => latest.current.height, size, shown.length * size, gridOn, (s) => baseOn(keyOf(s))),
         axisLabels(() => { const s = signals.find((x) => x.id === useHover.getState().id); return s && keyOf(s) }, size ? [
           ...shown.map((key, i) => ({ key, left: axisLeft(i), table: signals[ofKey.get(key)![0]!]!.value_table })),
           ...bands.map((id) => ({ key: `band:${id}`, left: axisLeft(shown.length), table: signals.find((s) => s.id === id)!.value_table })),
-        ] : [], size),
+        ] : [], size, baseOn),
       ],
     }
     const u = new uPlot(options, [[0, 1], ...keys.map(() => [null, null])], host.current!)
@@ -424,6 +427,12 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
   return { plugin, highlight, touch }
 }
 
+/** Those of uPlot, which it does not take from outside */
+const STEPS = Array.from({ length: 48 }, (_, i) => i - 24).flatMap((n) => [1, 2, 2.5, 5].map((m) => Number(`${m}e${n}`)))
+const WHOLE_STEPS = [1, 2, 5, 10, 20, 50, 100, 1000, 10000, 1e5, 1e6, 1e7, 1e8, 1e9]
+
+const numberOn = (value: number, base: Base, axis: number) => (base === 'dec' ? compact(value) : axisNumber(value, base, (text) => axisTextWidth(text) <= axisTextRoom(axis)))
+
 /** As much of the name of a state as fits on an axis. */
 const stateName = (table: Record<string, string>, value: number, axis: number) => shorten(table[value] ?? '', axisTextRoom(axis), axisTextWidth)
 
@@ -454,7 +463,7 @@ function gridDots(key: string | undefined, plot: () => number) {
 }
 
 /** The axis of stacked signals: one column, in which every signal has its part. */
-function bandAxis(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => string, laneHeight: () => number, size: number, offset: number, gridOn: boolean): uPlot.Plugin {
+function bandAxis(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => string, laneHeight: () => number, size: number, offset: number, gridOn: boolean, baseOn: (s: PlottedSignal) => Base): uPlot.Plugin {
   const style = signals.map((s) => ({ line: paintOf(s), text: textPaintOf(s) }))
   const divider = cssVar('--line')
   const font = `500 12px ${cssVar('--font')}`
@@ -485,12 +494,13 @@ function bandAxis(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => string,
           const edge = Math.min(8, part / 2)
           if (part < 14) return
           const table = s.value_table
-          for (const v of ticksBetween(value(y + part - edge), value(y + edge), part - 2 * edge, table ? 15 : 24, !!table || (s.discrete && !s.unit))) {
+          const base = table ? 'dec' : baseOn(s)
+          for (const v of ticksBetween(value(y + part - edge), value(y + edge), part - 2 * edge, table ? 15 : 24, !!table || (s.discrete && !s.unit), base === 'dec' ? undefined : POWERS)) {
             const at = ((max! - v) / (max! - min!)) * laneHeight()
             ctx.fillStyle = style[i]!.line
             ctx.fillRect(right - 6, at - 0.5, 4, 1)
             ctx.fillStyle = style[i]!.text
-            ctx.fillText(table ? stateName(table, v, size) : compact(v), right - 9, at)
+            ctx.fillText(table ? stateName(table, v, size) : numberOn(v, base, size), right - 9, at)
           }
         })
         ctx.restore()
@@ -500,7 +510,7 @@ function bandAxis(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => string,
 }
 
 /** Writes the height of the pointer on the Y axis of the curve it is on, or else on all of them. */
-function axisLabels(hovered: () => string | undefined, axes: { key: string; left: number; table: Record<string, string> | null }[], size: number): uPlot.Plugin {
+function axisLabels(hovered: () => string | undefined, axes: { key: string; left: number; table: Record<string, string> | null }[], size: number, baseOn: (key: string) => Base): uPlot.Plugin {
   const labels = axes.map(({ left }) => {
     const label = document.createElement('div')
     label.className = 'y-hover'
@@ -523,7 +533,8 @@ function axisLabels(hovered: () => string | undefined, axes: { key: string; left
         const own = hovered()
         axes.forEach(({ key, table }, i) => {
           labels[i]!.hidden = !!table || (own ? own !== key : key.startsWith('band:')) // a height between two states means nothing
-          labels[i]!.textContent = compact(Number(u.posToVal(top, key).toPrecision(5)))
+          const [value, base] = [u.posToVal(top, key), baseOn(key)]
+          labels[i]!.textContent = base === 'dec' ? compact(Number(value.toPrecision(5))) : numberOn(Math.round(value), base, size)
           labels[i]!.style.top = `${top - 9}px`
         })
       },

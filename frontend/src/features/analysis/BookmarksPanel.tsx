@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import type { Bookmark } from '../../api/types'
 import { formatLength, formatSeconds } from '../../shared/format'
-import { IconButton, Notice, Spinner } from '../../shared/ui'
+import { Empty, IconButton, Notice, Spinner } from '../../shared/ui'
 import { hint, run, useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { ColumnsButton, useColumnsMenu } from './ChosenList'
@@ -36,7 +36,7 @@ export function BookmarksPanel({ measurementId, mine }: { measurementId: string;
       </div>
       {problem && <Notice tone="error">{problem.message}</Notice>}
       {!data && !error && <Spinner label="Loading bookmarks" />}
-      {data?.length === 0 && <p className="empty">{mine ? 'Write down what happens at P1, or between P1 and P2. Everyone you share the recording with sees it.' : 'The owner has not added any bookmarks.'}</p>}
+      {data?.length === 0 && <Empty icon="bookmark">{mine ? 'Write down what happens at P1, or between P1 and P2. Everyone you share the recording with sees it.' : 'The owner has not added any bookmarks.'}</Empty>}
       {!!data?.length && (
         <div className="row-list wide resizable" style={sheet(columns)} role="table" aria-label="Bookmarks">
           <ListHead columns={columns} resizing={resizing} onMenu={onHeadMenu} />

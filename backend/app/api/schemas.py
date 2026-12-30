@@ -610,6 +610,15 @@ class AiUse(AiNumbers):
     model: str
 
 
+class AiOwnUsage(BaseModel):
+    """What one person has used with own tokens"""
+
+    days: int
+    since: date | None  # the first day that is known. None: never
+    history: list[AiDay]  # days without a question are left out, except today
+    uses: list[AiUse]
+
+
 class AiReport(BaseModel):
     since: date | None  # the first day with a question
     history: list[AiDay]

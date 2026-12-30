@@ -7,6 +7,7 @@ import { type PlottedSignal, type ProbeName, useWorkspace } from '../workspace/s
 import { colorOf, writeValue } from '../workspace/style'
 import { useHover } from './hover'
 import { NOTES, short } from './LegendRow'
+import { baseOf } from './numbers'
 import { nearestSample } from './samples'
 
 interface Props { values: Map<string, ProbeResult>; current: boolean }
@@ -43,7 +44,7 @@ export function SampleTip({ values, current }: Props) {
       {name}
       <div className="tip-value">
         {sample.value === null ? 'invalid' : text ?? writeValue(sample.value, signal.style.format)}
-        <small>{text ? `= ${formatValue(sample.value)}` : signal.unit}</small>
+        <small>{besides(sample.value, !!text, signal)}</small>
       </div>
       <dl>
         <dt>Time</dt><dd>{formatSeconds(sample.t)} s</dd>
@@ -54,6 +55,12 @@ export function SampleTip({ values, current }: Props) {
       {data.reduced && <p>Zoom in to see every sample</p>}
     </div>
   )
+}
+
+/** After the value: the number of a state, or the decimal number of a hexadecimal or binary one, and the unit */
+function besides(value: number | string | null, state: boolean, { unit, style: { format } }: PlottedSignal) {
+  if (state) return `= ${baseOf(format) === 'dec' ? formatValue(value) : writeValue(value, format)}`
+  return baseOf(format) !== 'dec' && Number.isSafeInteger(value) ? `= ${value} ${unit}` : unit
 }
 
 /** The value at a probe. It follows the probe while it moves, and is exact as soon as the server has answered. */
@@ -69,12 +76,12 @@ function AtProbe({ name, signal, table, result }: { name: ProbeName; signal: Plo
     <>
       <div className="tip-value">
         {value == null ? missing : <>{!exact && '≈ '}{text ?? writeValue(value, signal.style.format)}</>}
-        {value != null && <small>{text ? `= ${formatValue(value)}` : signal.unit}</small>}
+        {value != null && <small>{besides(value, !!text, signal)}</small>}
       </div>
       <dl>
         <dt>{name.toUpperCase()}</dt><dd>{formatSeconds(t)} s</dd>
         <dt>Sample</dt><dd>{exact?.sample_t_ns == null ? '…' : `${formatSeconds(exact.sample_t_ns)} s`}</dd>
-        {two && ready?.delta !== null && <><dt>P2 − P1</dt><dd>{ready ? short(ready.delta) : '…'} {signal.unit}</dd></>}
+        {two && ready?.delta !== null && <><dt>P2 − P1</dt><dd>{ready ? writeValue(ready.delta, signal.style.format, short(ready.delta)) : '…'} {signal.unit}</dd></>}
       </dl>
     </>
   )

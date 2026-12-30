@@ -76,5 +76,14 @@ export function Dialog({ title, actions, open, onClose, mayClose = () => true, c
   )
 }
 
+/** Instead of a content that is not there yet: what will be here, and with `action` how to get it. */
+export const Empty = ({ icon, action, children }: { icon: IconName; action?: ReactNode; children: ReactNode }) => (
+  <div className="empty blank">
+    <span className="blank-mark"><Icon name={icon} size={22} /></span>
+    <p>{children}</p>
+    {action}
+  </div>
+)
+
 /** How much of a limit is used: 0 to 1, or more when it was exceeded */
 export const Meter = ({ part }: { part: number }) => <span className={`meter ${part >= 1 ? 'critical' : part >= 0.9 ? 'warning' : ''}`}><i style={{ width: `${Math.min(100, part * 100)}%` }} /></span>
