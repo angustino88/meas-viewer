@@ -27,6 +27,7 @@ from app.api.schemas import (
     CodeRepository,
     CodeRepositoryIn,
     CodeRepositoryLoad,
+    CodeToken,
     CodeWorkspace,
 )
 from app.core.config import get_settings
@@ -105,6 +106,10 @@ def list_hosts() -> CodeHosts:
     return CodeHosts(hosts=get_settings().github_hosts)
 
 
+def _plain(tokens: list[CodeToken]) -> list[tuple[str, str]]:
+    return [(x.address, x.token.get_secret_value().strip()) for x in tokens]
+
+
 @router.post("/repository/folders")
 async def list_folders(
     body: CodeRepositoryIn, s: Db, w: EditWorkspace, storage: Storage
@@ -113,7 +118,7 @@ async def list_folders(
     await give_back(s)  # the other server can need minutes
     token = body.token.get_secret_value().strip()
     found = await run_in_threadpool(
-        repositories.folders, body.address, body.ref, token, storage.tmp
+        repositories.folders, body.address, body.ref, token, storage.tmp, _plain(body.tokens)
     )
     return CodeRepository.model_validate(found, from_attributes=True)
 
@@ -130,7 +135,7 @@ async def add_repository(
     def load() -> None:
         chosen = body.address, body.commit, body.files, body.top
         with (
-            repositories.files(*chosen, token, storage.tmp) as some,
+            repositories.files(*chosen, token, storage.tmp, _plain(body.tokens)) as some,
             session_scope() as own,
         ):
             # Again: somebody can have lost the right meanwhile.

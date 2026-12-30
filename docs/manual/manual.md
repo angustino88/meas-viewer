@@ -1910,7 +1910,17 @@ Press Enter or type a comma after each rule. The number next to it says how many
 
 As **Version**, Meadas suggests the tag, or else the day and the number of the commit. The next version is a new import: enter its tag under **Branch, tag or commit**, and tick the same folders. Enter the same rules again too.
 
-**Submodules:** some folders of a repository are repositories of their own. In the tree they say **submodule**, and you use them like other folders. Meadas takes the version that the repository uses. If one could not be read, a message below the tree says why. For private submodules, the token must be able to read them too.
+**Submodules:** some folders of a repository are repositories of their own. In the tree they say **submodule**, with the first 8 characters of the commit that the repository uses, for example **submodule @ 9d2f60ab**. Meadas takes exactly this version. Point at it to see its address and the whole commit. You use submodules like other folders.
+
+**A submodule that you cannot open:** it is in the tree too, and says **Cannot be read**. A message below the tree says why. Often it is a repository of another team, and your token may not read it. Then enter a second token there:
+
+1. Create a token for the repository of the submodule. The message has its address. If you may not open this address in your browser either, ask its owner for access first.
+2. Enter it in the field **Token for ...** under the name of the submodule.
+3. Click **Read again**. The folders of the submodule are now in the tree, and what you have ticked stays ticked.
+
+![A submodule of another team, which needs a token of its own](code-submodules.png)
+
+One token is often enough: Meadas also tries it for the other submodules on the same server. You can also import without the submodule. Its files are then missing in this version.
 
 ::: tip
 **How to get a token:** in GitHub, create a **fine-grained personal access token** in your settings, for this repository and its submodules only, with **Contents: Read-only**. In Bitbucket, create an **API token** with the scope `read:repository:bitbucket`, or an access token of the repository if it has no private submodules. App passwords do not work. In a Bitbucket on a server of your company, create an **HTTP access token** with **Repository read**. Meadas uses the token for this import only, and does not keep it.

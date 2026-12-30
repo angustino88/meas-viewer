@@ -739,8 +739,10 @@ export type CauseArea = 'software' | 'calibration' | 'vehicle' | 'bus' | 'design
 export interface CodeVersion { id: string; home: { id: string; name: string }; can_edit: boolean; shared_with: { id: string; name: string }[]; project: string; version: string; files: number; lines: number; functions: number; size_bytes: number; skipped: Record<string, number>; by: string; created_at: string }
 /** A repository on GitHub or Bitbucket, to choose from. `folder`: of the link. `files`: names of the source files directly in a folder, whose path is '' for the repository itself. `skipped`: why files are not listed. `modules`: folders that are repositories of their own (submodules) */
 export interface CodeRepository { address: string; ref: string; commit: string; project: string; version: string; folder: string; folders: CodeFolder[]; skipped: Record<string, number>; modules: CodeModule[] }
-/** `why`: it cannot be read, or empty */
-export interface CodeModule { path: string; address: string; why: string }
+/** `commit`: that the repository uses. `why`: it cannot be read, or empty. `needs_token`: another token can perhaps read it */
+export interface CodeModule { path: string; commit: string; address: string; why: string; needs_token: boolean }
+/** For a submodule that the token of the repository cannot read */
+export interface CodeToken { address: string; token: string }
 export interface CodeFolder { path: string; files: string[] }
 /** `writes`: something that was looked for gets a value there. `similar`: names that were searched instead of a wanted one */
 export interface CodeFound { places: { path: string; line: number; function: string; writes: boolean; lines: { line: number; text: string }[] }[]; more: number; similar: Record<string, string[]> }

@@ -1524,10 +1524,18 @@ class CodeHosts(BaseModel):
     hosts: list[str]  # whose repositories can be read. Empty: none
 
 
+class CodeToken(BaseModel):
+    """For a submodule that the token of the repository cannot read. Used once, never kept"""
+
+    address: str = Field(max_length=2000)
+    token: SecretStr = Field(max_length=4000)
+
+
 class CodeRepositoryIn(BaseModel):
     address: str = Field(max_length=2000)  # also the link of a folder
     ref: str = Field(default="", max_length=300)  # branch, tag or commit. Empty: the usual one
     token: SecretStr = Field(default=SecretStr(""), max_length=4000)  # used once, never kept
+    tokens: list[CodeToken] = Field(default=[], max_length=100)  # for submodules
 
 
 class CodeFolder(BaseModel):
@@ -1539,8 +1547,10 @@ class CodeModule(BaseModel):
     """A folder that is a repository of its own (submodule)"""
 
     path: str
+    commit: str  # that the repository uses
     address: str  # empty if it is not known
     why: str  # it cannot be read, or empty
+    needs_token: bool  # another token can perhaps read it
 
 
 class CodeRepository(BaseModel):
@@ -1563,6 +1573,7 @@ class CodeRepositoryLoad(BaseModel):
     files: list[Annotated[str, Field(max_length=4096)]] = Field(max_length=50_000)
     top: str = Field(default="", max_length=4096)  # the folder that the paths begin at
     token: SecretStr = Field(default=SecretStr(""), max_length=4000)
+    tokens: list[CodeToken] = Field(default=[], max_length=100)
 
 
 class CodeWorkspace(BaseModel):

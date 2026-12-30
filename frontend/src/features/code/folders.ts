@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../api/client'
-import type { CodeFolder } from '../../api/types'
+import type { CodeFolder, CodeModule } from '../../api/types'
 
 /** The files of a repository on GitHub or Bitbucket as a tree. It often has the projects of many control units, so people choose what they need. */
 
@@ -17,8 +17,8 @@ export function serviceOf(address: string): string {
 
 /** Paths of files or folders. The one of the repository itself is '' */
 export type Paths = ReadonlySet<string>
-/** `files`: their whole paths */
-export interface Folder { path: string; folders: Folder[]; files: string[] }
+/** `files`: their whole paths. `module`: it is a repository of its own (submodule) */
+export interface Folder { path: string; folders: Folder[]; files: string[]; module?: CodeModule }
 
 export const nameOfPath = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 /** All folders around it, from the nearest one to the repository itself */
@@ -29,7 +29,8 @@ export function above(path: string): string[] {
 }
 
 const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare
-export function treeOf(folders: CodeFolder[]): Folder {
+/** Submodules are there too when they have no files, or cannot be read. */
+export function treeOf(folders: CodeFolder[], modules: CodeModule[] = []): Folder {
   const known = new Map<string, Folder>()
   const at = (path: string): Folder => {
     let folder = known.get(path)
@@ -40,6 +41,7 @@ export function treeOf(folders: CodeFolder[]): Folder {
     return folder
   }
   for (const { path, files } of folders) at(path).files = files.map((name) => (path ? `${path}/${name}` : name)).sort(byName)
+  for (const module of modules) at(module.path).module = module
   for (const folder of known.values()) folder.folders.sort((a, b) => byName(a.path, b.path))
   return at('')
 }
@@ -71,7 +73,7 @@ export function topOf(root: Folder, ticked: Paths): string {
   return folder.path
 }
 
-/** One line of the tree. `name` has several folders when there is nothing else in the first ones. `folder`: not for a file */
+/** One line of the tree. `name` has several folders when there is nothing else in the first ones. A submodule is always the last one, because its line has its commit. `folder`: not for a file */
 export interface Row { path: string; name: string; depth: number; folder?: Folder }
 /** The lines that are visible. `text`: only what has it in its name, or in its path if there is a / in it, with the folders around it. `wanted`: only these files */
 export function rowsOf(root: Folder, name: string, open: Paths, text = '', wanted?: (file: string) => boolean): Row[] {
@@ -80,7 +82,7 @@ export function rowsOf(root: Folder, name: string, open: Paths, text = '', wante
   const left = wanted && countIn(root, wanted)
   const visit = (folder: Folder, title: string, depth: number): Row[] => {
     if (left && !left.get(folder.path)) return []
-    const only = folder.path && !folder.files.length && folder.folders.length === 1 && folder.folders[0]
+    const only = folder.path && !folder.module && !folder.files.length && folder.folders.length === 1 && folder.folders[0]
     if (only) return visit(only, `${title}/${nameOfPath(only.path)}`, depth)
     const inside = find || open.has(folder.path)
       ? [...folder.folders.flatMap((f) => visit(f, nameOfPath(f.path), depth + 1)), ...folder.files.filter((f) => (!wanted || wanted(f)) && (!find || fits(f))).map((path) => ({ path, name: nameOfPath(path), depth: depth + 1 }))]

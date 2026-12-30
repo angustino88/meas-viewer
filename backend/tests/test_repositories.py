@@ -80,8 +80,9 @@ def server(monkeypatch, repository):
     return seen
 
 
-def listed(client, address, ref="", token="", status=200):
-    r = client.post(LIST, json={"address": address, "ref": ref, "token": token})
+def listed(client, address, ref="", token="", status=200, tokens=()):
+    body = {"address": address, "ref": ref, "token": token, "tokens": list(tokens)}
+    r = client.post(LIST, json=body)
     assert r.status_code == status, r.text
     return r.json()
 
@@ -92,7 +93,7 @@ def inside(x, *folders):
     return [p for p in paths if any(f"/{p}".startswith(f"/{y}/") or not y for y in folders)]
 
 
-def load(client, x, files, top="", version="1.0", token="", params=None):
+def load(client, x, files, top="", version="1.0", token="", params=None, tokens=()):
     body = {"project": "Brake", "version": version}
     new = client.post(f"{API}/code", json=body, params=params).json()
     where = f"{API}/code/{new['id']}"
@@ -102,6 +103,7 @@ def load(client, x, files, top="", version="1.0", token="", params=None):
         "files": files,
         "top": top,
         "token": token,
+        "tokens": list(tokens),
     }
     r = client.post(f"{where}/repository", json=body)
     return client.post(f"{where}/finish") if r.status_code == 204 else r
@@ -390,11 +392,17 @@ def modules(monkeypatch, tmp_path):
         ("libs/inside", "http://127.0.0.1/a/b.git", common),
         ("libs/old", "../common.git", "c" * 40),
     ])  # fmt: skip
+    hidden = make("github.com/partner/hidden.git", {"hidden.c": "int Hidden(void) { return 3; }"})
+    secret = make("github.com/partner/secret.git", {"secret.c": "int Secret(void) { return 2; }"},
+                  [("more", "../hidden.git", hidden)])  # fmt: skip
+    make(f"{hub}/umbrella.git", {}, [("ecu", "git@github.com:partner/secret.git", secret)])
     seen: dict[str, list[str]] = {}
 
     class Local(git.Git):
         def __init__(self, address, user, token, work, whole=None):
             seen.setdefault(address.removeprefix("https://"), []).append(token)
+            if "partner" in address and token != "partner-token":  # noqa: S105
+                raise git.GitError("Authentication failed")
             if token and "common" in address:  # as with a token for one repository only
                 raise git.GitError("Authentication failed")
             place = tmp_path / address.removeprefix("https://")
@@ -412,6 +420,10 @@ def test_submodules_are_in_the_tree(client, modules):
     }, "each one in the commit that the repository uses"  # fmt: skip
     found = {m["path"]: m for m in x["modules"]}
     assert found["libs/common"]["address"] == "https://github.com/owner/common"
+    assert found["libs/old"]["commit"] == "c" * 40, "also when it cannot be read"
+    assert len(found["libs/common"]["commit"]) == 40
+    needs = {path for path, m in found.items() if m["needs_token"]}
+    assert needs <= {"libs/gone"}, "another token does not help the others"
     assert found["libs/common/ext/deep"]["why"] == found["libs/common"]["why"] == ""
     assert "token" in found["libs/gone"]["why"] or "cannot be read" in found["libs/gone"]["why"]
     assert "Only repositories on" in found["libs/inside"]["why"]
@@ -435,6 +447,48 @@ def test_files_of_submodules_are_imported(client, modules, monkeypatch):
     monkeypatch.setattr(repositories, "MOST_MODULES", 1)
     why = {m["path"]: m["why"] for m in listed(client, GITHUB)["modules"]}
     assert why["libs/common"] == "" and "Only 1 submodules" in why["libs/common/ext/deep"]
+
+
+def test_a_submodule_with_a_token_of_its_own(client, modules):
+    address = "https://github.com/owner/umbrella"  # it has nothing but a private submodule
+    x = listed(client, address, token="main")
+    assert inside(x, "") == ["later.c"]
+    [ecu] = x["modules"]
+    assert (ecu["path"], ecu["needs_token"]) == ("ecu", True)
+    assert ecu["address"] == "https://github.com/partner/secret"
+    assert modules["github.com/partner/secret.git"] == ["main", ""]
+    modules.clear()
+    tokens = [{"address": ecu["address"], "token": " partner-token "}]
+    x = listed(client, address, x["commit"], token="main", tokens=tokens)
+    assert set(inside(x, "ecu")) == {"ecu/secret.c", "ecu/more/hidden.c"}
+    assert [(m["path"], m["why"], m["needs_token"]) for m in x["modules"]] == [
+        ("ecu", "", False), ("ecu/more", "", False),
+    ]  # fmt: skip
+    assert modules["github.com/partner/hidden.git"] == ["partner-token"], "of the same owner first"
+    assert modules["github.com/owner/umbrella.git"] == ["main"]
+    r = load(client, x, inside(x, "ecu"), "ecu", token="main")
+    assert "The submodule ecu cannot be read" in r.json()["detail"]
+    done = load(client, x, inside(x, "ecu"), "ecu", "2", token="main", tokens=tokens).json()
+    assert client.get(f"{API}/code/{done['id']}/paths").json() == ["more/hidden.c", "secret.c"]
+    wrong = [{"address": "https://evil.example/a/b", "token": "x"}]
+    assert "Only repositories on" in listed(client, address, tokens=wrong, status=400)["detail"]
+
+
+def test_a_repository_with_nothing_but_private_submodules(client, modules, monkeypatch):
+    monkeypatch.setattr(repositories, "why_not", lambda *_: "no source files")
+    x = listed(client, "https://github.com/owner/umbrella")
+    assert x["folders"] == [] and x["modules"][0]["needs_token"], "a token can still be entered"
+
+
+def test_a_token_only_goes_to_its_server():
+    def at(address):
+        return repositories.find(address)
+
+    tokens = [(at("github.com/a/x"), "main"), (at("github.com/b/y"), "b"), (at(GITHUB), "own"),
+              (at("bitbucket.org/b/y"), "bucket"), (at("github.com/c/z"), "")]  # fmt: skip
+    assert repositories._tokens_for(at("github.com/B/other"), tokens) == ["b", "main", "own"]
+    assert repositories._tokens_for(at(GITHUB), tokens) == ["own", "main", "b"]
+    assert repositories._tokens_for(at("bitbucket.org/c/z"), tokens) == ["bucket"]
 
 
 def test_too_much_text_says_what_is_large(client, server, monkeypatch):

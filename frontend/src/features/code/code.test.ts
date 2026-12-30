@@ -158,7 +158,7 @@ it('says why a condition is not known', () => {
 })
 
 it('imports files of a repository, or says why not', async () => {
-  const from = { address: 'https://bitbucket.org/a/b', commit: 'c', files: ['x/a.c'], top: 'x', token: 't' }
+  const from = { address: 'https://bitbucket.org/a/b', commit: 'c', files: ['x/a.c'], top: 'x', token: 't', tokens: [{ address: 'https://bitbucket.org/c/d', token: 'u' }] }
   api.beginCode.mockResolvedValue({ id: 'v' })
   api.finishCode.mockResolvedValue({ id: 'v' })
   expect(await importRepository('w', from, { project: 'P', version: '1' })).toEqual({ id: 'v' })
