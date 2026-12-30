@@ -595,7 +595,7 @@ into the proposal of a case is an instruction to the model, and the server does 
 |---|---|
 | The AI cannot be reached or refuses | The question is *failed* with the reason. **Continue** goes on after the last step |
 | Too many questions at once | It waits, and tries the step again |
-| The answer cannot be read | Asks once more, then *failed* |
+| The answer cannot be read | Asks once more and says which field was wrong, then *failed*. What is only nearly right counts: one value instead of a list, a real line break in a text, words around the JSON, or a second object after the first one |
 | Samples are not converted yet | The step waits for up to 10 minutes, and says so if it takes longer |
 | The server stops during a step | Another process does it again. After 3 times the question is *failed* |
 | The AI cannot write a case after the click | The case stays with the texts of the answer, and is *not checked* |

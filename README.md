@@ -2095,7 +2095,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
   events, add a bookmark, or create a computed signal. Each cause names its steps (`E1`, `E2`), and each step shows its result and its sources.
 - **This was not it** below a cause, with a reason, rules it out. The AI gets the 20 newest of these causes with the next questions about the same recording, but not
   about others, where the same cause can be right. After a question with **Look only in**, only what was ruled out under the same limit is told. Who can edit the workspace can rule out.
-- **An answer that takes too long**, or cannot be read, is asked for a second time. Only then the question ends with a message, and **Continue** goes on with it.
+- **An answer that takes too long**, or cannot be read, is asked for a second time, and the AI is told which field was wrong. Only when this fails too, the question ends with a message, and **Continue** goes on with it. The log of the server has a line for each of them, such as `The answer of the AI cannot be read (conditions.0: Input should be …; finish_reason: 'stop')`. It says where the mistake is, and never what the AI wrote. A few of these lines are normal for a small model, above all when the endpoint does not enforce the schema (`response_format`). They cost one more question each.
 - **What the server checks:** only steps, signals, formulas and times that exist are taken from the answer. It cannot check whether a conclusion is right, and small models are wrong more often.
 - **Nothing is changed by itself.** A bookmark, signal or case is only made when somebody clicks.
 - **It has no internet.** It only knows the recording, the workspace, and what the model has learned in its training.

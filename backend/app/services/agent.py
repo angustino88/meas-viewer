@@ -10,6 +10,7 @@ What the AI says is never trusted: it can only read, what it proposes is checked
 of it happens until a person clicks it.
 """
 
+import json
 import logging
 import re
 from collections.abc import Collection, Iterable, Sequence
@@ -132,11 +133,29 @@ def _maybe(value: object) -> float | None:
 
 
 def as_list(value: object) -> object:
-    return [] if value is None else value
+    """A model can leave it empty, write the only one without a list, or the list as a text."""
+    if isinstance(value, str) and value.lstrip().startswith("["):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return [value]
+    if value is None or value == "":
+        return []
+    return [value] if isinstance(value, str | dict) else value
+
+
+_SHORT_NAMES = re.compile(r"\s*[ES]\d+(\s*[,;]\s*[ES]\d+)+\s*")
+
+
+def _as_texts(value: object) -> object:
+    """Also "S1, S2" are two. But "S1 - S2" is one, a formula."""
+    if isinstance(value, str) and _SHORT_NAMES.fullmatch(value):
+        return re.findall(r"[ES]\d+", value)
+    return as_list(value)
 
 
 Seconds = Annotated[float | None, BeforeValidator(_maybe)]
-Texts = Annotated[list[Text], BeforeValidator(as_list)]
+Texts = Annotated[list[Text], BeforeValidator(_as_texts)]
 Conditions = Annotated[list[Condition], BeforeValidator(as_list)]
 Match = Annotated[str, BeforeValidator(lambda x: "any" if x == "any" else "all"),
                   Field(json_schema_extra={"enum": ["all", "any"]})]  # fmt: skip
@@ -1043,8 +1062,15 @@ def ask_twice[T: ai.Answer](rules: str, question: str, answer: type[T], asker: a
     takes too long. An analysis of many steps should not end with that, so there is a second try."""
     try:
         return ai.ask(rules, question, answer, asker)
-    except ai.Unreadable, ai.Slow:
-        return ai.ask(rules, question, answer, asker)
+    except ai.Unreadable as e:
+        question += (
+            f"\n\nYour last answer to this could not be read: {e.why}. Answer again, only with one "
+            "JSON object of the schema, and with no words before or after it."
+        )
+    except ai.Slow:
+        pass
+    log.warning("The AI is asked a second time")
+    return ai.ask(rules, question, answer, asker)
 
 
 def _new_step(x: _Action, steps: list[dict], before: int) -> dict:

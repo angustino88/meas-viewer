@@ -35,6 +35,8 @@ TRIES, PAUSE = 5, 15  # in the background, when the AI is busy with other questi
 # Each question keeps a thread of the API waiting, and the other requests need some too.
 _free = threading.BoundedSemaphore(8)
 _THOUGHTS = re.compile(r"<think>.*?</think>", re.DOTALL)
+_OBJECT = re.compile(r'\{\s*["}]')  # where one begins in JSON, and not something like {S1}
+_JSON = json.JSONDecoder(strict=False)  # small models write real line breaks into their texts
 
 
 def _strict(schema: dict) -> None:
@@ -46,7 +48,12 @@ def _strict(schema: dict) -> None:
 
 
 class Unreadable(ServiceError):
-    """The AI has answered, but not what it was asked for. Another try can help."""
+    """The AI has answered, but not what it was asked for. Another try can help, best when it is
+    told `why`, which has nothing of what it wrote."""
+
+    def __init__(self, why: str):
+        super().__init__(502, "The AI gave an answer that cannot be read. Try again.")
+        self.why = why
 
 
 class Slow(ServiceError):
@@ -306,18 +313,34 @@ def _post(body: dict, key: str) -> bytes:
 
 
 def _read[T: Answer](said: bytes, answer: type[T]) -> T:
+    reason = None
     try:
         choice = json.loads(said)["choices"][0]
-        text = _THOUGHTS.sub("", choice["message"]["content"])
-        # Without an enforced schema, there can be words or ``` around it.
-        return answer.model_validate_json(text[text.index("{") : text.rindex("}") + 1])
-    except (ValueError, KeyError, IndexError, TypeError) as e:  # ValidationError is a ValueError
-        cut = '"finish_reason":"length"' in said.decode("utf-8", "replace").replace(" ", "")
-        kind = "wrong fields" if isinstance(e, ValidationError) else type(e).__name__
-        log.warning("The answer of the AI cannot be read (%s, cut off: %s)", kind, cut)
-        if cut:
+        reason = choice.get("finish_reason")
+        text = _THOUGHTS.sub("", choice["message"]["content"] or "")
+        # Without an enforced schema, there can be words or ``` around it, or a second object: a
+        # step that the AI guesses before it knows the result of the first one.
+        if not (begin := _OBJECT.search(text)):
+            raise ValueError(f"no JSON in {len(text)} characters")
+        return answer.model_validate_json(json.dumps(_JSON.raw_decode(text, begin.start())[0]))
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError) as e:
+        why = _why(e)
+        log.warning(
+            "The answer of the AI cannot be read (%s; finish_reason: %.40r)", why, str(reason)
+        )
+        if reason == "length":
             raise ServiceError(
                 502,
                 "The answer of the AI was cut off, because it was too long. Tell an administrator.",
             ) from e
-        raise Unreadable(502, "The AI gave an answer that cannot be read. Try again.") from e
+        raise Unreadable(why) from e
+
+
+def _why(e: Exception) -> str:
+    """For the log and for the AI. It never repeats what the AI wrote, only where the mistake is."""
+    if isinstance(e, ValidationError):
+        wrong = e.errors(include_url=False, include_context=False, include_input=False)
+        return "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in wrong[:3])
+    if isinstance(e, json.JSONDecodeError):
+        return f"no valid JSON: {e.msg}"
+    return str(e) if type(e) is ValueError else type(e).__name__
