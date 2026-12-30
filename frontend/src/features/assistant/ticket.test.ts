@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../../api/client'
 import type { TicketIssue } from '../../api/types'
 import { queryClient } from '../../api/queryClient'
-import { whichJira } from '../account/tokens'
 import { useWorkspace } from '../workspace/store'
 import { askAssistant, keep, resetAssistant, useAssistant } from './assistant'
 import { countsOf, linkedWith, questionAfter, questionFor, questionWith } from './ticket'
@@ -18,7 +17,7 @@ it('proposes a question for a ticket', () => {
   expect(questionFor([])).toBe('')
 })
 
-const made = (key: string, ...others: string[]) => ({ key, title: `Title of ${key}`, url: '', status: '', stage: '' as const, text: '', comments: 0, changes: 0, others: others.map((x) => ({ key: x, title: '', status: '' })) })
+const made = (key: string, ...others: string[]) => ({ key, title: `Title of ${key}`, url: `/${key}`, status: '', stage: '' as const, text: '', comments: 0, changes: 0, others: others.map((x) => ({ key: x, url: `/${x}`, title: '', status: '' })) })
 
 it('changes only a question that nobody has written', () => {
   const [a, b] = [made('ABC-1'), made('ABC-2')]
@@ -51,7 +50,7 @@ it('keeps what somebody has written around the issues', () => {
 
 it('offers the linked tickets that are not chosen yet', () => {
   expect(linkedWith([made('A-1', 'A-2', 'A-3'), made('A-2', 'A-1', 'A-3')]).map((x) => x.key)).toEqual(['A-3'])
-  const linked = { key: 'A-3', title: 'Linked', status: 'Open' }
+  const linked = { key: 'A-3', url: '/A-3', title: 'Linked', status: 'Open' }
   expect(linkedWith([{ ...made('A-1'), others: [linked] }, made('A-2', 'A-3')])).toEqual([linked])
 })
 
@@ -75,12 +74,4 @@ it('keeps the tickets of a question in the list', () => {
   keep('m', { id: 'a', tickets } as never)
   expect(queryClient.getQueriesData<{ tickets?: unknown }[]>({}).map(([, x]) => x).find(Array.isArray)).toMatchObject([{ id: 'a', tickets }])
   queryClient.clear()
-})
-
-it('says in the account whether there is a token', () => {
-  const own = { ending: '4711', email: '', outdated: false, until: '' }
-  expect(whichJira({ allowed: true, own })).toBe('Your token …4711')
-  expect(whichJira({ allowed: true, own: { ...own, outdated: true } })).toBe('Enter your token again')
-  expect(whichJira({ allowed: true, own: null })).toBe('No token yet')
-  expect(whichJira({ allowed: false, own: null })).toBe('Not possible without HTTPS')
 })

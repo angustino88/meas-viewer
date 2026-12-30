@@ -23,10 +23,10 @@ from app.api.schemas import (
 )
 from app.domain.models import Analysis, Measurement, User
 from app.services import (
+    access_tokens,
     agent,
     agent_runs,
     jira,
-    jira_tokens,
     kept_analyses,
     open_questions,
     roles,
@@ -97,9 +97,9 @@ def ask(measurement_id: str, body: AnalysisIn, s: Db, user: CurrentUser) -> Anal
     tickets = []
     if body.tickets:
         agent.may_have_ticket(m)
-        login = jira_tokens.find(s, user.cookie)
+        logins = access_tokens.for_jira(s, user)
         s.commit()  # gives the connection to the database back while Jira is asked
-        tickets = jira.read(login, body.tickets)
+        tickets = jira.read(logins, body.tickets)
     a = agent.start(
         s, user, m, body.question, body.where, body.tags, body.signals, body.start_ns, body.end_ns,
         [x for x in (body.code, *body.more_code) if x],

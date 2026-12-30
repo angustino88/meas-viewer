@@ -129,12 +129,28 @@ class Settings(BaseSettings):
 
     # The Jira of the company, from which the assistant can read a ticket: Jira Cloud, such as
     # "https://example.atlassian.net", or Jira Data Center, such as "https://jira.example.com". Each
-    # person enters an own token. Empty: there are no tickets.
+    # person enters an own token. Several with spaces between them. Empty: there are no tickets.
     jira_url: str = ""
+
+    # A secret of at least 32 characters. With it, people can keep their tokens for Jira Cloud,
+    # GitHub and Bitbucket for all of their browsers. It encrypts them, and is never in the
+    # database. With another one, they have to enter the tokens again. Empty: until the sign-out.
+    token_key: SecretStr = SecretStr("")
 
     @property
     def authors(self) -> list[str]:
         return [name.strip() for name in self.tool_author.split(";") if name.strip()]
+
+    @property
+    def jira_urls(self) -> list[str]:
+        return [x.rstrip("/") for x in self.jira_url.replace(",", " ").split()]
+
+    def check_tokens(self) -> None:
+        if 0 < len(self.token_key.get_secret_value()) < 32:
+            raise RuntimeError(
+                "TOKEN_KEY needs at least 32 characters. Make one with: openssl rand -base64 32. "
+                "See “Tokens of people” in README.md."
+            )
 
     def check_ai(self) -> None:
         if not (self.ai_base_url or self.ai_model):
@@ -147,15 +163,14 @@ class Settings(BaseSettings):
             )
 
     def check_jira(self) -> None:
-        if not self.jira_url:
-            return
-        address = urlsplit(self.jira_url)
-        plain = not (address.query or address.fragment or address.username)
-        if address.scheme not in ("http", "https") or not address.hostname or not plain:
-            raise RuntimeError(
-                "Set JIRA_URL to the address of your Jira, such as https://example.atlassian.net, "
-                "or leave it empty. See “Jira tickets” in README.md."
-            )
+        for address in map(urlsplit, self.jira_urls):
+            plain = not (address.query or address.fragment or address.username)
+            if address.scheme not in ("http", "https") or not address.hostname or not plain:
+                raise RuntimeError(
+                    "Set JIRA_URL to the address of your Jira, such as "
+                    "https://example.atlassian.net, or leave it empty. Write spaces between "
+                    "several. See “Jira tickets” in README.md."
+                )
 
     def check_mail(self) -> None:
         if not self.email_host:

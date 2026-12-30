@@ -24,7 +24,7 @@ interface AssistantState {
   shown: string | null // the analysis on the right side, null: a new question
   question: string // as typed
   skill: string | null // that the next question has to use. null: the assistant chooses
-  tickets: string[] // of Jira, for the next question: the keys of those that were read
+  tickets: string[] // of Jira, for the next question: the addresses of those that were read
   ticket: string // one more, as typed: its key or link
   issues: { found: TicketIssue[]; chosen: TicketIssue[] } | null // that the AI has found in these tickets. null: nobody has asked
   next: Record<string, string> // the next question of a conversation, as typed

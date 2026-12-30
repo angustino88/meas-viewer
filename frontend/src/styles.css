@@ -255,8 +255,24 @@ button.small, button .small, :is(.small, .hint, .signals-meter, .sources, .dtc-h
 .ai-token .more { display: grid; gap: 10px; margin: 0 16px 14px 44px; padding-top: 12px; border-top: 1px solid var(--line); }
 .ai-token .more label { display: grid; gap: 4px; font-weight: 500; }
 .ai-token .more input { width: 100%; height: 32px; }
-.jira-token > label { display: grid; gap: 4px; font-weight: 500; }
-.jira-token > label input { width: 100%; height: 32px; }
+.my-tokens { display: grid; gap: 14px; }
+.my-tokens b { font-weight: 600; }
+.my-tokens > ul { display: grid; margin: 0; padding: 0; border-top: 1px solid var(--line); list-style: none; }
+.my-tokens > ul > li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.my-token { display: flex; align-items: center; gap: 8px; }
+.my-token > div { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.token-form { display: grid; gap: 12px; margin-top: 10px; padding: 14px; background: var(--plot); border: 1px solid var(--edge); border-radius: 6px; }
+.token-form p, .token-form .promise { overflow-wrap: anywhere; }
+.token-form fieldset { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
+.token-form legend { margin-bottom: 4px; padding: 0; font-weight: 500; }
+.token-form > label { display: grid; gap: 4px; font-weight: 500; }
+.token-form > label input { width: 100%; height: 32px; }
+.token-form label.check { display: flex; align-items: flex-start; gap: 8px; }
+.token-form label.check input { flex: none; margin: 3px 0 0; }
+.token-form .promise { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.token-form .promise h3 { font-size: 14px; font-weight: 600; }
+.token-form .promise ul { list-style: disc; display: grid; gap: 4px; margin: 0; padding-left: 18px; }
+.token-form footer { display: flex; justify-content: flex-end; gap: 8px; }
 .ai-token .promise { padding-top: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .ai-token .promise h3 { font-size: 14px; font-weight: 600; }
 .ai-token .promise ul { display: grid; gap: 6px; margin: 6px 0 0; padding-left: 18px; }

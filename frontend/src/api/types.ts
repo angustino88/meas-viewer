@@ -585,12 +585,18 @@ export interface MatchedSignal {
 /** From the AI, which also says how it knows it. */
 /** Whether there is an AI for this person, and with which token it is asked. */
 export interface AiState { available: boolean; source_code: 'off' | 'server' | 'all'; model: string; host: string; own_allowed: boolean; hours: number; day: { used: number; limit: number } | null; own: { ending: string; model: string; used: boolean; used_at: string | null; outdated: boolean; until: string } | null }
-/** The Jira of the company, and the token of this person for it. cloud: it also needs the e-mail address of the account */
-export interface JiraState { available: boolean; host: string; cloud: boolean; allowed: boolean; hours: number; own: { ending: string; email: string; outdated: boolean; until: string } | null }
+/** A server for which people can enter an own token. cloud: Jira Cloud, which also needs the e-mail address of the account.
+ *  can_keep: for all browsers of this person. works: it can be read, and its server is still in the settings */
+export interface TokenServer {
+  service: 'jira' | 'git'; address: string; host: string; cloud: boolean; allowed: boolean; can_keep: boolean
+  own: { ending: string; email: string; kept: boolean; created_at: string; used_at: string; until: string | null; works: boolean } | null
+}
+export interface AccessTokens { servers: TokenServer[]; hours: number; unused_days: number }
+export interface TokenInput { service: string; address: string; token: string; email: string; repository: string; keep: boolean; agreed: boolean }
 /** `stage`: what its status belongs to, whatever it is called there */
 export interface TicketRow { key: string; url: string; title: string; status: string; stage: 'new' | 'doing' | 'done' | '' }
 /** text: exactly what the AI gets, with so many comments and changes in it */
-export interface Ticket extends TicketRow { text: string; comments: number; changes: number; others: Pick<TicketRow, 'key' | 'title' | 'status'>[] }
+export interface Ticket extends TicketRow { text: string; comments: number; changes: number; others: Pick<TicketRow, 'key' | 'url' | 'title' | 'status'>[] }
 export interface AiSuggestion extends MatchedSignal { why: string }
 /** `listed` of all signals were shown to the AI. */
 export interface AiSignals { suggestions: AiSuggestion[][]; listed: number; of: number }

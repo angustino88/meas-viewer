@@ -14,6 +14,7 @@ import pytest
 from app.core.config import get_settings
 
 PORT = 8767
+SITE = "1324a887-45db-1bf4-1e99-ef0ff456d421"
 TOKEN = "made-up-token-of-jira-4711"
 _CUSTOM = "com.atlassian.jira.plugin.system.customfieldtypes:"
 
@@ -170,6 +171,7 @@ class Jira:
             {"BRAKE-98": (OTHER, [], OTHER_COMMENTS), "BRAKE-152": (MANY, [], MANY_COMMENTS)}
         )
         self.about = 200, ABOUT
+        self.scoped = False  # the token has scopes, so it only works at the other address
         self.status, self.said = 200, None
         self.asked, self.headers = [], []
 
@@ -178,10 +180,16 @@ class Jira:
         self.asked.append(address)
         if self.status != 200:
             return self.status, {"errorMessages": ["Secret of the ticket"]}
+        if path.endswith("/_edge/tenant_info"):
+            return 200, {"cloudId": SITE}
+        if self.scoped and f"/{SITE}/" not in path:
+            return 401, {}
         if self.said is not None:
             return 200, self.said
         if path.endswith("/myself"):
             return 200, ANN
+        if path.endswith("/project/search"):
+            return 200, {"values": [PROJECT]}
         if path.endswith("/project/BRAKE"):
             return self.about[0], {"key": "BRAKE", "description": self.about[1], "lead": ANN}
         found = re.fullmatch(r".*/rest/api/2/issue/([^/]+)(/comment|/changelog)?", path)

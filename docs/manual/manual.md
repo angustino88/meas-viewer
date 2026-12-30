@@ -126,10 +126,10 @@ Click your **name** next to the bell for your account:
 
 - You see your role, and how much of your storage is used.
 - Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
-- Next to **Jira**, you see whether you have entered a [token for Jira](#jira-token). This is only there when your administrator has connected a Jira.
+- Next to **My tokens**, you see how many tokens you have entered for [Jira, GitHub and Bitbucket](#my-tokens). This is only there when your administrator has allowed one of these servers.
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute, and at most one in an hour about the same thing. The subject of each e-mail starts with `[MEADAS]`.
 - **About Meadas** names everybody who made the tool, says which **Version** it is, and opens this manual. The version is the day and time when it was built. This is only there when your administrator has entered who made it.
-- **Sign out** ends your work on this PC. Your open files and displays are kept, but not your own token for the AI and not the one for Jira.
+- **Sign out** ends your work on this PC. Your open files and displays are kept, but not your own token for the AI. Of [your other tokens](#my-tokens), only those stay that you keep for all your browsers.
 
 ![Who made Meadas, and which version it is](about.png)
 
@@ -1703,8 +1703,8 @@ Is there a ticket for the problem? Then you do not have to write it again. The a
 You only see **Jira ticket** if your administrator has connected a Jira, and you are a [member](#membership).
 
 1. Open the recording that belongs to the ticket, and click **AI Assistant**.
-2. The first time after a sign-in, click **Enter your token for Jira, to ask about a ticket**, see [below](#jira-token).
-3. Write the key of the ticket into **Jira ticket**, such as `BRAKE-147`, or paste its link.
+2. If you have no token yet, click **Enter your token for Jira, to ask about a ticket**, see [below](#my-tokens).
+3. Write the key of the ticket into **Jira ticket**, such as `BRAKE-147`, or paste its link. If you have tokens for more than one Jira, always paste the link.
 4. Click **Read the ticket**. You see its number, its title, its status in Jira, and how many comments and changes the AI gets. If you have not written a question yet, Meadas proposes one. You can change it.
 5. Click **What the AI gets** to read the text of the ticket, as it goes to the AI.
 6. Click **Ask the assistant**.
@@ -1784,23 +1784,56 @@ A ticket is often long and full of things that do not help. So Meadas makes the 
 
 When something important is missing, write it into your question.
 
-## Your token for Jira {#jira-token}
+## My tokens for Jira, GitHub and Bitbucket {#my-tokens}
 
-With your token, the assistant can read the tickets that you can read in Jira yourself, and no others.
+With your own token, Meadas reads tickets and source code that you can read there yourself, and nothing else. It never changes anything there. You enter a token once for each server, and Meadas takes the right one for each link.
 
-1. Click your **name** at the top right. Next to **Jira**, click **Enter** or **Change**.
-2. Make a token in Jira. The window says how, and the table below too.
-3. Paste it into **Token**. For Jira Cloud, also check **E-mail address in Jira**.
-4. Click **Save**. Meadas tries the token. When Jira does not take it, you see why, and nothing is kept.
+1. Click your **name** at the top right. Next to **My tokens**, click **Enter** or **Change**.
+2. Find the server in the list, and click **Enter**.
+3. Choose how long Meadas keeps the token, see below.
+4. Make a token on the other server. The window says how, and the table below too. Paste it into **Token**.
+5. For Jira Cloud, also check **E-mail address in Jira**. For GitHub and Bitbucket, enter **A repository that it can read**.
+6. Click **Save**. Meadas tries the token. When something is wrong with it, you see why, and nothing is kept.
 
-![Your token for Jira](jira-token.png)
+![My tokens](my-tokens.png)
 
-| Your Jira | Where you make the token |
+**How long Meadas keeps it:**
+
+| You choose | What it means |
 |---|---|
-| **Jira Cloud**: the address ends with `atlassian.net` | In your Atlassian account, under **API tokens**, click **Create API token**. Do not take the one with scopes. |
+| **For all my browsers, until I delete it** | You enter it only once, also for another PC and after the next sign-in. You have to agree to it, and the token must only be able to read. |
+| **Only in this browser, until I sign out** | You enter it again after each sign-in, after 12 hours at most, and in each browser. |
+
+You only have this choice when your administrator has switched it on. Without it, tokens are kept until you sign out.
+
+**What you agree to:** this server keeps your token after you have signed out. Tick **This token can only read** and **I agree that this server keeps my token**. You can take this back at any time: click **Delete**. When you think that somebody else has the token, also revoke it on the other server.
+
+## Make a token that can only read {#read-only-token}
+
+| Server | Where you make the token |
+|---|---|
+| **GitHub** | In your settings, make a **fine-grained personal access token**. Choose your repositories, and only the permission **Contents: Read-only**. Meadas does not save a classic token. |
+| **Bitbucket** | In your Atlassian account, under **API tokens**, click **Create API token with scopes**. Choose Bitbucket, and only the scope `read:repository:bitbucket`. |
+| **Bitbucket Data Center**: a server of your company | Make an **HTTP access token** with **Repository read**. |
+| **Jira Cloud**: the address ends with `atlassian.net` | In your Atlassian account, under **API tokens**, click **Create API token with scopes**. Choose Jira, and only the scope `read:jira-work`. |
 | **Jira Data Center**: a server of your company | In Jira, click your picture, then **Profile**, **Personal Access Tokens** and **Create token**. |
 
-Meadas keeps the token until you click **Sign out**, at most 12 hours, and encrypts it like [your own token for the AI](#ai-token-safe). It only goes to your Jira, never to the AI. **Delete my token** removes it at once.
+- **GitHub and Bitbucket:** Meadas refuses a token that can also write into the repository that you have entered. It cannot check your other repositories, so choose only the right to read.
+- **Jira Cloud:** Meadas only keeps a token with scopes for all your browsers. It cannot see which scopes you have chosen, so check them yourself. Until you sign out, a token without scopes works too.
+- **Jira Data Center** has no tokens that can only read. So Meadas keeps such a token only until you sign out.
+
+::: tip
+Give each token an end date. Take a token only for Meadas, so that you can revoke it without a problem for other tools.
+:::
+
+## How your tokens are protected {#my-tokens-safe}
+
+- **Encrypted:** the server keeps no token as plain text. The key is not in the database, so a backup of the database opens no token.
+- **Nobody can read it in Meadas,** also no administrator and not you. You only see its last 4 characters. But somebody who controls the whole server could get it.
+- **Only for you:** Meadas uses it when you read a ticket or import source code. It goes only to its own server, never to the AI. For a Jira token with scopes, this is the address `api.atlassian.com` of Atlassian.
+- **It does not stay forever:** Meadas deletes a token that you have not used for 90 days, and all your tokens when your account is switched off.
+
+**Enter it again** next to a server means that Meadas cannot open the token any more, for example because your administrator has changed the key, or there is a new text that you have to agree to. **Not used any more** means that your administrator has removed the server. Then click **Delete**.
 
 ## See how far it is {#assistant-progress}
 
@@ -1986,7 +2019,7 @@ Files that are no source code stay on your computer, and so do files whose names
 
 1. Click **Source code**, and then **Import from GitHub or Bitbucket**.
 2. Copy the address of the repository from your browser into **Address of the repository**. The address to clone it works too. The link of a folder works too: this folder is then already ticked.
-3. For another version, enter **Branch, tag or commit**. For a private repository, enter a **Token**.
+3. For another version, enter **Branch, tag or commit**. For a private repository, enter a **Token**, or save it once under [My tokens](#my-tokens) and leave the field empty.
 4. Click **Show the folders**.
 5. Click a folder to open it, and tick the folders or files of your control unit. For a file, a click on its name is enough. A tick also takes everything inside, and you can take single folders and files out again. Tick folders with shared headers too. **Find a file or folder** searches in a large repository.
 6. Leave out what you do not need, for example tests: point at a folder or file and click **Exclude**. See below for rules.
@@ -1996,7 +2029,7 @@ Files that are no source code stay on your computer, and so do files whose names
 
 ![Repositories that were used before](code-history.png)
 
-Only you see this list, and it is the same on every PC. Tokens are never in it, so enter a token each time.
+Only you see this list, and it is the same on every PC. Tokens are never in it. To enter a token only once, save it under [My tokens](#my-tokens).
 
 ![Choosing the files of a repository](code-repository.png)
 
@@ -2030,7 +2063,7 @@ As **Version**, Meadas suggests the tag, or else the day and the number of the c
 One token is often enough: Meadas also tries it for the other submodules on the same server. You can also import without the submodule. Its files are then missing in this version.
 
 ::: tip
-**How to get a token:** in GitHub, create a **fine-grained personal access token** in your settings, for this repository and its submodules only, with **Contents: Read-only**. In Bitbucket, create an **API token** with the scope `read:repository:bitbucket`, or an access token of the repository if it has no private submodules. App passwords do not work. In a Bitbucket on a server of your company, create an **HTTP access token** with **Repository read**. Meadas uses the token for this import only, and does not keep it.
+**How to get a token:** in GitHub, create a **fine-grained personal access token** in your settings, for this repository and its submodules only, with **Contents: Read-only**. In Bitbucket, create an **API token** with the scope `read:repository:bitbucket`, or an access token of the repository if it has no private submodules. App passwords do not work. In a Bitbucket on a server of your company, create an **HTTP access token** with **Repository read**. Meadas uses the token for this import only, and does not keep it. If you want it to, see [My tokens](#my-tokens).
 :::
 
 **A Bitbucket on a server of your company** (Bitbucket Data Center) works in the same way. Its addresses look like `https://bitbucket.example.com/scm/project/name.git`. An administrator has to allow this server once.

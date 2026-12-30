@@ -1022,7 +1022,8 @@ export const SCENES = {
   },
   'assistant-tickets': async (t) => {
     await withTicket(t, 900, 440)
-    await t.page.getByLabel('Add a linked ticket').selectOption('BRAKE-98')
+    const linked = t.page.getByLabel('Add a linked ticket')
+    await linked.selectOption(await linked.locator('option', { hasText: 'BRAKE-98' }).getAttribute('value'))
     await t.button('What the AI gets of BRAKE-98').waitFor()
     return t.around('.bottom', 0)
   },
@@ -1053,14 +1054,19 @@ export const SCENES = {
     await t.button('What the AI gets').click()
     return t.around('.ticket-dialog[open]', 0)
   },
-  'jira-token': async ({ page, size, around }) => {
-    await size(1240, 700)
-    await page.route('**/api/v1/jira', (route) => route.fulfill({ json: { available: true, host: 'example.atlassian.net', cloud: true, allowed: true, hours: 12, own: null } }))
+  'my-tokens': async ({ page, size, around }) => {
+    await size(1240, 1000)
+    const server = (service, address, own = null, more = {}) => ({ service, address, host: address.replace('https://', ''), cloud: service === 'jira', allowed: true, can_keep: true, own, ...more })
+    const own = { ending: '4711', email: '', kept: true, created_at: new Date().toISOString(), used_at: new Date(Date.now() - 7_200_000).toISOString(), until: null, works: true }
+    await page.route('**/api/v1/tokens', (route) => route.fulfill({ json: { hours: 12, unused_days: 90, servers: [server('jira', 'https://example.atlassian.net'), server('git', 'github.com', own), server('git', 'bitbucket.org')] } }))
     await page.goto(`${WEB}/#/`)
     await page.locator('.account-button').click()
-    await page.getByRole('button', { name: 'Change the Jira token' }).click()
+    await page.getByRole('button', { name: 'Show my tokens' }).click()
+    await page.getByRole('button', { name: 'Enter the token for example.atlassian.net' }).click()
+    await page.getByLabel('E-mail address in Jira').fill('ann@example.com')
     await page.getByLabel('Token', { exact: true }).fill('made-up-token-for-the-picture')
-    return around('.jira-token-dialog', 0)
+    await page.getByLabel('This token can only read').check()
+    return around('.my-tokens-dialog', 0)
   },
   knowledge: async ({ files, page, around, button, size }) => {
     await size(1240, 800)

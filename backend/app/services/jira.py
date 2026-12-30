@@ -28,9 +28,9 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from app.core.config import get_settings
 from app.core.tls import tls_context
-from app.services import jira_tokens
+from app.services import access_tokens
+from app.services.access_tokens import Login
 from app.services.errors import ServiceError
-from app.services.jira_tokens import Login
 from app.services.ticket_people import People
 from app.services.ticket_text import same_words, short, without_repeats
 
@@ -81,7 +81,7 @@ class Ticket:
     text: str  # exactly what the AI gets
     comments: int  # that are in it
     changes: int
-    others: list[dict]  # tickets that are linked or named in it: key, title and status
+    others: list[dict]  # tickets that are linked or named in it: key, url, title and status
 
     @property
     def about(self) -> dict[str, str]:
@@ -92,25 +92,44 @@ class Ticket:
 # ---------------------------------------------------------------- which ticket
 
 
-def key_of(text: str) -> str:
-    """From ABC-123, or from a link to it. Only the key of a link is used, never its address."""
+def key_of(text: str) -> tuple[str, str]:
+    """From ABC-123, or from a link to it. First the address of its Jira in the settings, empty for
+    a key alone. Of a link, nothing else is used, so no request goes to another address."""
     text = unicodedata.normalize("NFKC", text).strip()  # ＡＢＣ－１, from a Japanese keyboard
     if _KEY.fullmatch(text):
-        return text.upper()
+        return "", text.upper()
     try:
         link = urlsplit(text if "://" in text else f"https://{text}")
         there = link.hostname, link.port
     except ValueError:
         there = None, None
-    here = urlsplit(jira_tokens.address())
-    if there[0] and "." in there[0] and there != (here.hostname, here.port):
-        raise ServiceError(400, f"This server only reads tickets of {jira_tokens.host()}.")
-    if there[0] == here.hostname:
+    all_ = access_tokens.servers("jira")
+    same = [x for x in all_ if there == ((y := urlsplit(x.address)).hostname, y.port)]
+    if there[0] and "." in there[0] and not same:
+        hosts = " and ".join(x.host for x in all_)
+        raise ServiceError(400, f"This server only reads tickets of {hosts}.")
+    if same:
+        # Two can be on one server, each with its own path.
+        path = f"{link.path}/"
+        fits = [x for x in same if path.startswith(f"{urlsplit(x.address).path}/")] or same
+        here = max(fits, key=lambda x: len(x.address)).address
         chosen = parse_qs(link.query).get("selectedIssue", [""])[0]  # on a board
         for x in (chosen, *reversed(link.path.split("/"))):
             if _KEY.fullmatch(x):
-                return x.upper()
+                return here, x.upper()
     raise ServiceError(400, "Enter the key of a ticket, such as ABC-123, or its link.")
+
+
+def _login_for(logins: list[Login], address: str) -> Login:
+    """`address`: of the Jira in the link, or empty"""
+    all_ = access_tokens.servers("jira")
+    if not address and len(all_) > 1 and len(logins) != 1:
+        raise ServiceError(400, "This server reads tickets of several Jira. Enter the link of the "
+                                "ticket.")  # fmt: skip
+    if found := next((x for x in logins if address in ("", x.server.address)), None):
+        return found
+    host = next(x.host for x in all_ if x.address == address)
+    raise ServiceError(409, f"Enter your token for {host} first.")
 
 
 # ---------------------------------------------------------------- requests
@@ -133,11 +152,20 @@ _REASONS = {
 }
 
 
+class _Refused(ServiceError):
+    """Jira does not take the token for this."""
+
+
 def _get(login: Login, path: str, **query: str | int) -> Any:
-    request = urllib.request.Request(
-        f"{jira_tokens.address()}/rest/api/2/{path}{'?' * bool(query)}{urlencode(query)}",
-        headers={"Accept": "application/json", "Authorization": login.header},
+    return _load(
+        urllib.request.Request(
+            f"{login.base}/rest/api/2/{path}{'?' * bool(query)}{urlencode(query)}",
+            headers={"Accept": "application/json", "Authorization": login.header},
+        )
     )
+
+
+def _load(request: urllib.request.Request) -> Any:
     # HTTPS_PROXY and NO_PROXY count here, as for the login.
     opener = urllib.request.build_opener(
         _NoRedirect, urllib.request.HTTPSHandler(context=tls_context())
@@ -149,7 +177,9 @@ def _get(login: Login, path: str, **query: str | int) -> Any:
         # Never what Jira has written: it can have parts of a ticket in it.
         log.info("Jira answered %s", e.code)
         if 300 <= e.code < 400:  # to the page where people sign in
-            raise ServiceError(502, _REFUSED) from e
+            raise _Refused(502, _REFUSED) from e
+        if e.code in (401, 403):
+            raise _Refused(502, _REASONS[e.code]) from e
         raise ServiceError(502, _REASONS.get(e.code, f"Jira reported an error ({e.code}).")) from e
     except TimeoutError as e:
         raise ServiceError(504, "Jira took too long to answer.") from e
@@ -188,18 +218,44 @@ def _place():
         _free.release()
 
 
-def check(login: Login) -> None:
-    """Whether Jira takes this token"""
+def check(login: Login, only_reads: bool = False) -> Login:
+    """Whether Jira takes this token, and how it has to be sent. Jira Cloud has two kinds: without
+    scopes, it can do all that its owner can do. With scopes, it only works at another address.
+    What its scopes are cannot be asked, only whether it can read tickets. `only_reads`: one
+    without scopes is refused."""
     with _place():
-        who = _get(login, "myself")
-    if not isinstance(who, dict) or not (who.get("accountId") or who.get("name")):
-        raise ServiceError(502, _REFUSED)
+        try:
+            who = _get(login, "myself")
+            if not isinstance(who, dict) or not (who.get("accountId") or who.get("name")):
+                raise _Refused(502, _REFUSED)
+        except _Refused:
+            if not login.server.in_cloud:
+                raise
+            login = access_tokens.with_site(login, _site(login))
+            found = _get(login, "project/search", maxResults=1)
+            if not isinstance(found, dict) or not isinstance(found.get("values"), list):
+                raise
+            return login
+    if only_reads:
+        raise ServiceError(400, "This token can also change tickets. Make an API token with "
+                                "scopes, and only choose read:jira-work.")  # fmt: skip
+    return login
+
+
+def _site(login: Login) -> str:
+    """The ID of a Jira in the cloud, which everybody can ask without a token"""
+    found = _load(urllib.request.Request(f"{login.server.address}/_edge/tenant_info"))
+    site = str(found.get("cloudId") if isinstance(found, dict) else "")
+    if not re.fullmatch(r"[0-9a-fA-F-]{8,64}", site):
+        raise _Refused(502, _REFUSED)
+    return site
 
 
 @dataclass
 class _Found:
     """What Jira has answered about a ticket. Of long lists, not everything is in it."""
 
+    login: Login
     issue: dict
     comments: list[dict]
     of_comments: int
@@ -217,7 +273,7 @@ class _Found:
 
 
 def _find(login: Login, key: str) -> _Found:
-    cloud = jira_tokens.in_cloud()
+    cloud = login.server.in_cloud
     issue = _get(
         login, f"issue/{key}", fields="*all,-comment,-worklog",
         # In the cloud, this would only have the newest changes.
@@ -231,7 +287,7 @@ def _find(login: Login, key: str) -> _Found:
         history = log_.get("histories") or []
         of_history = max(int(log_.get("total") or 0), len(history))
     return _Found(
-        issue, comments, of_comments, history, of_history, _about_project(login, issue)
+        login, issue, comments, of_comments, history, of_history, _about_project(login, issue)
     )  # fmt: skip
 
 
@@ -247,25 +303,30 @@ def _about_project(login: Login, issue: dict) -> str:
         return ""
 
 
-def read(login: Login, texts: list[str]) -> list[Ticket]:
+def read(logins: list[Login], texts: list[str]) -> list[Ticket]:
     """What the AI gets of these tickets, when a question has exactly these."""
-    keys = list(dict.fromkeys(map(key_of, texts)))
-    if len(keys) > MOST:
+    asked = [(_login_for(logins, address), key) for address, key in map(key_of, texts)]
+    asked = list(dict.fromkeys(asked))
+    if len(asked) > MOST:
         raise ServiceError(400, f"A question can have {MOST} tickets.")
 
-    def find(key: str) -> _Found:
+    def find(one: tuple[Login, str]) -> _Found:
+        login, key = one
         try:
             return _find(login, key)
         except ServiceError as e:
-            if len(keys) == 1:
+            if len(asked) == 1:
                 raise
             raise ServiceError(e.status, f"{key}: {e}") from e
 
     with _place(), ThreadPoolExecutor(MOST) as pool:
-        found = list(pool.map(find, keys))
+        found = list(pool.map(find, asked))
     try:
         # A ticket that was moved is found with its old key too.
-        found = list({x.issue["key"]: x for x in found}.values())
+        found = list({(x.login, x.issue["key"]): x for x in found}.values())
+        if len({x.issue["key"] for x in found}) < len(found):
+            raise ServiceError(400, "Two Jira have a ticket with this key. Ask about them in two "
+                                    "questions, so that nobody mixes them up.")  # fmt: skip
         told = set()
         for x in found:  # of a project, it is enough to say it once
             x.project = "" if x.project in told else x.project
@@ -365,13 +426,14 @@ def _written(found: _Found, room: int, names: Collection[str]) -> Ticket:
         parts.append("\n".join([f"Comments, the oldest first{first}:", *said]))
     else:
         parts.append("Nobody has written a comment that can be told here.")
-    text = short("\n\n".join(parts), room)
+    text, here = short("\n\n".join(parts), room), f"{found.login.server.address}/browse"
     others = [{k: x[k] for k in ("key", "title", "status")} for x in others if x["key"]]
+    others += _named(text, {key, *(x["key"] for x in others)})
     return Ticket(
-        key=key, url=f"{jira_tokens.address()}/browse/{key}", title=title, status=status,
+        key=key, url=f"{here}/{key}", title=title, status=status,
         stage=_STAGES.get(_stage_of(f), ""),
         text=text, comments=len(said), changes=len(told),
-        others=[*others, *_named(text, {key, *(x["key"] for x in others)})],
+        others=[x | {"url": f"{here}/{x['key']}"} for x in others],
     )  # fmt: skip
 
 

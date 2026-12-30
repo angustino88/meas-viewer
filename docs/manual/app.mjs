@@ -14,6 +14,7 @@ export const ROOT = join(import.meta.dirname, '..', '..')
 export const WEB = 'http://localhost:5173'
 export const API = `${WEB}/api/v1`
 const PORTS = { api: 8000, web: 5173, login: 8765, ai: 8766, jira: 8767, mail: 8025 }
+export const JIRA = `http://localhost:${PORTS.jira}`
 
 /** The Python that has the packages of the backend. */
 function python() {
@@ -66,7 +67,8 @@ export async function start(folder) {
     AI_API_KEY: '',
     AI_DAY_TOKENS: '1000000',
     AI_SOURCE_CODE: 'server',
-    JIRA_URL: `http://localhost:${PORTS.jira}`,
+    JIRA_URL: JIRA,
+    TOKEN_KEY: 'a-made-up-key-only-for-the-pictures-of-the-manual',
     EMAIL_HOST: 'localhost',
     EMAIL_PORT: String(PORTS.mail),
     EMAIL_USE_TLS: 'false',

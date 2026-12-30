@@ -5,6 +5,8 @@ import type { CodeModule, CodeRepository } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { HistoryField } from '../../shared/HistoryField'
 import { Icon, Notice, Spinner } from '../../shared/ui'
+import { openTokens, useTokens } from '../account/MyTokens'
+import { savedFor } from '../account/tokens'
 import { chooseCode, count, importRepository, useImporting } from './code'
 import { FileTree } from './FileTree'
 import { filesIn, nameOfPath, type Paths, serviceOf, services, topOf, treeOf, useHosts } from './folders'
@@ -30,6 +32,7 @@ export function Repository({ space, done }: { space: string; done: () => void })
       setUsed(remember(useUsed.getState().all, { ...from, address, name: x.ref }))
     },
   })
+  const saved = savedFor(useTokens()?.servers ?? [], from.address)
   const used = useUsed((s) => s.all)
   const addresses = useMemo(() => addressesIn(used).map((x) => ({ value: x.address, more: x.name })), [used])
   const names = useMemo(() => namesIn(used, from.address).map((value) => ({ value })), [used, from.address])
@@ -43,8 +46,8 @@ export function Repository({ space, done }: { space: string; done: () => void })
         <p className="muted small">It can also be the link of a folder or a branch, as the browser shows it.</p>
       </HistoryField>
       <HistoryField label="Branch, tag or commit" maxLength={300} value={from.ref} placeholder="The usual branch" set={(ref) => set({ ref })} before={names} />
-      <label>Token, for a private repository<input type="password" autoComplete="off" maxLength={4000} value={from.token} onChange={(e) => set({ token: e.target.value })} /></label>
-      <p className="muted small">The token only needs the right to read the contents of the repository. Meadas uses it for this import, and does not keep it.</p>
+      <label>Token, for a private repository<input type="password" autoComplete="off" maxLength={4000} value={from.token} placeholder={saved ? `Empty: your saved token${saved.own!.ending && ` …${saved.own!.ending}`}` : ''} onChange={(e) => set({ token: e.target.value })} /></label>
+      <p className="muted small">{saved ? 'You do not have to enter one, because Meadas uses your saved token.' : 'It only needs the right to read the contents of the repository. Meadas uses it for this import, and does not keep it.'} <button type="button" className="link small" onClick={() => openTokens()}>{saved ? 'My tokens' : 'Enter it only once'}</button></p>
       {read.error && <Notice tone="error">{read.error.message}</Notice>}
       {read.isPending && <Spinner label={`Reading the folders from ${from.address ? serviceOf(from.address) : services(hosts)}`} />}
       <footer><button type="submit" className="primary" disabled={read.isPending || !from.address.trim()}>Show the folders</button></footer>

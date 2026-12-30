@@ -13,19 +13,33 @@ from test_workspaces import person
 
 from app.core.config import Settings, get_settings
 from app.core.db import session_scope
-from app.domain.models import Base, JiraToken
-from app.services import agent, evidence, jira_tokens, kept_analyses
+from app.domain.models import AccessToken, Base
+from app.services import access_tokens, agent, evidence, kept_analyses
 from app.services.jira import key_of
 from app.services.ticket_people import People
 from app.services.ticket_text import plain
 
-URL = f"{API}/jira"
+URL, TOKENS = f"{API}/jira", f"{API}/tokens"
 
 
 def enter(b, status=200, **body):
-    r = b.put(f"{URL}/token", json={"token": TOKEN, **body})
+    address = get_settings().jira_url.rstrip("/")
+    body = {"service": "jira", "address": address, "token": TOKEN, **body}
+    r = b.put(TOKENS, json=body)
     assert r.status_code == status, r.text
     return r.json()
+
+
+def forget(b):
+    address = get_settings().jira_url.rstrip("/")
+    r = b.delete(TOKENS, params={"service": "jira", "address": address})
+    assert r.status_code == 204
+
+
+def own(b):
+    """The tokens for Jira, by the address"""
+    found = b.get(TOKENS).json()["servers"]
+    return {x["address"]: x["own"] for x in found if x["service"] == "jira"}
 
 
 def tickets(b, *texts, status=200):
@@ -41,14 +55,15 @@ def ticket(b, text="BRAKE-147", status=200):
 
 @pytest.fixture
 def cloud(monkeypatch):
-    monkeypatch.setattr(jira_tokens, "in_cloud", lambda: True)
+    in_cloud = property(lambda x: x.service == "jira")
+    monkeypatch.setattr(access_tokens.Server, "in_cloud", in_cloud)
 
 
 @pytest.fixture
 def signed_in(client, endpoint, jira):
     enter(client)
     yield client
-    client.delete(f"{URL}/token")
+    forget(client)
 
 
 # ---------------------------------------------------------------- the settings and the token
@@ -60,7 +75,9 @@ def signed_in(client, endpoint, jira):
         ("", True), ("https://example.atlassian.net", True),
         ("https://jira.example.com/jira", True),
         ("jira.example.com", False), ("ftp://jira.example.com", False),
-        ("https://ann@jira.example.com", False), ("https://jira.example.com/?a=b", False),
+        ("https://a.example.com, https://b.example.com", True),
+        ("https://a.example.com b.example.com", False), ("https://ann@jira.example.com", False),
+        ("https://jira.example.com/?a=b", False),
     ],
 )  # fmt: skip
 def test_settings(address, good):
@@ -73,17 +90,23 @@ def test_settings(address, good):
 
 
 def test_without_jira_or_an_ai_there_are_no_tickets(client, blf, endpoint, monkeypatch):
-    assert client.get(URL).json()["available"] is False
+    def allowed():
+        assert client.get(URL).json()["available"] is True
+        found = client.get(TOKENS).json()["servers"]
+        return [x["allowed"] for x in found if x["service"] == "jira"]
+
+    assert client.get(URL).json()["available"] is False and own(client) == {}
     ticket(client, status=404)
     enter(client, 404)
     ask(client, blf["id"], 404, tickets=["BRAKE-147"])
     monkeypatch.setattr(get_settings(), "jira_url", "http://jira.example.com")
-    assert client.get(URL).json()["allowed"] is False
+    assert allowed() == [False]
     enter(client, 403)
+    ticket(client, status=403)
     monkeypatch.setattr(get_settings(), "jira_url", "https://jira.example.com")
-    assert client.get(URL).json()["allowed"] is True
+    assert allowed() == [True]
     monkeypatch.setattr(get_settings(), "ai_base_url", "")
-    assert client.get(URL).json()["available"] is False
+    assert client.get(URL).json()["available"] is False and own(client) == {}
 
 
 def test_the_token_is_tried_and_encrypted(client, endpoint, jira, caplog):
@@ -91,10 +114,12 @@ def test_the_token_is_tried_and_encrypted(client, endpoint, jira, caplog):
     ticket(client, status=409)
     jira.status = 401
     assert "refused your token" in enter(client, 502)["detail"]
-    assert client.get(URL).json()["own"] is None, "one that does not work is not kept"
+    assert list(own(client).values()) == [None], "one that does not work is not kept"
     jira.status = 200
-    own = enter(client, token=f" Bearer {TOKEN}\n")["own"]
-    assert (own["ending"], own["email"], own["outdated"]) == ("4711", "", False)
+    enter(client, token=f" Bearer {TOKEN}\n")
+    (x,) = own(client).values()
+    assert (x["ending"], x["email"], x["kept"], x["works"]) == ("4711", "", False, True)
+    assert x["until"]
     assert jira.headers[-1]["Authorization"] == f"Bearer {TOKEN}"
     assert jira.asked[-1] == "/jira/rest/api/2/myself"
     with session_scope() as s:
@@ -102,8 +127,8 @@ def test_the_token_is_tried_and_encrypted(client, endpoint, jira, caplog):
                 for r in s.execute(select(t))]  # fmt: skip
     assert not any(TOKEN in x for x in rows) and TOKEN not in caplog.text
 
-    client.delete(f"{URL}/token")
-    assert client.get(URL).json()["own"] is None
+    forget(client)
+    assert list(own(client).values()) == [None]
     enter(client, 400, token=" ")
 
 
@@ -112,24 +137,27 @@ def test_the_token_is_only_for_its_owner_and_address(root, endpoint, jira, monke
     enter(ann)
     ticket(ann)
     ticket(bob, status=409)
-    asked = len(jira.asked)
+    asked, old = len(jira.asked), get_settings().jira_url.rstrip("/")
     monkeypatch.setattr(get_settings(), "jira_url", "https://other.example.com")
-    assert ann.get(URL).json()["own"]["outdated"]
-    assert "another address" in ticket(ann, status=409)["detail"]
+    there = own(ann)
+    assert there["https://other.example.com"] is None
+    assert there[old]["works"] is False, "it is still shown, to delete it"
+    ticket(ann, status=409)
     assert len(jira.asked) == asked
     ann.post(f"{API}/auth/logout")
     with session_scope() as s:
-        assert s.scalars(select(JiraToken)).all() == []
+        assert s.scalars(select(AccessToken)).all() == []
 
 
 def test_the_cloud_needs_the_email(client, endpoint, jira, cloud):
     assert "e-mail" in enter(client, 400)["detail"]
-    assert enter(client, email="ann@example.com")["own"]["email"] == "ann@example.com"
+    enter(client, email="ann@example.com")
+    assert next(iter(own(client).values()))["email"] == "ann@example.com"
     assert jira.headers[-1]["Authorization"].startswith("Basic ")
     t = ticket(client)
     assert t["changes"] == 2 and "Status: Open" not in t["text"]
     assert any("/changelog?" in x for x in jira.asked)
-    client.delete(f"{URL}/token")
+    forget(client)
 
 
 # ---------------------------------------------------------------- which ticket
@@ -146,7 +174,8 @@ def test_the_cloud_needs_the_email(client, endpoint, jira, cloud):
 )  # fmt: skip
 def test_keys_and_links(text, monkeypatch):
     monkeypatch.setattr(get_settings(), "jira_url", "https://jira.example.com/jira")
-    assert key_of(text) == "BRAKE-147"
+    address = get_settings().jira_url if "example" in text else ""
+    assert key_of(text) == (address, "BRAKE-147")
 
 
 @pytest.mark.parametrize(
@@ -158,11 +187,36 @@ def test_keys_and_links(text, monkeypatch):
     ],
 )  # fmt: skip
 def test_what_is_no_ticket(client, signed_in, jira, text, monkeypatch):
-    monkeypatch.setattr(jira_tokens, "address", lambda: "https://jira.example.com")
-    monkeypatch.setattr(jira_tokens, "find", lambda *_: jira_tokens.Login("x"))
+    monkeypatch.setattr(get_settings(), "jira_url", "https://jira.example.com")
+    login = access_tokens.Login(access_tokens.servers("jira")[0], "x")
+    monkeypatch.setattr(access_tokens, "for_jira", lambda *_: [login])
     asked = len(jira.asked)
     ticket(client, text, 400)
     assert len(jira.asked) == asked
+
+
+def test_several_jira(client, endpoint, jira, monkeypatch):
+    first = get_settings().jira_url.rstrip("/")
+    port = first.rpartition(":")[2].partition("/")[0]
+    second = f"http://localhost:{port}/other"
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1,localhost")
+    monkeypatch.setattr(get_settings(), "jira_url", f"{first}/ {second}")
+    enter(client, address=second)
+    assert ticket(client)["url"] == f"{second}/browse/BRAKE-147", "the only one with a token"
+    assert "/other/rest/" in jira.asked[-1]
+    asked = len(jira.asked)
+    assert "Enter your token for 127.0.0.1" in ticket(
+        client, f"{first}/browse/BRAKE-147", 409)["detail"]  # fmt: skip
+    assert len(jira.asked) == asked
+    enter(client, address=first)
+    assert "Enter the link" in ticket(client, status=400)["detail"]
+    found = tickets(client, f"{first}/browse/BRAKE-147", f"{second}/browse/BRAKE-98")
+    assert [x["url"].partition("/browse")[0] for x in found] == [first, second]
+    assert found[0]["others"][0]["url"] == f"{first}/browse/BRAKE-98"
+    same = [f"{x}/browse/BRAKE-98" for x in (first, second)]
+    assert "Two Jira" in tickets(client, *same, status=400)["detail"]
+    for x in (first, second):
+        client.delete(TOKENS, params={"service": "jira", "address": x})
 
 
 # ---------------------------------------------------------------- what is read
@@ -207,7 +261,8 @@ def test_comments_for_some_people_are_left_out(signed_in, jira):
 
 @pytest.mark.parametrize("in_the_cloud", [False, True])
 def test_a_long_ticket_keeps_the_newest(signed_in, jira, monkeypatch, in_the_cloud):
-    monkeypatch.setattr(jira_tokens, "in_cloud", lambda: in_the_cloud)
+    in_cloud = property(lambda x: in_the_cloud and x.service == "jira")
+    monkeypatch.setattr(access_tokens.Server, "in_cloud", in_cloud)
     jira.issue["fields"]["description"] = "word " * 20_000
     jira.comments = [comment("06T08:00", BOB, f"Comment {i} {'x' * 50}") for i in range(350)]
     jira.history = [change("06T08:00", ANN, ("status", str(i), "open")) for i in range(350)]
@@ -346,7 +401,7 @@ def test_several_tickets(signed_in, jira):
     a, b = tickets(signed_in, "BRAKE-147", "brake-98", "BRAKE-147")
     assert (a["key"], b["key"]) == ("BRAKE-147", "BRAKE-98")
     assert a["others"] == [
-        {"key": "BRAKE-98", "title": "Wheel speed sensor has gaps", "status": "Done"}
+        {"key": "BRAKE-98", "url": b["url"], "title": b["title"], "status": "Done"}
     ]
     assert b["others"][0]["key"] == "BRAKE-147"
     assert a["text"] == ticket(signed_in)["text"], "there is room for both"
@@ -460,7 +515,7 @@ def test_no_issues_without_a_token_or_an_ai(client, endpoint, jira, monkeypatch)
     monkeypatch.setattr(get_settings(), "ai_base_url", "")
     issues(client, "BRAKE-152", status=404)
     assert not endpoint.asked and not any("BRAKE-152" in x for x in jira.asked)
-    client.delete(f"{URL}/token")
+    forget(client)
 
 
 # ---------------------------------------------------------------- the assistant
@@ -477,7 +532,7 @@ def test_the_assistant_begins_with_the_ticket(signed_in, blf, endpoint, jira):
     )  # fmt: skip
     assert first["text"] == ticket(client)["text"] and a["most_steps"] == 13
     asked = len(jira.asked)
-    client.delete(f"{URL}/token")  # it is not needed any more
+    forget(client)  # it is not needed any more
 
     endpoint.says(
         action("find_signals", text="brake"),

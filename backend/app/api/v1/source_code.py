@@ -33,7 +33,7 @@ from app.api.schemas import (
 from app.core.config import get_settings
 from app.core.db import give_back, session_scope
 from app.domain.models import CodeVersion, Workspace
-from app.services import code_changes, code_links, repositories, source_code
+from app.services import access_tokens, code_changes, code_links, repositories, source_code
 from app.services.errors import ServiceError
 from app.services.workspaces import Access
 
@@ -110,15 +110,23 @@ def _plain(tokens: list[CodeToken]) -> list[tuple[str, str]]:
     return [(x.address, x.token.get_secret_value().strip()) for x in tokens]
 
 
+def _saved(s: Db, user: CurrentUser) -> dict[str, str]:
+    """The tokens that this person has saved, for all servers"""
+    found = access_tokens.for_git(s, user)
+    s.commit()  # when they were used
+    return found
+
+
 @router.post("/repository/folders")
 async def list_folders(
-    body: CodeRepositoryIn, s: Db, w: EditWorkspace, storage: Storage
+    body: CodeRepositoryIn, s: Db, w: EditWorkspace, user: CurrentUser, storage: Storage
 ) -> CodeRepository:
     """The files of a repository on GitHub or Bitbucket, to choose from"""
+    saved = await run_in_threadpool(_saved, s, user)
     await give_back(s)  # the other server can need minutes
     token = body.token.get_secret_value().strip()
     found = await run_in_threadpool(
-        repositories.folders, body.address, body.ref, token, storage.tmp, _plain(body.tokens)
+        repositories.folders, body.address, body.ref, token, storage.tmp, _plain(body.tokens), saved
     )
     return CodeRepository.model_validate(found, from_attributes=True)
 
@@ -129,13 +137,14 @@ async def add_repository(
 ) -> None:
     """Some files of a repository, instead of files from the browser"""
     await run_in_threadpool(source_code.find, s, user, version_id, ready=False, change=True)
+    saved = await run_in_threadpool(_saved, s, user)
     await give_back(s)
     token = body.token.get_secret_value().strip()
 
     def load() -> None:
         chosen = body.address, body.commit, body.files, body.top
         with (
-            repositories.files(*chosen, token, storage.tmp, _plain(body.tokens)) as some,
+            repositories.files(*chosen, token, storage.tmp, _plain(body.tokens), saved) as some,
             session_scope() as own,
         ):
             # Again: somebody can have lost the right meanwhile.

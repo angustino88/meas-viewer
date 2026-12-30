@@ -11,7 +11,7 @@ import { TicketBadge } from './TicketBadge'
 export function TicketIssues({ tickets, disabled }: { tickets: Ticket[]; disabled: boolean }) {
   const issues = useAssistant((s) => s.issues)
   const [full, setFull] = useState(false)
-  const keys = tickets.map((x) => x.key)
+  const urls = tickets.map((x) => x.url)
   const set = (now: TicketIssue[], found = issues?.found ?? []) => {
     const { question, issues } = useAssistant.getState()
     const next = questionWith(question, issues?.chosen ?? [], now, tickets)
@@ -20,9 +20,9 @@ export function TicketIssues({ tickets, disabled }: { tickets: Ticket[]; disable
     if (fits) useAssistant.setState({ question: next, issues: { found, chosen: now } })
   }
   const find = useMutation({
-    mutationFn: () => api.ticketIssues(keys),
+    mutationFn: () => api.ticketIssues(urls),
     // Somebody can have taken a ticket out meanwhile, or asked the question.
-    onSuccess: (found) => { if (useAssistant.getState().tickets.join() === keys.join()) set([], found) },
+    onSuccess: (found) => { if (useAssistant.getState().tickets.join() === urls.join()) set([], found) },
   })
   const several = tickets.length > 1
   const found = issues?.found ?? []

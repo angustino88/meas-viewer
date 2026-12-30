@@ -7,6 +7,7 @@ cannot leave them out, such as an old Bitbucket Data Center, sends all files of 
 """
 
 import base64
+import http.client
 import math
 import os
 import re
@@ -14,12 +15,15 @@ import signal
 import subprocess
 import tempfile
 import time
+import urllib.error
+import urllib.request
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import IO
+from typing import IO, Literal
+from urllib.parse import urlsplit
 
-from app.core.tls import tls_bundle
+from app.core.tls import tls_bundle, tls_context
 from app.services.errors import ServiceError
 
 MOST_LOADED = 500_000_000  # bytes on the disk, for one repository
@@ -232,6 +236,46 @@ def _stop(process: subprocess.Popen) -> None:
         process.wait()
 
 
+def login_header(user: str, token: str) -> str:
+    text = base64.b64encode(f"{user}:{token}".encode()).decode()
+    return f"Basic {text}" if user else f"Bearer {token}"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """The token would go to the other address too."""
+
+    def redirect_request(self, *_args):
+        return None
+
+
+def may(address: str, user: str, token: str, what: Literal["read", "write"]) -> bool:
+    """Whether this token may read or write a repository. It is only asked, as git does before it
+    loads or sends something, so nothing is changed there."""
+    service = "git-receive-pack" if what == "write" else "git-upload-pack"
+    request = urllib.request.Request(
+        f"{address}/info/refs?service={service}",
+        headers={"Authorization": login_header(user, token), "User-Agent": "git/2.40"},
+    )
+    opener = urllib.request.build_opener(
+        _NoRedirect, urllib.request.HTTPSHandler(context=tls_context())
+    )
+    host = urlsplit(address).netloc
+    try:
+        with opener.open(request, timeout=FIRST_ANSWER / 2) as response:
+            kind = response.headers.get_content_type()
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403, 404):
+            return False
+        raise explain(f"error: {e.code}", host, token) from e
+    except TimeoutError as e:
+        raise explain("timed out", host, token) from e
+    except (OSError, http.client.HTTPException) as e:  # also URLError
+        raise explain(str(e), host, token) from e
+    if kind != f"application/x-{service}-advertisement":  # a page to sign in, or of a proxy
+        raise ServiceError(502, f"{host} gave an answer that cannot be read.")
+    return True
+
+
 def _environment(user: str, token: str, work: Path) -> dict[str, str]:
     """Only these settings count, not those of the computer. The token is in no file and in no
     command, where other programs could read it."""
@@ -243,9 +287,7 @@ def _environment(user: str, token: str, work: Path) -> dict[str, str]:
         "gc.auto": "0", "maintenance.auto": "false",
     }  # fmt: skip
     if token:
-        login = base64.b64encode(f"{user}:{token}".encode()).decode()
-        login = f"Basic {login}" if user else f"Bearer {token}"
-        settings["http.extraHeader"] = f"Authorization: {login}"
+        settings["http.extraHeader"] = f"Authorization: {login_header(user, token)}"
     if certificates := tls_bundle(work / "certificates.pem"):
         settings["http.sslCAInfo"] = str(certificates)
     kept = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}

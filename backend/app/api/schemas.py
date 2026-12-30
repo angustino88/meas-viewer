@@ -337,25 +337,47 @@ class AiState(BaseModel):
     day: AiToday | None = None  # without a limit, nothing
 
 
-class JiraOwnToken(BaseModel):
+class OwnAccessToken(BaseModel):
     ending: str  # the last letters
-    email: str  # empty for Jira Data Center
-    outdated: bool  # it was entered for another address
-    until: datetime  # the end of the sign-in
+    email: str  # only for Jira Cloud
+    kept: bool  # for all browsers of this person, or only until the sign-out
+    created_at: datetime  # and agreed, if it is kept
+    used_at: datetime
+    until: datetime | None  # the end of the sign-in, if it is not kept
+    works: bool  # it can be read, and its server is still in the settings
+
+
+class AccessTokenServer(BaseModel):
+    """A server for which people can enter an own token"""
+
+    service: Literal["jira", "git"]
+    address: str
+    host: str
+    cloud: bool  # Jira Cloud, which needs the e-mail address of the account with the token
+    allowed: bool  # whether a token can be entered
+    can_keep: bool  # for all browsers
+    own: OwnAccessToken | None
+
+
+class AccessTokens(BaseModel):
+    servers: list[AccessTokenServer]
+    hours: int  # that a sign-in lasts at most
+    unused_days: int  # after which one that is kept is deleted
+
+
+class AccessTokenIn(BaseModel):
+    service: Literal["jira", "git"]
+    address: str = Field(max_length=2000)
+    token: SecretStr
+    email: str = Field(default="", max_length=255)
+    repository: str = Field(default="", max_length=2000)  # that it can read, to try it there
+    keep: bool = False  # for all browsers of this person
+    # That this server keeps it, and that it can only read. Needed to keep it
+    agreed: bool = False
 
 
 class JiraState(BaseModel):
     available: bool
-    host: str = ""
-    cloud: bool = False  # it needs the e-mail address of the account with the token
-    allowed: bool = False  # whether a token can be entered
-    hours: int = 0  # that a sign-in lasts at most, and with it the token
-    own: JiraOwnToken | None = None
-
-
-class JiraTokenIn(BaseModel):
-    token: SecretStr
-    email: str = Field(default="", max_length=255)
 
 
 # Of Jira: their keys, or links to them
@@ -382,6 +404,7 @@ class TicketRow(BaseModel):
 
 class LinkedTicket(BaseModel):
     key: str
+    url: str
     title: str
     status: str
 

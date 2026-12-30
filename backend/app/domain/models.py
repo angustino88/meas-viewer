@@ -904,19 +904,26 @@ class AiToken(Base):
     used_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # for a question
 
 
-class JiraToken(Base):
-    """The token of a person for Jira. As an own token for the AI, it goes with the sign-in, see
-    services/jira_tokens.py."""
+class AccessToken(Base):
+    """The token of a person for Jira, GitHub or Bitbucket, see services/access_tokens.py."""
 
-    __tablename__ = "jira_tokens"
+    __tablename__ = "access_tokens"
 
-    session_hash: Mapped[str] = mapped_column(
-        ForeignKey("user_sessions.token_hash", ondelete="CASCADE"), primary_key=True
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # made from the next four
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # Only in this browser, until the sign-out. None: in all browsers of this person
+    session_hash: Mapped[str | None] = mapped_column(
+        ForeignKey("user_sessions.token_hash", ondelete="CASCADE"), index=True
     )
+    service: Mapped[str] = mapped_column(String(16))  # jira or git
+    address: Mapped[str] = mapped_column(Text)  # of the server. It is never sent to another one
     token: Mapped[str] = mapped_column(Text)  # encrypted
     ending: Mapped[str] = mapped_column(String(8))  # to recognize it
-    address: Mapped[str] = mapped_column(Text)  # of the Jira for which it was entered
     email: Mapped[str] = mapped_column(String(255))  # of the account. Only Jira Cloud needs it
+    site: Mapped[str] = mapped_column(String(64))  # of Jira Cloud, for a token with scopes
+    terms: Mapped[int]  # the number of the agreement, 0 without one
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)  # and agreed
+    used_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
 class RecordingView(Base):

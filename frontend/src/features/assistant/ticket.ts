@@ -32,8 +32,8 @@ export function questionWith(question: string, before: TicketIssue[], now: Ticke
 /** Those that Jira links with the chosen ones, or that their texts name */
 export function linkedWith(tickets: Ticket[]): Ticket['others'] {
   const found = new Map<string, Ticket['others'][number]>()
-  for (const x of tickets.flatMap((x) => x.others)) if (!found.get(x.key)?.title) found.set(x.key, x)
-  for (const x of tickets) found.delete(x.key)
+  for (const x of tickets.flatMap((x) => x.others)) if (!found.get(x.url)?.title) found.set(x.url, x)
+  for (const x of tickets) found.delete(x.url)
   return [...found.values()].slice(0, 30)
 }
 

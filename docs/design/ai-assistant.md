@@ -101,7 +101,7 @@ flowchart LR
 | `services/open_questions.py` | Causes that people have ruled out, and questions that the knowledge could not answer |
 | `services/auto_checks.py` | Searches new recordings for the patterns of solved cases, without an AI |
 | `services/standard.py`, `benchmark_ai.py` | Measure how good the answers are |
-| `services/jira.py`, `jira_tokens.py` | Reads the tickets for a question, with the token of the person who asks |
+| `services/jira.py`, `access_tokens.py` | Reads the tickets for a question, with the token of the person who asks |
 | `services/ticket_text.py`, `ticket_people.py` | Make their texts clear: without marks, long logs and repeats, and without the names of people, also Chinese and Japanese ones |
 | `services/source_code.py`, `code_links.py`, `code_changes.py` | Source code: search, which variable is which signal, and what has changed between versions |
 
@@ -162,7 +162,7 @@ The request with the question reads the tickets, at most 3, and saves each as a 
 
 | Decision | Why |
 |---|---|
-| Read once, with the question, and not as a step that the AI chooses | Only a request of this browser can open the token. So the answer still comes when the browser is closed, and the AI cannot open other tickets |
+| Read once, with the question, and not as a step that the AI chooses | A token that is kept until the sign-out can only be opened by a request of this browser. So the answer still comes when the browser is closed, and the AI cannot open other tickets |
 | Each person has an own token, and the server none | Else everybody could read what the account of the server can read |
 | Fixed rules make the text clear (`ticket_text.py`), and no AI writes a summary | A summary can lose the one detail that matters, such as a speed or a version, and can be wrong. It would cost one more request, and the person could not see where a sentence comes from |
 | Several tickets share the room, and a short one leaves more for the others (`_all_written`) | A question costs the same with one or three. The form reads all of them again when one is added, so **What the AI gets** always shows the real text |
@@ -597,7 +597,8 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | `PUT /skills/{name}` | Switch one of Meadas on or off | Who can edit |
 | `GET /skills/{id}/file` | A skill as a file | The workspace |
 | `POST /knowledge/skills` | Import a file as a draft. Writing, changing and deleting are those of `/knowledge`, and `marks` has `draft` | Who can edit |
-| `GET /jira`, `PUT` and `DELETE /jira/token` | Whether there is a Jira, and the own token for it | Members |
+| `GET /jira` | Whether people can ask about tickets | Members |
+| `GET`, `PUT` and `DELETE /tokens` | The own tokens for Jira, GitHub and Bitbucket. No answer has a token in it | Everybody, for themselves |
 | `POST /jira/tickets` | The texts of up to 3 tickets that the AI would get, before the question is asked | Members, with the own token |
 | `/kept-analyses` | The archive | Read: the workspace |
 | `/ai/standard` | Standard questions and tests | Read: the workspace. Change: who can edit. Test: also a member |
@@ -613,8 +614,9 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | The AI invents something | Every step, signal, formula, time and line is checked. What does not exist is left out |
 | A formula as an attack | `processing/formula.py` takes only the operators and functions of its list. Nothing is given to `eval` |
 | Source code | `AI_SOURCE_CODE` is `off` at first. Only who can edit sees it. Lines are taken out of the steps for all others, and are never in a case |
-| A ticket of Jira | Only with the token of the person, only from `JIRA_URL`, and only by its key. Comments for some people are left out. What is in it is data, as a document |
-| Own token | Encrypted with the cookie of the person, deleted when they sign out, never replaced by the key of the server when it fails |
+| A ticket of Jira | Only with the token of the person, only from the servers in `JIRA_URL`, and only by its key. Comments for some people are left out. What is in it is data, as a document |
+| Tokens for Jira and repositories | Until the sign-out like the own token below. For all browsers only with `TOKEN_KEY`, the agreement of the person and a token that can only read, see “Tokens of people” in the README |
+| Own token for the AI | Encrypted with the cookie of the person, deleted when they sign out, never replaced by the key of the server when it fails |
 | Costs | `AI_DAY_TOKENS` for each person. The administration sees numbers, but not the questions |
 | A wrong text gets into the knowledge with one click | The case is marked as *not checked* for people and for the AI, and the overview lists it. Its steps are copies of real results. **Undo** and the bin take it out, and the answer is open again |
 | Names of people | Not sent, and not in proposals. But a text that somebody has typed can have names in it, and the server does not find them |

@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
-import { BUILD, start, WORK } from './app.mjs'
+import { BUILD, JIRA, start, WORK } from './app.mjs'
 import { SCENES } from './scenes.mjs'
 import { ask, JIRA_TOKEN, setup, signIn } from './setup.mjs'
 import { closedDots, settle, tools } from './stage.mjs'
@@ -42,7 +42,7 @@ try {
     context.setDefaultTimeout(30_000)
     const page = await context.newPage()
     await signIn(page, name)
-    if (name === 'Ann Example') await ask(context, 'PUT', '/jira/token', { token: JIRA_TOKEN })
+    if (name === 'Ann Example') await ask(context, 'PUT', '/tokens', { service: 'jira', address: JIRA, token: JIRA_TOKEN })
     return { context, page }
   }
   const ann = await person('Ann Example')

@@ -14,7 +14,7 @@ import { MEMBERSHIP, openMembership, useMembership } from '../membership/state'
 import { flushSession } from '../workspace/session'
 import { AboutButton } from './About'
 import { AiAccess } from './AiToken'
-import { JiraAccess } from './JiraToken'
+import { TokensInAccount } from './MyTokens'
 import { ABOUT, ago, initials, TOPICS, useNotifications, useRefreshBell } from './notifications'
 
 /** At the end of the bar on every page: what is new, and what belongs to the person. */
@@ -74,7 +74,7 @@ function Account() {
         <Used />
         <MembershipOffer onOpen={() => setOpen(false)} />
         <AiAccess onOpen={() => setOpen(false)} />
-        <JiraAccess onOpen={() => setOpen(false)} />
+        <TokensInAccount onOpen={() => setOpen(false)} />
         <Mails />
         <footer><AboutButton onOpen={() => setOpen(false)} /><SignOut /></footer>
       </section>

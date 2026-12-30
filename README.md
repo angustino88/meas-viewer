@@ -1946,7 +1946,7 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `AI_TIMEOUT` | Seconds that one answer may take, 90 if not set, 10 to 270. More for a slow model. The report of the assistant is much longer than all other answers, so it always has 270 |
 | `AI_DAY_TOKENS` | Tokens that each member can use in a day with `AI_API_KEY`, questions and answers together. 0, if not set: no limit |
 | `AI_BACKGROUND` | Questions to [the assistant](#the-assistant) that each of the `API_PROCESSES` works on at once, also when the browser is closed: 4 if not set, 8 at most. 0: only while the person who asked has the recording open, so a closed browser costs no tokens |
-| `JIRA_URL` | The address of Jira, if people can ask the assistant [about a ticket](#jira-tickets). Its text goes to `AI_BASE_URL`. Empty, if not set: no tickets |
+| `JIRA_URL` | The address of Jira, if people can ask the assistant [about a ticket](#jira-tickets). Several with spaces between them. Its text goes to `AI_BASE_URL`. Empty, if not set: no tickets |
 | `AI_SOURCE_CODE` | Whether [the assistant may read source code](#source-code) and send parts of it to `AI_BASE_URL`: `off` (if not set), `server` only with `AI_API_KEY`, or `all` also with the own token of a member |
 | `BACKEND_NO_PROXY` | Host of the endpoint, if it is reached without the [proxy](#company-proxy) but `BACKEND_HTTPS_PROXY` is set |
 
@@ -2214,13 +2214,13 @@ A question to [the assistant](#the-assistant) can begin with up to 3 tickets of 
 
 | Jira | `JIRA_URL` | What people enter |
 |---|---|---|
-| Jira Cloud | `https://example.atlassian.net` | The e-mail address of their Atlassian account, and an API token without scopes. One with scopes only works at another address |
+| Jira Cloud | `https://example.atlassian.net` | The e-mail address of their Atlassian account, and an API token with the scope `read:jira-work`, or until the sign-out also one without scopes |
 | Jira Data Center 8.14 or newer | `https://jira.example.com`, or with a path such as `https://example.com/jira` | A personal access token |
 
 - **Each person enters an own token.** So Jira decides which tickets somebody can read. There is no token of the server, because with it everybody could read all tickets that it can read. Meadas only sends requests that read.
-- **The token** is kept like an [own token for the AI](#ai-suggestions): until the sign-out, encrypted with a key from the cookie of the sign-in. It needs `https://`, or a Jira on the same computer. It is only sent to `JIRA_URL`, and does not follow a redirect.
-  It is only used when somebody reads a ticket, looks for its issues or asks a question. The steps do not need it, so a question about a ticket goes on without the browser like others.
-- **Only this one Jira:** of a link, only the key is used. A link to another server is refused.
+- **The token** is one of the [tokens of people](#tokens-of-people). It is only used when somebody reads a ticket, looks for its issues or asks a question. The steps do not need it, so a question about a ticket goes on without the browser like others.
+- **Several Jira:** `JIRA_URL=https://one.atlassian.net https://jira.example.com`. The link of a ticket says which one is asked. A key alone is enough for somebody with a token for only one of them. Two tickets with the same key cannot be in one question.
+- **Only these Jira:** of a link, only the server and the key are used. A link to another server is refused.
 - **What is read:** the project with its category and its description (at most 800 characters, and once for several tickets of a project), type, status, priority, resolution, dates, components, labels, versions, environment, description, own fields with texts, numbers, dates or choices, other tickets that are linked (only key, status and title), the kinds and number of the attachments,
   the history, and the comments. Of more than 200 comments, or changes in Jira Cloud, only the first 100 and the last 100 are looked at.
 - **Several issues in a ticket:** **Find the issues** asks the AI for a list of at most 10, each with at most 140 characters and in English. A person ticks some of them, and Meadas writes them into the question. The AI gets the same text as **What the AI gets** shows, and nothing about the recording. It is one request, or two if the first answer cannot be read, and its tokens count like those of the assistant. The list is not saved. The AI can miss an issue, or call one solved that is not.
@@ -2240,6 +2240,41 @@ A question to [the assistant](#the-assistant) can begin with up to 3 tickets of 
 - **On the screen,** the key of a ticket is a badge with a link to Jira: in the question, the answer, its first steps and the archive. In the list of questions it has no link. The color of the status follows its category in Jira, so it also works for the own words of a project. An answer shows the status as it was when the question was asked.
 - **Follow-up questions** know the tickets as they were at the first question. They are not read again.
 - The server has to reach Jira, if needed through the [proxy](#company-proxy). For a server inside of the company, add it to `BACKEND_NO_PROXY`.
+
+### Tokens of people
+
+Everybody can save an own token for each Jira in `JIRA_URL` and each server in `GITHUB_HOSTS`, under **My tokens** in the account. The other server then decides what this person can read. There is no token of the server for them.
+
+| Kept | Needs | Encrypted with |
+|---|---|---|
+| Until the sign-out, only in this browser | Nothing | A key from the cookie of the sign-in, which the server does not keep. Like the [own token for the AI](#ai-suggestions) |
+| For all browsers, until it is deleted | `TOKEN_KEY`, the agreement of its owner, and a token that can only read | A key from `TOKEN_KEY`, the user and the server. So a line of the table is worth nothing for another user or another server |
+
+To allow the second way, make a key and put it into `.env`, then run `docker compose up -d`:
+
+```bash
+openssl rand -base64 32
+```
+
+| In `.env` | |
+|---|---|
+| `TOKEN_KEY` | The key, at least 32 characters. Empty, if not set: tokens are only kept until the sign-out |
+
+- **Keep the key away from the backups of the database.** Somebody with both can open the tokens. Somebody who controls the running server can do so too: no program can prevent that. So only tokens that can only read are kept.
+- **A lost or changed key** opens no old token. People see **Enter it again**. Nothing else is lost. To stop all saved tokens at once, change the key.
+- **Agreement:** the window says what is kept, and people tick that they agree and that the token can only read. The number of the text is kept with the token (`TERMS` in `services/access_tokens.py`). Raise it when the text changes, and everybody is asked again.
+- **What Meadas checks:**
+
+| Server | Before a token is saved | What it cannot check |
+|---|---|---|
+| GitHub, GitHub Enterprise | Only fine-grained tokens. With one repository of the person, whether the token can read it, and that it cannot write into it | The other repositories, and other rights such as issues |
+| Bitbucket Cloud and Data Center | The same check with one repository | The same |
+| Jira Cloud, for all browsers | Only tokens with scopes: one that works at the address of the Jira itself has all rights, and is refused | Which scopes it has. The person confirms it |
+| Jira Data Center | A token has all rights of its owner, and there are none that can only read. So it is never kept for all browsers | |
+
+- **The check with a repository** asks the server for the first step of a `git push`, and sends nothing after it. If the answer is not clear, the token is refused. The same check runs before each import with a saved token, for the repository itself but not for its submodules. If the token can write there, it is not used.
+- **Where they go:** only to their own server, with `https://` (or to a Jira on the same computer), and never to another address by a redirect. Tokens with scopes for Jira Cloud only work at `https://api.atlassian.com`, so the server has to reach it too, if needed through the [proxy](#company-proxy). They are never sent to the AI or a browser, and never in the log.
+- **When they are deleted:** with **Delete**, after 90 days without use, and when the account is disabled. The last two happen in the daily cleanup. When a server is taken out of the settings, its tokens are not used any more, and their owners can delete them.
 
 ### Source code
 
@@ -2277,10 +2312,12 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
     administrator has switched partial clones off, send all files of the commit. These have to fit into the 500 MB below. The server is usually in the own network, see `BACKEND_NO_PROXY` below and [`COMPANY_CA_FILE`](#company-proxy) for its certificate.
   - The last 100 addresses and versions that somebody has listed are in a dropdown list of the two fields. The server keeps them with the settings of the user, for this user only. A name or token inside an address is taken out before.
   - A private repository needs a token that can read its contents: for GitHub a fine-grained one with **Contents: Read-only**, for Bitbucket an API token with the scope `read:repository:bitbucket`, or an access token of the repository, and for Bitbucket Data Center an HTTP access token with **Repository read**. When the organization uses single sign-on, a classic token
-    of GitHub has to be allowed for it. The token is only in the memory for the two requests, never on the disk, in the log or in a command, and it does not follow a redirect to another address.
+    of GitHub has to be allowed for it. A token that is entered here is only in the memory for the two requests, never on the disk, in the log or in a command, and it does not follow a redirect to another address.
+  - People can also [save a token](#tokens-of-people) for each of these servers. It is used when the field for the token is empty.
   - `git` can load up to 500 MB (compressed) in 9 minutes for one import. When the files have more text than a version can have, the message names the largest folders and types. Each process of the API reads 3 repositories at once. Links and files of Git LFS are not loaded.
   - Submodules are in the tree at their place, also those inside of others, up to 100. Meadas reads the commit that the repository uses, from the address in `.gitmodules`, and loads only the submodules with chosen files. The tree shows the first 8 characters of this commit. The servers in `GITHUB_HOSTS` count for them too.
     A submodule that could not be read is in the tree without files, and the window says why. If a token can help, it has a field for one, because the token of one repository often cannot read those of another owner. It is used like the first token, for the same commit, and not kept.
+    Saved tokens are tried last.
     For each submodule, Meadas first tries the token that was entered for it, then those for the same owner, then the others for this server, and then none. A token is never sent to another server than the one that it was entered for. Up to 100 tokens can be entered.
   - The server has to reach github.com or bitbucket.org, if needed through the [proxy](#company-proxy). For a server inside of the company, add it to `BACKEND_NO_PROXY`.
 - **In an answer:** lines of code have the colors of the viewer, and lead to their file. A step keeps its result as the text that the AI has got, and the browser finds the code in it again by the places and numbers of the lines (`features/code/blocks.ts`). So old answers have the colors too.
@@ -2769,7 +2806,7 @@ Rules worth knowing before changing code:
 - Skills are in `services/skills.py`: those that come with Meadas (`app/skills`), those of a workspace (entries of the knowledge with the kind `skill`), which of them a question can use, and their files. The [design](docs/design/ai-assistant.md#skills) says why they work like this.
 - The assistant is in `services/agent.py` (questions, steps and the answer), `services/agent_runs.py` (doing the steps without a browser) and `services/agent_tools.py` (what a step can find). `query/contrast.py` compares the time of events with the rest, `services/evidence.py` keeps what proves a case, `services/case_draft.py` proposes a case, rules and terms, `services/domains.py` has the domains of a workspace, and `services/sorting.py` lets the AI choose one. The [design](docs/design/ai-assistant.md) shows how they fit together. A new tool returns text for the AI, and must
   respect **Look only in** and send no samples, frames or names of files. Texts of documents and names are data: the AI can only choose from these steps, and none of them writes anything.
-- Tickets are read in `services/jira.py`, and made clear in `services/ticket_text.py`, with the tokens in `services/jira_tokens.py`. `tests/fake_jira.py` stands in for Jira, also for the pictures of the manual.
+- Tickets are read in `services/jira.py`, and made clear in `services/ticket_text.py`, with the tokens in `services/access_tokens.py`. `tests/fake_jira.py` stands in for Jira, also for the pictures of the manual.
 - Source code is in `services/source_code.py` (import, search, reading, who may see it), `services/repositories.py` and `services/git.py` (import from GitHub and Bitbucket), and `processing/code_scan.py` (functions and constants), which signal a variable is in `services/code_links.py`, and what is different between two versions in `services/code_changes.py`. A step of the assistant with code has to put its lines into `places` and `logic`: `hidden` and `without_code` find it there, for people who may not see it.
 - Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `editable_measurement`.
 - Bus findings are counted in the backend (`processing/findings.py`) and listed in the browser (`features/analysis/bus.ts`). The tests of
