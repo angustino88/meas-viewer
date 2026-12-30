@@ -2,6 +2,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { Evidence, Group, KnowledgeEntry, KnowledgeKind, NamedSearch, OpenQuestion, Passage, PatternChoice, StandardInput, StandardQuestion } from '../../api/types'
+import { StandingTag } from './Requirements'
+import { leftOut } from './requirements'
 import { formatBytes, formatCount } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { describeSearch, searchPanels } from '../checks/checks'
@@ -201,7 +203,7 @@ function List({ space, edit, kind = null, domain = null, text, setText, go }: { 
               {found.data.map((x) => (
                 <li key={`${x.entry.id}/${x.number}`}>
                   <button type="button" className="entry" onClick={() => go({ show: 'entry', id: x.entry.id, part: x.number })}>
-                    <b>{x.entry.title}</b> <span className="muted small">{[kindOf(x.entry), x.entry.domain, placeOf(x)].filter(Boolean).join(' · ')}</span><Marks of={x.entry} />
+                    <b>{x.entry.title}</b> <span className="muted small">{[kindOf(x.entry), x.entry.domain, placeOf(x)].filter(Boolean).join(' · ')}</span><StandingTag of={x.state} /><Marks of={x.entry} />
                     <span className="small excerpt">{x.text}</span>
                   </button>
                 </li>
@@ -439,9 +441,10 @@ function Entry({ space, id, part, edit, go, search, groups, close, test }: { spa
       {x.kind === 'skill' && <OwnSkill space={space} id={id} edit={edit} go={go} test={test} />}
       <div className="text">
         {x.details.replaces && <p className="muted small">Compared with the version before, which is outdated now: {changesOf(x.details.replaces)}.</p>}
+        {!!x.details.requirements && leftOut(x.details) && <p className="muted small">{leftOut(x.details)}</p>}
         {x.kind === 'document' ? shownParts(x.parts, part).map((p) => (
           <section key={p.number} ref={p.number === part ? wanted : undefined} className={p.number === part ? 'wanted' : ''}>
-            {placeOf(p) && <h4 className="muted small">{placeOf(p)}</h4>}
+            {placeOf(p) && <h4 className="muted small">{placeOf(p)} <StandingTag of={p.state} /></h4>}
             <p className="lines">{p.text}</p>
           </section>
         )).concat(x.parts.length > MOST_PARTS ? <p key="more" className="muted small">These are {formatCount(MOST_PARTS)} of {formatCount(x.parts.length)} parts. Search the knowledge for the others, for example by their ID.</p> : [])

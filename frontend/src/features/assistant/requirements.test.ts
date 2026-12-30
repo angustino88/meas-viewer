@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Analysis, RequirementCheck } from '../../api/types'
 import { reportPage } from './report'
-import { allowed, inOrder, requirementSays } from './requirements'
+import { allowed, inOrder, leftOut, requirementSays } from './requirements'
 
 const check = (more: Partial<RequirementCheck> = {}): RequirementCheck => ({
   id: 'AEB-REQ-12', text: 'The brake light <b>shall</b> be on.', entry: 'e', title: 'Brake', part: 0, when: 'Brake == 1', must: 'Light == 1', state: 'not_met', why: '', signals: ['a', 'b'],
@@ -36,4 +36,10 @@ it('has the requirements in the report, in the answer and in the step', () => {
   for (const text of ['<h2>Requirements</h2>', 'Not met', 'When: Brake == 1', 'Must be true: Light == 1', 'Light: 0 (Off)', '&lt;b&gt;shall']) expect(page).toContain(text)
   expect(page.split('AEB-REQ-12</b>')).toHaveLength(3)
   expect(page).not.toContain('RAW')
+})
+
+it('says what the assistant leaves out', () => {
+  expect(leftOut({})).toBe('')
+  expect(leftOut({ rejected: 1 })).toBe('1 is rejected: the assistant leaves it out, unless a question names the ID.')
+  expect(leftOut({ rejected: 1200, draft: 2 })).toBe('1,200 are rejected: the assistant leaves them out, unless a question names the ID. 2 are drafts: for the assistant, approved ones come first.')
 })

@@ -567,7 +567,9 @@ none, leave `must` empty, and say in `why` which signal is missing.
 - A requirement that can be understood in two ways is no proof of a fault. Say which one you \
 have checked.
 - Look at its status, version and tags: one that is rejected, or for another variant, does not \
-count here."""
+count here. search_knowledge leaves out rejected ones, except for the ID that you name.
+- They are often in the language of the team. If your words find nothing, try them in this \
+language, such as 制动灯 or ブレーキランプ for the brake light."""
 
 _WRITE_REQUIREMENTS = """
 

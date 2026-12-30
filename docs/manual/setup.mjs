@@ -250,6 +250,7 @@ const REQUIREMENTS = `ID;Title;Description;Status
 BRK-12;Brake light;The brake light shall be on 0.3 s after the driver has pressed the brake pedal at the latest.;Approved
 BRK-14;No locked front wheel;While the vehicle drives faster than 15 km/h, no front wheel shall turn slower than 10 km/h.;Approved
 BRK-17;Temperature;The brake discs shall never be hotter than 550 °C.;Approved
+BRK-19;Pedal travel;The driver shall not press the pedal further than 60 mm.;Rejected
 BRK-21;Emergency stop;When the vehicle brakes with more than 7 m/s² from above 60 km/h, the hazard lights shall be on after 0.5 s at the latest.;In review
 `
 

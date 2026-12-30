@@ -41,6 +41,29 @@ _TITLES = (
     "shorttext", "bezeichnung", "überschrift",
     "需求名称", "标题", "名称", "要件名", "件名", "タイトル",
 )  # fmt: skip
+_STATES = (
+    "status", "requirementstatus", "reqstatus", "approvalstatus", "reviewstatus", "objectstatus",
+    "state", "workflowstate", "zustand", "freigabestatus",
+    "状态", "需求状态", "评审状态", "审批状态",
+    "ステータス", "状態", "承認状態",
+)  # fmt: skip
+# What the words of a status mean. All others, such as "Implemented", count as usual.
+REJECTED, DRAFT = "rejected", "draft"
+_REJECTED = re.compile(
+    r"\b(rejected|declined|obsolete|deprecated|superseded|deleted|removed|withdrawn|cancell?ed|"
+    r"discarded|invalid|not applicable|out of scope|won.?t do|abgelehnt|verworfen|gelöscht|"
+    r"ungültig|veraltet|obsolet|entfallen|entfällt|zurückgezogen|storniert)\b|"
+    r"拒绝|废弃|作废|废止|删除|取消|无效|驳回|不适用|却下|廃止|削除|取り消し|取消|無効|不採用|破棄|撤回|否決",
+    re.IGNORECASE,
+)
+_DRAFT = re.compile(
+    r"^(new|neu|open|offen|新建|新規)$|\b(draft|proposed|proposal|in review|under review|to review|"
+    r"in work|in progress|not approved|unapproved|not released|entwurf|vorschlag|vorgeschlagen|"
+    r"in bearbeitung|in prüfung|in review|nicht freigegeben)\b|"
+    r"草稿|草案|编写中|评审中|审核中|待审|待评审|未批准|未审|未评审|ドラフト|下書き|作成中|検討中|"
+    r"レビュー中|審査中|未承認|承認待ち",
+    re.IGNORECASE,
+)
 _LEFT_OUT = re.compile(
     r"author|owner|creat|modified|updated|assign|responsib|reviewer|approver|email|\bdate\b|"
     r"autor|erstell|geändert|verantwort|bearbeiter|作者|负责人|创建|修改|担当|作成|更新",
@@ -57,6 +80,7 @@ class Requirement:
     id: str
     text: str
     more: list[str] = field(default_factory=list)  # its other columns
+    state: str | None = None  # REJECTED, DRAFT, or None
 
     def told(self) -> str:
         return "\n".join(x for x in (self.text, *self.more) if x)
@@ -87,6 +111,14 @@ def _column(names: list[str], wanted: tuple[str, ...]) -> int | None:
     return next((there[x] for x in wanted if x in there), None)
 
 
+def state_of(status: str) -> str | None:
+    """What a status means: the assistant leaves out what is rejected, and a draft counts less."""
+    status = " ".join(status.replace("_", " ").split())
+    if _REJECTED.search(status):
+        return REJECTED
+    return DRAFT if _DRAFT.search(status) else None
+
+
 def _of_table(rows: list[list[str]]) -> list[Requirement]:
     """Nothing if this is no table of requirements, such as a sheet with the history"""
     for i, row in enumerate(rows[:HEAD]):
@@ -101,7 +133,7 @@ def _requirements(
     rows: list[list[str]], names: list[str], number: int, said: int | None, title: int | None
 ) -> list[Requirement]:
     found: list[Requirement] = []
-    chapter = ""
+    chapter, status = "", _column(names, _STATES)
     others = [
         (i, " ".join(x.split())) for i, x in enumerate(names)
         if x.strip() and i not in (number, said, title) and not _LEFT_OUT.search(x)
@@ -121,7 +153,9 @@ def _requirements(
         if not text:
             continue
         more = [f"{column}: {x}" for i, column in others if (x := cell(row, i))]
-        found.append(Requirement(name, text, ([f"Chapter: {chapter}"] if chapter else []) + more))
+        if chapter:
+            more.insert(0, f"Chapter: {chapter}")
+        found.append(Requirement(name, text, more, state_of(cell(row, status))))
     return found
 
 

@@ -1509,6 +1509,7 @@ class PassageOut(BaseModel):
     page: int | None
     heading: str
     text: str
+    state: str | None  # of a requirement: rejected, draft or None
 
 
 class Sighting(BaseModel):

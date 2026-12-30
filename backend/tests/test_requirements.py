@@ -140,6 +140,25 @@ def test_large_files_are_refused(monkeypatch):
         documents.read("a.xlsx", content)
 
 
+@pytest.mark.parametrize("status, state", [
+    ("Rejected", "rejected"), ("OBSOLETE", "rejected"), ("Won't Do", "rejected"),
+    ("Verworfen", "rejected"), ("已废弃", "rejected"), ("廃止", "rejected"),
+    ("cancelled", "rejected"),
+    ("Draft", "draft"), ("In_Review", "draft"), ("not approved", "draft"), ("New", "draft"),
+    ("In Bearbeitung", "draft"), ("评审中", "draft"), ("未承認", "draft"),
+    ("Approved", None), ("Released", None), ("Implemented", None), ("freigegeben", None),
+    ("已批准", None), ("承認済み", None), ("", None), ("Renewed", None),
+])  # fmt: skip
+def test_what_a_status_means(status, state):
+    (x,) = requirements.read("a.csv", b"", f"ID;Text;Status\nR-1;x;{status}\n")
+    assert x.state == state
+
+
+def test_only_the_column_with_the_status_counts():
+    (x,) = requirements.read("a.csv", b"", "ID;Text;Note\nR-1;deleted;rejected\n")
+    assert x.state is None
+
+
 # ---------------------------------------------------------------- is it met?
 
 
@@ -191,10 +210,75 @@ def test_a_part_of_the_recording():
 # ---------------------------------------------------------------- in the knowledge
 
 
+MANY = "ID,Text,Status\n" + "".join(
+    f"L-{i},The brake light shall be on.,{x}\n"
+    for i, x in enumerate(["Rejected"] * 5 + ["Draft"] * 2 + ["Approved"] * 2)
+)
+
+
+def for_ai(entry, text):
+    with session_scope() as s:
+        place = s.get_one(Knowledge, entry["id"]).workspace_id
+        return [x.part.heading for x in knowledge.search(s, place, text, 6, for_ai=True)]
+
+
+def test_the_assistant_gets_no_rejected_requirements(client):
+    x = upload(client, content=MANY)
+    assert x["details"] == {"requirements": 9, "rejected": 5, "draft": 2}
+    assert for_ai(x, "brake light") == ["L-7", "L-8", "L-5", "L-6"], "approved ones first"
+    assert for_ai(x, "L-3 brake light")[0] == "L-3", "it may ask for one"
+    hits = client.get(f"{URL}/search", params={"text": "brake light"}).json()
+    assert {h["state"] for h in hits} == {"rejected"}, "people find all, in the order of the file"
+    parts = client.get(f"/api/v1/knowledge/{x['id']}").json()["parts"]
+    assert [p["state"] for p in parts][4:8] == ["rejected", "draft", "draft", None]
+
+
+def test_of_two_with_the_same_id_the_valid_one_counts(client):
+    x = upload(client, content="ID,Text,Status\nR-1,old,Obsolete\nR-1,new,Approved\n")
+    with session_scope() as s:
+        place = s.get_one(Knowledge, x["id"]).workspace_id
+        (found,) = knowledge.requirements(s, place, "r-1")
+        assert (found.text.split("\n")[0], found.state) == ("new", None)
+
+
+@pytest.fixture
+def many(client):
+    return upload(client, content=MANY)
+
+
+def test_the_ai_hears_that_a_requirement_is_rejected(many, one_step):  # noqa: F811
+    said, checked = one_step(
+        "brems speed",
+        action("search_knowledge", text="L-0 L-5"),
+        action("check_requirement", text="L-0", must="S1 >= 0"),
+    )
+    assert "“L-0”, REJECTED" in said["text"] and "“L-5”, only a draft" in said["text"]
+    assert "REJECTED" in checked["text"] and checked["requirement"]["standing"] == "rejected"
+
+
+@pytest.mark.parametrize("text, search, others", [
+    ("当驾驶员踩下制动踏板时，制动灯应在0.3秒内点亮。",
+     ["制动灯", "制动灯为什么不亮", "灯"], ["转向", "电池"]),
+    ("ブレーキペダルを踏むと、ブレーキランプが点灯すること。",
+     ["ブレーキランプ", "ﾌﾞﾚｰｷ", "点灯しない"], ["電池", "ハンドル"]),
+])  # fmt: skip
+def test_chinese_and_japanese_words_inside_of_a_sentence(client, text, search, others):
+    x = upload(client, content=f"ID,Text\nR-1,{text}\nR-2,The horn shall sound.\n")
+    for word in search:
+        hits = client.get(f"{URL}/search", params={"text": word}).json()
+        assert [h["heading"] for h in hits] == ["R-1"], word
+    assert for_ai(x, f"{search[0]}R-2")[0] == "R-2", "an ID right beside other words"
+    for word in others:
+        assert client.get(f"{URL}/search", params={"text": word}).json() == []
+
+
 @pytest.mark.parametrize("text, ids", [
     ("Is BRK-REQ-1 met?", ["is brk-req-1 met?", "brk-req-1"]),
-    ("（AEB_12），and “X1”.", ["（aeb_12），and “x1”.", "aeb_12", "x1"]),
+    ("（AEB_12），and “X1”.", ["(aeb_12),and “x1”.", "aeb_12", "x1"]),
     ("12", ["12"]), ("after 12 s", ["after 12 s"]),
+    ("请检查BRK-12和BRK-14", ["请检查brk-12和brk-14", "brk-12", "brk-14"]),
+    ("ＢＲＫ－１２を確認", ["brk-12を確認", "brk-12"]),
+    ("要件-7/BRK-3", ["要件-7/brk-3", "要件-7", "brk-3"]),
 ])  # fmt: skip
 def test_what_can_be_an_id(text, ids):
     assert knowledge.named_in(text) == ids
@@ -202,7 +286,7 @@ def test_what_can_be_an_id(text, ids):
 
 def test_a_requirement_is_found_by_its_id(client):
     x = upload(client)
-    assert x["kind"] == "document" and x["details"] == {"requirements": 2}
+    assert x["kind"] == "document" and x["details"] == {"requirements": 2, "draft": 1}
     more = "".join(f"X-{i},Light,The brake light shall be on. BRK-REQ-2\n" for i in range(9))
     upload(client, "More.csv", "ID,Title,Text\n" + more)
     words = {"text": "what does brk-req-2 say about the light"}
@@ -223,7 +307,8 @@ def test_the_next_version_replaces_the_older_one(client):
     text = TABLE.replace("400", "300").replace("BRK-REQ-1", "BRK-REQ-3")
     new = upload(client, tag=["Model A"], content=text)
     assert new["details"] == {
-        "requirements": 2, "replaces": {"new": 1, "changed": 1, "removed": 1}}  # fmt: skip
+        "requirements": 2, "draft": 1,
+            "replaces": {"new": 1, "changed": 1, "removed": 1}}  # fmt: skip
     outdated = {x["id"]: x["outdated"] for x in client.get(f"{API}/knowledge").json()}
     assert outdated == {
         old["id"]: True, other["id"]: False, same_name["id"]: False, new["id"]: False,

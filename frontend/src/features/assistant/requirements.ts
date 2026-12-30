@@ -1,5 +1,5 @@
 import type { RequirementCheck } from '../../api/types'
-import { formatSeconds } from '../../shared/format'
+import { formatCount, formatSeconds } from '../../shared/format'
 
 /** What the check of a requirement means, always with the word */
 export const STATES: Record<RequirementCheck['state'], string> = { met: 'Met', not_met: 'Not met', untested: 'Not tested', unknown: 'Cannot be checked' }
@@ -13,6 +13,15 @@ export function requirementSays(x: RequirementCheck): string {
   if (x.state === 'untested') return `${x.short ? 'The situation for it never lasted long enough in this recording.' : 'The situation for it was never in this recording.'}${missing}`
   if (x.state === 'met') return `${x.when ? `It applied ${times(x.applied)}, and was always met.` : 'It was always met in this recording.'}${missing}`
   return `It was not met ${times(x.total)}, for ${s(x.different_ns)} in total.${missing}`
+}
+
+/** What the assistant does with those that nobody has approved */
+export function leftOut({ rejected = 0, draft = 0 }: { rejected?: number; draft?: number }): string {
+  const some = (n: number, one: string, more: string) => `${formatCount(n)} ${n === 1 ? one : more}`
+  return [
+    rejected && `${some(rejected, 'is rejected: the assistant leaves it out', 'are rejected: the assistant leaves them out')}, unless a question names the ID.`,
+    draft && `${some(draft, 'is a draft', 'are drafts')}: for the assistant, approved ones come first.`,
+  ].filter(Boolean).join(' ')
 }
 
 /** How much time the requirement leaves */

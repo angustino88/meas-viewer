@@ -643,7 +643,7 @@ export interface KnowledgeEntry {
   filename: string | null // of a document
   pages: number | null
   size: number // letters
-  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string }; requirements?: number; replaces?: { new: number; changed: number; removed: number } } // what was typed. `requirements`: how many a document has. `replaces`: what is different from its version before
+  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string }; requirements?: number; rejected?: number; draft?: number; replaces?: { new: number; changed: number; removed: number } } // what was typed. `requirements`: how many a document has, and how many of them are rejected or a draft. `replaces`: what is different from its version before
   pattern: NamedSearch | null // of a case, to find it in new recordings
   tags: string[]
   domain: string | null // the part of the vehicle. null: nobody has sorted it yet
@@ -674,7 +674,9 @@ export interface Lesson extends DraftEntry { answer: 'kept' | 'no' | null }
 /** An answer whose real cause nobody has said yet. `measurement_id` null: the recording was deleted. `said`: what the user has written about it in the conversation */
 export interface AskBack { id: string; workspace_id: string; measurement_id: string | null; filename: string; question: string; created_at: string; causes: { number: number; title: string }[]; said: string }
 export interface DraftInput extends CaseTexts { cause_number?: number; case: boolean; title?: string }
-export interface Passage { number: number; page: number | null; heading: string; text: string }
+/** Of a requirement, from the column with its status */
+export type Standing = 'rejected' | 'draft' | null
+export interface Passage { number: number; page: number | null; heading: string; text: string; state: Standing }
 export interface KnowledgeText extends KnowledgeEntry {
   parts: Passage[]
   recording_there: boolean // the one in which a case was found
@@ -794,6 +796,7 @@ export interface Rule {
 /** A requirement of the knowledge, and whether the recording meets it. `when` empty: it always applies. `must` empty: it cannot be checked */
 export interface RequirementCheck {
   id: string; text: string; entry: string; title: string; part: number; when: string; must: string
+  standing?: Standing
   state: 'met' | 'not_met' | 'untested' | 'unknown'; why: string; signals: string[]; delay_ns: number; applied: number; short: number; total: number; different_ns: number; unknown_ns: number; start_ns: number; end_ns: number
   times: { start_ns: number; end_ns: number; values: { signal: string; name: string; value: string }[] }[]
   step?: string // of an answer: which one has checked it

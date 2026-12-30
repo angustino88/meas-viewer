@@ -120,7 +120,7 @@ def _whole(s: Db, x: Knowledge) -> dict:
 
 
 def _passage(p: KnowledgePart) -> dict:
-    return {"number": p.number, "page": p.page, "heading": p.heading, "text": p.text}
+    return {k: getattr(p, k) for k in ("number", "page", "heading", "text", "state")}
 
 
 def _find(s: Db, user: User, entry_id: str, needs: Role = Role.VIEW) -> Knowledge:

@@ -1220,6 +1220,8 @@ class KnowledgePart(Base):
     page: Mapped[int | None] = mapped_column(Integer)
     heading: Mapped[str] = mapped_column(String(200))
     text: Mapped[str] = mapped_column(Text)
+    # Of a requirement: rejected, draft, or None, see decoders/requirements.py
+    state: Mapped[str | None] = mapped_column(String(8))
 
 
 class KnowledgeWord(Base):

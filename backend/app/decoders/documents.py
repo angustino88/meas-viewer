@@ -33,6 +33,7 @@ class Piece:
     text: str
     page: int | None = None
     heading: bool = False
+    state: str | None = None  # of the requirement below this heading
 
 
 @dataclass
@@ -136,7 +137,7 @@ def _table(name: str, content: bytes) -> Document:
         raise InvalidDocument(str(e)) from e
     pieces = []
     for x in found:
-        pieces += [Piece(x.id, heading=True), Piece(x.told())]
+        pieces += [Piece(x.id, heading=True, state=x.state), Piece(x.told())]
     return Document(pieces, requirements=len(found))
 
 

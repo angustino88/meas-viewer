@@ -2028,7 +2028,7 @@ The gray text is the requirement, exactly as it is in your file. Below it is wha
 The AI has turned the text into these conditions, and it can misunderstand it. Always compare both before you say that a requirement is met or not met. Look at the limits, the units and the time.
 :::
 
-- Click the ID to open the requirement in the **Knowledge**.
+- Click the ID to open the requirement in the **Knowledge**. **Draft** or **Rejected** next to it is its status in your file.
 - The assistant also uses requirements by itself: when your question, a [ticket](#assistant-ticket) or a comment in the [source code](#assistant-code) names an ID, it reads this requirement. So it can say whether something is a fault, or meant to be like this.
 - Each requirement is one of the 12 steps of a question. Ask about 5 at a time, then ask the next ones below the answer.
 - This does not replace a test of your project. It shows quickly where to look.
@@ -2633,13 +2633,24 @@ Add the requirements of your project as a table. Then everybody finds each one b
 - **The ID:** its column can be named for example `ID`, `Req ID`, `Requirement ID`, `Object Identifier`, `Key` or `Number`, also in German, Chinese or Japanese.
 - **The text:** `Description`, `Text`, `Requirement` or `Object Text`. A `Title`, `Name` or `Summary` is added to it.
 - **All other columns** are kept as lines below the text, such as `Status: Approved`. Columns with people and dates, such as `Author` or `Created on`, are left out.
+- **The status:** the assistant leaves out requirements that do not count any more, see below.
 - A row with a text and no ID is a chapter for the rows below it.
 - An Excel file can have several sheets. Sheets without such columns are left out.
 - An old Excel file (.xls) cannot be read. Save it as .xlsx first.
 
 ![The requirements of a file, and what is different from the version before](knowledge-requirements.png)
 
-**To find one,** type its ID into the search, such as `BRK-14`. It is always the first result.
+**To find one,** type its ID into the search, such as `BRK-14`. It is always the first result. You can also type words, also in Chinese or Japanese: `制动灯` finds the sentences with this word.
+
+**The status decides what the assistant uses.** The column can be named for example `Status`, `State`, `状态` or `ステータス`:
+
+| Status in your file | What the assistant does |
+|---|---|
+| `Rejected`, `Obsolete`, `Deleted`, `Cancelled`, `废弃`, `廃止` | It leaves the requirement out. Only when you ask with its ID, it reads it, and knows that it does not count any more |
+| `Draft`, `In review`, `New`, `Proposed`, `评审中`, `未承認` | It uses the requirement, but approved ones come first |
+| All others, such as `Approved` or `Implemented`, or no status | It uses the requirement |
+
+You still find all of them with the search. They are marked with **Rejected** or **Draft**. The entry says how many there are.
 
 **When there is a new version,** export the file again with the same name, and add it with the same tags. Meadas marks the older one as **Outdated** by itself, so the assistant only uses the new one. The new entry says how many requirements are new, changed and removed. If the file has another name now, mark the older one yourself, see [Tags and old versions](#knowledge-tags).
 

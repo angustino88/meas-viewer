@@ -1306,6 +1306,7 @@ class Tools:
             place += f", page {p.page}" if p.page else ""
             chapter = "requirement" if x.details.get(knowledge.REQUIREMENTS) else "chapter"
             place += f", {chapter} “{p.heading}”" if p.heading else ""
+            place += _STANDING.get(p.state, "")
             place += knowledge.trust(x)
             lines.append(f"K{len(lines) + 1} {x.kind} “{x.title}”{place}:\n{p.text}")
             sources.append(
@@ -1324,7 +1325,8 @@ class Tools:
             return Result("The knowledge of the team is still empty, so other words do not help. "
                           "Go on with the signals.")  # fmt: skip
         if not lines:
-            return Result("Nothing in the knowledge has these words. Try other ones.")
+            return Result("Nothing in the knowledge has these words. Try other ones, also in "
+                          "the language in which the team writes.")  # fmt: skip
         return Result("\n\n".join(lines), sources=sources)
 
     def read_case(self, title: str) -> Result:
@@ -1672,7 +1674,8 @@ class Tools:
         of = wanted[0]
         row: dict = {
             "id": of.id, "text": of.text, "entry": of.entry.id, "title": of.entry.title,
-            "part": of.part, "when": "", "must": "", "state": "unknown", "why": "", "signals": [],
+            "part": of.part, "standing": of.state, "when": "", "must": "", "state": "unknown",
+            "why": "", "signals": [],
             "delay_ns": delay, "applied": 0, "short": 0, "total": 0, "different_ns": 0,
             "unknown_ns": 0, "start_ns": start, "end_ns": self._end(start, end), "times": [],
         }  # fmt: skip
@@ -2066,6 +2069,10 @@ def _rule_told(x: dict) -> str:
     return "\n".join(lines)
 
 
+_STANDING = {
+    "rejected": ", REJECTED: it does not count any more",
+    "draft": ", only a draft that nobody has approved",
+}
 _MET = {
     "met": "MET in this recording: whenever it applied, it was true.",
     "not_met": "NOT MET.",
@@ -2084,7 +2091,8 @@ def _met(x: requirement.Checked) -> str:
 
 
 def _requirement_told(x: dict) -> str:
-    lines = [f"Requirement {x['id']} from “{x['title']}”:", x["text"], ""]
+    lines = [f"Requirement {x['id']} from “{x['title']}”{_STANDING.get(x['standing'], '')}:"]
+    lines += [x["text"], ""]
     if x["must"]:
         lines.append(f"When: {x['when'] or 'always'}. Then must be true: {x['must']}")
     lines.append(f"Result: {_MET[x['state']]}{' ' * bool(x['why'])}{x['why']}")

@@ -359,6 +359,11 @@ An Excel or CSV file with requirements is a document with one passage for each o
 It has its own rule in `processing/requirement.py` and does not use the comparison of **Check a rule**. That one looks in both directions and forgives each difference that is shorter than a delay, because the bus tells of a decision of the software later. A requirement such as “never below 11 V” is broken by a short moment too.
 So the time that is allowed only counts from the beginning of a situation. In `vehicle.blf`, a front wheel locks for 0.09 s: with the comparison, this was “met”.
 
+**What the AI gets of many requirements.** Never the file, only the best passages of a search. Its status decides in the search and not in the prompt, because a rejected requirement that is left out by the AI has still taken the place of a good one. A draft only counts half and is not left out: during development, most requirements are drafts, and an unknown word for a status changes nothing.
+A search with the ID finds a rejected one too, with a remark. Otherwise the AI would say that it does not exist, although the ticket names it.
+
+**Chinese and Japanese.** Pairs of letters as words need no dictionary and no other library, and work for both. They also find some wrong texts, which share a pair by chance, but these are ranked lower. The index has the single letters too, only for a search with one letter.
+
 There are four results, not two. “Not tested” and “cannot be checked” are what an engineer has to know most, because they look like “met” in a simple list.
 
 ### Domains
