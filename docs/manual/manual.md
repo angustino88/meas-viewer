@@ -1970,7 +1970,7 @@ The assistant searches all of them. In the answer, each place begins with the na
 
 The answer has two more things:
 
-- Below a cause, you see where it is: **Software**, **Calibration**, **Vehicle or wiring**, **Bus or database** or **Works as designed**. Click a place such as `Fcw/Fcw.c:10` to read this line.
+- Below a cause, you see where it is: **Software**, **Calibration**, **Vehicle or wiring**, **Bus or database** or **Works as designed**. Click a place such as `Fcw/Fcw.c:10` to read this line. This also works for a place in the text of the answer.
 - **Logic in the code** lists the conditions that have decided. Meadas has calculated them with the samples of the recording, not the AI:
 
 | Word | What it says |
@@ -1982,6 +1982,16 @@ The answer has two more things:
 ::: note
 Check the lines before you change the software. The values of constants are from the code: a calibration in the vehicle can be different. The assistant can also translate a condition in a wrong way, so compare the line with the signals below it.
 :::
+
+**From the answer to the code:** each piece of code in the answer has the same colors as in an editor. The line above it says in which file it is.
+
+1. Click a number such as `E4` next to a cause. The step opens, with the code that the assistant has read.
+2. Click **Open in the code** above the lines. The window **Source code** opens at this place, and the lines are marked.
+3. To go to one line, click its number.
+
+![The code that the assistant has read](assistant-code-step.png)
+
+When a step compares two versions, new lines are green and have a **+**. Lines of the old version are red and have a **-**. You cannot open these from here: click **Show all changes since** below them.
 
 **When several places set the same value:** a state such as “FCW is active” is often set at many places in the software, one for each scenario. Then ask for the place, and name the moment when the state changes: “The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it?”
 
@@ -2047,7 +2057,7 @@ Without a search, you see the files in their folders. Click a folder to open it,
 
 **Go on where you were:** close the window whenever you want. **Source code** opens it at the same place again, until you close Meadas or load it again. **All versions** goes to the list with the other versions.
 
-The code has colors, as in an editor. Move through it like this:
+The code has colors, as in an editor: for comments, texts, numbers, functions, and constants such as `ASSIST_ACTIVE`. Move through it like this:
 
 | To do this | Do this |
 |---|---|

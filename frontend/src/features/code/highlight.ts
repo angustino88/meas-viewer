@@ -9,6 +9,9 @@ export const isCode = (path: string) => TYPES.test(path)
 const WORDS = new Set(('auto bool break case catch char class const constexpr continue default delete do double else enum explicit extern false final float for friend goto if inline int long mutable namespace new noexcept nullptr '
   + 'operator override private protected public register return short signed sizeof static static_cast reinterpret_cast const_cast dynamic_cast struct switch template this throw true try typedef typename union unsigned using virtual void volatile while').split(' '))
 
+/** FCW_TTC_ACUTE: written as a constant */
+export const isConstant = (name: string) => /^[A-Z][A-Z\d]*_[A-Z\d_]*$|^[A-Z][A-Z\d]{2,}$/.test(name)
+
 const PARTS = /\/\*[\s\S]*?(?:\*\/|$)|\/\/(?:\\\r?\n|[^\n])*|"(?:\\.|[^"\\\n])*"|(?<![0-9a-fA-F])'(?:\\.|[^'\\\n])*'/g
 /** Which lines begin inside of a comment, by their index */
 export function insideComment(text: string): Set<number> {

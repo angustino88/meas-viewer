@@ -2,18 +2,11 @@ import type { Analysis, Cause, Group, LogicCheck, Rule, Setters } from '../../ap
 import { formatSeconds } from '../../shared/format'
 import { Icon, type IconName } from '../../shared/ui'
 import { draw, goTo, timeOf } from '../assistant/assistant'
-import { AREAS, KINDS, left, LOGIC, type OpenCode, ORIGINS, placeIn, ruleSays, setName, SETTERS, whyUnknown } from './code'
+import { AREAS, KINDS, left, LOGIC, type OpenCode, ORIGINS, ruleSays, setName, SETTERS, whyUnknown } from './code'
+import { CodeOfLine, Place } from './CodeBlock'
 
 type Code = Analysis['code']
 const MOST = 12 // places of a step
-
-/** A line of the source code, to click for who may see it */
-function Place({ path, line, end, code, read }: { path: string; line: number; end?: number; code: Code; read: OpenCode }) {
-  const text = `${path}:${line}`
-  if (!read || !code) return <span className="code-place">{text}</span>
-  const x = placeIn(code, path)
-  return <button type="button" className="link code-place" title={`Show it in ${x.name}`} onClick={() => read({ show: 'code', ...x, line, end })}>{text}</button>
-}
 
 export const PlaceLinks = ({ places, code, read }: { places: { path: string; line: number; end?: number }[]; code: Code; read: OpenCode }) => (
   <p className="code-places">{places.slice(0, MOST).map((p, i) => <Place key={i} {...p} code={code} read={read} />)}{places.length > MOST && <span className="muted small">and {places.length - MOST} more</span>}</p>
@@ -38,11 +31,11 @@ const Check = ({ check: c, place = false, code, read, groups, gone = false }: { 
   <li>
     <span className={`logic-state ${c.state}`}><Icon name={ICONS[c.state]} size={14} /> {LOGIC[c.state]}</span>
     <div>
-      {place && c.code && <code>{c.code}</code>}
+      {place && c.code && <CodeOfLine path={c.path} line={c.line} text={c.code} code={code} read={read} />}
       {c.formula && <p><b>{c.formula}</b>{c.values.length > 0 && <span className="muted"> {c.values.map((v) => `${v.name}: ${v.value}`).join(', ')}</span>}</p>}
       {whyUnknown(c) && <p className="muted small">{whyUnknown(c)}</p>}
       {c.state !== 'unknown' && <p className="small">{c.ranges.length ? <>True: {c.ranges.map((r, n) => <span key={n}>{n > 0 && ', '}{gone ? timeOf({ start: r.start_ns, end: r.end_ns }) : <button type="button" className="link small" title="Show it in the graph" onClick={() => { draw(c.signals, groups); goTo(r) }}>{timeOf({ start: r.start_ns, end: r.end_ns })}</button>}</span>)}</> : <span className="muted">Never true in this recording</span>}</p>}
-      {place && <p className="small"><Place path={c.path} line={c.line} code={code} read={read} /></p>}
+      {place && !c.code && <p className="small"><Place path={c.path} line={c.line} code={code} read={read} /></p>}
     </div>
   </li>
 )
@@ -98,8 +91,8 @@ export function WhoSet({ setters: x, ...shown }: { setters: Setters } & Shown) {
           <li key={i} className="setter">
             <span className={`logic-state ${p.state}`}>{SETTERS[p.state]}</span>
             <div>
-              <p><Place path={p.path} line={p.line} code={code} read={read} />{p.function && <span className="muted"> in {p.function}</span>}</p>
-              {p.code && <code>{p.code}</code>}
+              {p.code ? <CodeOfLine path={p.path} line={p.line} text={p.code} about={p.function && ` in ${p.function}`} code={code} read={read} />
+                : <p><Place path={p.path} line={p.line} code={code} read={read} />{p.function && <span className="muted"> in {p.function}</span>}</p>}
               {p.why && <p className="muted small">{p.why}</p>}
               {p.checks.length > 0 && <ul>{p.checks.map((c, n) => <Check key={n} check={c} {...shown} />)}</ul>}
             </div>
