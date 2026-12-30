@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Group as PanelGroup, Panel, Separator } from 'react-resizable-panels'
 import { ApiError, api } from '../../api/client'
 import type { Analysis, AnalysisRow, Cause, CodeVersion, Group, Measurement, Offer } from '../../api/types'
@@ -9,6 +9,7 @@ import { AiWaiting } from '../analysis/AiWaiting'
 import { AiWhere } from '../analysis/AiWhere'
 import { reloadBookmarks } from '../analysis/bookmarks'
 import { bringCode, chooseCode, type CodeView, leaveCode, MOST_CODES, nameIn, namesOf, openCode, type OpenCode, projectOf, useCode, useElsewhere, versionsBefore, useCodeChoice, whyNoCode } from '../code/code'
+import { filesOf, Said } from '../code/CodeBlock'
 import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { useReadsCode, useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
@@ -330,17 +331,19 @@ function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place;
     onSuccess: (now) => { keep(measurementId, now); for (const key of ['knowledge', 'measurements', 'ask-back']) void client.invalidateQueries({ queryKey: [key] }) },
   })
   const confirmed = x.outcome === 'confirmed'
+  const known = useMemo(() => filesOf(x), [x])
+  const say = (text: string) => <Said text={text} known={known} code={x.code} read={read} />
   const seeCase = x.case && <ConfirmedCase entry={x.case} open={know && (() => readEntry(x.case!.id))} undone={solve.data?.id === x.case.id ? solve.reset : null} />
   const texts = (kind: 'fix' | 'test') => advice.filter((a) => a.kind === kind)
   const list = (title: string, items: typeof advice) => !!items.length && (
     <section>
       <h4>{title}</h4>
-      <ul>{items.map((a, i) => <li key={i}><b>{a.text}</b> {evidence(a.evidence)}{a.why && <p className="lines">{a.why}</p>}</li>)}</ul>
+      <ul>{items.map((a, i) => <li key={i}><b>{say(a.text)}</b> {evidence(a.evidence)}{a.why && <p className="lines">{say(a.why)}</p>}</li>)}</ul>
     </section>
   )
   return (
     <div className="answer-report">
-      <p className="lines summary">{summary}</p>
+      <p className="lines summary">{say(summary)}</p>
       {!!causes.length && (
         <section>
           <h4>Possible causes</h4>
@@ -349,7 +352,7 @@ function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place;
           {(settle.error ?? solve.error) && <Notice tone="error">{(settle.error ?? solve.error)!.message}</Notice>}
           <ul className="causes">
             {causes.map((c, i) => (
-              <CauseRow key={i} cause={c} number={i} x={x} measurementId={measurementId} evidence={<>{evidence(c.evidence)}<CausePlaces cause={c} code={x.code} read={read} /></>}
+              <CauseRow key={i} cause={c} words={say} number={i} x={x} measurementId={measurementId} evidence={<>{evidence(c.evidence)}<CausePlaces cause={c} code={x.code} read={read} /></>}
                 was={confirmed && x.cause === i ? (seeCase ?? true) : false} busy={solve.isPending} save={edit && !confirmed ? () => solve.mutate({ cause: i, said }) : null} />
             ))}
           </ul>
@@ -364,7 +367,7 @@ function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place;
       {!!offers.length && <section><h4>Next steps</h4><ul className="offers">{offers.map((o, i) => <OfferRow key={i} offer={o} groups={groups} mine={mine} measurementId={measurementId} />)}</ul></section>}
       {list('Fixes', texts('fix'))}
       {list('Further tests', texts('test'))}
-      {!!open.length && <section><h4>What is still open</h4><ul>{open.map((o, i) => <li key={i}>{o}</li>)}</ul></section>}
+      {!!open.length && <section><h4>What is still open</h4><ul>{open.map((o, i) => <li key={i}>{say(o)}</li>)}</ul></section>}
       {(learned.length > 0 || (edit && ai && x.steps.length > 0)) && workspace && (
         <section>
           <h4>For the next time</h4>
@@ -379,7 +382,7 @@ function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place;
 }
 
 /** `was`: a case says that it was this one, and here is the way to it. `save`: makes this case, for people who can edit the workspace. They can also say that it was wrong. */
-function CauseRow({ cause: c, number, x, measurementId, evidence, was, busy, save }: { was: ReactNode; busy: boolean; cause: Cause; number: number; x: Analysis; measurementId: string; evidence: ReactNode; save: (() => void) | null }) {
+function CauseRow({ cause: c, words, number, x, measurementId, evidence, was, busy, save }: { was: ReactNode; busy: boolean; cause: Cause; words: (text: string) => ReactNode; number: number; x: Analysis; measurementId: string; evidence: ReactNode; save: (() => void) | null }) {
   const client = useQueryClient()
   const [note, setNote] = useState<string | null>(null) // null: the form is closed
   const out = x.ruled_out[number]
@@ -391,9 +394,9 @@ function CauseRow({ cause: c, number, x, measurementId, evidence, was, busy, sav
     <li className={out && !was ? 'ruled-out' : ''}>
       <span className={`likelihood ${was ? 'was' : out ? 'low' : c.likelihood}`}>{was ? 'This was it' : out ? 'Ruled out' : LIKELIHOOD[c.likelihood]}</span>
       <div>
-        <b>{c.title}</b> {evidence}
+        <b>{words(c.title)}</b> {evidence}
         {out && <p className="lines">{ruledOut(out)}</p>}
-        {c.why && <p className="lines">{c.why}</p>}
+        {c.why && <p className="lines">{words(c.why)}</p>}
         {!c.evidence.length && <p className="muted small">Nothing in this recording shows it.</p>}
         {was && was !== true && <p className="see-case">{was}</p>}
         {save && (out ? <button type="button" className="link small" disabled={say.isPending} onClick={() => say.mutate(false)}>Undo</button> : note === null ? (

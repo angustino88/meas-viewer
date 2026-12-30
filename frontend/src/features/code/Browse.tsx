@@ -12,7 +12,7 @@ import { useProbeValues } from '../workspace/data'
 import { useWorkspace } from '../workspace/store'
 import { type CodeView, count, howKnown, type Kept, linkOf, linksOf, type Mark, type Named } from './code'
 import { FindBar, useFind } from './FindBar'
-import { insideComment, isCode, tokens } from './highlight'
+import { insideComment, isCode, isConstant, tokens } from './highlight'
 import { ListAndCode } from './ListAndCode'
 import { PathTree } from './PathTree'
 import { type Cursor, cut, escaped, moveCursor, rangesIn, wordsOf, wordsPattern } from './reading'
@@ -253,7 +253,7 @@ function File({ id, mark, go, name, words, links, recording, pick, jump, scrolle
               <span data-aside>{line}</span>
               {pieces.map((p, i) => {
                 const text = p.hit ? <mark className={p.hit}>{p.text}</mark> : p.text
-                return p.name ? <span key={i} data-name={p.name} title="Click to see where it is used. Ctrl and click goes to its definition." className={`${p.kind === 'call' ? 'call' : ''} ${p.name === name ? 'same' : ''} ${cursor?.line === line && cursor.name === p.nth ? 'at' : ''}`}>{text}</span>
+                return p.name ? <span key={i} data-name={p.name} title="Click to see where it is used. Ctrl and click goes to its definition." className={`${p.kind === 'call' ? 'call' : isConstant(p.name) ? 'constant' : ''} ${p.name === name ? 'same' : ''} ${cursor?.line === line && cursor.name === p.nth ? 'at' : ''}`}>{text}</span>
                   : <span key={i} className={p.kind}>{text}</span>
               })}
               {p1 !== undefined && known.length > 0 && <span className="code-value">{known.map((x) => `${x.name}: ${valueOf(values.get(x.signal!), units.get(x.signal!)?.signal.unit)}`).join(', ')}</span>}

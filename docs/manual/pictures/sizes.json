@@ -10,6 +10,7 @@
   "assistant": [1440, 1000],
   "assistant-ask": [1207, 438],
   "assistant-code": [1440, 1160],
+  "assistant-code-step": [1407, 598],
   "assistant-learned": [1207, 598],
   "assistant-projects": [1207, 598],
   "assistant-report": [1000, 1460],

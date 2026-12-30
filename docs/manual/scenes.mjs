@@ -1018,6 +1018,15 @@ export const SCENES = {
     await analyzed(t)
     await t.page.waitForSelector('.logic li')
   },
+  'assistant-code-step': async (t) => {
+    await t.size(1440, 900)
+    await t.open('country_road', { lanes: ['FCW_Status', ['Radar_Fail', 'Cam_Fail']], view: [54, 72], p1: 61, bottom: 'assistant', list: false })
+    await higher(t, 300)
+    await analyzed(t)
+    await t.button('E4').first().click()
+    await t.page.locator('.answer-steps .code-block-line', { hasText: 'CameraFailed' }).waitFor()
+    return t.around('.bottom', 0)
+  },
   'assistant-setters': async (t) => {
     await t.size(1440, 1160)
     await t.open('country_road', { lanes: ['FCW_Status', 'AEB_TTC', 'VehicleSpeed'], view: [48, 60], p1: 53.71, bottom: 'assistant', list: false })
