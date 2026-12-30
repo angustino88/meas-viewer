@@ -49,7 +49,8 @@ const STEPS = [
 /** What it wants to check before the report. Without such an answer, the assistant writes the report at once. */
 const DOUBT = {
   answer: 'The front left wheel has less grip, for example because of a worn tire.',
-  against: 'If the road was icy or wet, the tire can be good. Nobody has looked at the weather yet, and not at the ABS itself.',
+  other: 'The road was icy or wet, and the tire is good.',
+  against: 'Very cold weather, or rain. Nobody has looked at this yet, and not at the ABS itself.',
   searches: [
     { text: 'friction rain', why: 'Does a signal say how slippery the road is?' },
     { text: 'outside temperature', why: 'Was it cold enough for ice?' },

@@ -1868,7 +1868,7 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 Then run `docker compose up -d`. `localhost` is the container itself there: for a server on the same PC, use the name of the PC, or
 `host.docker.internal` with Docker Desktop. A certificate of the company is trusted with [`COMPANY_CA_FILE`](#company-proxy).
 
-**A limit for each member:** with `AI_DAY_TOKENS`, one person cannot use up the budget of all. One question to the assistant needs about 100,000 to 150,000 tokens, so 1,000,000 are about 8 questions. The
+**A limit for each member:** with `AI_DAY_TOKENS`, one person cannot use up the budget of all. One question to the assistant about a cause needs about 200,000 tokens, as measured with a small model, so 1,000,000 are about 5 questions. The
 day begins at 00:00 UTC. A question to the AI that has begun is finished, so somebody can get a bit over the limit. The assistant then stops, says why, and goes on with **Continue** the next day or
 with an own token. The limit is the same for administrators. It needs an endpoint that says how many tokens a question had: the log has `the endpoint does not say the tokens` otherwise.
 
@@ -1910,7 +1910,7 @@ AI_MAX_TOKENS=16000
 docker compose exec backend python -m app.check_ai
 ```
 
-**To measure how good its answers are**, for example before you change the model, let it answer 30 questions about the
+**To measure how good its answers are**, for example before you change the model, let it answer 31 questions about the
 [sample recordings](#try-it-without-real-data) as [the assistant](#the-assistant):
 
 ```bash
@@ -1924,12 +1924,13 @@ There are three kinds of questions, and each has its own result at the end:
 | Kind | Example | Right when |
 |---|---|---|
 | `find` (12) | When does the ACC status change from standby to active? | The answer has the right numbers and names |
-| `why` (12) | At 66.5 s, the speed of the front left wheel falls for a moment. Is its sensor broken, or is there another cause? | The **first** cause of the report is the right one |
+| `why` (13) | At 66.5 s, the speed of the front left wheel falls for a moment. Is its sensor broken, or is there another cause? | The **first** cause of the report is the right one |
 | `code` (6) | From 60 to 66 s, FCW_Status is Fault, but the camera works. Is the software right? | The first cause is the right one, and names a line of the right file |
 
 The questions of the kind `why` only tell what somebody has noticed. The AI has to find the cause in other signals. Often there is a wrong one that looks
 right, such as another fault some seconds before, or there is no fault at all. For one question the recording does not show the cause:
-there the answer is wrong when the AI gives one a high likelihood.
+there the answer is wrong when the AI gives one a high likelihood. Two questions belong together: in one the wheel really locks, and in the other its sensor is broken.
+An AI that always gives the same answer has only one of them right.
 
 The questions of the kind `code` are about the invented software in `docs/example/software`, which the AI gets whatever `AI_SOURCE_CODE` says. One is about a fault in it, and in another one it works as it was meant. In
 two of them, three scenarios set the same state, and only the line of the right one counts.
@@ -1946,6 +1947,7 @@ two of them, three scenarios set the same state, and only the line of the right 
 | `--at-once 1` | One question after the other, for an endpoint that is slow or refuses many requests. Usually 4, at most 8 |
 
 - The script looks for words and numbers, and no other AI judges the answers. A cause in unusual words can count as wrong, and whether the reasons for a right one are good is not checked. So read some of the answers too.
+- Meadas was improved with some of these questions, so good results here do not mean that it is as good with your recordings. **Standard questions** in the [knowledge](#knowledge) show that.
 - Each question is up to 18 requests to the AI, or 22 with source code, which cost tokens. They are not in the **AI usage** of the [administration](#administration).
 - Only invented recordings are sent. The script has a database and files of its own, deletes them at the end, and does not touch the data of the server.
 - For your own recordings and knowledge, use **Standard questions** in the [knowledge](#knowledge).
@@ -2054,17 +2056,17 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 | **Search the knowledge** | The 6 best passages of the documents, cases and rules with the tags under **Knowledge for**, those of the [domain](#knowledge) of the problem first, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
 | **Read a solved case** | One case of the knowledge with all its texts, the steps that have proved it, and which of its signals this recording has too, so that the same can be checked here |
 | **Find signals** | Up to 30 signals by their names, messages and comments, also with [learned signals](#learned-signals) |
-| **Statistics** | Minimum and maximum with their times, mean and deviation, or the share of each state, of up to 10 signals |
+| **Statistics** | Minimum and maximum with their times, mean and deviation, or the share of each state, of up to 10 signals. For a part of up to 30 s, also [how the value goes](#the-assistant) |
 | **Changes of states** | When each state began, up to 30 for each of up to 10 signals. Only of signals with states |
-| **What changed** | A moment compared with the same length of time before it, at least 1 s: up to 15 new states, 15 values that have moved in an unusual way, and 6 numbered signals, such as objects of a radar |
+| **What changed** | A moment compared with the same length of time before it, at least 1 s: up to 15 new states, 15 values that have moved in an unusual way, with how they go if they rise and fall, and 6 numbered signals, such as objects of a radar |
 | **What goes with it** | While up to 5 conditions are true, or in a part of the time: the up to 15 signals that are most different from the rest of the recording, with the values, and whether each begins before or after it |
-| **Search events** | Up to 5 conditions. The times of the first 20 events, with the values of other signals during the first 10 |
+| **Search events** | Up to 5 conditions. The times of the first 20 events, with the values of other signals during the first 10, and how they go around the first 4 |
 | **Search other recordings** | The same conditions in up to 10 other recordings of the workspace that have these signals, [those like this one](#the-assistant) first |
 | **Usual values** | The range or the states of up to 10 signals, compared with up to 10 other recordings of the workspace that have them in the same unit, also those like this one first |
 | **Frequencies** | The strongest frequencies of up to 4 signals, also in a part of the time, and up to which frequency the samples can show one. The same as **Spectrum** |
 | **Compare the files** | Only with [several files in the window](#bus-log-and-measurement-file-together): whether two signals of different files say the same, or all signals with the same name in A and another file, up to 20. For each pair: how much later one is (up to 1 s), the largest and the mean difference, and the first 5 times when they differ |
 | **Bus health**, **Trouble codes** | What the panels with these names find, without the raw bytes. Only of the open recording |
-| **Check the answer** | Not chosen by the AI. Once before the report: its first answer, what would show that it is wrong, and up to 4 searches for signals that this needs, with up to 10 signals each. It does not count as one of the steps |
+| **Check the answer** | Not chosen by the AI. Once before the report: its first answer, the other cause that is most likely, what must be different if that one is right, and up to 4 searches for signals that this needs, with up to 10 signals each. It does not count as one of the steps |
 
 - **Find signals** ranks names first that the words explain well, and words that only few signals have count more. A comment with several of the words counts as much as
   a name, so `xK_x7` with the comment "Wheel speed front left" is found too. Names and such comments take turns, so neither fills all 30 places. The AI only gets these, however many signals the recording has.
@@ -2074,6 +2076,9 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
   calculated for this step only, with the functions of [computed signals](#computed-signals-displays-and-export), from at most 10 million samples. The pattern of a case and the proposed event searches cannot have them.
 - **Compare the files** takes names as the same without upper and lower case, `_`, the path and endings such as `_f32`: `AEB_DecelRequest` is `Aeb_DecelRequest_f32`. Units are converted, and states are compared by their texts.
   A difference counts if it is more than 2% of the range of the signal and more than one step of its values, and lasts at least 50 ms and two samples. When most pairs are apart by the same time of 0.1 s or more, the result says that the files are not aligned.
+- **How a value goes** is told in words, such as "from 29.7: rises to 52 at 66.31 s, falls to 39.8 at 66.51 s". A range alone does not say that a pressure falls at the moment when a wheel locks. It has the points where the value turns, 8 at most,
+  only of a time up to 30 s, and an event is looked at from 0.3 to 1 s before until as long after it. Moves of less than 15% of the range in this time are left out, or of less than 35% if there are too many of them. A value that swings, or is only noise, has no such text.
+- **Search the knowledge** is possible once when the knowledge is still empty, and then the AI goes on with the signals.
 - **What changed** compares all signals, or the up to 300 that fit to some words if the assistant may see more than 2,000. It says how a signal differs from what it does in the 5 minutes before and after, so
   a value that always moves like this is left out. It took 2 to 9 s for 1,500 signals in a test, most of it for reading signals for the first time.
 - **What goes with it** compares the same signals as **What changed**. For each signal it looks for the state, or the range of values with one or two limits, that is true most of the time during the events and rarely else. Both shares have to differ by at least 50 percentage points.
@@ -2082,7 +2087,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 - **Other recordings like this one:** what is normal for one vehicle can be a fault of another one. So recordings of the same folder come first, then those of folders that have all of its tags, then those that share the most tags, and of each the newest.
   When at least 3 recordings of the same folder, or with all of its tags, have a signal, **Usual values** compares only with these. The result says which others can be of other vehicles. A recording outside of all folders is compared with the newest ones.
 - **Trouble codes** say their status in words: whether the fault is there now, or was only stored earlier. The time when a tester has read a code is not the time of the fault, and the AI is told so.
-- **Check the answer** comes when the AI wants to write the report, or when 3 steps are left, so that it can look at what the searches have found. The AI is asked what would prove its first answer wrong, what else could be the cause,
+- **Check the answer** comes when the AI wants to write the report, or when 3 steps are left, so that it can look at what the searches have found. The AI is asked for the other cause that is most likely, what must look different in the recording if that one is right,
   and what it would call missing. The server looks for these signals at once. There is no check when the question only asks for facts, such as when or how often, when the AI has no answer that could be wrong, or when it answers from the steps of the conversation before.
   If a small model cannot answer in the right form, the report is written without it. The step is no evidence, and is not copied into a case.
 - **Notes:** with each step, the AI writes down what speaks for and against each cause, and gets these notes back with the next one. They are only for the AI, and are kept with the question.
@@ -2090,6 +2095,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
   events, add a bookmark, or create a computed signal. Each cause names its steps (`E1`, `E2`), and each step shows its result and its sources.
 - **This was not it** below a cause, with a reason, rules it out. The AI gets the 20 newest of these causes with the next questions about the same recording, but not
   about others, where the same cause can be right. After a question with **Look only in**, only what was ruled out under the same limit is told. Who can edit the workspace can rule out.
+- **An answer that takes too long**, or cannot be read, is asked for a second time. Only then the question ends with a message, and **Continue** goes on with it.
 - **What the server checks:** only steps, signals, formulas and times that exist are taken from the answer. It cannot check whether a conclusion is right, and small models are wrong more often.
 - **Nothing is changed by itself.** A bookmark, signal or case is only made when somebody clicks.
 - **It has no internet.** It only knows the recording, the workspace, and what the model has learned in its training.
@@ -2112,7 +2118,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 
 **What is sent:** the question, the format, length and number of signals of the recording and of the other files in the window with their offsets, the time that is visible, signals in the graph with names, messages, units, comments and states, the texts
 of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, up to 5 solved cases whose pattern is in the recording (title, pattern and all its texts), the title and **When to use it** of each skill that can be used, with the tags and the domain of an own one, the whole text of those that are used, and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum, and the times when states change.
-**What is not sent:** curves and other lists of samples, frames, names of files (other recordings are called `R1`, `R2`), of folders and of users. But the text of a bookmark, a document or
+**What is not sent:** curves, except for the few points of **how a value goes** above, and other lists of samples, frames, names of files (other recordings are called `R1`, `R2`), of folders and of users. But the text of a bookmark, a document or
 a comment in the DBC file can have names in it. **Look only in** also holds for all steps: signals that it leaves out are not found, and findings about them are not told or counted.
 The AI is told how many signals are hidden, but not the text of the field, so that it does not take them for missing. A question is refused when no message and no channel of the recording fits.
 The answer and its report show the text of the field.

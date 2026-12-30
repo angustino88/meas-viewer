@@ -144,6 +144,10 @@ def test_the_ai_uses_a_skill(client, blf, endpoint):
         asked = endpoint.question(i)
         assert asked.count(first["text"]) == 1 and f"- “{TITLE}”" not in asked
         assert "In use, from E1. Skill “" in asked
+        # Of the others only the titles, and none for the report
+        others = asked.partition("Other skills, of which use_skill gives all: “")[2]
+        assert others.partition("\n")[0].count("“") >= 8 if i < 4 else not others
+        assert "- “" not in asked
     # It does not cost a step, and says nothing about the recording.
     assert a["most_steps"] == agent.MOST_STEPS + 1
     assert "Actions left before the report: 12" in endpoint.question(1)
@@ -282,7 +286,8 @@ def test_the_search_of_the_ai_leaves_them_out(client, blf, endpoint):
     write(client)
     a = one(client, blf["id"], endpoint, action("search_knowledge", text="pedal soft pressure"),
             FINISH, report())  # fmt: skip
-    assert "Nothing in the knowledge" in a["steps"][0]["text"]
+    first = a["steps"][0]
+    assert "knowledge of the team is still empty" in first["text"] and not first["sources"]
     hits = client.get(f"{KNOWLEDGE}/search", params={"text": "pedal soft"}).json()
     assert hits[0]["entry"]["title"] == "Soft pedal", "but people find them"
 
@@ -292,7 +297,7 @@ def test_tags_as_with_the_rest_of_the_knowledge(client, blf, endpoint):
     assert listed(client)[USUAL]["state"] == "replaced"
     for tags, team in ((["V1"], True), (["V2"], False), ([], True)):
         one(client, blf["id"], endpoint, FINISH, report(), tags=tags)
-        asked = endpoint.question()
+        asked = endpoint.question(-2)  # the report does not need the list
         assert ("“Soft pedal” (V1)" in asked) == team, tags
         assert (TITLE in asked) != team, "for other vehicles there is still the one of Meadas"
 
@@ -303,7 +308,7 @@ def test_an_own_version_of_a_skill_of_meadas(client, blf, endpoint):
     x = write(client, x=x, replaces=USUAL)
     assert listed(client)[USUAL]["state"] == "replaced"
     one(client, blf["id"], endpoint, FINISH, report())
-    assert "Soft pedal" in endpoint.question() and TITLE not in endpoint.question()
+    assert "Soft pedal" in endpoint.question(-2) and TITLE not in endpoint.question(-2)
     client.delete(f"{KNOWLEDGE}/{x['id']}")
     assert listed(client)[USUAL]["state"] == "on"
 

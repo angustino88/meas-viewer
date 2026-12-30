@@ -1,9 +1,11 @@
 """Before the report, the assistant tries to prove its own answer wrong."""
 
 import re
+import threading
 
 from test_assistant import API, FINISH, QUESTION, action, ask, report, run
 
+from app.core.config import get_settings
 from app.services import agent
 
 DONE = action("finish")  # without "facts", so the question asks for a reason
@@ -123,3 +125,31 @@ def test_without_the_check(client, blf, endpoint, monkeypatch):
     endpoint.says(action("find_signals", text="brake"), DONE, report())
     a = run(client, blf["id"], ask(client, blf["id"], question=QUESTION))
     assert a["state"] == "done" and len(a["steps"]) == 1 and not endpoint.answers
+
+
+def test_it_compares_the_two_most_likely_causes(client, blf, endpoint):
+    seen = len(endpoint.asked)
+    two = doubt("gear") | {"other": "The AEB\nbrakes, see S1"}
+    endpoint.says(action("find_signals", text="brake"), DONE, two, DONE, report(causes=[BRAKES]))
+    a = run(client, blf["id"], ask(client, blf["id"]))
+    name = a["steps"][0]["text"].splitlines()[1].split("|")[1]
+    detail = f"“The driver presses the pedal” or “The AEB brakes, see {name}”"
+    assert a["steps"][1]["detail"] == detail
+    choose, report_of = asked(endpoint, seen)[-2:]
+    assert detail in choose[1] and "decide between these two" in choose[0]
+    assert detail in report_of[1] and "Compare both with all results" in report_of[0]
+
+
+def test_a_slow_answer_does_not_end_it(client, blf, endpoint, monkeypatch):
+    """One answer of many was too late, and all the steps before it were lost."""
+    monkeypatch.setattr(get_settings(), "ai_timeout", 0.5)
+    late = threading.Event()
+    slow = lambda: late.wait(3) and DONE  # noqa: E731
+    look = action("find_signals", text="brake")
+    endpoint.says(look, slow, DONE, slow, slow, report())
+    a = run(client, blf["id"], ask(client, blf["id"]))
+    assert a["state"] == "done" and len(a["steps"]) == 1, "it goes on without the check"
+    endpoint.says(look, slow, slow)
+    a = run(client, blf["id"], ask(client, blf["id"]))
+    assert a["state"] == "failed" and "too long to answer" in a["error"]
+    late.set()

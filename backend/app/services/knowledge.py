@@ -654,6 +654,18 @@ def search(
     return hits
 
 
+def is_empty(s: Session, workspace_id: str, tags: Collection[str] = ()) -> bool:
+    """Whether `search` cannot find anything for the AI, whatever the words are"""
+    rows = s.execute(
+        select(Knowledge.tags, Knowledge.outdated).where(
+            Knowledge.workspace_id == workspace_id,
+            Knowledge.state == KnowledgeState.READY,
+            Knowledge.kind != KnowledgeKind.SKILL,
+        )
+    )
+    return not any(not x.outdated and (fits(x.tags, tags) or not x.tags) for x in rows)
+
+
 def _weight(has: str | None, wanted: str) -> float:
     if has == wanted:
         return 1

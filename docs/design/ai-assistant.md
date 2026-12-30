@@ -166,12 +166,46 @@ In another question it stopped at the function that the question names, and did 
 | The server asks for it, the AI cannot choose it | Who is sure of an answer does not think of checking it |
 | The AI also names what it would call missing, and the server searches for it at once | It was the reason of one of the two wrong answers above, and the search costs no question to the AI |
 | It comes when 3 steps are left at the latest (`FOR_THE_CHECK`) | In the benchmark, each question for a cause took all 12 steps. A check after them could not look at anything |
-| It does not count as a step, but there are no more steps for it | Estimated from the tokens of the benchmark, three more steps would cost about 40% more for a question, and the check alone about 10% |
+| It names a second cause, and what must be different if this one is right. The steps after it have to decide between both | In the first version it only named what would prove the answer wrong. The model then looked for more signals and kept its first answer, although the right cause was the second one in its list, see [What the benchmark has shown](#what-the-benchmark-has-shown) |
+| It does not count as a step, but there are no more steps for it | Three more steps would cost still more. Each step sends everything again |
 | Not for questions that only ask for facts | There is no other cause to look for. The AI says so with `finish`, or with an empty `answer` |
 | The step is no evidence, and is in no case | It is what the AI has thought, not what the recording shows |
 | The same model, in the same loop | It has all results already. A second model would have to read everything again |
 
 The report may only say that something is not in the recording if a search for it has found nothing.
+
+### What the benchmark has shown
+
+A small model has answered the four questions of the benchmark that were most often wrong, 12 times without skills and the check, and 20 times with them:
+
+| | Right | Steps | Tokens for each question |
+|---|---|---|---|
+| Without skills and the check | 6 of 12 | 12 | 124,000 |
+| With the first version of both | 8 of 20 | 14 | 209,000 |
+
+So they did not help with these, and cost 69% more. The wrong answers had reasons that no check can find:
+
+| What was wrong | What was changed |
+|---|---|
+| The results had only ranges, such as "BrakePressure 39.8 to 47.3". Nobody can see in it that the pressure falls from 52 while the driver presses harder, which shows that the ABS works | [How a value goes](#how-a-value-goes) |
+| The skill for sensors said: if only this signal is different, it is the sensor. But one wheel can lock alone, and a light wheel changes its speed much faster than the car | The skill asks what works on this one part at this moment, and whether it also happens when nothing does |
+| A warning lamp that ended at the same moment was taken for the cause of the limited power. The limit was also there while the lamp was off | A rule for all questions: a cause has to be there each time when its effect is there |
+| "The knowledge has no limit for it" and "there is no signal for the ABS" were taken as something that speaks against a cause | A rule for the report: this belongs into `open` |
+| Up to 3 of 12 steps were searches in a knowledge that was empty | After the first one, the search is not possible any more |
+| One answer that was too late ended the whole question | It is asked for a second time |
+
+The skill was written for a wheel that locks, so the benchmark now also has the opposite: a wheel whose sensor is broken (`why-wheel-stops`). The changes were made with these questions in mind, so only new questions can show how good they are.
+
+### How a value goes
+
+`query/course.py` finds the points where a value turns, and `told` makes a sentence of them. The assistant gets no curves, and this shall stay so:
+
+| Decision | Why |
+|---|---|
+| 8 points at most, else nothing | It is for one moment, such as a pressure that falls and rises again. A value that swings is for **Frequencies** |
+| Only of a time up to 30 s | Over a whole drive it cost many tokens and explained nothing |
+| In **What changed** only if the value turns | Both ranges already say whether it rises or falls |
+| Not in **What goes with it** | It was tried. The signals there are mostly states or objects of a radar, and the text was longer without saying more |
 
 ### The states of a question
 
@@ -583,7 +617,7 @@ into the proposal of a case is an instruction to the model, and the server does 
 | Recordings that are searched after one click | The 100 newest | A click must not keep the workers busy for hours |
 | Knowledge of a workspace | 5,000 entries, 150 million letters | Measured with 1,000 documents |
 
-A question needs about 100,000 to 150,000 tokens, and a proposal, or a case with one click, one more question to the AI with up to three quarters of `AI_LIST_CHARS`.
+A question about a cause needs about 200,000 tokens, and a proposal, or a case with one click, one more question to the AI with up to three quarters of `AI_LIST_CHARS`.
 
 ## How we know that it is good
 
@@ -651,8 +685,8 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 | Open | What would help |
 |---|---|
 | How much the new steps, the evidence and the proposals improve the answers with a real model. So far they are only tested with a stand-in | Run `benchmark_ai.py` before and after with the `AI_MODEL` of the team, and add a question for each new step |
-| How much the skills improve the answers, and whether a small model chooses the right one. So far they are only tested with a stand-in | Run `benchmark_ai.py` with and without `--without-skills`, and look at how often each skill is used after some weeks |
-| How much the check of the answer helps with a real model. So far it is only tested with a stand-in | Run `benchmark_ai.py --kind why --repeat 3` with and without `--without-check` |
+| How much the skills and the check of the answer help now. [The first version did not](#what-the-benchmark-has-shown) | Run `benchmark_ai.py --kind why --repeat 3`, and again with `--without-check` and with `--without-skills`. If the check still does not help, take it out |
+| A question costs much, because each step sends the rules and all results again | Endpoints that keep the beginning of a question for the next one (prompt caching) charge much less for it. It depends on the endpoint |
 | Nobody writes a skill from an empty form | Let the AI propose one from several confirmed cases of the same kind, as a draft |
 | A changed skill does not say what it was before | Keep the older versions, and show in the standard test which one was used |
 | A skill for all workspaces of a company | Today: a file in `app/skills`, or the import into each workspace |

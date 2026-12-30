@@ -78,6 +78,9 @@ STEPS = {
         "WheelSpeed BrakePressed", while_("WheelSpeedFL", "<", 10), while_("WheelSpeedFR", ">", 12),
         signals=["BrakePressed"],
     ),
+    "why-wheel-stops": events(
+        "WheelSpeedRR BrakePressed", while_("WheelSpeedRR", "<", 5), signals=["BrakePressed"]
+    ),
     "why-no-aeb": events(
         "AEB_Status AES_Status", while_("AEB_Status", "=", "Driver override"),
         signals=["AES_Status"],
@@ -132,6 +135,10 @@ PROOF = {
     "why-brakes": (r"59\.9.*Released", "Automatic emergency braking"),
     "why-pressure": (r"54\.3\d* s to 56\.5", "The brake assist (EBA) adds pressure"),
     "why-wheel": (r"66\.4.*Pressed\)\n.*67\.0.*Pressed", "Wheel locks, not a sensor fault"),
+    "why-wheel-stops": (
+        r"41\.\d* s to 41\.2.*Released.*\n(.*\n)*.*98\.4.*Released",
+        "Loose contact of the sensor",
+    ),
     "why-no-aeb": (r"58\.1.*Active", "The driver steers around it, helped by the AES"),
     "why-power": (r"-1\.5", "Cold battery"),
     "why-weak-brakes": (r"103\.|102\.[789].* to 104", "Recuperation of the electric motor"),
@@ -214,7 +221,7 @@ def test_all_answers_are_in_the_recordings(endpoint):
     code, said = run(endpoint)
     assert code == 0 and f"Right: {len(QUESTIONS)} of {len(QUESTIONS)} (100%)" in said, said
     assert re.search(r"^acc-active +RIGHT +\d+ s, 2 steps, 4,936 \+ 224 tokens$", said, re.M), said
-    assert "Finding: 12 of 12" in said and "Finding the cause: 12 of 12" in said, said
+    assert "Finding: 12 of 12" in said and "Finding the cause: 13 of 13" in said, said
     assert "Finding it in the code: 6 of 6" in said, said
     assert STEPS.keys() == {q.name for q in QUESTIONS}
     assert PROOF.keys() == {q.name for q in QUESTIONS if q.cause}
@@ -312,6 +319,8 @@ def test_code_has_to_be_named():
     ("why-wheel", "No clear lock was found, so it is most likely a glitch.", [], False),
     ("why-wheel", "The sensor is not broken, the wheel locks.", [], True),
     ("why-wheel", "The absolute speed is wrong.", [], False),
+    ("why-wheel-stops", "", ["Loose contact in the wiring of the wheel speed sensor"], True),
+    ("why-wheel-stops", "", ["The wheel really locks, not a sensor fault"], False),
     ("why-front-fault", "", ["No radar data"], True),
     ("why-front-fault", "", ["The camera is blocked"], False),
     ("why-no-lanes", "", ["Keine Markierungen auf der Straße"], False),

@@ -660,6 +660,30 @@ CAUSES = [
 LOOK = action("search_knowledge", text="brake light")
 
 
+def test_an_empty_knowledge_is_searched_only_once(client, blf, endpoint):
+    """With one, it has looked up to three times, and each took one of its steps."""
+
+    def offered(i):
+        body = endpoint.asked[seen + i]
+        names = body["response_format"]["json_schema"]["schema"]["properties"]["action"]["enum"]
+        return "search_knowledge" in names, "is still empty" in body["messages"][0]["content"]
+
+    seen = len(endpoint.asked)
+    endpoint.says(LOOK, FINISH, report())
+    a = run(client, blf["id"], ask(client, blf["id"]))
+    assert "still empty, so other words do not help" in a["steps"][0]["text"]
+    assert [offered(0), offered(1)] == [(True, False), (False, True)]
+    # An entry for another vehicle does not help here either, one without tags does.
+    for tags, there in ((["V2"], False), ([], True)):
+        rule = {"kind": "rule", "title": "Tyres", "text": "They need air.", "tags": tags}
+        assert client.post(f"{API}/knowledge", json=rule).status_code == 201
+        seen = len(endpoint.asked)
+        endpoint.says(LOOK, FINISH, report())
+        a = run(client, blf["id"], ask(client, blf["id"], tags=["V1"]))
+        assert ("Try other ones" in a["steps"][0]["text"]) == there
+        assert offered(1) == (there, not there)
+
+
 def test_causes_that_were_wrong(client, blf, endpoint):
     rule = {"kind": "rule", "title": "Brake light", "text": "BrakeActive must be Pressed."}
     client.post(f"{API}/knowledge", json=rule)
