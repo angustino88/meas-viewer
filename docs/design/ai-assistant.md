@@ -191,10 +191,25 @@ Bold ones came last. They close these gaps:
 | The assistant could not | Now |
 |---|---|
 | Find what it did not think of when something happens several times. **What changed** looks at one moment only | **What goes with it** compares all events with the rest, for all signals |
-| Say whether a value is normal without a limit in the knowledge | **Usual values** compares it with up to 10 other recordings |
+| Say whether a value is normal without a limit in the knowledge | **Usual values** compares it with up to 10 other recordings, [those like this one](#which-other-recordings) first |
 | See that something vibrates | **Frequencies** uses the calculation of **Spectrum** |
 | See how a similar case was proved. It only found passages of its text | **Read a solved case** gives the steps and the signals, and says which this recording has |
 | Work as an experienced engineer does when nobody has solved such a case yet | **Use a skill** gives a method for this kind of problem, see [Skills](#skills) |
+
+### Which other recordings
+
+**Search other recordings** and **Usual values** look at 10 recordings at most. The newest ones can be of another vehicle, and then a normal value looks like a fault, or a fault looks normal.
+Nothing in a file says for sure which vehicle it is from, but people have put the recordings into folders with tags. `folders.alike` gives each folder a place:
+
+| Place | Recordings |
+|---|---|
+| 0 | Of the same folder |
+| 1 | Of folders that have all of its tags |
+| 1 more for each tag that is missing | Of folders that have some of them. They can be of another version, so the AI is not told that they are like this one |
+| Last | All others |
+
+Within a place, the newest come first. With 3 or more of the first two places, **Usual values** compares a signal only with these. With less, a range says too little, so all count, and the result says how many are of the first two.
+The AI gets the words "same folder" or "same tags", but not the names, which can say who a customer is.
 
 ### What goes with it
 
@@ -406,6 +421,19 @@ server stops, the simple case stays. The case is *not checked* in both.
 It gets back all texts, the steps that prove the case, and up to 5 rules and terms. The server removes `S1` and `E4` from the texts, replaces names of recordings, and drops steps
 that do not exist. **In the form, it saves nothing**: the proposal has an **Undo**, and rules and terms have to be ticked one by one.
 
+**Similar in the knowledge** (`knowledge.similar`) shows rules and terms that say nearly the same as a new one, or the opposite. A proposal is only left out by itself when its title is there already.
+Two that contradict each other would both be told to the AI, and nobody would notice. A person sees both texts and decides, because the server cannot know which one is right.
+
+It is the number of common words divided by the square root of the product of both numbers of words, with the word forms of the search. From 0.4 on, an entry is shown. This was measured with invented rules and terms, 25 that repeat or
+contradict one of 20 entries, and 22 about something else. The limit was chosen with the first set, and checked with the second:
+
+| | Repeated or contradicted, found | Something else, shown by mistake |
+|---|---|---|
+| First set | 12 of 15 | 1 of 12 |
+| Second set | 9 of 10 | 2 of 10 |
+
+Weights for rare words were not better, and would make the limit depend on how much a workspace has. What is missed says the same in other words, such as "under 6.5 V, the supply is too low" and "below 7 V at the battery".
+
 ## The data
 
 ```mermaid
@@ -474,6 +502,7 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | `PUT /knowledge/answers/{id}/lessons/{number}` | Keep a proposed rule or term, or not | Who can edit |
 | `GET /knowledge/ask-back` | The answer to ask about next, or nothing. In all workspaces | Everybody, for their own answers |
 | `POST /knowledge/answers/{id}/later` | Not known yet, or nothing to say | Who can edit |
+| `POST /knowledge/similar` | Rules and terms that say nearly the same as a new one, up to 3 | The workspace |
 | `POST /knowledge/marks` | Tags, domain, outdated, and **The text is right** (`read`) of many entries | Who can edit |
 | `GET /knowledge/answers/{id}/steps` | Steps of a conversation, to choose what proves a case, and searches for its pattern | Who can edit |
 | `POST /knowledge/answers/{id}/draft` | Proposal of the AI. Saves nothing | Who can edit, and is a member |
@@ -604,7 +633,7 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 | How often the AI chooses the right domain with a real model, and whether 0.75 and 0.5 are good weights | Look at **Domains** after some weeks. Ask standard questions of two teams in one workspace, with and without domains |
 | Rules that are true for the whole company are copied into each workspace | Share entries of one workspace with others, as with the source code |
 | **What goes with it** still finds 2 to 3 of 300 signals by chance | Compare the result with a second recording of the same kind |
-| Two rules can say the opposite, and nobody notices | Show similar entries while somebody writes a new one |
+| Two rules that say the opposite in quite other words are not noticed | Let the AI compare a new rule with those of its domain, once when it is saved |
 | A rule is only a text | Offer to make an [automatic check](../../README.md#automatic-checks) of it |
 | Evidence has no link to a software version of the car | Read the DIDs `F189` and `F195`, and keep them with the case |
 | Whether people really click, and how many cases stay *not checked* | Look at the overview after some weeks: answers that are confirmed, and cases that are not checked |

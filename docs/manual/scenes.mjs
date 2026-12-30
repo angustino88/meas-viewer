@@ -1224,6 +1224,14 @@ export const SCENES = {
     for (const i of [0, 1]) await t.page.locator('.proposals input[type=checkbox]').nth(i).check()
     return t.around('.knowledge-dialog[open]', 0)
   },
+  'knowledge-similar': async (t) => {
+    await knowledge(t, 900)
+    await t.button('New rule').click()
+    await t.page.getByLabel('Title').fill('Battery voltage while driving')
+    await t.page.getByRole('textbox', { name: 'Rule' }).fill('BatteryVoltage must stay above 12 V while the engine runs.')
+    await t.page.waitForSelector('.similar-entries')
+    return t.around('.knowledge-dialog[open]', 0)
+  },
   'assistant-together': async (t) => {
     await t.size(1440, 1000)
     await t.open('motorway', { lanes: ['LongAccel', 'ACC_AccelRequest', 'BrakePressure'], view: [55, 75], bottom: 'assistant', list: false })

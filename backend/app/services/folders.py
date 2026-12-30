@@ -18,6 +18,7 @@ MOST = 500  # in a workspace
 MOST_TAGS = 10
 LONGEST_TAG = 30
 COLORS = get_args(FolderColor)
+SAME, ALL_TAGS, FAR = 0, 1, MOST_TAGS + 1  # places in `alike`
 
 
 def of(s: Session, w: Workspace) -> list[Folder]:
@@ -82,6 +83,23 @@ def in_workspace(s: Session, workspace_id: str | None, folder_id: str) -> Folder
     if x is None or x.workspace_id != workspace_id:
         raise ServiceError(404, "This folder does not exist any more.")
     return x
+
+
+def alike(s: Session, m: Measurement) -> dict[str, int]:
+    """The folders whose recordings are most like this one, such as those of the same vehicle, each
+    with its place: SAME is its own folder, ALL_TAGS one that has all tags of it, and one more for
+    each tag that is missing. Those without any of them are not there. A recording outside of all
+    folders has none: nobody has said what it belongs to."""
+    own = s.get(Folder, m.folder_id) if m.folder_id else None
+    if own is None:
+        return {}
+    wanted = {x.casefold() for x in own.tags}
+    found = {own.id: SAME}
+    others = select(Folder).where(Folder.workspace_id == own.workspace_id, Folder.id != own.id)
+    for x in s.scalars(others):
+        if same := len(wanted & {y.casefold() for y in x.tags}):
+            found[x.id] = ALL_TAGS + len(wanted) - same
+    return found
 
 
 def put(s: Session, m: Measurement, folder_id: str | None) -> None:

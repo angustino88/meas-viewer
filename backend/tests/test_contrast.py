@@ -132,6 +132,7 @@ def steps(client, tmp_path, endpoint):
         assert a["state"] == "done", a["error"]
         return a["steps"][1:]
 
+    do.recording = mid
     yield do
     client.delete(f"{API}/measurements/{mid}")
 
@@ -180,6 +181,63 @@ def test_usual_values(steps):
     assert "Stuck" in relay and "Only here" not in relay
     assert "newest other recordings" in about and len(x["recordings"]) >= 2
     assert "usual1" not in x["text"] and "not formulas" in formula["text"]
+
+
+@pytest.fixture
+def put(client):
+    """Recordings into a new folder"""
+    made = []
+
+    def do(tags, *recordings):
+        body = {"name": f"Customer {len(made)}", "tags": tags}
+        made.append(client.post(f"{API}/folders", json=body).json()["id"])
+        for x in recordings:
+            r = client.patch(f"{API}/measurements/{x}", json={"folder_id": made[-1]})
+            assert r.status_code == 200, r.text
+
+    yield do
+    for x in made:
+        client.delete(f"{API}/folders/{x}")
+
+
+WARM = action("usual_values", signals=["WaterTemp"])
+
+
+def test_the_same_vehicle_says_what_is_usual(steps, put, client, tmp_path):
+    """This one is only warm for the others, and not for its own vehicle."""
+    same = [upload_ready(client, drive(tmp_path / f"same{i}.mf4", 119 + i)) for i in range(3)]
+    ids = [x["id"] for x in same]
+    # Newer, but of nobody knows which vehicle
+    other = upload_ready(client, drive(tmp_path / "other.mf4", 60))["id"]
+    put(["Model A", "2.4"], steps.recording, ids[0])
+    put(["model a", "2.4", "Winter"], ids[1])
+    (x,) = steps(WARM)
+    warm, about = x["text"].splitlines()
+    assert " others: minimum" in warm and "same folder" not in warm
+    assert "2 of them are of the same folder or with all of its tags." in about
+    assert "The others can be of other vehicles" in about
+    assert [y["id"] for y in x["recordings"][:2]] == ids[:2] and len(x["recordings"]) > 3
+    assert other in {y["id"] for y in x["recordings"]}
+
+    put(["Model A", "2.4"], ids[2])
+    (x,) = steps(WARM)
+    warm, about = x["text"].splitlines()
+    assert "In 3 others of the same folder or tags: minimum 11" in warm
+    assert "than in all of them" not in warm
+    assert about.endswith("Compared with 3 other recordings that have them, of the same folder or "
+                          "with all of its tags.")  # fmt: skip
+    # In the own folder first, and then the newest of the others
+    assert [y["id"] for y in x["recordings"]] == [ids[0], ids[2], ids[1]]
+    assert "Customer" not in x["text"] and "Model" not in x["text"]
+    for i in [*ids, other]:
+        client.delete(f"{API}/measurements/{i}")
+
+
+def test_nothing_is_known_about_other_folders(steps, put):
+    put(["Model B"], steps.recording)
+    (x,) = steps(WARM)
+    about = x["text"].splitlines()[-1]
+    assert "None of them is of the same folder" in about and "can be of other vehicles" in about
 
 
 def test_frequencies(steps):

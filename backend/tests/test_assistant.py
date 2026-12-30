@@ -426,6 +426,25 @@ def test_only_some_of_many_recordings_are_searched(client, blf, samples, one_ste
     assert "Only the newest 1 of them" in found["text"]
 
 
+def test_recordings_of_the_same_folder_are_searched_first(
+    client, blf, samples, one_step, monkeypatch
+):
+    monkeypatch.setattr(agent_tools, "MOST_RECORDINGS", 2)
+    near, newest = [upload_ready(client, samples / "sample.mf4")["id"] for _ in range(2)]
+    place = client.post(f"{API}/folders", json={"name": "Customer 7"}).json()["id"]
+    for x in (blf["id"], near):
+        client.patch(f"{API}/measurements/{x}", json={"folder_id": place})
+    (found,) = one_step("vehicle speed", action("other_recordings", conditions=[
+        {"signal": "VehicleSpeed", "operator": ">=", "value": "0"}]))  # fmt: skip
+    client.delete(f"{API}/folders/{place}")
+    assert [x["id"] for x in found["recordings"]] == [near, newest]
+    text = found["text"]
+    assert "Only 2 of them were searched, those most like this one first:" in text
+    first, second = text.splitlines()[-2:]
+    assert first.startswith("R1 (") and "long, same folder): true" in first
+    assert second.startswith("R2 (") and "folder" not in second and "Customer" not in text
+
+
 def test_an_mf4_file(client, mf4, endpoint):
     endpoint.says(
         action("find_signals", text="knock"),

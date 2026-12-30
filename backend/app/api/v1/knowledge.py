@@ -29,6 +29,7 @@ from app.api.schemas import (
     KnowledgeHit,
     KnowledgeIn,
     KnowledgeMarks,
+    KnowledgeNew,
     KnowledgeOut,
     KnowledgeSet,
     KnowledgeSummary,
@@ -213,6 +214,13 @@ def close_question(analysis_id: str, s: Db, w: EditWorkspace) -> None:
 @router.post("/known")
 def known(body: KnowledgeFiles, s: Db, w: OpenWorkspace) -> list[str]:
     return knowledge.known(s, w.id, body.checksums)
+
+
+@router.post("/similar")
+def similar(body: KnowledgeNew, s: Db, w: OpenWorkspace) -> list[KnowledgeOut]:
+    """Rules and terms that say nearly the same, or the opposite"""
+    found = knowledge.similar(s, w.id, body.title, body.text, body.without)
+    return [KnowledgeOut(**_out(x)) for x in found]
 
 
 @router.post("/marks", status_code=204)

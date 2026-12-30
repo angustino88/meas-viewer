@@ -1299,6 +1299,14 @@ class KnowledgeFiles(BaseModel):
     checksums: list[Annotated[str, Field(max_length=64)]] = Field(max_length=500)
 
 
+class KnowledgeNew(BaseModel):
+    """A rule or a term that somebody wants to save"""
+
+    title: str = Field(max_length=200)
+    text: Paragraphs
+    without: str | None = None  # the entry that is changed
+
+
 class KnowledgeSet(BaseModel):
     """Tags that are used together"""
 

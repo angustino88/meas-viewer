@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.orm.attributes import set_committed_value
 
@@ -60,6 +60,7 @@ from app.services import (
     domains,
     event_search,
     evidence,
+    folders,
     jobs,
     knowledge,
     learned,
@@ -80,6 +81,7 @@ MOST_MEASURED = 10  # events for which the values of other signals are told
 MOST_LINES = 40  # findings or trouble codes
 MOST_PASSAGES = 6
 MOST_RECORDINGS = 10
+ENOUGH_ALIKE = 3  # recordings that people have put together. Then others do not count
 MOST_PAIRS = 20  # signals that are in two files
 MOST_DIFFERENCES = 5  # times that are told of a pair
 SAME_DELAY = 30_000_000  # ns. So close to each other, several delays have one reason
@@ -224,6 +226,35 @@ class Tools:
         if self._tmp:
             self._tmp.cleanup()
             self._tmp = None
+
+    # ------------------------------------------------------------ other recordings
+
+    @cached_property
+    def alike(self) -> dict[str, int]:
+        return folders.alike(self.s, self.m)
+
+    def _others(self, *where: ColumnElement[bool]) -> list[Measurement]:
+        """Those of the workspace that are most like this one by their folders, and of these the
+        newest: what is normal for one vehicle can be a fault of another one."""
+        order = [Measurement.created_at.desc(), Measurement.id]
+        if self.alike:
+            place = case(self.alike, value=Measurement.folder_id, else_=folders.FAR)
+            order.insert(0, place)
+        rows = select(Measurement).where(*self._there(), *where)
+        return list(self.s.scalars(rows.order_by(*order).limit(MOST_RECORDINGS)))
+
+    def _there(self) -> list[ColumnElement[bool]]:
+        return [
+            Measurement.workspace_id == self.workspace_id,
+            Measurement.status == Status.READY,
+            Measurement.id.not_in(self.ids),
+        ]
+
+    def _like_this(self, m: Measurement) -> str:
+        """Why it belongs to this one, without the names that people have given: they can say who a
+        customer is. Empty: nobody has said that it does."""
+        place = self.alike.get(m.folder_id or "", folders.FAR)
+        return {folders.SAME: "same folder", folders.ALL_TAGS: "same tags"}.get(place, "")
 
     # ------------------------------------------------------------ signals
 
@@ -698,7 +729,8 @@ class Tools:
         return text
 
     def usual_values(self, texts: list[str]) -> Result:
-        """The same signals in the newest other recordings, to see whether values are normal"""
+        """The same signals in other recordings, to see whether values are normal. When enough of
+        them are like this one, only these count: another vehicle can have other values."""
         if not self.workspace_id:
             raise ServiceError(403, "The user cannot open other recordings of this workspace.")
         signals = self.signals(texts)
@@ -706,21 +738,13 @@ class Tools:
             raise ServiceError(400, "This action needs signals, not formulas.")
         problems = self._read(signals)
         asked = [x for x in signals if x.id not in problems]
-        others = self.s.scalars(
-            select(Measurement)
-            .where(
-                Measurement.workspace_id == self.workspace_id,
-                Measurement.status == Status.READY,
-                Measurement.id.not_in(self.ids),
-                Measurement.id.in_(
-                    select(ChannelGroup.measurement_id)
-                    .join(Signal)
-                    .where(Signal.name.in_({x.name for x in asked}))
-                ),
+        others = self._others(
+            Measurement.id.in_(
+                select(ChannelGroup.measurement_id)
+                .join(Signal)
+                .where(Signal.name.in_({x.name for x in asked}))
             )
-            .order_by(Measurement.created_at.desc(), Measurement.id)
-            .limit(MOST_RECORDINGS)
-        ).all()
+        )
         done, waiting = self.memo.setdefault("found", {}), False
         for m in others:
             if m.id not in done:
@@ -732,24 +756,42 @@ class Tools:
             raise Waiting
         lines = [f"{self.named(x)}: {problems[x.id]}" for x in signals if x.id in problems]
         used: set[str] = set()
+        near = {m.id for m in others if self._like_this(m)}
         for x in asked:
-            there = {i: v[x.id] for i, v in done.items() if x.id in v}
+            there = {m.id: v[x.id] for m in others if x.id in (v := done[m.id])}
+            some = {i: v for i, v in there.items() if i in near}
+            if enough := len(some) >= ENOUGH_ALIKE:
+                there = some
             used |= set(there)
             here = _values_of(self.folder / x.file, x)
-            lines.append(f"{self.named(x)}: {_compared_with_usual(x, here, list(there.values()))}")
+            told = _compared_with_usual(x, here, list(there.values()), enough)
+            lines.append(f"{self.named(x)}: {told}")
         named = [m for m in others if m.id in used]
         if named:
-            lines.append(
-                f"Compared with the {_count(len(named), 'newest other recording')} that "
-                f"{'has' if len(named) == 1 else 'have'} them. They can be of other vehicles, "
-                "versions or drives."
-            )
+            lines.append(self._compared(len(named), sum(m.id in near for m in named)))
         return Result(
             "\n".join(lines),
             [x.id for x in asked],
             recordings=[{"name": f"R{i}", "id": m.id, "filename": m.filename}
                         for i, m in enumerate(named, 1)],
         )  # fmt: skip
+
+    def _compared(self, count: int, near: int) -> str:
+        """With which recordings. `near`: how many of them are like this one"""
+        have = "has" if count == 1 else "have"
+        if not self.alike:
+            return (
+                f"Compared with the {_count(count, 'newest other recording')} that {have} them. "
+                "They can be of other vehicles, versions or drives."
+            )
+        text = f"Compared with {_count(count, 'other recording')} that {have} them"
+        if near == count:
+            return f"{text}, of the same folder or with all of its tags."
+        return (
+            f"{text}. {near or 'None'} of them {'are' if near > 1 else 'is'} of the same folder or "
+            f"with all of its tags. {'The others' if near else 'They'} can be of other vehicles, "
+            "versions or drives."
+        )
 
     def _values_in(self, m: Measurement, signals: list[Signal]) -> dict[str, dict] | None:
         """By the ID of the signal here. None: they have to be converted first."""
@@ -1023,17 +1065,13 @@ class Tools:
         )
 
     def other_recordings(self, given: list[Condition], match: str, least_ns: int) -> Result:
-        """The same search in the newest other recordings of the workspace that have signals with
-        the same name and unit."""
+        """The same search in other recordings of the workspace that have signals with the same name
+        and unit."""
         if not self.workspace_id:
             raise ServiceError(403, "The user cannot open other recordings of this workspace.")
         conditions = self.conditions(given)
         used = self._real([c.signal for c in conditions if c.signal])
-        there = [
-            Measurement.workspace_id == self.workspace_id,
-            Measurement.status == Status.READY,
-            Measurement.id.not_in(self.ids),
-        ]
+        there = self._there()
         have = [
             Measurement.id.in_(
                 select(ChannelGroup.measurement_id).join(Signal).where(Signal.name == name)
@@ -1043,12 +1081,7 @@ class Tools:
         count = select(func.count()).select_from(Measurement)
         among = self.s.scalar(count.where(*there)) or 0
         fitting = self.s.scalar(count.where(*there, *have)) or 0
-        others = self.s.scalars(
-            select(Measurement)
-            .where(*there, *have)
-            .order_by(Measurement.created_at.desc(), Measurement.id)
-            .limit(MOST_RECORDINGS)
-        ).all()
+        others = self._others(*have)
         if not among:
             return Result("There are no other recordings in this workspace.")
         done, waiting = self.memo.setdefault("found", {}), False
@@ -1064,9 +1097,12 @@ class Tools:
         lines = [f"Searched: {self.told(conditions, match)}"]
         lines.append(f"{fitting} of {among} other recordings have signals with these names.")
         if fitting > len(others):
-            lines.append(f"Only the newest {len(others)} of them were searched:")
+            which = f"{len(others)} of them were searched, those most like this one first:"
+            newest = f"the newest {len(others)} of them were searched:"
+            lines.append(f"Only {which if self.alike else newest}")
         for i, m in enumerate(others, 1):
-            lines.append(f"R{i} ({length_of(m)}): {done[m.id]}")
+            why = f", {like}" if (like := self._like_this(m)) else ""
+            lines.append(f"R{i} ({length_of(m)}{why}): {done[m.id]}")
         return Result(
             "\n".join(lines),
             [x.id for x in used],
@@ -2105,8 +2141,10 @@ def _values_of(path: Path, x: Signal) -> dict:
     return {k: row[k] for k in ("min", "max", "mean")} if row["count"] else {}
 
 
-def _compared_with_usual(x: Signal, here: dict, others: list[dict]) -> str:
+def _compared_with_usual(x: Signal, here: dict, others: list[dict], near: bool = False) -> str:
+    """`near`: the others are only those that are like this one"""
     others = [y for y in others if y]
+    of = " of the same folder or tags" * near
     if not here:
         return "no valid samples here"
     if states := here.get("states"):
@@ -2116,7 +2154,7 @@ def _compared_with_usual(x: Signal, here: dict, others: list[dict]) -> str:
             return f"{text}. No other recording has it."
         some = ", ".join(f"{k} in {n} of {len(others)}" for k, n in there.most_common(8))
         new = [k for k in states if k not in there]
-        text += f". Others: {some or 'no states'}."
+        text += f". Others{of}: {some or 'no states'}."
         return text + f" Only here: {', '.join(new)}." * bool(new)
     text = f"here {_number(here['min'])} to {_number(here['max'])}, mean {_number(here['mean'])}"
     others = [y for y in others if "mean" in y]
@@ -2128,7 +2166,7 @@ def _compared_with_usual(x: Signal, here: dict, others: list[dict]) -> str:
         told.append(f"{called} {_number(min(each))} to {_number(max(each))}")
         if not min(each) <= here[name] <= max(each):
             unusual.append(f"the {called} is {'lower' if here[name] < min(each) else 'higher'}")
-    text += f". In {_count(len(others), 'other')}: {', '.join(told)}."
+    text += f". In {_count(len(others), 'other')}{of}: {', '.join(told)}."
     return text + f" Here {' and '.join(unusual)} than in all of them." * bool(unusual)
 
 

@@ -285,14 +285,15 @@ compare.
 `value`: a number, the text of a state, or another signal such as "S1" or "0.8 * S1". `match` says \
 whether all or any of them must be true, \
 and `least_s` for how long. With `signals`, it also tells the values of these during each event.
-- other_recordings: the same `conditions`, `match` and `least_s` in the newest other recordings of \
-the team, to see whether something is new or always there.
+- other_recordings: the same `conditions`, `match` and `least_s` in other recordings of the team, \
+to see whether something is new or always there. Those of the same folder or tags come first, \
+which are often of the same vehicle.
 - what_goes_with: the same `conditions`, `match` and `least_s`, or `start_s` and `end_s` of one \
 time. Compares all signals during it with the rest of the recording, and lists those that are \
 clearly different, also the ones that you did not think of, and whether each begins before or \
 after it. In a recording with very many signals, `text` says which ones to compare.
-- usual_values: `signals`. The range of each in the newest other recordings of the team, to see \
-whether the values here are normal.
+- usual_values: `signals`. The range of each in other recordings of the team, to see whether the \
+values here are normal. With enough recordings of the same folder or tags, only these count.
 - frequencies: `signals`, and `start_s` and `end_s` for a part. Whether something vibrates or \
 swings, how fast and how strong.
 - bus_findings: missing frames, wrong counters and checksums, invalid values and error frames.
@@ -317,7 +318,7 @@ moment when this condition was true, not for the time of the reading.
 such as the four wheel speeds, or a request and the actual value.
 - Look at the time right before and during an event, and compare it with a time without it.
 - A limit from the knowledge is better than one that you assume. Without one, usual_values says \
-what is normal.
+what is normal. A difference to recordings that can be of other vehicles is no proof of a fault.
 - If the pattern of a solved case is in this recording, check first whether its cause fits here \
 too. The same pattern can have another cause, so look for what speaks against it.
 - When a solved case could fit, use read_case. It says how its cause was proved, and what it was \

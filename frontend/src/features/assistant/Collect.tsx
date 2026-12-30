@@ -7,6 +7,7 @@ import { useSpaces } from '../spaces/spaces'
 import { asks, enough } from './asking'
 import { openAnswer } from './assistant'
 import { KnowledgeDialog } from './KnowledgeDialog'
+import { Similar } from './Similar'
 
 /** What people say with one click. Few of them fill in a form after their problem is solved, so the server writes the case, and people only have to read it. */
 
@@ -68,6 +69,7 @@ export function LessonRow({ workspace, analysis, number, of, edit, open, about }
         <b>{of.title}</b> <span className="tag">{of.kind === 'term' ? 'Term' : 'Rule'}</span>{of.domain && <> <span className="tag" title="The part of the vehicle that it is about. You can change it after you have kept it">{of.domain}</span></>}
         <p className="lines">{of.text}</p>
         {(!!of.evidence?.length || about) && <p className="muted small">{of.evidence?.length ? `Shown by ${of.evidence.join(', ')}` : `From the question: ${about}`}</p>}
+        {edit && !answer && <Similar workspace={workspace} title={of.title} text={of.text} open={open} />}
         {say.error && <Notice tone="error">{say.error.message}</Notice>}
       </div>
       {answer === 'kept' ? <span className="lesson-said"><Icon name="check" size={14} /> Kept {entry && open && <button type="button" className="link" onClick={() => open(entry)}>Read it</button>}</span>

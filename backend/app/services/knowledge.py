@@ -12,6 +12,7 @@ harm (see `send_waiting`).
 
 import hashlib
 import logging
+import math
 import re
 import time
 from collections import Counter
@@ -54,6 +55,8 @@ MOST_WORDS = 40  # of a search
 # How much a passage counts in a search for a domain: of an entry for all of them, and of others
 FOR_ALL, OTHER = 0.75, 0.5
 NEAR = 30  # of the best passages. Further down, one has little to do with the search
+ALIKE = 0.4  # from 0 to 1: how much the words of two entries are the same, see `similar`
+MOST_ALIKE = 3
 # What is typed in, by its kind, and how it is called in the text
 FIELDS = {
     KnowledgeKind.CASE: {
@@ -101,6 +104,45 @@ def titles(s: Session, workspace_id: str, wanted: Collection[str]) -> set[str]:
     lower = {x.casefold() for x in wanted}
     rows = s.scalars(select(Knowledge.title).where(Knowledge.workspace_id == workspace_id))
     return {x.casefold() for x in rows} & lower if lower else set()
+
+
+def similar(
+    s: Session, workspace_id: str, title: str, text: str, without: str | None = None
+) -> list[Knowledge]:
+    """Rules and terms that say nearly the same as this new one, or the opposite, the most similar
+    first. For a person, who compares them before one is saved: two that say different things would
+    both be told to the AI. What is outdated comes too, because somebody has decided against it.
+    `without`: the entry that is changed.
+
+    It compares which words they have, as the search does, and the numbers. How it was measured is
+    in docs/design/ai-assistant.md. The same in quite other words is not found."""
+    wanted = set(passages.words_of(f"{title} {text}"))
+    if not wanted:
+        return []
+    of, count = KnowledgeWord.knowledge_id, func.count()
+    # With fewer common words, it cannot be similar, however short the entry is.
+    shared = dict(
+        s.execute(
+            select(of, count)
+            .join(Knowledge)
+            .where(
+                KnowledgeWord.word.in_(wanted),
+                Knowledge.workspace_id == workspace_id,
+                Knowledge.kind.in_((KnowledgeKind.RULE, KnowledgeKind.TERM)),
+                Knowledge.id != (without or ""),
+            )
+            .group_by(of)
+            .having(count >= ALIKE**2 * len(wanted))
+        ).all()
+    )
+    if not shared:
+        return []
+    words = dict(s.execute(select(of, count).where(of.in_(shared)).group_by(of)).all())
+    points = {i: n / math.sqrt(len(wanted) * words[i]) for i, n in shared.items()}
+    best = sorted((i for i, x in points.items() if x >= ALIKE), key=lambda i: (-points[i], i))
+    rows = select(Knowledge).where(Knowledge.id.in_(best[:MOST_ALIKE]))
+    found = s.scalars(rows.options(joinedload(Knowledge.added_by)))
+    return sorted(found, key=lambda x: best.index(x.id))
 
 
 def summary(
