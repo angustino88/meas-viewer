@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { insideComment, isCode, tokens } from './highlight'
+import { insideComment, isCode, isConstant, tokens } from './highlight'
 
 const kinds = (line: string, comment = false) => tokens(line, comment).filter((t) => t.kind).map((t) => `${t.kind}:${t.text}`)
 
@@ -9,6 +9,10 @@ it('knows what the parts of a line are', () => {
   expect(kinds('char c = \'"\'; f("a // b", x1);')).toEqual(['word:char', 'name:c', 'string:\'"\'', 'call:f', 'string:"a // b"', 'name:x1'])
   expect(kinds('still open */ int i;', true)).toEqual(['comment:still open */', 'word:int', 'name:i'])
   expect(kinds('all of it', true)).toEqual(['comment:all of it'])
+})
+
+it('knows a constant by its letters', () => {
+  expect(['ASSIST_ACTIVE', 'TRUE', 'A2_', 'Fcw_State_en', 'Ttc', 'x', 'ID', 'S1'].map(isConstant)).toEqual([true, true, true, false, false, false, false, false])
 })
 
 it('never loses a letter', () => {

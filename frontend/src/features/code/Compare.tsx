@@ -6,7 +6,8 @@ import type { CodeChange, CodeDifferenceLine, CodeVersion } from '../../api/type
 import { Notice, Spinner } from '../../shared/ui'
 import type { Recording } from './Browse'
 import { changeSays, type CodeView, count, isAbout, linksOf, nameOf, signalsIn, versionsBefore } from './code'
-import { insideComment, isCode, tokens } from './highlight'
+import { Colored } from './CodeBlock'
+import { insideComment, isCode } from './highlight'
 import { ListAndCode } from './ListAndCode'
 import { useCopy } from './useCopy'
 
@@ -103,7 +104,7 @@ function Difference({ now, old, change: x, go }: { now: CodeVersion; old: CodeVe
             return (
               <div key={index} data-row={index + 1} className={`code-line ${r.mark === '+' ? 'plus' : r.mark === '-' ? 'minus' : ''} ${gap ? 'gap' : ''}`} style={{ transform: `translateY(${start}px)` }}>
                 <span data-aside>{r.old}</span><span data-aside>{r.new}</span><b data-aside aria-label={r.mark === '+' ? 'New' : r.mark === '-' ? 'Old' : undefined}>{r.mark}</b>
-                {comments ? tokens(r.text, comments.has(index)).map((t, i) => (t.kind && t.kind !== 'name' ? <span key={i} className={t.kind}>{t.text}</span> : t.text)) : r.text}
+                {comments ? <Colored text={r.text} comment={comments.has(index)} /> : r.text}
               </div>
             )
           })}

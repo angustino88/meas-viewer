@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import type { KeptAnalysis, Outcome } from '../../api/types'
 import { formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { namesOf } from '../code/code'
+import { filesOf, Said } from '../code/CodeBlock'
 import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useAi } from '../analysis/ai'
@@ -73,6 +74,8 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
   if (!x) return <Spinner label="Loading" />
   const { recording: r, outcome } = x
   const { summary, causes, advice, offers, open: left, logic, setters, rule, said = '', learned = [] } = x.result!
+  const known = filesOf(x)
+  const say = (text: string) => <Said text={text} known={known} code={x.code} read={null} />
   const toggle = (step: string, on: boolean) => setOpen((now) => { const next = new Set(now); if (on) next.add(step); else next.delete(step); return next })
   const evidence = (ids: string[]) => ids.map((step) => <button key={step} type="button" className="evidence" title={`${x.steps.find((s) => s.id === step)?.title ?? 'Step'}: show what the assistant found`} onClick={() => {
     toggle(step, true)
@@ -80,7 +83,7 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
   }}>{step}</button>)
   const readEntry = (entry: string) => go({ show: 'entry', id: entry })
   const seeCase = x.case && <ConfirmedCase entry={x.case} open={() => readEntry(x.case!.id)} undone={solve.data?.id === x.case.id ? solve.reset : null} />
-  const list = (title: string, items: typeof advice) => !!items.length && <section><h4>{title}</h4><ul>{items.map((a, i) => <li key={i}><b>{a.text}</b> {evidence(a.evidence)}{a.why && <p className="lines">{a.why}</p>}</li>)}</ul></section>
+  const list = (title: string, items: typeof advice) => !!items.length && <section><h4>{title}</h4><ul>{items.map((a, i) => <li key={i}><b>{say(a.text)}</b> {evidence(a.evidence)}{a.why && <p className="lines">{say(a.why)}</p>}</li>)}</ul></section>
   const failed = change.error ?? remove.error ?? solve.error
   return (
     <article className="knowledge-entry archived">
@@ -97,7 +100,7 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
       {failed && <Notice tone="error">{failed.message}</Notice>}
       {x.again && <p className="small">The same file is here again: <a href={`#/m/${x.again.id}`}>{x.again.filename}</a></p>}
       <div className="text answer-report">
-        <p className="lines summary">{summary}</p>
+        <p className="lines summary">{say(summary)}</p>
         {!!causes.length && (
           <section>
             <h4>Possible causes</h4>
@@ -108,9 +111,9 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
                   <li key={i} className={out && !was ? 'ruled-out' : ''}>
                     <span className={`likelihood ${was ? 'was' : out ? 'low' : c.likelihood}`}>{was ? 'This was it' : out ? 'Ruled out' : LIKELIHOOD[c.likelihood]}</span>
                     <div>
-                      <b>{c.title}</b> {evidence(c.evidence)}<CausePlaces cause={c} code={x.code} read={null} />
+                      <b>{say(c.title)}</b> {evidence(c.evidence)}<CausePlaces cause={c} code={x.code} read={null} />
                       {out && <p className="lines">{ruledOut(out)}</p>}
-                      {c.why && <p className="lines">{c.why}</p>}
+                      {c.why && <p className="lines">{say(c.why)}</p>}
                       {was && seeCase && <p className="see-case">{seeCase}</p>}
                       {edit && !out && outcome !== 'confirmed' && <span className="cause-links"><button type="button" title="Saves a case with everything that the assistant has found, so that the next analysis finds it" disabled={solve.isPending} onClick={() => solve.mutate({ cause: i, said })}><Icon name="check" size={14} /> This was it</button></span>}
                     </div>
@@ -128,7 +131,7 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
         {list('Fixes', advice.filter((a) => a.kind === 'fix'))}
         {list('Further tests', advice.filter((a) => a.kind === 'test'))}
         {!!offers.length && <section><h4>What it wanted to show</h4><ul>{offers.map((o, i) => <li key={i}><b>{o.title}</b> <span className="muted small">{offerText(o, groups)}</span></li>)}</ul></section>}
-        {!!left.length && <section><h4>What is still open</h4><ul>{left.map((o, i) => <li key={i}>{o}</li>)}</ul></section>}
+        {!!left.length && <section><h4>What is still open</h4><ul>{left.map((o, i) => <li key={i}>{say(o)}</li>)}</ul></section>}
         {learned.length > 0 && <section><h4>For the next time</h4><Lessons workspace={space} x={x} edit={edit} open={readEntry} /></section>}
         <section className="answer-steps">
           <h4>What the assistant did</h4>
