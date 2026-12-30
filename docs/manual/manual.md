@@ -1725,7 +1725,9 @@ Good to know:
 
 - **What people write is no proof.** The assistant checks it with the recording. When the recording does not show the problem of the ticket, the assistant should say so.
 - **The ticket as it is now:** the assistant reads it when you ask. When somebody writes a new comment later, click **New question** and ask again.
-- **Names:** the people in the ticket are only called Reporter, Assignee, Person 1 and so on. A nickname or the name of a customer inside a text can still be there, so read the text before you ask.
+- **Names:** the people in the ticket are only called Reporter, Assignee, Person 1 and so on. A nickname, a family name alone, or the name of a customer or a project can still be there, so read the text before you ask.
+- **The background counts too:** the assistant also gets the name of the project in Jira and what Jira says about it. When the background is in another ticket, such as an epic, add it as a [second ticket](#assistant-tickets).
+- **Any language:** the ticket can be in Chinese, Japanese or another language that your AI knows. The assistant should answer in the language of your question. So change the proposed question if you want an answer in another language.
 - **What is left out:** pictures and other attached files, and comments that only some people in Jira may read. See also [what Meadas does with the text](#ticket-filter).
 - **Meadas changes nothing in Jira.** To put the answer into the ticket, click **Report**, then **Save report**, and attach the file in Jira.
 

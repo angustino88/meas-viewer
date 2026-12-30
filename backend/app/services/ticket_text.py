@@ -16,7 +16,9 @@ _BLOCK = re.compile(r"\{(noformat|code)(:[^}\n]{0,200})?\}")
 _QUOTE = re.compile(r"\{quote\}(.*?)\{quote\}", re.DOTALL)
 _QUOTED = re.compile(r"(?:^>.*(?:\n|\Z))+", re.MULTILINE)
 _STRIKING = re.compile(
-    r"error|fail|fault|fatal|warn|exception|abort|timeout|timed out|invalid|lost|fehler|störung",
+    r"error|fail|fault|fatal|warn|exception|abort|timeout|timed out|invalid|lost|fehler|störung"
+    r"|错误|錯誤|故障|失败|失敗|异常|異常|报警|警报|警報|警告|超时|超時|丢失|遺失|无效|無効|中断|断线|断線"
+    r"|エラー|タイムアウト|不良|途絶|오류|고장|실패|경고",
     re.IGNORECASE,
 )
 # In this order. The name of a file can say who a customer is, so it is left out as well.
@@ -81,7 +83,8 @@ def same_words(text: str, machine: bool = False) -> str:
     """Equal for two comments that say the same. `machine`: written by a program, so another number
     or commit is nothing new. When people write another number, this is what matters."""
     text = " ".join(re.sub(r"(?m)^>[ \t]?", "", text).split()).casefold()
-    return re.sub(r"\b(?=\w*\d)\w+\b", "#", text) if machine else text
+    # Not \w: Chinese and Japanese have no spaces, so that would be the whole sentence.
+    return re.sub(r"[a-z0-9_]*[0-9][a-z0-9_]*", "#", text) if machine else text
 
 
 def without_repeats(texts: list[str], before: str) -> list[str]:

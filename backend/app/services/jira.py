@@ -15,13 +15,14 @@ import json
 import logging
 import re
 import threading
+import unicodedata
 import urllib.error
 import urllib.request
 from collections import Counter
 from collections.abc import Collection, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -30,7 +31,8 @@ from app.core.tls import tls_context
 from app.services import jira_tokens
 from app.services.errors import ServiceError
 from app.services.jira_tokens import Login
-from app.services.ticket_text import plain, same_words, short, without_repeats
+from app.services.ticket_people import People
+from app.services.ticket_text import same_words, short, without_repeats
 
 log = logging.getLogger(__name__)
 
@@ -42,12 +44,11 @@ PAGE = 100  # comments or changes. Of more, only the first and the last ones are
 PART = 4  # so much of a question to the AI is for the tickets
 
 MOST_VALUE = 1500  # letters of an own field
+MOST_PROJECT = 800  # of what Jira says about the project
 MOST_COMMENT = 3000
 MOST_CHANGE = 200  # of a value in the history
 
-_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_]*-[1-9]\d*")
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-_MENTION = re.compile(r"\[~(?:accountid:)?([^\]\s]+)\]")
+_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_]*-[1-9][0-9]*")
 _free = threading.BoundedSemaphore(AT_ONCE)
 
 # Own fields of a Jira that say something about a problem. Others have people in them, or data that
@@ -89,7 +90,7 @@ class Ticket:
 
 def key_of(text: str) -> str:
     """From ABC-123, or from a link to it. Only the key of a link is used, never its address."""
-    text = text.strip()
+    text = unicodedata.normalize("NFKC", text).strip()  # ＡＢＣ－１, from a Japanese keyboard
     if _KEY.fullmatch(text):
         return text.upper()
     try:
@@ -200,6 +201,7 @@ class _Found:
     of_comments: int
     history: list[dict]
     of_history: int
+    project: str  # what it is about, as its page in Jira says
 
     def people(self) -> Iterable[str]:
         """The names of those who have something to do with it"""
@@ -224,7 +226,21 @@ def _find(login: Login, key: str) -> _Found:
         log_ = issue.get("changelog") or {}
         history = log_.get("histories") or []
         of_history = max(int(log_.get("total") or 0), len(history))
-    return _Found(issue, comments, of_comments, history, of_history)
+    return _Found(
+        issue, comments, of_comments, history, of_history, _about_project(login, issue)
+    )  # fmt: skip
+
+
+def _about_project(login: Login, issue: dict) -> str:
+    """It says what the ticket is about in general, but a ticket is good enough without it."""
+    try:
+        key = str(issue["fields"]["project"]["key"])
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", key):
+            return ""
+        return str(_get(login, f"project/{key}").get("description") or "")
+    except ServiceError, LookupError, TypeError, AttributeError:
+        log.info("Jira says nothing about the project of a ticket")
+        return ""
 
 
 def read(login: Login, texts: list[str]) -> list[Ticket]:
@@ -246,6 +262,10 @@ def read(login: Login, texts: list[str]) -> list[Ticket]:
     try:
         # A ticket that was moved is found with its old key too.
         found = list({x.issue["key"]: x for x in found}.values())
+        told = set()
+        for x in found:  # of a project, it is enough to say it once
+            x.project = "" if x.project in told else x.project
+            told.add(x.project)
         return _all_written(found, max(get_settings().ai_list_chars // PART, 2000))
     except (LookupError, TypeError, ValueError, AttributeError) as e:
         log.exception("A ticket of Jira cannot be read")
@@ -267,38 +287,6 @@ def _all_written(found: list[_Found], room: int) -> list[Ticket]:
 
 
 # ---------------------------------------------------------------- what the AI gets
-
-
-@dataclass
-class _People:
-    """Who has written something matters, but not the name."""
-
-    called: dict[str, str] = field(default_factory=dict)  # by the ID or the name in Jira
-    names: dict[str, str] = field(default_factory=dict)  # as others write them into a text
-    count: int = 0
-
-    def add(self, x: dict | None, role: str = "") -> str:
-        if not x:
-            return "Somebody"
-        ids = [str(x[k]) for k in ("accountId", "name", "key") if x.get(k)]
-        shown = str(x.get("displayName") or "")
-        known = next((self.called[i] for i in ids or [shown] if i in self.called), "")
-        if not known:
-            self.count += not role
-            known = role or f"Person {self.count}"
-        for i in ids or [shown]:
-            self.called[i] = known
-        if len(shown.split()) > 1:  # “Max” alone can also be in “Max. speed”
-            self.names[shown] = known
-        return known
-
-    def without(self, text: object) -> str:
-        text = plain(str(text))
-        text = _MENTION.sub(lambda m: self.called.get(m[1], "somebody"), text)
-        for name in sorted(self.names, key=len, reverse=True):
-            text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", self.names[name], text)
-        text = _EMAIL.sub("(e-mail address)", text)
-        return re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+\n", "\n", text)).strip()
 
 
 def _time(x: object) -> str:
@@ -328,20 +316,23 @@ def _line(name: str, value: str) -> str:
 def _written(found: _Found, room: int, names: Collection[str]) -> Ticket:
     """`names`: of people, also from the other tickets of the question"""
     issue, comments, history = found.issue, found.comments, found.history
-    f, people = issue["fields"], _People()
+    f, people = issue["fields"], People()
     people.add(f.get("reporter"), "Reporter")
     people.add(f.get("assignee"), "Assignee")
     for x in (*comments, *history):
         people.add(x.get("author"))
     for x in names:
-        if len(x.split()) > 1:
-            people.names.setdefault(x, "somebody")
+        people.hide(x, "somebody")
     key, title = issue["key"], people.without(f.get("summary") or "")
     status = _name(f.get("status"))
     others = list(_links(f, people))
 
     head = [f"Ticket {key}: {title}", _facts(f, status)]
+    project = f.get("project") or {}
+    category = _name(project.get("projectCategory"))
+    named = f"{_name(project)}{f' ({category})' if category else ''}"
     for name, value in (
+        ("Project", named), ("About the project", short(found.project, MOST_PROJECT)),
         ("Components", f.get("components")), ("Labels", f.get("labels")),
         ("Affects versions", f.get("versions")), ("Fix versions", f.get("fixVersions")),
         ("Environment", f.get("environment")),
@@ -387,7 +378,7 @@ def _facts(f: dict, status: str) -> str:
     return ". ".join(f"{name}: {x}" for name, x in given if x)
 
 
-def _own_fields(issue: dict, people: _People) -> Iterable[str]:
+def _own_fields(issue: dict, people: People) -> Iterable[str]:
     names, schema = issue.get("names") or {}, issue.get("schema") or {}
     for field_id, x in issue["fields"].items():
         kind = str((schema.get(field_id) or {}).get("custom") or "")
@@ -397,7 +388,7 @@ def _own_fields(issue: dict, people: _People) -> Iterable[str]:
             yield _line(str(names.get(field_id) or field_id), short(text, MOST_VALUE))
 
 
-def _links(f: dict, people: _People) -> Iterable[dict]:
+def _links(f: dict, people: People) -> Iterable[dict]:
     def other(how: str, x: dict) -> dict:
         of = x.get("fields") or {}
         title = people.without(of.get("summary") or "")
@@ -435,7 +426,7 @@ def _attachments(f: dict) -> Iterable[str]:
         yield f"Attachments, which you cannot read: {some}"
 
 
-def _changes(issue: dict, history: list[dict], people: _People) -> list[str]:
+def _changes(issue: dict, history: list[dict], people: People) -> list[str]:
     names, schema = issue.get("names") or {}, issue.get("schema") or {}
     with_people = {
         str(y).casefold()
@@ -462,7 +453,7 @@ def _changes(issue: dict, history: list[dict], people: _People) -> list[str]:
     return lines
 
 
-def _comments(given: list[dict], people: _People, problem: str) -> tuple[list[str], int]:
+def _comments(given: list[dict], people: People, problem: str) -> tuple[list[str], int]:
     """Those that everybody may read who can open the ticket, and how many are left out on purpose:
     those for some people, and those that say again what a newer one says. `problem`: the
     description, which people like to quote"""

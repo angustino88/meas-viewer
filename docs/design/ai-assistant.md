@@ -102,7 +102,7 @@ flowchart LR
 | `services/auto_checks.py` | Searches new recordings for the patterns of solved cases, without an AI |
 | `services/standard.py`, `benchmark_ai.py` | Measure how good the answers are |
 | `services/jira.py`, `jira_tokens.py` | Reads the tickets for a question, with the token of the person who asks |
-| `services/ticket_text.py` | Makes their texts clear: without marks, long logs and repeats |
+| `services/ticket_text.py`, `ticket_people.py` | Make their texts clear: without marks, long logs and repeats, and without the names of people, also Chinese and Japanese ones |
 | `services/source_code.py`, `code_links.py`, `code_changes.py` | Source code: search, which variable is which signal, and what has changed between versions |
 
 ## One question from start to end

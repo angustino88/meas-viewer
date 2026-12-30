@@ -35,6 +35,8 @@ def comment(created, author, body, **more):
     return {"created": f"2026-03-{created}:00.000+0000", "author": author, "body": body, **more}
 
 
+PROJECT = {"key": "BRAKE", "name": "Brakes of Model A", "projectCategory": {"name": "Chassis"}}
+ABOUT = "The brakes of Model A, with front-wheel drive. ABS and ESP are in one control unit."
 ISSUE = {
     "key": "BRAKE-147",
     "names": {"customfield_1": "Conditions", "customfield_2": "Tester", "customfield_3": "Rank"},
@@ -44,6 +46,7 @@ ISSUE = {
         "customfield_3": {"type": "any", "custom": "com.pyxis.greenhopper.jira:gh-lexo-rank"},
     },
     "fields": {
+        "project": PROJECT,
         "summary": "Front left wheel locks in a hard stop",
         "issuetype": {"name": "Bug"},
         "status": {"name": "In Progress"},
@@ -98,6 +101,7 @@ OTHER = {
     "names": {},
     "schema": {},
     "fields": {
+        "project": PROJECT,
         "summary": "Wheel speed sensor has gaps",
         "issuetype": {"name": "Bug"},
         "status": {"name": "Done"},
@@ -131,11 +135,12 @@ OTHER_COMMENTS = [
 
 class Jira:
     """`issue`, `history` and `comments` can be changed by a test. `status`: what it answers.
-    `others`: more tickets, with their history and comments"""
+    `others`: more tickets, with their history and comments. `about`: the project"""
 
     def __init__(self):
         self.issue, self.history, self.comments = copy.deepcopy((ISSUE, HISTORY, COMMENTS))
         self.others = {"BRAKE-98": copy.deepcopy((OTHER, [], OTHER_COMMENTS))}
+        self.about = 200, ABOUT
         self.status, self.said = 200, None
         self.asked, self.headers = [], []
 
@@ -148,6 +153,8 @@ class Jira:
             return 200, self.said
         if path.endswith("/myself"):
             return 200, ANN
+        if path.endswith("/project/BRAKE"):
+            return self.about[0], {"key": "BRAKE", "description": self.about[1], "lead": ANN}
         found = re.fullmatch(r".*/rest/api/2/issue/([^/]+)(/comment|/changelog)?", path)
         there = self.others | {self.issue["key"]: (self.issue, self.history, self.comments)}
         if not found or found[1] not in there:

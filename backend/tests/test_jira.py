@@ -16,6 +16,7 @@ from app.core.db import session_scope
 from app.domain.models import Base, JiraToken
 from app.services import agent, evidence, jira_tokens, kept_analyses
 from app.services.jira import key_of
+from app.services.ticket_people import People
 from app.services.ticket_text import plain
 
 URL = f"{API}/jira"
@@ -137,7 +138,7 @@ def test_the_cloud_needs_the_email(client, endpoint, jira, cloud):
 @pytest.mark.parametrize(
     "text",
     [
-        "BRAKE-147", " brake-147 ", "https://jira.example.com/jira/browse/BRAKE-147",
+        "BRAKE-147", " brake-147 ", "ＢＲＡＫＥ－１４７", "https://jira.example.com/jira/browse/BRAKE-147",
         "jira.example.com/browse/BRAKE-147?focusedCommentId=1",
         "https://jira.example.com/projects/BRAKE/issues/BRAKE-147?filter=allopenissues",
         "https://jira.example.com/software/projects/A-1/boards/1?selectedIssue=BRAKE-147",
@@ -290,6 +291,54 @@ def test_nothing_is_told_twice(signed_in, jira):
     assert t["comments"] == 6 and "left out" not in text
 
 
+def test_without_what_the_project_is_about(signed_in, jira):
+    jira.about = 403, ""
+    text = ticket(signed_in)["text"]
+    assert "Project: Brakes of Model A" in text and "About the project" not in text
+
+
+# ---------------------------------------------------------------- Chinese and Japanese
+
+
+@pytest.mark.parametrize(
+    "shown, written, without",
+    [
+        ("王小明", "王小明已更换传感器，问题仍然存在。", "Person 1已更换传感器，问题仍然存在。"),
+        ("王小明 (Wang Xiaoming)", "请Wang Xiaoming确认，王小明在", "请Person 1确认，Person 1在"),
+        ("Wang Xiaoming 王小明", "王小明: OK", "Person 1: OK"),
+        ("田中 太郎", "田中太郎と田中　太郎", "Person 1とPerson 1"),
+        ("田中 太郎", "田中さんは田中市", "Person 1さんは田中市"),
+        ("Tanaka Taro/田中太郎", "田中太郎が確認", "Person 1が確認"),
+        ("Example, Max (Brake Control)", "Max Example: Brake Control", "Person 1: Brake Control"),
+        ("王小明（制动部）", "制动部的王小明", "制动部的Person 1"),
+        ("品質保証部", "品質保証部が確認", "品質保証部が確認"),
+        ("Max", "Max. speed, Max", "Max. speed, Max"),
+        ("Ann Example", "Joann Example, Ann Examples", "Joann Example, Ann Examples"),
+        ("X", "请联系wang@example.com确认故障", "请联系(e-mail address)确认故障"),
+    ],
+)  # fmt: skip
+def test_names_in_any_script(shown, written, without):
+    people = People()
+    people.add({"accountId": "1", "displayName": shown})
+    assert people.without(written) == without
+
+
+def test_a_ticket_in_chinese(signed_in, jira):
+    robot = {"accountId": "bot", "displayName": "Robot", "accountType": "app"}
+    log = [f"{n} 正常" for n in range(100)]
+    log[50] = "50 左前轮速传感器故障"
+    jira.issue["fields"] |= {
+        "summary": "急刹车时左前轮抱死",
+        "description": "{noformat}" + "\n".join(log) + "{noformat}",
+    }  # fmt: skip
+    jira.comments = [
+        comment("06T08:00", robot, "构建4711成功"), comment("06T09:00", robot, "构建4712失败"),
+    ]  # fmt: skip
+    t = ticket(signed_in)
+    assert t["title"] == "急刹车时左前轮抱死" and "50 左前轮速传感器故障" in t["text"]
+    assert "构建4711成功" in t["text"] and "构建4712失败" in t["text"]
+
+
 # ---------------------------------------------------------------- several tickets
 
 
@@ -301,6 +350,8 @@ def test_several_tickets(signed_in, jira):
     ]
     assert b["others"][0]["key"] == "BRAKE-147"
     assert a["text"] == ticket(signed_in)["text"], "there is room for both"
+    assert "About the project: The brakes" in a["text"] and "About the project" not in b["text"]
+    assert "Project: Brakes of Model A (Chassis)" in b["text"]
     detail = tickets(signed_in, "BRAKE-147", "BRAKE-5", status=502)["detail"]
     assert detail.startswith("BRAKE-5: There is no such ticket")
     tickets(signed_in, "A-1", "A-2", "A-3", "A-4", status=422)
@@ -308,6 +359,7 @@ def test_several_tickets(signed_in, jira):
 
 
 def test_they_share_the_room(signed_in, jira):
+    jira.about = 200, ""
     alone = tickets(signed_in, "BRAKE-98")[0]["text"]
     jira.issue["fields"]["description"] = "word " * 20_000
     jira.comments = [comment("06T08:00", BOB, f"Comment {i} {'x' * 50}") for i in range(200)]
