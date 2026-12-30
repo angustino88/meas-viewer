@@ -53,7 +53,7 @@ def talk_of(s: Session, x: Answer) -> list[Answer]:
 
 def usable(talk: Iterable[Answer]) -> list[dict]:
     """The steps that show something about the recording. The knowledge is about others, and the
-    check of an answer is what the AI has thought."""
+    check of an answer, which only older ones have, is what the AI has thought."""
     found = {}
     for x in talk:
         for y in x.steps:

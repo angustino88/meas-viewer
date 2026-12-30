@@ -112,8 +112,8 @@ def write(
 
 
 def _steps(s: Session, user: User, talk: list[Analysis | KeptAnalysis]) -> list[dict]:
-    """Each once, without the check of an answer, which shows nothing itself. Of those that have
-    read source code only what may be sent to the AI now."""
+    """Each once, without the check of an answer, which only older ones have, and which shows
+    nothing itself. Of those that have read source code only what may be sent to the AI now."""
     found: dict[str, dict] = {}
     for x in talk:
         done = [y for y in x.steps if y["state"] == "done"]
