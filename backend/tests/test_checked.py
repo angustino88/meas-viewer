@@ -3,9 +3,12 @@
 import re
 import threading
 
+from sqlalchemy import select
 from test_assistant import API, FINISH, QUESTION, action, ask, report, run
 
 from app.core.config import get_settings
+from app.core.db import session_scope
+from app.domain.models import Analysis, utcnow
 from app.services import agent
 
 DONE = action("finish")  # without "facts", so the question asks for a reason
@@ -153,3 +156,22 @@ def test_a_slow_answer_does_not_end_it(client, blf, endpoint, monkeypatch):
     a = run(client, blf["id"], ask(client, blf["id"]))
     assert a["state"] == "failed" and "too long to answer" in a["error"]
     late.set()
+
+
+def test_the_report_has_more_time(client, blf, endpoint, monkeypatch):
+    """It is much longer than the other answers, and a second try takes as long as the first."""
+    monkeypatch.setattr(get_settings(), "ai_timeout", 0.5)
+    wait = threading.Event()
+    seen, busy = len(endpoint.asked), []
+
+    def long():
+        with session_scope() as s:
+            busy.append(s.scalar(select(Analysis.busy_until).where(Analysis.busy_until > utcnow())))
+        wait.wait(1)
+        return report()
+
+    endpoint.says(action("find_signals", text="brake"), action("finish", text="facts"), long)
+    a = run(client, blf["id"], ask(client, blf["id"]))
+    assert a["state"] == "done" and len(endpoint.asked) == seen + 3
+    left = (busy[0] - utcnow()).total_seconds()
+    assert left > 2 * agent.FOR_THE_REPORT, "nobody else may begin the same step meanwhile"

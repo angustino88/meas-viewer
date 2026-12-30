@@ -102,7 +102,9 @@ class Settings(BaseSettings):
     ai_base_url: str = ""  # without /chat/completions, e.g. "http://ai.example.com:8000/v1"
     ai_api_key: SecretStr = SecretStr("")
     ai_model: str = ""
-    ai_timeout: float = 90  # seconds for a question. nginx waits 240 s, because there can be two
+    # Seconds for a question. The report of the assistant has more, see agent.FOR_THE_REPORT. nginx
+    # waits 600 s, because each can be asked twice.
+    ai_timeout: float = Field(default=90, ge=10, le=270)
     # The list of signals in one question. 40,000 characters are about 15,000 tokens.
     ai_list_chars: int = Field(default=40_000, ge=2_000)
     # Tokens of one answer, with what the model thinks before it. 0: no limit is sent.

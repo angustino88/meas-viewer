@@ -10,6 +10,7 @@ What the AI says is never trusted: it can only read, what it proposes is checked
 of it happens until a person clicks it.
 """
 
+import json
 import logging
 import re
 from collections.abc import Collection, Iterable, Sequence
@@ -75,6 +76,9 @@ log = logging.getLogger(__name__)
 MOST_STEPS = 12
 MORE_FOR_CODE = 4
 FOR_THE_CHECK = 3  # so many of the steps are kept for what comes after `check_answer`
+# Seconds. It is by far the longest answer. For a model that thinks first, 90 s were not enough, and
+# then a second try with the same time was too late again.
+FOR_THE_REPORT = 270
 MOST_SEARCHES = 4  # of it
 MOST_PLACES = 5  # in the source code, of a cause
 MOST_LEARNED = 3  # rules and terms that a report proposes
@@ -133,11 +137,29 @@ def _maybe(value: object) -> float | None:
 
 
 def as_list(value: object) -> object:
-    return [] if value is None else value
+    """A model can leave it empty, write the only one without a list, or the list as a text."""
+    if isinstance(value, str) and value.lstrip().startswith("["):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return [value]
+    if value is None or value == "":
+        return []
+    return [value] if isinstance(value, str | dict) else value
+
+
+_SHORT_NAMES = re.compile(r"\s*[ES]\d+(\s*[,;]\s*[ES]\d+)+\s*")
+
+
+def _as_texts(value: object) -> object:
+    """Also "S1, S2" are two. But "S1 - S2" is one, a formula."""
+    if isinstance(value, str) and _SHORT_NAMES.fullmatch(value):
+        return re.findall(r"[ES]\d+", value)
+    return as_list(value)
 
 
 Seconds = Annotated[float | None, BeforeValidator(_maybe)]
-Texts = Annotated[list[Text], BeforeValidator(as_list)]
+Texts = Annotated[list[Text], BeforeValidator(_as_texts)]
 Conditions = Annotated[list[Condition], BeforeValidator(as_list)]
 Match = Annotated[str, BeforeValidator(lambda x: "any" if x == "any" else "all"),
                   Field(json_schema_extra={"enum": ["all", "any"]})]  # fmt: skip
@@ -377,6 +399,9 @@ cause, the list is empty. Leave out what people have ruled out for this recordin
 these times, why only there, and why not at the other times. That a signal is not recorded, that \
 nobody has looked at something, or that the knowledge has no limit for it speaks neither for nor \
 against a cause. It belongs into `open`.
+- What the results show goes before what they cannot show. If something else does the same work at \
+these times, or a function does what it is built for, this is more likely than a hidden fault, \
+above all when it is the same each time.
 - `advice`: at most 6. `kind` is "fix" for something to change on the vehicle, in the software or \
 in the DBC file, and "test" for a measurement or check to do next. Say exactly what, where and how.
 - `offers`: at most 5 things that the user can open in the tool with one click. `kind` is \
@@ -865,12 +890,18 @@ def go_on(s: Session, a: Analysis) -> None:
 # ---------------------------------------------------------------- one step
 
 
+def _until(questions: int, seconds: float = 0) -> datetime:
+    """So long nobody else works on it: for the questions to the AI, each with a second try, and
+    for the tool"""
+    each = max(seconds, get_settings().ai_timeout)
+    return utcnow() + timedelta(seconds=2 * questions * each + 60)
+
+
 def advance(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalStorage) -> bool:
     """One question to the AI with what it wants to know, or another look at what a step has waited
     for. Returns whether the next request should wait a moment."""
     now = utcnow()
-    # The questions to the AI, with one that is asked again, and the time for the tool
-    until = now + timedelta(seconds=2 * get_settings().ai_timeout + 60)
+    until = _until(2)  # to choose a step, and to check the answer
     claimed = s.execute(
         update(Analysis)
         .where(
@@ -992,7 +1023,8 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
                 return False
             rules, form = (_WRITE_CODE, _CodeReport) if code else (_WRITE, _Report)
             rules += _WRITE_TALK * bool(talk) + _WRITE_CHECKED * bool(checked)
-            report = ask_twice(rules, question, form, asker)
+            _save(s, analysis_id, busy_until=_until(1, FOR_THE_REPORT))
+            report = ask_twice(rules, question, form, asker, FOR_THE_REPORT)
             result = _checked(report, steps, tools({}), m, earlier)
             alone = place and not testing and not talk
             gap = open_questions.gap_of(steps, result) if alone else None
@@ -1039,13 +1071,22 @@ def _read_lines(steps: list[dict]) -> list[tuple[str, int, int]]:
     ]
 
 
-def ask_twice[T: ai.Answer](rules: str, question: str, answer: type[T], asker: ai.Asker) -> T:
+def ask_twice[T: ai.Answer](
+    rules: str, question: str, answer: type[T], asker: ai.Asker, seconds: float = 0
+) -> T:
     """Small models now and then write something that cannot be read, and every AI now and then
     takes too long. An analysis of many steps should not end with that, so there is a second try."""
     try:
-        return ai.ask(rules, question, answer, asker)
-    except ai.Unreadable, ai.Slow:
-        return ai.ask(rules, question, answer, asker)
+        return ai.ask(rules, question, answer, asker, seconds)
+    except ai.Unreadable as e:
+        question += (
+            f"\n\nYour last answer to this could not be read: {e.why}. Answer again, only with one "
+            "JSON object of the schema, and with no words before or after it."
+        )
+    except ai.Slow:
+        pass
+    log.warning("The AI is asked a second time")
+    return ai.ask(rules, question, answer, asker, seconds)
 
 
 def _new_step(x: _Action, steps: list[dict], before: int) -> dict:

@@ -15,13 +15,15 @@ The status of the function, if possible with a reason why it is off. The conditi
 4. When it ends or changes to a fault: **What changed** at this moment.
 5. When it never becomes active: check each condition of its list with **Search events** or **Statistics**, one after the other, and note which one is not true.
 6. Look whether other functions change at the same moment. When several of them go at once, look for what they share: a sensor, a message, a control unit or the supply voltage.
-7. **Bus health** and **Trouble codes** for missing messages and stored faults of the sensors that it needs.
-8. Look when it is available again, and what was back right before.
+7. Look whether the result is there anyway, because something else does the work. Then the first one is held back on purpose. An example is an electric car that slows down with its motor: the power of the motor is below 0, the car gets slower as the driver wants, and the brakes get pressure only when this is not enough.
+8. **Bus health** and **Trouble codes** for missing messages and stored faults of the sensors that it needs.
+9. Look when it is available again, and what was back right before.
 
 ## How to decide
 - One condition is not true: that is the cause, if the function is off exactly as long as it is not true. Check it at every change, not only at one.
 - Several functions at the same moment: the cause is in what they share.
 - A sensor reports a fault first: go on with why it does. The function only does what it should.
+- Something else does the same work at the same times: this is the cause and not a fault, above all when it is the same each time.
 - The driver has done it: brake, button or steering against the function are normal reasons to end it.
 - All known conditions are true: say this, and which signals of the internal status have to be recorded.
 

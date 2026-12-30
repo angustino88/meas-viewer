@@ -1942,6 +1942,7 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `AI_API_KEY` | Only if the endpoint wants one. It stays on the server and is never sent to a browser |
 | `AI_LIST_CHARS` | Length of the list of signals in one question. 40,000 characters are about 15,000 tokens. Use less for a model with a small context |
 | `AI_MAX_TOKENS` | Most tokens of one answer, 4,000 if not set. More for a model that thinks before it answers. 0: no limit |
+| `AI_TIMEOUT` | Seconds that one answer may take, 90 if not set, 10 to 270. More for a slow model. The report of the assistant is much longer than all other answers, so it always has 270 |
 | `AI_DAY_TOKENS` | Tokens that each member can use in a day with `AI_API_KEY`, questions and answers together. 0, if not set: no limit |
 | `AI_BACKGROUND` | Questions to [the assistant](#the-assistant) that each of the `API_PROCESSES` works on at once, also when the browser is closed: 4 if not set, 8 at most. 0: only while the person who asked has the recording open, so a closed browser costs no tokens |
 | `AI_SOURCE_CODE` | Whether [the assistant may read source code](#source-code) and send parts of it to `AI_BASE_URL`: `off` (if not set), `server` only with `AI_API_KEY`, or `all` also with the own token of a member |
@@ -2049,7 +2050,7 @@ goes on. Where the system is set to show no animations, the bar only fades:
 
 The AI can be wrong and still give a good reason, small models more often than large ones. It can only choose signals that are in the
 recording, and signals whose unit does not fit are left out. A description has no unit, so there you check this yourself: if the recording
-does not have what you describe, a small model may still show something similar. A question waits up to 90 s for its answer, so the model should run on a GPU.
+does not have what you describe, a small model may still show something similar. A question waits up to `AI_TIMEOUT` for its answer, 90 s if not set, so the model should run on a GPU.
 
 **Look only in** limits which signals the AI gets, by their message or channel. Write names with commas between them, with the same
 wildcards as in the signal list: `ESP*, CAN 1` only sends these, and `-Diag*` leaves these out. The viewer keeps it for you, for all
@@ -2177,7 +2178,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
   events, add a bookmark, or create a computed signal. Each cause names its steps (`E1`, `E2`), and each step shows its result and its sources.
 - **This was not it** below a cause, with a reason, rules it out. The AI gets the 20 newest of these causes with the next questions about the same recording, but not
   about others, where the same cause can be right. After a question with **Look only in**, only what was ruled out under the same limit is told. Who can edit the workspace can rule out.
-- **An answer that takes too long**, or cannot be read, is asked for a second time. Only then the question ends with a message, and **Continue** goes on with it.
+- **An answer that takes too long**, or cannot be read, is asked for a second time, and the AI is told which field was wrong. Only when this fails too, the question ends with a message, and **Continue** goes on with it. The log of the server has a line for each of them, such as `The answer of the AI cannot be read (conditions.0: Input should be …; finish_reason: 'stop')`. It says where the mistake is, and never what the AI wrote. A few of these lines are normal for a small model, above all when the endpoint does not enforce the schema (`response_format`). They cost one more question each.
 - **What the server checks:** only steps, signals, formulas and times that exist are taken from the answer. It cannot check whether a conclusion is right, and small models are wrong more often.
 - **Nothing is changed by itself.** A bookmark, signal or case is only made when somebody clicks.
 - **It has no internet.** It only knows the recording, the workspace, and what the model has learned in its training.

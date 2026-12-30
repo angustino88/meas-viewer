@@ -5,6 +5,7 @@ import re
 
 import pytest
 from conftest import API, signals_by_name, upload_ready, wait_for
+from pydantic import TypeAdapter
 from sqlalchemy import select
 from test_admin import ADMIN, root  # noqa: F401
 from test_auth import entra, sign_in  # noqa: F401
@@ -492,6 +493,43 @@ def test_answers_that_cannot_be_read(client, blf, endpoint):
     endpoint.says({"action": "finish"}, {"summary": "Yes.", "causes": None})
     a = run(client, blf["id"], a)
     assert a["state"] == "done" and a["result"]["causes"] == [] and a["error"] is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"action": "statistics", "signals": "S1"}',
+        '{"action": "statistics", "signals": "[\\"S1\\"]"}',
+        '{"action": "statistics", "notes": "first\nsecond", "signals": ["S1"]}',
+        'I look at {S1}: {"action": "statistics", "signals": ["S1"]} Then I see {what} it is.',
+        '{"action": "statistics", "signals": ["S1"]}\n{"action": "finish"}',
+    ],
+)
+def test_answers_that_are_nearly_right(client, blf, endpoint, text):
+    """Each of them has cost a second question."""
+    endpoint.says(action("find_signals", text="brake"), text, FINISH, report())
+    a = run(client, blf["id"], ask(client, blf["id"]))
+    assert [x["title"] for x in a["steps"]] == ["Find signals", "Statistics"]
+    assert "samples" in a["steps"][1]["text"] and len(endpoint.asked) == 4
+
+
+def test_a_list_in_one_text():
+    texts = TypeAdapter(agent.Texts).validate_python
+    assert texts("S1, S2") == texts('["S1", "S2"]') == ["S1", "S2"]
+    assert texts("S1 - S2") == ["S1 - S2"], "a formula"
+    assert texts("") == texts(None) == [] and texts("[bar]") == ["[bar]"]
+
+
+def test_the_ai_is_told_what_was_wrong(client, blf, endpoint, caplog):
+    wrong = {"action": "statistics", "conditions": ["secret"]}
+    endpoint.says(wrong, FINISH, "secret", report())
+    a = run(client, blf["id"], ask(client, blf["id"]))
+    assert a["state"] == "done"
+    assert "could not be read" not in endpoint.question(0)
+    assert "could not be read: conditions.0: Input should be" in endpoint.question(1)
+    assert "could not be read: no JSON in 6 characters" in endpoint.question(3)
+    assert "conditions.0: Input should be" in caplog.text and "a second time" in caplog.text
+    assert "secret" not in caplog.text, "what the AI writes can be from the recording"
 
 
 def test_stopping_while_the_ai_thinks(client, blf, endpoint):

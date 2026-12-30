@@ -196,6 +196,20 @@ So they did not help with these, and cost 69% more. The wrong answers had reason
 
 The skill was written for a wheel that locks, so the benchmark now also has the opposite: a wheel whose sensor is broken (`why-wheel-stops`). The changes were made with these questions in mind, so only new questions can show how good they are.
 
+A second run with these four questions and the opposite one, three times each, after these changes:
+
+| | Right | Tokens for each question |
+|---|---|---|
+| Without the check | 11 of 15 | 187,000 |
+| With the check, first 10 answers | 7 of 10, and 2 had no answer | 221,000 |
+
+This is too little to say whether the check helps. It has shown two more reasons:
+
+| What was wrong | What was changed |
+|---|---|
+| The report took longer than 90 s, two times in a row. This only happened with the check, where the AI has more to compare | The report has 270 s |
+| "Why is there no pressure in the brakes?" The results had the power of the motor, -33 kW, and the AI still named a hidden fault of the brakes or of the signal first | A rule for the report: what the results show goes before what they cannot show. Three skills say that something else can do the same work, with the electric car as the example. So this question is no proof any more |
+
 ### How a value goes
 
 `query/course.py` finds the points where a value turns, and `told` makes a sentence of them. The assistant gets no curves, and this shall stay so:
@@ -595,7 +609,7 @@ into the proposal of a case is an instruction to the model, and the server does 
 |---|---|
 | The AI cannot be reached or refuses | The question is *failed* with the reason. **Continue** goes on after the last step |
 | Too many questions at once | It waits, and tries the step again |
-| The answer cannot be read | Asks once more, then *failed* |
+| The answer cannot be read | Asks once more and says which field was wrong, then *failed*. What is only nearly right counts: one value instead of a list, a real line break in a text, words around the JSON, or a second object after the first one |
 | Samples are not converted yet | The step waits for up to 10 minutes, and says so if it takes longer |
 | The server stops during a step | Another process does it again. After 3 times the question is *failed* |
 | The AI cannot write a case after the click | The case stays with the texts of the answer, and is *not checked* |
@@ -611,7 +625,8 @@ into the proposal of a case is an instruction to the model, and the server does 
 | Own skills of a workspace | 50 with 6,000 letters, 400 of them for when to use it | The titles of all of them are in each question. A long method is followed badly |
 | Evidence of a case | 12 steps with 2,000 letters, 20 signals, 10 places | It has to fit into one result |
 | Domains | 20 of 40 characters, 40 entries in one question with 600 letters each | A short list is easy to choose from, also for the AI |
-| Proposal | One question to the AI, 240 s in nginx | Two tries with `AI_TIMEOUT` 90 s |
+| Report | 270 s for each of two tries, 600 s in nginx | It is the longest answer. With 90 s, 2 of 10 questions of a real server had no answer: a second try with the same time was too late again. nginx only counts with an own token and for the standard questions, where the browser asks for each step |
+| Proposal | One question to the AI, 600 s in nginx | Two tries with `AI_TIMEOUT`, 90 s if not set |
 | Rules and terms of one answer | 3 | More would not be read |
 | Proposals in the overview | 10 at once, from the 300 newest answers and 300 of the archive | It has to open quickly |
 | Recordings that are searched after one click | The 100 newest | A click must not keep the workers busy for hours |

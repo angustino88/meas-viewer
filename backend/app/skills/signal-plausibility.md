@@ -35,6 +35,7 @@ The signal in question, and at least one other that measures the same or must fi
 
 ## What to watch out for
 - Two signals can have the same source. Then they agree although both are wrong.
+- Two signals that mostly agree can be apart for a good reason, such as the pressure of the pedal and of the brakes in an electric car, while its motor slows it down. When it is the same each time, look for what else works then, before you call one of them wrong.
 - Differences while the car turns, brakes hard or the wheels slip are real.
 - A recording often has no signal for "sensor OK" or "ABS works now". That it is missing speaks neither for nor against a cause.
 - A filtered signal is later than the one that it comes from. Compare them in a steady time.
