@@ -3199,6 +3199,7 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 ## Not included yet
 
 - Searching for tickets, reading their attachments, and writing the answer into a ticket
+- More than one server. The [design](docs/design/load-balancer.md) proposes how, with a load balancer, and what has to change before
 - Source code from GitLab. Warnings when the version of the code is not the one in the recording
 - Several videos of one recording, for example from more than one camera, and their sound
 - Files other than pictures in the feedback
