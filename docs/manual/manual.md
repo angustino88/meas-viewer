@@ -126,9 +126,10 @@ Click your **name** next to the bell for your account:
 
 - You see your role, and how much of your storage is used.
 - Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
+- Next to **My tokens**, you see how many tokens you have entered for [Jira, GitHub and Bitbucket](#my-tokens). This is only there when your administrator has allowed one of these servers.
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute, and at most one in an hour about the same thing. The subject of each e-mail starts with `[MEADAS]`.
 - **About Meadas** names everybody who made the tool, says which **Version** it is, and opens this manual. The version is the day and time when it was built. This is only there when your administrator has entered who made it.
-- **Sign out** ends your work on this PC. Your open files and displays are kept, but not your own token for the AI.
+- **Sign out** ends your work on this PC. Your open files and displays are kept, but not your own token for the AI. Of [your other tokens](#my-tokens), only those stay that you keep for all your browsers.
 
 ![Who made Meadas, and which version it is](about.png)
 
@@ -1675,7 +1676,9 @@ Ask a question about a recording, such as “Why does the front left wheel lock?
 
 ![A new question](assistant-ask.png)
 
-You see each step as it happens. This can take some minutes, and you can go on working. You can also close the recording or the browser: the assistant goes on, and the answer is there when you open the recording again. **Stop** ends the work, and **Continue** goes on.
+At the top, **It can look into** shows where the assistant can search for the answer. **Source code** is only there when you have chosen some. The questions below the field are examples: click one to write it into the field.
+
+You see each step as it happens, and how many there can be at most. This can take some minutes, and you can go on working. You can also close the recording or the browser: the assistant goes on, and the answer is there when you open the recording again. **Stop** ends the work, and **Continue** goes on.
 
 ::: note
 With [your own token](#ai-token), leave the recording open. Only your browser can open this token, so the assistant waits when you close the recording. It goes on when you open it again.
@@ -1694,6 +1697,145 @@ The assistant finds signals by their names and comments. When the names say litt
 With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your vehicle and its version. The assistant then only uses knowledge that has all of them, and what has no tag at all. This choice stays for your next questions in this workspace. You only see it if the knowledge has tags.
 
 With **Skill** you say how the assistant works. A [skill](#knowledge-skills) is a method for one kind of problem, such as **Faults in the communication on the bus**. You do not have to choose one: with **The assistant chooses**, it takes the skills that fit to your question. Choose one yourself when you know which method is right, or to try a new one. The assistant then only uses this one. **What it says** shows its text. A skill for source code is only in the list when you have chosen a version under **Source code**.
+
+## Ask about a Jira ticket {#assistant-ticket}
+
+Is there a ticket for the problem? Then you do not have to write it again. The assistant reads the ticket first: the description, the history and the comments. Then it looks in your recording for what people have noticed, and checks their ideas.
+
+You only see **Jira ticket** if your administrator has connected a Jira, and you are a [member](#membership).
+
+1. Open the recording that belongs to the ticket, and click **AI Assistant**.
+2. If you have no token yet, click **Enter your token for Jira, to ask about a ticket**, see [below](#my-tokens).
+3. Write the key of the ticket into **Jira ticket**, such as `BRAKE-147`, or paste its link. If you have tokens for more than one Jira, always paste the link.
+4. Click **Read the ticket**. You see its number, its title, its status in Jira, and how many comments and changes the AI gets. If you have not written a question yet, Meadas proposes one. You can change it.
+5. Click **What the AI gets** to read the text of the ticket, as it goes to the AI.
+6. Click **Ask the assistant**.
+
+![A question about a ticket](assistant-ticket.png)
+
+Click the number, such as `BRAKE-147`, to open the ticket in Jira. The color belongs to the status: teal when somebody works on it, green when it is done, and grey when nobody has begun. **Ask without this ticket**, the cross next to it, takes the ticket out of the question. You can also ask about [several tickets](#assistant-tickets).
+
+![The text that the AI gets](ticket-text.png)
+
+The first step of the answer is **Read the ticket**. Below the question are the number, the title and the status that the ticket had then. Click the number to open it in Jira. The number is also in the list of questions, so you find the answer for a ticket quickly.
+
+![An example: an answer that has begun with two tickets](ticket-answer.png)
+
+You can [ask more](#assistant-talk) as always: the assistant still knows the ticket.
+
+::: note
+**Everybody who can open the workspace can read the text of the ticket**, also people who cannot open it in Jira. It stays with the answer, also in the [archive](#knowledge-archive) and in the [report](#assistant-report). So first check who can open your workspace. In **Examples**, where everybody can read the questions, you cannot use a ticket.
+:::
+
+Good to know:
+
+- **What people write is no proof.** The assistant checks it with the recording. When the recording does not show the problem of the ticket, the assistant should say so.
+- **The ticket as it is now:** the assistant reads it when you ask. When somebody writes a new comment later, click **New question** and ask again.
+- **Names:** the people in the ticket are only called Reporter, Assignee, Person 1 and so on. A nickname, a family name alone, or the name of a customer or a project can still be there, so read the text before you ask.
+- **The background counts too:** the assistant also gets the name of the project in Jira and what Jira says about it. When the background is in another ticket, such as an epic, add it as a [second ticket](#assistant-tickets).
+- **Any language:** the ticket can be in Chinese, Japanese or another language that your AI knows. The assistant should answer in the language of your question. So change the proposed question if you want an answer in another language.
+- **What is left out:** pictures and other attached files, and comments that only some people in Jira may read. See also [what Meadas does with the text](#ticket-filter).
+- **Meadas changes nothing in Jira.** To put the answer into the ticket, click **Report**, then **Save report**, and attach the file in Jira.
+
+## Several issues in one ticket {#ticket-issues}
+
+Sometimes a ticket has more than one issue, or people add another one in a comment. The AI can list them for you, and you choose what your question is about.
+
+1. Read the ticket, as above. If you want to ask about several tickets, read all of them first.
+2. Click **Find the issues**. The AI gets the text of the ticket now, before you ask your question. It can take a minute.
+3. Tick the issues that you want to know more about. Meadas writes them into your question. **Solved** means that the ticket says so.
+4. Read the question, and change it if you like. Then click **Ask the assistant**.
+
+![The issues in a ticket](ticket-issues.png)
+
+The assistant should say for each issue of the question whether this recording shows it, does not show it, or that it was not checked.
+
+Good to know:
+
+- **Choose only a few.** The number of steps is limited, and all issues share them. For the others, [ask more](#assistant-talk) afterwards. The assistant still knows the ticket.
+- **The AI can miss an issue**, or understand one wrong. Click **What the AI gets** to compare the list with the ticket. You can also write an issue into the question yourself.
+- **Your own text stays.** If you have written a question already, the issues are added below it.
+- **With another ticket**, the list goes away. Click **Find the issues** again.
+- **You do not have to use it.** Without a list, the assistant should look for all issues of the ticket itself.
+
+## Several tickets {#assistant-tickets}
+
+A question can have up to 3 tickets, for example when you think that they have the same cause.
+
+1. Read the first ticket, as above.
+2. Under **Add a linked ticket**, choose a ticket that Jira links with it, or that is named in its text. For any other one, write its key into **Another ticket**, and click **Read the ticket**.
+3. Click **What the AI gets** next to each ticket, and read the texts. To remove a ticket, click the cross next to it.
+4. Click **Ask the assistant**.
+
+![A question about two tickets](assistant-tickets.png)
+
+The assistant reads all of them first. It should say which of the problems this recording shows, and whether the tickets seem to belong together. Meadas never adds a linked ticket by itself.
+
+## What Meadas does with the text {#ticket-filter}
+
+A ticket is often long and full of things that do not help. So Meadas makes the text clear before the AI gets it. It uses fixed rules for this, and no AI: it only leaves something out, and never writes a summary. The assistant writes the first summary in its answer, after it has looked at the recording.
+
+| In the ticket | What the AI gets |
+|---|---|
+| Colors, headings, pictures and names of files in a text | Only the words, with “(picture)” or “(attached file)” |
+| A log or code in a frame, with more than 30 lines | The first and the last lines, and lines between them with words such as “error”, “fault” or “timeout” |
+| The same comment again, or a long quote of an earlier text | The newest one, and only the beginning of the quote |
+| Many messages of a program that only differ in numbers, in Jira Cloud | The newest one |
+| Changes that say nothing about the problem, such as the sprint or the person | Nothing |
+| A very long ticket | The newest comments and changes. Several tickets share the room, and a short one leaves more for the others |
+
+When something important is missing, write it into your question.
+
+## My tokens for Jira, GitHub and Bitbucket {#my-tokens}
+
+With your own token, Meadas reads tickets and source code that you can read there yourself, and nothing else. It never changes anything there. You enter a token once for each server, and Meadas takes the right one for each link.
+
+1. Click your **name** at the top right. Next to **My tokens**, click **Enter** or **Change**.
+2. Find the server in the list, and click **Enter**.
+3. Choose how long Meadas keeps the token, see below.
+4. Make a token on the other server. The window says how, and the table below too. Paste it into **Token**.
+5. For Jira Cloud, also check **E-mail address in Jira**. For GitHub and Bitbucket, enter **A repository that it can read**.
+6. Click **Save**. Meadas tries the token. When something is wrong with it, you see why, and nothing is kept.
+
+![My tokens](my-tokens.png)
+
+**How long Meadas keeps it:**
+
+| You choose | What it means |
+|---|---|
+| **For all my browsers, until I delete it** | You enter it only once, also for another PC and after the next sign-in. You have to agree to it, and the token must only be able to read. |
+| **Only in this browser, until I sign out** | You enter it again after each sign-in, after 12 hours at most, and in each browser. |
+
+You only have this choice when your administrator has switched it on. Without it, tokens are kept until you sign out.
+
+**What you agree to:** this server keeps your token after you have signed out. Tick **This token can only read** and **I agree that this server keeps my token**. You can take this back at any time: click **Delete**. When you think that somebody else has the token, also revoke it on the other server.
+
+## Make a token that can only read {#read-only-token}
+
+| Server | Where you make the token |
+|---|---|
+| **GitHub** | In your settings, make a **fine-grained personal access token**. Choose your repositories, and only the permission **Contents: Read-only**. Meadas does not save a classic token. |
+| **Bitbucket** | In your Atlassian account, under **API tokens**, click **Create API token with scopes**. Choose Bitbucket, and only the scope `read:repository:bitbucket`. |
+| **Bitbucket Data Center**: a server of your company | Make an **HTTP access token** with **Repository read**. |
+| **Jira Cloud**: the address ends with `atlassian.net` | In your Atlassian account, under **API tokens**, click **Create API token with scopes**. Choose Jira, and only the scope `read:jira-work`. |
+| **Jira Data Center**: a server of your company | In Jira, click your picture, then **Profile**, **Personal Access Tokens** and **Create token**. |
+
+- **GitHub and Bitbucket:** Meadas refuses a token that can also write into the repository that you have entered. It cannot check your other repositories, so choose only the right to read.
+- **Jira Cloud:** Meadas only keeps a token with scopes for all your browsers. It cannot see which scopes you have chosen, so check them yourself. Until you sign out, a token without scopes works too.
+- **Jira Data Center** has no tokens that can only read. So Meadas keeps such a token only until you sign out.
+
+::: tip
+Give each token an end date. Take a token only for Meadas, so that you can revoke it without a problem for other tools.
+:::
+
+## How your tokens are protected {#my-tokens-safe}
+
+- **Encrypted:** the server keeps no token as plain text. The key is not in the database, so a backup of the database opens no token.
+- **Nobody can read it in Meadas,** also no administrator and not you. You only see its last 4 characters. But somebody who controls the whole server could get it.
+- **Only for you:** Meadas uses it when you read a ticket or import source code. It goes only to its own server, never to the AI. For a Jira token with scopes, this is the address `api.atlassian.com` of Atlassian.
+- **It does not stay forever:** Meadas deletes a token that you have not used for 90 days, and all your tokens when your account is switched off.
+
+**Enter it again** next to a server means that Meadas cannot open the token any more, for example because your administrator has changed the key, or there is a new text that you have to agree to. **Not used any more** means that your administrator has removed the server. Then click **Delete**.
 
 ## See how far it is {#assistant-progress}
 
@@ -1738,10 +1880,12 @@ An answer is often longer than the panel. Click **More room for this panel** at 
 
 | Part | What it says |
 |---|---|
-| **Possible causes** | The most likely one first: **Likely**, **Possible** or **Less likely** |
+| At the top, in color | The answer in short |
+| **Possible causes** | The most likely one first: **Likely**, **Possible** or **Less likely**. The label is before each cause: the more bars it has and the stronger its color, the more likely the cause is. This is what the AI believes, not a calculated number |
 | **Next steps** | What you can do in Meadas with one click: **Show in graph**, **Search events**, **Add bookmark** or **Create signal** |
 | **Logic in the code** | Only with [source code](#assistant-code): which of its conditions were true |
 | **Who has set it** | Only with source code: which of all places in the software can have set a state |
+| **Requirements** | Only when it has checked [requirements](#assistant-requirements): which of them this recording meets |
 | **Rule and recording** | Only with source code: every time when the car did not follow a rule from the software or its requirement |
 | **Fixes** | What to change on the vehicle, in the software or in the DBC file |
 | **Further tests** | What to measure or check next |
@@ -1749,10 +1893,22 @@ An answer is often longer than the panel. Click **More room for this panel** at 
 | **For the next time** | Rules and terms that the assistant proposes: what others should know from this answer, see [Keep what you have learned](#knowledge-learn) |
 | **What the assistant did** | Every step with its result |
 
+**The colors say where something comes from.** They are the same for the steps and for numbers such as `E4`:
+
+| Color | Source |
+|---|---|
+| Teal | **This recording**: measured or calculated in the open files |
+| Violet | **Knowledge**: documents, solved cases, rules, skills and tickets |
+| Dark pink | **Other recordings** of the workspace |
+| Olive | **Source code** |
+
+So you see at once what a cause stands on. A cause with only a violet number comes from the knowledge of the team, and no step in this recording is named for it. In the list of steps, the numbers with a colored background are those that the answer relies on.
+
 1. Click a number such as `E4` next to a cause. The step opens that the cause relies on.
 2. Click a time in this step to see it in the graph, or a source such as a document to read the passage.
-3. When you know what it really was, say so, see [Confirm the cause](#assistant-confirm).
-4. When a cause is wrong, tell the assistant, see [When a cause is wrong](#assistant-wrong).
+3. Below the answer there are questions that you can ask next, such as **What else can be the cause?**. Click one to write it into the field. You can change it before you click **Ask**.
+4. When you know what it really was, say so, see [Confirm the cause](#assistant-confirm).
+5. When a cause is wrong, tell the assistant, see [When a cause is wrong](#assistant-wrong).
 
 Next to the question, you see whether people have checked the answer: **Not confirmed**, **Confirmed**, **All causes wrong** or **No case needed**.
 
@@ -1775,10 +1931,10 @@ The report has everything on one page: for a ticket, an e-mail, a meeting or pap
 | Part | What it says |
 |---|---|
 | At the top | The recording, who asked, and whether people have confirmed the cause |
-| **Answer** and **Possible causes** | What was the real cause is first, what was ruled out is last |
+| The colored field and **Possible causes** | The answer and its causes, with the same labels and colors as in the tool. What was the real cause is first, what was ruled out is last |
 | **Curves** | The signals that the assistant wants to show, and the events that its causes rely on. Found events are shaded. The table below has the lowest and highest values of this part |
 | **Fixes**, **Further tests**, **What is still open** | The same as in the answer |
-| **What the assistant did** | Every step with its result. A click on `E4` goes to this step |
+| **What the assistant did** | Where the assistant has looked, then every step with its result. A click on `E4` next to a cause goes to this step |
 
 There are up to 4 pictures with up to 8 signals each. **Open the recording in Meadas** only works for people who can open the recording. An answer in the [archive](#knowledge-archive) has a report too, but without curves, because its recording is gone.
 
@@ -1858,6 +2014,49 @@ The cause is crossed out, with your name and your reason, also in the [report](#
 
 When all causes are wrong, the question goes to the [open questions](#knowledge-questions). Everybody who can edit the workspace can rule out causes.
 
+## Check requirements {#assistant-requirements}
+
+The assistant can tell you whether a recording meets the requirements of your project. It does not need the source code for this.
+
+**Before the first question,** somebody adds the requirements once, see [Add requirements](#knowledge-requirements). Then:
+
+1. Open the recording, and click **AI Assistant**.
+2. Choose the tags of your vehicle and version under **Knowledge for**.
+3. Ask with the IDs, for example “Does this drive meet BRK-12 and BRK-14?”. You can also ask without an ID, such as “Does the brake light work as required?”.
+4. Look at **Requirements** in the answer.
+
+![Four requirements were checked: one is not met](assistant-requirements.png)
+
+| It says | What it means |
+|---|---|
+| **Not met** | At least once, it was not as the requirement says, also for a short moment. Click a time to see it in the graph |
+| **Met** | The situation was there, and it was right each time. This is only true for this recording |
+| **Not tested** | The situation of the requirement was never in this recording, or not for long enough. So you do not know |
+| **Cannot be checked** | A signal is missing. The text says which one to record |
+
+The gray text is the requirement, exactly as it is in your file. Below it is what was checked:
+
+- **Checked when** is the situation, for example `BrakePressed == 1`. **Always** means all the time.
+- **Must be true** is what has to be right in this situation, and how much time there is for it. After a situation has begun, there is always at least 0.1 s, because signals do not come at the same moment.
+
+::: note
+The AI has turned the text into these conditions, and it can misunderstand it. Always compare both before you say that a requirement is met or not met. Look at the limits, the units and the time.
+:::
+
+- Click the ID to open the requirement in the **Knowledge**. **Draft** or **Rejected** next to it is its status in your file.
+- Each check of a requirement is one of the 12 steps of a question. Ask about 5 at a time, then ask the next ones below the answer.
+- This does not replace a test of your project. It shows quickly where to look.
+
+**You do not have to ask for requirements.** Meadas searches them at the beginning of every question, also of “Why does the front left wheel lock?”. So the assistant knows what the vehicle has to do, and can say whether something is a fault, or meant to be like this. You see it under **What the assistant did**, as the step **Search the requirements** with the IDs that were found:
+
+![Meadas has searched the requirements before the first step of the assistant](assistant-requirements-searched.png)
+
+- When your question or your [ticket](#assistant-ticket) has IDs, it finds these requirements, 10 at most.
+- Without an ID, it finds up to 5 with the words of your question and the title of your ticket. It compares only words. So write “brake light” and not only “it”, in the language of your requirements.
+- **none with these words** means that nothing fits. The assistant can still search with other words. When you ask on below an answer, the step is only there if it finds a new one.
+- It does not count as one of the 12 steps. It is only there when the workspace has requirements for the tags under **Knowledge for**.
+- The assistant decides which ones matter. One that was found is not checked yet: only those under **Requirements** in the answer are.
+
 ## Debug with the source code {#assistant-code}
 
 A recording shows what has happened. The software of the control unit says why. Give both to the assistant: it searches the code like a colleague in an editor, and Meadas checks the conditions of the code with the recording. So you see whether it is a fault in the software, and in which line.
@@ -1879,7 +2078,7 @@ Files that are no source code stay on your computer, and so do files whose names
 
 1. Click **Source code**, and then **Import from GitHub or Bitbucket**.
 2. Copy the address of the repository from your browser into **Address of the repository**. The address to clone it works too. The link of a folder works too: this folder is then already ticked.
-3. For another version, enter **Branch, tag or commit**. For a private repository, enter a **Token**.
+3. For another version, enter **Branch, tag or commit**. For a private repository, enter a **Token**, or save it once under [My tokens](#my-tokens) and leave the field empty.
 4. Click **Show the folders**.
 5. Click a folder to open it, and tick the folders or files of your control unit. For a file, a click on its name is enough. A tick also takes everything inside, and you can take single folders and files out again. Tick folders with shared headers too. **Find a file or folder** searches in a large repository.
 6. Leave out what you do not need, for example tests: point at a folder or file and click **Exclude**. See below for rules.
@@ -1889,7 +2088,7 @@ Files that are no source code stay on your computer, and so do files whose names
 
 ![Repositories that were used before](code-history.png)
 
-Only you see this list, and it is the same on every PC. Tokens are never in it, so enter a token each time.
+Only you see this list, and it is the same on every PC. Tokens are never in it. To enter a token only once, save it under [My tokens](#my-tokens).
 
 ![Choosing the files of a repository](code-repository.png)
 
@@ -1923,7 +2122,7 @@ As **Version**, Meadas suggests the tag, or else the day and the number of the c
 One token is often enough: Meadas also tries it for the other submodules on the same server. You can also import without the submodule. Its files are then missing in this version.
 
 ::: tip
-**How to get a token:** in GitHub, create a **fine-grained personal access token** in your settings, for this repository and its submodules only, with **Contents: Read-only**. In Bitbucket, create an **API token** with the scope `read:repository:bitbucket`, or an access token of the repository if it has no private submodules. App passwords do not work. In a Bitbucket on a server of your company, create an **HTTP access token** with **Repository read**. Meadas uses the token for this import only, and does not keep it.
+**How to get a token:** in GitHub, create a **fine-grained personal access token** in your settings, for this repository and its submodules only, with **Contents: Read-only**. In Bitbucket, create an **API token** with the scope `read:repository:bitbucket`, or an access token of the repository if it has no private submodules. App passwords do not work. In a Bitbucket on a server of your company, create an **HTTP access token** with **Repository read**. Meadas uses the token for this import only, and does not keep it. If you want it to, see [My tokens](#my-tokens).
 :::
 
 **A Bitbucket on a server of your company** (Bitbucket Data Center) works in the same way. Its addresses look like `https://bitbucket.example.com/scm/project/name.git`. An administrator has to allow this server once.
@@ -2129,8 +2328,11 @@ The bin deletes a version. The answers stay, but without the code in them.
 
 It chooses from these steps, at most 12 for a question:
 
+- read your [Jira tickets](#assistant-ticket), if you have chosen some. These are always the first steps, and do not count as one of the 12
+- search the [requirements](#assistant-requirements) of the workspace, if it has some. Meadas does this by itself at the beginning of every question, and it does not count as one of the 12
 - use a [skill](#knowledge-skills): the method for this kind of problem. This does not count as one of the 12 steps, and a question can use up to 3 skills
 - search the knowledge of the workspace
+- check a [requirement](#assistant-requirements) of the knowledge on the whole recording
 - find signals by their names, messages and comments
 - read a solved case with the steps that have proved it, and do the same steps in your recording
 - minimum, maximum, mean and states of signals, also for a part of the time
@@ -2153,7 +2355,7 @@ In this picture, the question was what else is different whenever the car brakes
 
 After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, how a value goes there in a few words, such as “rises to 52 at 66.31 s, falls to 39.8 at 66.51 s”, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of other recordings, the results are sent, how long each is, and whether it is in the same folder or has the same tags, but never the names of folders and their tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. Such a text has at most 8 points of a curve, from a time of up to 30 s. **Never** whole curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the text of the [tickets](#assistant-ticket) if you have chosen some, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, how a value goes there in a few words, such as “rises to 52 at 66.31 s, falls to 39.8 at 66.51 s”, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of other recordings, the results are sent, how long each is, and whether it is in the same folder or has the same tags, but never the names of folders and their tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. Such a text has at most 8 points of a curve, from a time of up to 30 s. **Never** whole curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
 
@@ -2167,7 +2369,7 @@ Open it with **Knowledge** in **AI Assistant**, or with **Knowledge** under **Sh
 
 | Click | To add |
 |---|---|
-| **Add documents** | Specifications, test procedures or manuals as PDF, Word (.docx), Markdown or text |
+| **Add documents** | Specifications, test procedures or manuals as PDF, Word (.docx), Markdown or text. [Requirements](#knowledge-requirements) as Excel (.xlsx) or CSV |
 | **Add a folder** | All documents in a folder of your computer, also in the folders inside of it |
 | **New case** | A solved problem: what happened, why, and how you know it, see [A good case](#knowledge-case) |
 | **New rule** | A limit or something that is good to know, such as “The supply voltage must stay above 11 V” |
@@ -2437,6 +2639,70 @@ You can also add the filled in file with **Add documents**. Then the search and 
 :::
 
 For [skills](#knowledge-skills), there is another template: click **Skills**, and then **Download template**. Meadas can import it, so nobody has to copy the texts.
+
+## Add requirements {#knowledge-requirements}
+
+Add the requirements of your project as a table. Then everybody finds each one by its ID, Meadas searches them for every question to the assistant, and the assistant can [check a recording](#assistant-requirements) with them.
+
+1. In the tool where your requirements are, such as DOORS, Polarion, Codebeamer or Jira, export them as Excel (.xlsx) or CSV.
+2. Look into the file: the first row needs the names of the columns, see below.
+3. Open **Knowledge**, and click **Add documents**. Choose the file.
+4. Enter **Tags** for the vehicle and the version, such as `Model A, Release 4`.
+5. Click **Add the document**.
+
+| ID | Title | Description | Status |
+|---|---|---|---|
+| BRK-12 | Brake light | The brake light shall be on 0.3 s after the driver has pressed the brake pedal at the latest. | Approved |
+| BRK-14 | No locked front wheel | While the vehicle drives faster than 15 km/h, no front wheel shall turn slower than 10 km/h. | Approved |
+
+- **The ID:** its column can be named for example `ID`, `Req ID`, `Requirement ID`, `Object Identifier`, `Key` or `Number`, also in German, Chinese or Japanese.
+- **The text:** `Description`, `Text`, `Requirement` or `Object Text`. A `Title`, `Name` or `Summary` is added to it.
+- **All other columns** are kept as lines below the text, such as `Status: Approved`. Columns with people and dates, such as `Author` or `Created on`, are left out.
+- **The status:** the assistant leaves out requirements that do not count any more, see [Status of requirements](#requirement-status).
+- A row with a text and no ID is a chapter for the rows below it.
+- An Excel file can have several sheets. Sheets without such columns are left out.
+- An old Excel file (.xls) cannot be read. Save it as .xlsx first.
+
+![The requirements of a file, and what is different from the version before](knowledge-requirements.png)
+
+**To find one,** type its ID into the search, such as `BRK-14`. It is always the first result. You can also type words, also in Chinese or Japanese: `制动灯` finds the sentences with this word.
+
+**When there is a new version,** export the file again with the same name, and add it with the same tags. Meadas marks the older one as **Outdated** by itself, so the assistant only uses the new one. The new entry says how many requirements are new, changed and removed. If the file has another name now, mark the older one yourself, see [Tags and old versions](#knowledge-tags).
+
+::: note
+For every question, the requirements that fit are sent to the AI of your server, with their texts. Ask first if your customer allows this.
+:::
+
+## Status of requirements {#requirement-status}
+
+Some requirements of a project are rejected or not finished. The assistant should not check a recording with them. Meadas looks for the column with the status by itself, for example `Status`, `State`, `状态` or `ステータス`, and knows many usual words:
+
+| Status in your file | What the assistant does |
+|---|---|
+| `Rejected`, `Obsolete`, `Deleted`, `Cancelled`, `废弃`, `廃止` | It leaves the requirement out. Only when you ask with its ID, it reads it, and knows that it does not count any more |
+| `Draft`, `In review`, `New`, `Proposed`, `评审中`, `未承認` | It uses the requirement, but approved ones come first |
+| `Approved`, `Agreed`, `Released`, `Implemented`, or no status | It uses the requirement |
+
+You still find all of them with the search. They are marked with **Rejected** or **Draft**.
+
+**Is there no status in your file,** for example because you have only exported the agreed requirements? Then you have nothing to do: all of them count as agreed.
+
+**Your project has other names?** When a column looks like a status, the file has the mark **Status not clear** in the list. Until you have said what the status means, the assistant uses these requirements. You need the right to edit the workspace:
+
+1. Click the file in **Knowledge**.
+2. Click **Choose the column** or **Say what they mean** in the yellow box.
+3. Choose the **Column with the status**. If there is none, choose **None: use all requirements**.
+4. For each value, choose **Use it**, **Draft: approved ones come first** or **Leave it out**. Look at those with the mark **Not known** first.
+5. Click **Save**.
+
+![Meadas does not know three of the values yet. One of them was just chosen](requirement-status.png)
+
+You only do this once. Meadas remembers it for the workspace, and uses it for all files with the same columns, also for those that are there already and for new versions. If a new value comes, the file has the mark again.
+
+- Meadas may propose a column, but it does not use it before you click **Save**. With a wrong one, it would leave out requirements that count.
+- If the column is something else, such as the status of a test, click **It has no status** in the yellow box.
+- **To change it later,** open the file and click **Change** or **Choose a column** at the end of the gray text. Do this too if your status has a name that Meadas does not notice.
+- A column can only be chosen if it has 50 different values or fewer. Columns with people and dates are not in the list.
 
 ## Add many documents {#knowledge-many}
 
@@ -2842,6 +3108,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **Can I close the browser while the assistant works?**
 : Yes. The answer is in the recording when you come back. Only with [your own token](#ai-token) you have to leave the recording open.
+
+**Meadas says “There is no such ticket, or your account in Jira may not read it”.**
+: Open the ticket in Jira with the same account. If this does not work, ask for access there. If it works, check the key, see [Ask about a Jira ticket](#assistant-ticket).
 
 **My recording was deleted. Where is the answer of the assistant?**
 : Open **Knowledge** under **Share** of the workspace, and click **Archive**. When you have deleted the recording yourself, the answer comes there after 7 days. Until then, bring the recording back with **Recently deleted**.

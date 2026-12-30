@@ -14,6 +14,7 @@
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Diagnostics:** UDS (ISO 14229-1) on CAN, CAN FD and Ethernet (DoIP): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D, CDD or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back. Values that a tester reads again and again are curves
 - **AI Assistant:** ask why something happened. With an own AI, it searches the recording and the knowledge of the team step by step, and proposes causes, next steps, fixes and tests, each with its evidence, see [The assistant](#the-assistant)
+- **Jira tickets:** the assistant can begin with up to 3 tickets: it reads the description, history and comments, and checks with the recording what people have written, see [Jira tickets](#jira-tickets)
 - **Skills:** 16 methods that come with Meadas say how to analyse problems in measurements and how to debug source code, and the assistant follows them. A team adds its own, as drafts that somebody tries first, and moves them between workspaces as files, see [Skills](#skills)
 - **Source code:** import the C and C++ project of a control unit, also some folders of a repository on GitHub or Bitbucket. The assistant looks for the reason in the code, and the server checks the conditions of the code with the recording, see [Source code](#source-code)
 - **Knowledge:** specifications, solved cases, rules and terms of a workspace, to search and for the assistant, with an overview for new colleagues. Answers of the assistant stay in an archive when their recording is deleted. A solved case keeps the steps and signals that have proved it. When the pattern of a case is in a new recording, its cause and fix are suggested, also without an AI
@@ -1945,6 +1946,7 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `AI_TIMEOUT` | Seconds that one answer may take, 90 if not set, 10 to 270. More for a slow model. The report of the assistant is much longer than all other answers, so it always has 270 |
 | `AI_DAY_TOKENS` | Tokens that each member can use in a day with `AI_API_KEY`, questions and answers together. 0, if not set: no limit |
 | `AI_BACKGROUND` | Questions to [the assistant](#the-assistant) that each of the `API_PROCESSES` works on at once, also when the browser is closed: 4 if not set, 8 at most. 0: only while the person who asked has the recording open, so a closed browser costs no tokens |
+| `JIRA_URL` | The names of the Jira servers, such as `["example.atlassian.net", "jira.example.com"]`, if people can ask the assistant [about a ticket](#jira-tickets). Its text goes to `AI_BASE_URL`. Empty, if not set: no tickets |
 | `AI_SOURCE_CODE` | Whether [the assistant may read source code](#source-code) and send parts of it to `AI_BASE_URL`: `off` (if not set), `server` only with `AI_API_KEY`, or `all` also with the own token of a member |
 | `BACKEND_NO_PROXY` | Host of the endpoint, if it is reached without the [proxy](#company-proxy) but `BACKEND_HTTPS_PROXY` is set |
 
@@ -2134,9 +2136,12 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 
 | Step | What it does |
 |---|---|
+| **Read the ticket** | Only for a question about a [Jira ticket](#jira-tickets): its text. Each ticket is a step at the beginning, and does not count as one of the 12 |
+| **Search the requirements** | Only when the knowledge has [requirements](#requirements) with the tags under **Knowledge for**: those that fit the question. The server does it by itself before the first step of the AI, and it does not count as one of the 12 |
 | **Use a skill** | The whole text of one [skill](#skills), which says how to work on this kind of question. It does not count as one of the steps. Up to 3 for a question, or only the one that a person has chosen |
 | **Search the knowledge** | The 6 best passages of the documents, cases and rules with the tags under **Knowledge for**, those of the [domain](#knowledge) of the problem first, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
 | **Read a solved case** | One case of the knowledge with all its texts, the steps that have proved it, and which of its signals this recording has too, so that the same can be checked here |
+| **Check a requirement** | One [requirement](#requirements) of the knowledge, on the whole recording or a part of it: whether something is always true when its situation is there. Needs no source code |
 | **Find signals** | Up to 30 signals by their names, messages and comments, also with [learned signals](#learned-signals) |
 | **Statistics** | Minimum and maximum with their times, mean and deviation, or the share of each state, of up to 10 signals. For a part of up to 30 s, also [how the value goes](#the-assistant) |
 | **Changes of states** | When each state began, up to 30 for each of up to 10 signals. Only of signals with states |
@@ -2204,6 +2209,76 @@ The answer and its report show the text of the field.
 **What it costs:** usually 5 to 13 questions to the AI, and one more for each skill that it chooses itself, each with up to `AI_LIST_CHARS` characters of results. Old results are shortened when all together are longer. The
 [administration](#administration) lists it as **AI Assistant**. The model needs to follow a JSON schema and should be a larger one: small ones choose poor steps.
 
+### Jira tickets
+
+A question to [the assistant](#the-assistant) can begin with up to 3 tickets of Jira. The assistant gets their description, history and comments, looks for the problem in the recording, and checks what people have written there. It needs the
+[AI endpoint](#ai-suggestions) and `JIRA_URL` in `.env`:
+
+| Jira | `JIRA_URL` | What people enter |
+|---|---|---|
+| Jira Cloud | `["example.atlassian.net"]` | The e-mail address of their Atlassian account, and an API token with the scope `read:jira-work`, or until the sign-out also one without scopes |
+| Jira Data Center 8.14 or newer | `["jira.example.com"]`, or with a path such as `["example.com/jira"]` | A personal access token |
+
+- **Each person enters an own token.** So Jira decides which tickets somebody can read. There is no token of the server, because with it everybody could read all tickets that it can read. Meadas only sends requests that read.
+- **The token** is one of the [tokens of people](#tokens-of-people). It is only used when somebody reads a ticket, looks for its issues or asks a question. The steps do not need it, so a question about a ticket goes on without the browser like others.
+- **The address** is written like those in `GITHUB_HOSTS`, and Meadas adds `https://`. A full address with `https://`, and one without brackets, work too. Only a Jira on the same computer can be `http://`, which has to be written.
+- **Several Jira:** `JIRA_URL=["example.atlassian.net", "jira.example.com"]`. The link of a ticket says which one is asked. A key alone is enough for somebody with a token for only one of them. Two tickets with the same key cannot be in one question.
+- **Only these Jira:** of a link, only the server and the key are used. A link to another server is refused.
+- **What is read:** the project with its category and its description (at most 800 characters, and once for several tickets of a project), type, status, priority, resolution, dates, components, labels, versions, environment, description, own fields with texts, numbers, dates or choices, other tickets that are linked (only key, status and title), the kinds and number of the attachments,
+  the history, and the comments. Of more than 200 comments, or changes in Jira Cloud, only the first 100 and the last 100 are looked at.
+- **Several issues in a ticket:** **Find the issues** asks the AI for a list of at most 10, each with at most 140 characters and in English. A person ticks some of them, and Meadas writes them into the question. The AI gets the same text as **What the AI gets** shows, and nothing about the recording. It is one request, or two if the first answer cannot be read, and its tokens count like those of the assistant. The list is not saved. The AI can miss an issue, or call one solved that is not.
+  Without the list, the AI is told to collect the issues in its notes first. In both cases it is told to check one after the other, and to say for each whether the recording shows it. All issues of a question share its steps.
+- **Several tickets:** Meadas offers those that Jira links with the chosen ones, and those of the same projects that are named in the texts, but only reads them when somebody adds them. In the question, each is a step of its own, and the AI is told to compare them and to say for each whether the recording shows its problem.
+- **How the text is made clear:** with fixed rules, without an AI. So nothing is written anew, no AI gets more than what **What the AI gets** shows, and the same tickets always give the same text:
+  - Marks for colors, headings, panels and links are taken out. Pictures and attached files in a text are only “(picture)” and “(attached file)”, because their names can say who a customer is.
+  - Of a log or code in `{noformat}` or `{code}` with more than 30 lines, the first 8 and the last 6 stay, and up to 12 between them with a word such as error, fault, warning, timeout or invalid, also in German, Chinese, Japanese and Korean. The text says how many are left out.
+  - Of comments with the same words, only the newest stays. For a program in Jira Cloud, such as a build server, other numbers do not count as other words. A quote of a text in the same ticket is cut to 160 characters.
+- **How much:** all tickets of a question together have at most a quarter of `AI_LIST_CHARS`, 10,000 characters if not set. Each can have the same part, and what a short one does not need is for the others. Of the text of a ticket, the description can have two fifths, and the history a sixth. The comments get the rest, the newest first, and the text says how many are left out. The AI gets it with each step, so a question costs up to about 50,000 tokens more, also with several tickets.
+- **What is left out:** comments that are limited to a role or group, internal comments of a service desk, attachments and their names, work logs, own fields with people, and changes of the assignee, the rank and the like.
+- **Names of people** in the fields for them, in mentions, and full names of these people in the texts are replaced by Reporter, Assignee, Person 1 and so on, and e-mail addresses are taken out. This also works for Chinese, Japanese and Korean names, which have no spaces around them, and for both spellings of a name such as 王小明 (Wang Xiaoming). Meadas does not find other names in a text, such as that of a customer, a nickname, or a family name alone. Only a Japanese one is found, as in 田中さん, when Jira has a space in the name. **What the AI gets** shows the text before the question is asked.
+- **Who can read it:** the text of each ticket is a step at the beginning of the answer, **Read the ticket**. So everybody who can open the workspace can read it, also without access to the ticket in Jira. It stays in the archive and in the report. In the workspace **Examples** a question cannot have a ticket.
+- **Languages:** a ticket can be in every language that the model knows, and is not translated. The AI is told to search for the English words too, because signals mostly have English names, and to answer in the language of the question. How well this works depends on the model.
+  A Chinese or Japanese text costs more tokens than an English one with the same number of characters.
+- **It is no evidence.** A cause that only the ticket names is never more than **Less likely**, and the ticket is not copied into a case.
+- **On the screen,** the key of a ticket is a badge with a link to Jira: in the question, the answer, its first steps and the archive. In the list of questions it has no link. The color of the status follows its category in Jira, so it also works for the own words of a project. An answer shows the status as it was when the question was asked.
+- **Follow-up questions** know the tickets as they were at the first question. They are not read again.
+- The server has to reach Jira, if needed through the [proxy](#company-proxy). For a server inside of the company, add it to `BACKEND_NO_PROXY`.
+
+### Tokens of people
+
+Everybody can save an own token for each Jira in `JIRA_URL` and each server in `GITHUB_HOSTS`, under **My tokens** in the account. The other server then decides what this person can read. There is no token of the server for them.
+
+| Kept | Needs | Encrypted with |
+|---|---|---|
+| Until the sign-out, only in this browser | Nothing | A key from the cookie of the sign-in, which the server does not keep. Like the [own token for the AI](#ai-suggestions) |
+| For all browsers, until it is deleted | `TOKEN_KEY`, the agreement of its owner, and a token that can only read | A key from `TOKEN_KEY`, the user and the server. So a line of the table is worth nothing for another user or another server |
+
+To allow the second way, make a key and put it into `.env`, then run `docker compose up -d`:
+
+```bash
+openssl rand -base64 32
+```
+
+| In `.env` | |
+|---|---|
+| `TOKEN_KEY` | The key, at least 32 characters. Empty, if not set: tokens are only kept until the sign-out |
+
+- **Keep the key away from the backups of the database.** Somebody with both can open the tokens. Somebody who controls the running server can do so too: no program can prevent that. So only tokens that can only read are kept.
+- **A lost or changed key** opens no old token. People see **Enter it again**. Nothing else is lost. To stop all saved tokens at once, change the key.
+- **Agreement:** the window says what is kept, and people tick that they agree and that the token can only read. The number of the text is kept with the token (`TERMS` in `services/access_tokens.py`). Raise it when the text changes, and everybody is asked again.
+- **What Meadas checks:**
+
+| Server | Before a token is saved | What it cannot check |
+|---|---|---|
+| GitHub, GitHub Enterprise | Only fine-grained tokens. With one repository of the person, whether the token can read it, and that it cannot write into it | The other repositories, and other rights such as issues |
+| Bitbucket Cloud and Data Center | The same check with one repository | The same |
+| Jira Cloud, for all browsers | Only tokens with scopes: one that works at the address of the Jira itself has all rights, and is refused | Which scopes it has. The person confirms it |
+| Jira Data Center | A token has all rights of its owner, and there are none that can only read. So it is never kept for all browsers | |
+
+- **The check with a repository** asks the server for the first step of a `git push`, and sends nothing after it. If the answer is not clear, the token is refused. The same check runs before each import with a saved token, for the repository itself but not for its submodules. If the token can write there, it is not used.
+- **Where they go:** only to their own server, with `https://` (or to a Jira on the same computer), and never to another address by a redirect. Tokens with scopes for Jira Cloud only work at `https://api.atlassian.com`, so the server has to reach it too, if needed through the [proxy](#company-proxy). They are never sent to the AI or a browser, and never in the log.
+- **When they are deleted:** with **Delete**, after 90 days without use, and when the account is disabled. The last two happen in the daily cleanup. When a server is taken out of the settings, its tokens are not used any more, and their owners can delete them.
+
 ### Source code
 
 **Source code** above the list of files, or in **AI Assistant**, has the software of the control units of a workspace. With it, the assistant can say whether a problem is in the software, and in which line.
@@ -2240,10 +2315,12 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
     administrator has switched partial clones off, send all files of the commit. These have to fit into the 500 MB below. The server is usually in the own network, see `BACKEND_NO_PROXY` below and [`COMPANY_CA_FILE`](#company-proxy) for its certificate.
   - The last 100 addresses and versions that somebody has listed are in a dropdown list of the two fields. The server keeps them with the settings of the user, for this user only. A name or token inside an address is taken out before.
   - A private repository needs a token that can read its contents: for GitHub a fine-grained one with **Contents: Read-only**, for Bitbucket an API token with the scope `read:repository:bitbucket`, or an access token of the repository, and for Bitbucket Data Center an HTTP access token with **Repository read**. When the organization uses single sign-on, a classic token
-    of GitHub has to be allowed for it. The token is only in the memory for the two requests, never on the disk, in the log or in a command, and it does not follow a redirect to another address.
+    of GitHub has to be allowed for it. A token that is entered here is only in the memory for the two requests, never on the disk, in the log or in a command, and it does not follow a redirect to another address.
+  - People can also [save a token](#tokens-of-people) for each of these servers. It is used when the field for the token is empty.
   - `git` can load up to 500 MB (compressed) in 9 minutes for one import. When the files have more text than a version can have, the message names the largest folders and types. Each process of the API reads 3 repositories at once. Links and files of Git LFS are not loaded.
   - Submodules are in the tree at their place, also those inside of others, up to 100. Meadas reads the commit that the repository uses, from the address in `.gitmodules`, and loads only the submodules with chosen files. The tree shows the first 8 characters of this commit. The servers in `GITHUB_HOSTS` count for them too.
     A submodule that could not be read is in the tree without files, and the window says why. If a token can help, it has a field for one, because the token of one repository often cannot read those of another owner. It is used like the first token, for the same commit, and not kept.
+    Saved tokens are tried last.
     For each submodule, Meadas first tries the token that was entered for it, then those for the same owner, then the others for this server, and then none. A token is never sent to another server than the one that it was entered for. Up to 100 tokens can be entered.
   - The server has to reach github.com or bitbucket.org, if needed through the [proxy](#company-proxy). For a server inside of the company, add it to `BACKEND_NO_PROXY`.
 - **In an answer:** lines of code have the colors of the viewer, and lead to their file. A step keeps its result as the text that the AI has got, and the browser finds the code in it again by the places and numbers of the lines (`features/code/blocks.ts`). So old answers have the colors too.
@@ -2284,7 +2361,7 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
 
 | Kind | Content |
 |---|---|
-| **Document** | PDF, Word (`.docx`), Markdown or text (UTF-8), up to 50 MB and 5,000 pages. Many at once, or a whole folder |
+| **Document** | PDF, Word (`.docx`), Markdown or text (UTF-8), up to 50 MB and 5,000 pages, or [requirements](#requirements) as Excel (`.xlsx`) or CSV. Many at once, or a whole folder |
 | **Case** | Symptom, cause, how it was proved, what it was not, fix and lesson learned, with a link to the recording, and the steps and signals that prove it. **This was it** below a cause makes it from an answer of the assistant, with one click. Names of people who ruled out a cause are left out |
 | **Rule** | A limit, or anything else that is good to know |
 | **Term** | What an abbreviation or a word means |
@@ -2345,6 +2422,7 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
 - Only the text of a document is kept, in the database, not the file. A scanned PDF has no text, so it needs text recognition first. Files with a password cannot be read.
 - The text is cut into passages of up to 1,200 letters, with their page or chapter. The search ranks them by words (BM25) and also finds other endings
   and parts of long words. It uses the same words in English and German for common parts, such as `brake` and `bremse`. There are no embeddings, so no other service is needed.
+- Chinese and Japanese have no spaces between words. There, each two letters next to each other are a word of the index, and each single one too, so `制动灯` is found inside of a sentence. The search does not translate: it finds Chinese texts with Chinese words. The assistant is told to try the language of the team.
 - Everybody in the workspace can search and read it. Who can edit the workspace can add, change and delete. Workspaces do not share it, and it is deleted with the workspace.
 - A workspace has up to 5,000 entries with 150 million letters together, about 60,000 pages. The same document is only added once.
 - The browser sends the files, and the page has to stay open until then. A worker reads them (`checks`, when no recording is waiting) and goes on
@@ -2371,6 +2449,37 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   In a test, the assistant does not get cases from the same recording, its bookmarks and causes that were ruled out. The confirmed answer is only sent for the comparison.
   Each question needs about 5 to 13 questions to the AI, one after the other, while the page is open. Who can edit the workspace and is a member can test.
 - The assistant sends the passages that fit its search to the AI. Do not add documents that your AI endpoint must not see.
+
+#### Requirements
+
+An Excel (`.xlsx`) or CSV file with requirements is one entry of the [knowledge](#knowledge), with one passage for each requirement and its ID as the heading.
+
+- **Columns:** one of the first 20 rows has the names. The ID and the text (or a title) are needed. Known names are in `app/decoders/requirements.py`, in English, German, Chinese and Japanese, such as `ID`, `Req ID`, `Object Identifier`, `Key`, `需求编号` and `要件ID`.
+  Other columns become lines below the text. Those with people and dates are left out, because the assistant does not need them. A row without an ID is a chapter for the next ones, or goes on with the text above if it is longer than 200 letters.
+- **CSV:** with `;`, `,`, tab or `|`, as UTF-8, UTF-16 or Windows-1252. **Excel:** all sheets with such columns. Values of formulas are those that Excel has saved. Up to 50,000 rows, 200 columns and 100 MB when it is unpacked. ReqIF is not read.
+- **Search:** a word with a letter and a digit, or the whole search, can be an ID. The requirement with exactly this ID comes first, in small or capital letters. The other places go to the best words as usual, up to 5 requirements of one file.
+- **Status:** the column is found by its name (`Status`, `State`, `状态`, `ステータス` and others, `named_status` in the same file), and its words by lists (`meaning_of`). Rejected, obsolete, deleted: the assistant does not get the requirement, unless it searches with the ID. Then it is told that it does not count, and another one with the same ID that counts is taken instead. Draft, new, in review:
+  it counts half in the ranking of the assistant. Approved, agreed, or empty: it counts. People find all of them, with a mark.
+- **Other columns and words**, such as `Supplier Status` with `Not agreed` or `30`: nothing is guessed. The requirement counts, and the file is marked as **Status not clear** (when a value is not known, or a column looks like a status by its name or by half of its values) until a person who can edit the workspace has chosen the column and what each value means (table `status_rules`). This counts for all files of the workspace with the same names of columns, in any order. Without such a rule, the newest one
+  whose column is in the file is used, so one more column in the next version changes nothing. A column can be the status when it has up to 50 different values of up to 100 letters. Up to 30 such columns are kept with each requirement, so nobody has to add the file again.
+- **For every question:** the server looks for fitting requirements before the first step of the AI, without a request to the AI (`knowledge.fitting`). IDs come first: those in the question and in the text of its tickets, up to 10 requirements. Without one, the words of the question and of the titles of its tickets, up to 5 requirements that fit at least half as well as the
+  best one. Numbers are no words here, because they are mostly times. One single word that more than 20% of at least 50 requirements have, such as "vehicle", finds nothing. Rejected ones are left out, except by their ID. A question that goes on with a conversation only gets what is new. These texts are sent with every step of the question.
+- **Many requirements:** the assistant never gets the whole file, only up to 6 passages for a search. Measured with 20,000 generated requirements in one file on SQLite: 4 s to read it, about 0.1 s for a search of the assistant, and 0.03 s for the one before each question.
+- **New version:** a file with the same name and the same tags, and at least half of the IDs of the smaller one, marks the older one as outdated. The new entry keeps how many are new, changed and removed. Deleting the new one does not bring the older one back: click **Not outdated**.
+- **Check a requirement** is a step of the assistant, only when the knowledge has requirements with the chosen tags. The AI gives the ID, a formula for the situation, a formula for what must be true then, and the time that is allowed. The server takes the text of the requirement from the knowledge, never from the AI, calculates both
+  on the original samples, and shows them together, so that a person can see whether they say the same.
+
+| Result | When |
+|---|---|
+| **Not met** | At least once, the situation was there and the other formula was not true, however short this was. The 20 longest times are kept with the values of the signals |
+| **Met** | The situation was there at least once, and it was true each time |
+| **Not tested** | The situation was never there, or it always ended within the time that is allowed |
+| **Cannot be checked** | The AI has found no signal for it, or the signals are missing at these times |
+
+- **Time:** it counts from the beginning of the situation, and is at least 0.1 s or 2 cycles of the slowest signal, because signals come one after the other. For the same reason, a difference of this length at the end of the situation is no violation. Without a situation, nothing is added: the time is how long it may be untrue at a time, 0 s if the
+  requirement does not say more. Where a signal is missing for more than 1 s or 10 cycles, nothing is known.
+- **In the answer:** the last check of each requirement, those that are not met first, also in **Save report** and in the archive. Each check takes one of the 12 steps.
+- **Limits:** the AI can misunderstand a text. **Met** is only about this recording. Requirements about pictures, sounds or anything else that is not a signal cannot be checked. The texts that the assistant reads are sent to the [AI endpoint](#ai-suggestions).
 
 ### Skills
 
@@ -2718,7 +2827,7 @@ Rules worth knowing before changing code:
 
 - Charts may show reduced data. **Probes, statistics, events, tables, histograms, spectra, computed signals and exports always read the original samples.**
 - Every color in the interface says something; the list is at the top of `frontend/src/styles.css`. The series colors are only for signals, and those
-  of people only for who works together in a session. Those of folders are chosen by people, and only on the page with all files. Those of the feedback say its state and its kind, and are only on its pages. Teal is the color of the tool: the main button, the initials and news of the user, and what is switched on, chosen or on its way. Violet is only for the membership. Both have the same hue in both themes. Any other button that only does something has no color, and no color stands without a text or symbol.
+  of people only for who works together in a session. Those of folders are chosen by people, and only on the page with all files. Those of the feedback say its state and its kind, and are only on its pages. Teal is the color of the tool: the main button, the initials and news of the user, and what is switched on, chosen or on its way. Violet is only for the membership. In the answers of the assistant, four colors say where something comes from: this recording (teal), knowledge (violet), other recordings (dark pink) or source code (olive), always with an icon. They were chosen so that people with a color vision deficiency can tell them apart. Teal and violet have the same hue in both themes. Any other button that only does something has no color, and no color stands without a text or symbol.
   Text has a contrast of 4.5:1 or more, and curves, icons, fields and filled buttons 3:1, as in WCAG 2.2. `frontend/src/colors.test.ts` measures it in both themes.
 - **Many requests at once** wait for their turn before they take a thread or a database connection (`core/db.py`), so they cannot block each other. A request gives its
   connection back before its answer is sent. One that receives for long calls `give_back`. Each process of the API opens at most 40 connections, so `docker-compose.dev.yml`
@@ -2732,6 +2841,7 @@ Rules worth knowing before changing code:
 - Skills are in `services/skills.py`: those that come with Meadas (`app/skills`), those of a workspace (entries of the knowledge with the kind `skill`), which of them a question can use, and their files. The [design](docs/design/ai-assistant.md#skills) says why they work like this.
 - The assistant is in `services/agent.py` (questions, steps and the answer), `services/agent_runs.py` (doing the steps without a browser) and `services/agent_tools.py` (what a step can find). `query/contrast.py` compares the time of events with the rest, `services/evidence.py` keeps what proves a case, `services/case_draft.py` proposes a case, rules and terms, `services/domains.py` has the domains of a workspace, and `services/sorting.py` lets the AI choose one. The [design](docs/design/ai-assistant.md) shows how they fit together. A new tool returns text for the AI, and must
   respect **Look only in** and send no samples, frames or names of files. Texts of documents and names are data: the AI can only choose from these steps, and none of them writes anything.
+- Tickets are read in `services/jira.py`, and made clear in `services/ticket_text.py`, with the tokens in `services/access_tokens.py`. `tests/fake_jira.py` stands in for Jira, also for the pictures of the manual.
 - Source code is in `services/source_code.py` (import, search, reading, who may see it), `services/repositories.py` and `services/git.py` (import from GitHub and Bitbucket), and `processing/code_scan.py` (functions and constants), which signal a variable is in `services/code_links.py`, and what is different between two versions in `services/code_changes.py`. A step of the assistant with code has to put its lines into `places` and `logic`: `hidden` and `without_code` find it there, for people who may not see it.
 - Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `editable_measurement`.
 - Bus findings are counted in the backend (`processing/findings.py`) and listed in the browser (`features/analysis/bus.ts`). The tests of
@@ -2756,6 +2866,7 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 
 ## Not included yet
 
+- Searching for tickets, reading their attachments, and writing the answer into a ticket
 - Source code from GitLab. Warnings when the version of the code is not the one in the recording
 - Several videos of one recording, for example from more than one camera, and their sound
 - Files other than pictures in the feedback

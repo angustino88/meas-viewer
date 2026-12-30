@@ -40,7 +40,7 @@ from app.domain.models import (
     Signal,
     Status,
 )
-from app.processing import agreement, code_rule, findings, units
+from app.processing import agreement, code_rule, findings, requirement, units
 from app.processing.compute import read_series
 from app.processing.formula import FUNCTIONS, Formula, FormulaError, Series, held
 from app.processing.names import same_state
@@ -66,6 +66,7 @@ from app.services import (
     knowledge,
     learned,
     names,
+    requirement_status,
     skills,
     source_code,
 )
@@ -147,6 +148,7 @@ class Result:
     logic: list[dict] = field(default_factory=list)  # conditions of it, calculated here
     setters: dict | None = None  # who can have set something, see `who_set`
     rule: dict | None = None  # the code and the whole recording, see `check_rule`
+    requirement: dict | None = None  # and whether it is met, see `check_requirement`
     compared: dict | None = None  # the other version of the source code
 
 
@@ -1300,18 +1302,9 @@ class Tools:
             self.s, self.workspace_id, text, MOST_PASSAGES, self.tags, True, self.without,
             domains.known(domain, self.domains),
         ):  # fmt: skip
-            x, p = hit.entry, hit.part
-            place = knowledge.made_for(x)
-            place += f", page {p.page}" if p.page else ""
-            place += f", chapter “{p.heading}”" if p.heading else ""
-            place += knowledge.trust(x)
-            lines.append(f"K{len(lines) + 1} {x.kind} “{x.title}”{place}:\n{p.text}")
-            sources.append(
-                {
-                    "name": f"K{len(lines)}", "id": x.id, "kind": x.kind, "title": x.title,
-                    "page": p.page, "part": p.number,
-                }
-            )  # fmt: skip
+            line, source = _passage(len(lines) + 1, hit)
+            lines.append(line)
+            sources.append(source)
         checks = _fitting_checks(
             auto_checks.searches(self.s, self.workspace_id), text, self.where, self.may_see
         )
@@ -1322,8 +1315,23 @@ class Tools:
             return Result("The knowledge of the team is still empty, so other words do not help. "
                           "Go on with the signals.")  # fmt: skip
         if not lines:
-            return Result("Nothing in the knowledge has these words. Try other ones.")
+            return Result("Nothing in the knowledge has these words. Try other ones, also in "
+                          "the language in which the team writes.")  # fmt: skip
         return Result("\n\n".join(lines), sources=sources)
+
+    def requirements_for(
+        self, question: str, tickets: str, known: Collection[tuple[str, int]] = ()
+    ) -> tuple[Result, list[str]]:
+        """What the server looks for by itself, and the IDs of what it has found. `known`: the entry
+        and the passage of those that the conversation has already."""
+        hits = knowledge.fitting(self.s, self.workspace_id, question, tickets, self.tags)
+        hits = [x for x in hits if (x.entry.id, x.part.number) not in known]
+        if not hits:
+            return Result("No requirement has the words of the question. There can still be one "
+                          "for it with other words, or in another language."), []  # fmt: skip
+        told = [_passage(n, x) for n, x in enumerate(hits, 1)]
+        text = "\n\n".join(line for line, _ in told)
+        return Result(text, sources=[x for _, x in told]), [x.part.heading for x in hits]
 
     def read_case(self, title: str) -> Result:
         """All that a solved case says, with the steps and signals that have proved it. Of each
@@ -1605,30 +1613,19 @@ class Tools:
         problems = self._read([x for x in (*given, shown) if x])
         if shown.id in problems:
             raise ServiceError(400, f"{shown.name} {problems[shown.id]}")
-        there, cycle = {}, 0
-        for x in self._real([x for x in (*given, shown) if x]):
-            if x.id in problems:
-                continue
-            t = self._series(x).t
-            there[x.id], cycle = code_rule.there(t), max(cycle, code_rule.cycle_of(t))
-
-        def steps(x: Signal) -> code_rule.Steps:
-            own = [there[y.id] for y in self._real([x])]
-            return code_rule.known_with(code_rule.steps_of(self._series(x)), own)
-
+        there, cycle = self._on_bus([x for x in (*given, shown) if x], problems)
         each = []
         for row, x in zip(rows, given, strict=True):
             if x:
                 row["formula"], row["signals"] = x.name, [y.id for y in self._real([x])]
             if x and x.id in problems:
                 row["why"] = f"{x.name} {problems[x.id]}"
-            each.append(steps(x) if x and x.id not in problems else code_rule.NOT_KNOWN)
+            known = x and x.id not in problems
+            each.append(self._steps(x, there) if known else code_rule.NOT_KNOWN)
         delay = max(delay, min(max(2 * cycle, LEAST_DELAY), BEFORE))
-        end = min(end, self.m.duration_ns or END)
-        if end <= start:
-            raise ServiceError(400, "This time is not in the recording.")
+        end = self._end(start, end)
         found = code_rule.compare(
-            code_rule.joined(each, match == "all"), steps(shown), start, end, delay
+            code_rule.joined(each, match == "all"), self._steps(shown, there), start, end, delay
         )
         rule = _rule_of(found, rows, match, shown.name, delay)
         rule["origin"] = next(
@@ -1645,6 +1642,89 @@ class Tools:
             places=[{k: r[k] for k in ("path", "line", "end", "function")} for r in rows],
             rule=rule,
         )  # fmt: skip
+
+    def _on_bus(self, signals: list[Signal], problems: dict[str, str]) -> tuple[dict, int]:
+        """When each of them is on the bus, and the longest cycle"""
+        there, cycle = {}, 0
+        for x in self._real(signals):
+            if x.id not in problems:
+                t = self._series(x).t
+                there[x.id], cycle = code_rule.there(t), max(cycle, code_rule.cycle_of(t))
+        return there, cycle
+
+    def _steps(self, x: Signal, there: dict) -> code_rule.Steps:
+        """When a condition was true"""
+        own = [there[y.id] for y in self._real([x])]
+        return code_rule.known_with(code_rule.steps_of(self._series(x)), own)
+
+    def _end(self, start: int, end: int) -> int:
+        end = min(end, self.m.duration_ns or END)
+        if end <= start:
+            raise ServiceError(400, "This time is not in the recording.")
+        return end
+
+    def check_requirement(
+        self, name: str, when: str, must: str, start: int, end: int, delay: int, why: str = ""
+    ) -> Result:
+        """Whether the whole recording meets a requirement of the knowledge: each time when `when`
+        is true, `must` has to be true too, after `delay` at the latest. Without `when`, it has to
+        be true always, or untrue only for `delay` at a time. The text is always the one of the
+        knowledge, so that people can compare it with the formulas. Without `must`, it cannot be
+        checked, because of `why`."""
+        wanted = knowledge.requirements(self.s, self.workspace_id, name, self.tags)
+        if not wanted:
+            raise ServiceError(400, f"The knowledge has no requirement “{name.strip()[:100]}”. "
+                                    "Search for it first, and use its whole ID.")  # fmt: skip
+        of = wanted[0]
+        row: dict = {
+            "id": of.id, "text": of.text, "entry": of.entry.id, "title": of.entry.title,
+            "part": of.part, "standing": of.state, "valid": of.valid, "when": "",
+            "must": "", "state": "unknown", "why": "", "signals": [],
+            "delay_ns": delay, "applied": 0, "short": 0, "total": 0, "different_ns": 0,
+            "unknown_ns": 0, "start_ns": start, "end_ns": self._end(start, end), "times": [],
+        }  # fmt: skip
+        if not must.strip():
+            row["why"] = why.strip()[:300] or "The recording does not have the signals for it."
+            return self._requirement(row, wanted)
+        shown = self._condition(must)
+        given = self._condition(when) if when.strip() else None
+        both = [x for x in (given, shown) if x]
+        row |= {"when": given.name if given else "", "must": shown.name,
+                "signals": [y.id for y in self._real(both)]}  # fmt: skip
+        problems = self._read(both)
+        if bad := next((x for x in both if x.id in problems), None):
+            row["why"] = f"{bad.name} {problems[bad.id]}."
+            return self._requirement(row, wanted)
+        there, cycle = self._on_bus(both, problems)
+        slack = min(max(2 * cycle, LEAST_DELAY), BEFORE)
+        if given:  # the bus also needs time
+            delay = max(delay, slack)
+        applies = self._steps(given, there) if given else None
+        met = self._steps(shown, there)
+        found = requirement.check(applies, met, start, row["end_ns"], delay, slack)
+        long = found.ends - found.starts
+        times = [{"start_ns": int(found.starts[i]), "end_ns": int(found.ends[i]), "values": []}
+                 for i in np.sort(np.argsort(-long, kind="stable")[:MOST_EVENTS])]  # fmt: skip
+        self._values_during(times, self._real(both), there)
+        row |= {
+            "state": _met(found), "delay_ns": delay, "applied": found.applied,
+            "short": found.short, "total": len(long), "different_ns": int(long.sum()),
+            "unknown_ns": found.unknown_ns, "times": times,
+        }  # fmt: skip
+        if row["state"] == "unknown":
+            row["why"] = "Its signals are missing at the times when it applies."
+        return self._requirement(row, wanted)
+
+    def _requirement(self, row: dict, wanted: list[knowledge.Requirement]) -> Result:
+        others = [f"“{x.entry.title}”" for x in wanted[1:4] if x.text != wanted[0].text]
+        text = _requirement_told(row)
+        if others:
+            text += (f"\nAnother text for this ID is in {', '.join(others)}. This is the one of "
+                     "the newest file.")  # fmt: skip
+        source = {"name": row["id"], "id": row["entry"], "kind": "document", "title": row["title"],
+                  "page": None, "part": row["part"]}  # fmt: skip
+        times = [{k: x[k] for k in ("start_ns", "end_ns")} for x in row["times"][:3]]
+        return Result(text, row["signals"], times, sources=[source], requirement=row)
 
     def _series(self, x: Signal) -> Series:
         path = self.folder / x.file
@@ -1990,6 +2070,82 @@ def _rule_told(x: dict) -> str:
     if x["short"]:
         lines.append(f"{_count(x['short'], 'difference')} of up to {seconds(x['delay_ns'])} "
                      "left out, because the bus tells of a decision later.")  # fmt: skip
+    return "\n".join(lines)
+
+
+_STANDING = {
+    "rejected": ", REJECTED: it does not count any more",
+    "draft": ", only a draft that nobody has approved",
+}
+
+
+def _passage(number: int, hit: knowledge.Hit) -> tuple[str, dict]:
+    """For the AI, and as a source of the step"""
+    x, p = hit.entry, hit.part
+    place = knowledge.made_for(x)
+    place += f", page {p.page}" if p.page else ""
+    required = bool(x.details.get(knowledge.REQUIREMENTS)) and bool(p.heading)
+    chapter = "requirement" if required else "chapter"
+    place += f", {chapter} “{p.heading}”" if p.heading else ""
+    place += _standing(p.state, requirement_status.said_valid(x, p))
+    place += knowledge.trust(x)
+    source = {
+        "name": f"K{number}", "id": x.id, "kind": x.kind, "title": x.title,
+        "page": p.page, "part": p.number,
+    } | ({"requirement": p.heading} if required else {})  # fmt: skip
+    return f"K{number} {x.kind} “{x.title}”{place}:\n{p.text}", source
+
+
+def _standing(state: str | None, valid: bool) -> str:
+    said = ", valid: the team has said so for its status" if valid else ""
+    return _STANDING.get(state or "", said)
+
+
+_MET = {
+    "met": "MET in this recording: whenever it applied, it was true.",
+    "not_met": "NOT MET.",
+    "untested": "NOT TESTED: the situation in which it applies was never there, or not for long "
+                "enough, so this recording says nothing about it.",
+    "unknown": "CANNOT BE CHECKED with this recording.",
+}  # fmt: skip
+
+
+def _met(x: requirement.Checked) -> str:
+    if len(x.starts):
+        return "not_met"
+    if x.applied:
+        return "met"
+    return "unknown" if x.unclear or not x.known_ns else "untested"
+
+
+def _requirement_told(x: dict) -> str:
+    lines = [f"Requirement {x['id']} from “{x['title']}”{_standing(x['standing'], x['valid'])}:"]
+    lines += [x["text"], ""]
+    if x["must"]:
+        lines.append(f"When: {x['when'] or 'always'}. Then must be true: {x['must']}")
+    lines.append(f"Result: {_MET[x['state']]}{' ' * bool(x['why'])}{x['why']}")
+    if x["state"] == "unknown":
+        return "\n".join(lines)
+    if x["when"] and x["applied"]:
+        lines.append(f"It applied {_count(x['applied'], 'time')}.")
+    if x["short"]:
+        lines.append(f"{_count(x['short'], 'other time')}, the situation ended before it had to be "
+                     "true.")  # fmt: skip
+    if x["total"]:
+        lines.append(f"It was wrong {_count(x['total'], 'time')}, {seconds(x['different_ns'])} in "
+                     "total.")  # fmt: skip
+        if x["total"] > len(x["times"]):
+            lines.append(f"The {len(x['times'])} longest ones:")
+        for n, d in enumerate(x["times"], 1):
+            values = ", ".join(f"{v['name']} is {v['value']}" for v in d["values"])
+            lines.append(f"{n}. {_span(d['start_ns'], d['end_ns'])}"
+                         + (f" ({values})" if values else ""))  # fmt: skip
+    if x["when"]:
+        lines.append(f"Up to {seconds(x['delay_ns'])} were allowed until it is true.")
+    elif x["delay_ns"]:
+        lines.append(f"It was allowed to be untrue for up to {seconds(x['delay_ns'])} at a time.")
+    if x["unknown_ns"] > max(x["delay_ns"], LEAST_DELAY):
+        lines.append(f"Not known for {seconds(x['unknown_ns'])}, because something is missing.")
     return "\n".join(lines)
 
 

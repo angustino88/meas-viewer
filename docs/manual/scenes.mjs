@@ -57,6 +57,19 @@ async function changing(t) {
   await t.page.waitForSelector('dialog[open] .changes-list')
 }
 
+/** A new question about a ticket of tests/fake_jira.py */
+async function withTicket(t, height = 800, panel = 360, key = 'BRAKE-147') {
+  await t.size(1320, height)
+  await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
+  await higher(t, panel)
+  await t.button('New question').click()
+  // Meadas remembers the choice of another picture.
+  await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Do not use it' })
+  await t.page.getByRole('textbox', { name: 'Jira ticket' }).fill(key)
+  await t.button('Read the ticket').click()
+  await t.button('What the AI gets').waitFor()
+}
+
 /** Shows the answer of the assistant, which is there since setup.mjs. */
 async function analyzed({ page }) {
   await page.waitForSelector('.assistant-list')
@@ -80,10 +93,10 @@ async function twoFiles(t, options) {
   await t.settle()
 }
 
-/** The knowledge of the drives. */
-async function knowledge({ page, files, button, size }, height) {
+/** The knowledge of the drives, or of another workspace. */
+async function knowledge({ page, files, button, size }, height, space = 'drives') {
   await size(1240, height)
-  await files('drives')
+  await files(space)
   await button('Shared with 1').click()
   await button('Knowledge').click()
   await page.waitForSelector('.knowledge-dialog[open] li')
@@ -987,12 +1000,73 @@ export const SCENES = {
     return t.dialog()
   },
   'assistant-ask': async (t) => {
-    await t.size(1240, 800)
+    await t.size(1320, 800)
     await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
     await higher(t, 360)
     await t.button('New question').click()
+    // Meadas remembers the choice of another picture.
+    await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Do not use it' })
     await t.page.fill('#assistant-question', QUESTION)
     return t.around('.bottom', 0)
+  },
+  'assistant-ticket': async (t) => {
+    await withTicket(t)
+    return t.around('.bottom', 0)
+  },
+  'ticket-issues': async (t) => {
+    await withTicket(t, 900, 480, 'BRAKE-152')
+    await t.button('Find the issues').click()
+    await t.page.getByRole('checkbox', { name: /front left wheel/ }).check()
+    await t.page.getByRole('checkbox', { name: /rises about/ }).check()
+    return t.around('.bottom', 0)
+  },
+  'assistant-tickets': async (t) => {
+    await withTicket(t, 900, 440)
+    const linked = t.page.getByLabel('Add a linked ticket')
+    await linked.selectOption(await linked.locator('option', { hasText: 'BRAKE-98' }).getAttribute('value'))
+    await t.button('What the AI gets of BRAKE-98').waitFor()
+    return t.around('.bottom', 0)
+  },
+  // The answer is that of the other pictures, as if it had begun with the tickets of tests/fake_jira.py.
+  'ticket-answer': async (t) => {
+    await t.size(1320, 900)
+    const tickets = [
+      { key: 'BRAKE-147', title: 'Front left wheel locks in a hard stop', status: 'In Progress', stage: 'doing' },
+      { key: 'BRAKE-98', title: 'Wheel speed sensor has gaps', status: 'Done', stage: 'done' },
+    ].map((x) => ({ ...x, url: `https://example.atlassian.net/browse/${x.key}` }))
+    const read = tickets.map((ticket, i) => ({ id: `E${i + 1}`, title: 'Read the ticket', detail: ticket.key, why: 'The question belongs to this ticket.', state: 'done', text: '', signals: [], ranges: [], sources: [], recordings: [], places: [], logic: [], ticket }))
+    const begun = (x) => {
+      const later = JSON.parse(JSON.stringify(x).replace(/\bE(\d+)\b/g, (_, n) => `E${Number(n) + tickets.length}`))
+      return { ...later, tickets, ...(x.steps && { steps: [...read, ...later.steps] }) }
+    }
+    await t.page.route(/\/ai\/analyses(\/[0-9a-f]+)?$/, async (route) => {
+      const response = await route.fetch(), said = await response.json()
+      await route.fulfill({ response, json: Array.isArray(said) ? said.map(begun) : begun(said) })
+    })
+    await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 440)
+    await analyzed(t)
+    await t.page.locator('.answer-head + .answer-tags .ticket-key').first().waitFor()
+    return t.around('.bottom', 0)
+  },
+  'ticket-text': async (t) => {
+    await withTicket(t, 900)
+    await t.button('What the AI gets').click()
+    return t.around('.ticket-dialog[open]', 0)
+  },
+  'my-tokens': async ({ page, size, around }) => {
+    await size(1240, 1000)
+    const server = (service, address, own = null, more = {}) => ({ service, address, host: address.replace('https://', ''), cloud: service === 'jira', allowed: true, can_keep: true, own, ...more })
+    const own = { ending: '4711', email: '', kept: true, created_at: new Date().toISOString(), used_at: new Date(Date.now() - 7_200_000).toISOString(), until: null, works: true }
+    await page.route('**/api/v1/tokens', (route) => route.fulfill({ json: { hours: 12, unused_days: 90, servers: [server('jira', 'https://example.atlassian.net'), server('git', 'github.com', own), server('git', 'bitbucket.org')] } }))
+    await page.goto(`${WEB}/#/`)
+    await page.locator('.account-button').click()
+    await page.getByRole('button', { name: 'Show my tokens' }).click()
+    await page.getByRole('button', { name: 'Enter the token for example.atlassian.net' }).click()
+    await page.getByLabel('E-mail address in Jira').fill('ann@example.com')
+    await page.getByLabel('Token', { exact: true }).fill('made-up-token-for-the-picture')
+    await page.getByLabel('This token can only read').check()
+    return around('.my-tokens-dialog', 0)
   },
   knowledge: async ({ files, page, around, button, size }) => {
     await size(1240, 800)
@@ -1046,6 +1120,34 @@ export const SCENES = {
     await t.page.locator('.assistant-list li button', { hasText: 'ever report' }).first().click()
     await t.page.waitForSelector('.rule li')
     await t.page.locator('.answer-report section', { hasText: 'Rule and recording' }).evaluate((x) => x.scrollIntoView())
+  },
+  'assistant-requirements': async (t) => {
+    await t.size(1440, 1240)
+    await t.open('required', { lanes: [['WheelSpeedFL', 'WheelSpeedFR']], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 300)
+    await analyzed(t)
+    await t.page.waitForSelector('.requirements li')
+  },
+  'assistant-requirements-searched': async (t) => {
+    await t.size(1440, 1000)
+    await t.open('required', { lanes: [['WheelSpeedFL', 'WheelSpeedFR']], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 300)
+    await analyzed(t)
+    await t.page.locator('[data-step=E1] summary').click()
+    await t.page.locator('.answer-steps').evaluate((x) => x.scrollIntoView())
+  },
+  'knowledge-requirements': async (t) => {
+    await knowledge(t, 900, 'supplier')
+    await t.page.locator('.knowledge-dialog .entry:not(:has(.outdated))', { hasText: 'Brake requirements' }).click()
+    await t.page.waitForSelector('.knowledge-entry .text h4')
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'requirement-status': async (t) => {
+    await knowledge(t, 900, 'supplier')
+    await t.page.locator('.knowledge-dialog .entry', { hasText: 'Sensor requirements' }).click()
+    await t.button('Choose the column').click()
+    await t.page.getByLabel('What the assistant does with Not agreed').selectOption({ label: 'Leave it out' })
+    return t.around('.knowledge-dialog[open]', 0)
   },
   'examples-code': async (t) => {
     await t.size(1240, 880)

@@ -2,8 +2,9 @@
 
 There are documents, cases that somebody has confirmed, rules, and terms. Each is cut into
 passages, and a search finds those with the same words. That needs no AI. The file of a document is
-not kept, only its text. Skills are entries too, but the assistant gets them another way, see
-skills.py.
+not kept, only its text. A document can be a table of requirements: then each one is a passage, with
+its ID as the heading, and `details` has how many there are. Skills are entries too, but the
+assistant gets them another way, see skills.py.
 
 A worker reads the documents one after the other, because a folder can have a thousand of them. The
 rows of the entries are the queue: a message only says that something waits, so a lost one does no
@@ -19,6 +20,7 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
+from itertools import islice
 
 from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.orm import Session, joinedload
@@ -27,6 +29,7 @@ from app.core.config import get_settings
 from app.core.db import session_scope
 from app.decoders import documents
 from app.decoders.documents import InvalidDocument, Piece
+from app.decoders.requirements import REJECTED
 from app.domain.models import (
     Knowledge,
     KnowledgeKind,
@@ -38,7 +41,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing import passages
-from app.services import auto_checks, domains, evidence, kept_analyses
+from app.services import auto_checks, domains, evidence, kept_analyses, requirement_status
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
 from app.storage.local import LocalStorage, get_storage
@@ -51,12 +54,21 @@ MOST_BYTES = 50_000_000  # of a file
 MOST_TRIES = 3
 READING = timedelta(minutes=20)  # then the worker has stopped, and another one tries it
 AT_ONCE = 30  # seconds for documents. Then a worker looks for recordings, which come first
-MOST_WORDS = 40  # of a search
+MOST_WORDS = 80  # of a search. A Chinese sentence has more of them than an English one
 # How much a passage counts in a search for a domain: of an entry for all of them, and of others
 FOR_ALL, OTHER = 0.75, 0.5
 NEAR = 30  # of the best passages. Further down, one has little to do with the search
 ALIKE = 0.4  # from 0 to 1: how much the words of two entries are the same, see `similar`
 MOST_ALIKE = 3
+OF_ENTRY = 2  # passages of the same entry that a search finds
+OF_REQUIREMENTS = 5  # each one is something else
+REQUIREMENTS = "requirements"  # in the details of a document: how many it has
+MOST_IDS = 20  # of requirements, in one search
+MOST_FITTING, MOST_NAMED = 5, 10  # requirements that a question gets at once: by words, and by IDs
+# A word in more of the requirements than this part says nothing alone, such as "vehicle". Of only
+# a few requirements, all can be about the same.
+COMMON, FEW = 0.2, 50
+OF_DRAFT = 0.5  # how much one counts for the assistant that nobody has approved yet
 # What is typed in, by its kind, and how it is called in the text
 FIELDS = {
     KnowledgeKind.CASE: {
@@ -116,7 +128,8 @@ def similar(
 
     It compares which words they have, as the search does, and the numbers. How it was measured is
     in docs/design/ai-assistant.md. The same in quite other words is not found."""
-    wanted = set(passages.words_of(f"{title} {text}"))
+    own = f"{title} {text}"
+    wanted = {*passages.words_of(own), *passages.signs_of(own)}
     if not wanted:
         return []
     of, count = KnowledgeWord.knowledge_id, func.count()
@@ -188,7 +201,7 @@ def _put(s: Session, x: Knowledge, pieces: Iterable[Piece]) -> None:
     if found:
         rows = [
             {"knowledge_id": x.id, "number": i, "page": p.page, "heading": p.heading,
-             "text": p.text}
+             "text": p.text, "fields": p.fields}
             for i, p in enumerate(found)
         ]  # fmt: skip
         s.execute(insert(KnowledgePart), rows)
@@ -331,6 +344,10 @@ def read_next() -> str | None:
                 _check_size(s, x.workspace_id, size)
                 _put(s, x, found.pieces)
                 x.size, x.pages = size, found.pages
+                if t := found.table:
+                    x.details = {REQUIREMENTS: len(t.requirements)}
+                    requirement_status.begin(s, x, t.columns, t.header)
+                    x.details = x.details | _newer(s, x)
                 x.state, x.busy_until = KnowledgeState.READY, None
     except (InvalidDocument, ServiceError) as e:
         _fail(entry_id, str(e))
@@ -339,6 +356,49 @@ def read_next() -> str | None:
         _fail(entry_id, "Something went wrong while reading this file.")
     path.unlink(missing_ok=True)
     return entry_id
+
+
+def _requirements_of(s: Session, entry_id: str) -> dict[str, str]:
+    """The texts by their IDs. A long one has several passages."""
+    found: dict[str, str] = {}
+    rows = select(KnowledgePart.heading, KnowledgePart.text)
+    rows = rows.where(KnowledgePart.knowledge_id == entry_id).order_by(KnowledgePart.number)
+    for name, text in s.execute(rows):
+        found[name] = f"{found[name]}\n{text}" if name in found else text
+    return found
+
+
+def _newer(s: Session, x: Knowledge) -> dict:
+    """When a file of the same name and with the same tags is there already, this is its next
+    version. The older one becomes outdated, so that the assistant never mixes both. Two files that
+    only have the same name have other IDs in them. Returns what is different."""
+    now = None
+    rows = select(Knowledge).where(
+        Knowledge.workspace_id == x.workspace_id, Knowledge.kind == KnowledgeKind.DOCUMENT,
+        Knowledge.state == KnowledgeState.READY, Knowledge.outdated.is_(False),
+        Knowledge.id != x.id,
+    )  # fmt: skip
+    change: dict = {}
+    for old in s.scalars(rows.order_by(Knowledge.updated_at.desc())):
+        if not old.details.get(REQUIREMENTS) or old.title.casefold() != x.title.casefold():
+            continue
+        if not (fits(old.tags, x.tags) and fits(x.tags, old.tags)):
+            continue
+        now = now or _requirements_of(s, x.id)
+        before = _requirements_of(s, old.id)
+        same = now.keys() & before.keys()
+        if 2 * len(same) < min(len(now), len(before)):
+            continue
+        old.outdated = True
+        change = change or {
+            "replaces": {
+                "new": len(now) - len(same),
+                "changed": sum(now[i] != before[i] for i in same),
+                "removed": len(before) - len(same),
+            }
+        }
+        x.domain = x.domain or old.domain
+    return change
 
 
 def _claim() -> str | None:
@@ -605,17 +665,19 @@ def search(
     domain: str | None = None,
     only: bool = False,
 ) -> list[Hit]:
-    """The passages that fit best, at most two of each entry. With `tags` only entries that have all
-    of them: with a vehicle and a version, nothing of its other versions. For the AI also those
-    without any tag, because they are for everything, but nothing that is outdated and no skills,
-    whose steps are no facts. `without`: not the cases that were found in this recording. `domain`:
-    its entries come first, or `only` they are found."""
+    """The passages that fit best, at most two of each entry. The requirements whose IDs are in the
+    text come first. With `tags` only entries that have all of them: with a vehicle and a version,
+    nothing of its other versions. For the AI also those without any tag, because they are for
+    everything, but nothing that is outdated and no skills, whose steps are no facts. It gets a
+    rejected requirement only when the text has its ID, and drafts count less. `without`: not the
+    cases that were found in this recording. `domain`: its entries come first, or `only` they are
+    found."""
     wanted = list(dict.fromkeys(passages.words_of(text)))[:MOST_WORDS]
     if not workspace_id or not wanted:
         return []
     x = Knowledge
     rows = s.execute(
-        select(x.id, x.kind, x.tags, x.outdated, x.lengths, x.domain)
+        select(x.id, x.kind, x.tags, x.outdated, x.lengths, x.domain, _count_of(x).label("table"))
         .where(Knowledge.workspace_id == workspace_id, Knowledge.state == KnowledgeState.READY)
         .order_by(Knowledge.updated_at.desc(), Knowledge.id)
     ).all()
@@ -644,14 +706,158 @@ def search(
     weights = None
     if domain and domain != domains.GENERAL and not only:
         weights = [_weight(x.domain, domain) for x in entries]
-    best = passages.ranked([x.lengths or b"" for x in entries], found, weights)
-    hits: list[Hit] = []
-    for i, number in _first(best, most, weights):
+    named = named_in(text)
+    # A newer version first, for people who also find what is outdated
+    of = [x.id for x in sorted(entries, key=lambda x: x.outdated) if x.table]
+    less = _less(s, of, place) if for_ai and of else None
+    best = passages.ranked([x.lengths or b"" for x in entries], found, weights, less)
+    hits = _with_ids(s, of, named, most, live=for_ai) if named else []
+    there = {(x.entry.id, x.part.number) for x in hits}
+    tables = {i for i, x in enumerate(entries) if x.table}
+    for i, number in _first(best, most, weights, tables):
+        if len(hits) == most:
+            break
+        if (entries[i].id, number) in there:
+            continue
         # It can have been deleted just now.
         entry = s.get(Knowledge, entries[i].id)
         if entry and (part := s.get(KnowledgePart, (entry.id, number))):
             hits.append(Hit(entry, part))
     return hits
+
+
+def _count_of(x: type[Knowledge]):
+    return x.details[REQUIREMENTS].as_integer()
+
+
+def _less(s: Session, of: Sequence[str], place: dict[str, int]) -> dict[tuple[int, int], float]:
+    """How much the requirements count that are rejected or only a draft"""
+    p = KnowledgePart
+    rows = select(p.knowledge_id, p.number, p.state)
+    rows = rows.where(p.knowledge_id.in_(of), p.state.is_not(None))
+    return {(place[i], n): 0 if state == REJECTED else OF_DRAFT for i, n, state in s.execute(rows)}
+
+
+def named_in(text: str, most: int = MOST_IDS) -> list[str]:
+    """What can be the ID of a requirement, in small letters: a word with a number in it, such as
+    AEB-REQ-12, also right beside Chinese or Japanese ones. A number alone only counts if there is
+    nothing else."""
+    text = passages.usual_width(text)
+    # An ID can have these signs too, so the whole word also counts.
+    parts = [
+        z for x in re.split(r"[\s,;，；、]+", text)
+        for z in (x, *(z for y in x.split("/") for z in (y, *re.split(f"[{passages.ASIAN}]+", y))))
+    ]  # fmt: skip
+    words = [x.strip("()[]{}<>\"'“”„‘’.,;:!?。、，；：（）「」") for x in parts]
+    whole = " ".join(text.split()).casefold()
+    ids = [x.casefold() for x in words if re.search(r"\d", x) and re.search(r"[^\W\d]", x)]
+    return list(dict.fromkeys([*([whole] if len(whole) <= 100 else []), *ids]))[:most]
+
+
+def _with_ids(
+    s: Session, entry_ids: Sequence[str], ids: Sequence[str], most: int, live: bool = False
+) -> list[Hit]:
+    """The requirements with these IDs, in the order of the IDs and then of the entries. `live`: a
+    rejected one only if no other has its ID, because some files keep the older texts too."""
+    if not entry_ids:
+        return []
+    p, place = KnowledgePart, {x: i for i, x in enumerate(ids)}
+    order = {x: i for i, x in enumerate(entry_ids)}
+    wanted = {*ids, *(x.upper() for x in ids)}  # SQLite only knows the small letters of English
+    rows = select(p).where(p.knowledge_id.in_(entry_ids))
+    rows = rows.where(or_(func.lower(p.heading).in_(ids), p.heading.in_(wanted)))
+    found = [x for x in s.scalars(rows) if x.heading.casefold() in place]
+    if live:
+        kept = {x.heading.casefold() for x in found if x.state != REJECTED}
+        found = [x for x in found if x.state != REJECTED or x.heading.casefold() not in kept]
+    found.sort(key=lambda x: (place[x.heading.casefold()], order[x.knowledge_id], x.number))
+    return [Hit(s.get_one(Knowledge, x.knowledge_id), x) for x in found[:most]]
+
+
+def _tables(s: Session, workspace_id: str | None, tags: Collection[str]) -> list[str]:
+    """The documents with requirements that the assistant may use"""
+    x = Knowledge
+    rows = select(x.id, x.tags).where(
+        x.workspace_id == workspace_id, x.kind == KnowledgeKind.DOCUMENT,
+        x.state == KnowledgeState.READY, x.outdated.is_(False), _count_of(x) > 0,
+    )  # fmt: skip
+    rows = rows.order_by(x.updated_at.desc(), x.id)
+    return [i for i, has in s.execute(rows) if fits(has, tags) or not has]
+
+
+def has_requirements(s: Session, workspace_id: str | None, tags: Collection[str] = ()) -> bool:
+    return bool(workspace_id and _tables(s, workspace_id, tags))
+
+
+def fitting(
+    s: Session, workspace_id: str | None, question: str, tickets: str = "",
+    tags: Collection[str] = (),
+) -> list[Hit]:  # fmt: skip
+    """The requirements for a question, before the AI has looked for anything: those whose IDs are
+    in it or in the text of its tickets, or else those with its words, the best ones first."""
+    tables = _tables(s, workspace_id, tags) if workspace_id else []
+    ids = list(dict.fromkeys([*named_in(question), *named_in(tickets, 10 * MOST_IDS)]))
+    if hits := _with_ids(s, tables, ids, 10 * MOST_NAMED, live=True):
+        return _each_once(hits)[:MOST_NAMED]
+    # A number is mostly a time in the recording.
+    words = [x for x in dict.fromkeys(passages.words_of(question)) if not x.isdigit()][:MOST_WORDS]
+    if not tables or not words:
+        return []
+    place = {x: i for i, x in enumerate(tables)}
+    rows = s.execute(select(Knowledge.id, Knowledge.lengths).where(Knowledge.id.in_(tables)))
+    lengths = {i: x or b"" for i, x in rows}
+    w = KnowledgeWord
+    found: dict[str, list[tuple[int, bytes]]] = {x: [] for x in words}
+    for word, entry_id, at in s.execute(
+        select(w.word, w.knowledge_id, w.found).where(w.word.in_(words), w.knowledge_id.in_(tables))
+    ):
+        found[word].append((place[entry_id], at))
+    every = sum(len(x) for x in lengths.values()) // 2  # two bytes for each passage
+    there = [sum(len(at) for _, at in x) // 4 for x in found.values() if x]  # four for each
+    if len(there) == 1 and every >= FEW and there[0] > every * COMMON:
+        return []
+    of = [lengths.get(x, b"") for x in tables]
+    best = passages.ranked(of, found, None, _less(s, tables, place), near=0.5)
+    parts = (s.get(KnowledgePart, (tables[i], n)) for i, n in islice(best, 4 * MOST_FITTING))
+    hits = _each_once(Hit(s.get_one(Knowledge, x.knowledge_id), x) for x in parts if x)
+    return hits[:MOST_FITTING]
+
+
+def _each_once(hits: Iterable[Hit]) -> list[Hit]:
+    """A long requirement has several passages."""
+    found: dict[tuple[str, str], Hit] = {}
+    for x in hits:
+        found.setdefault((x.entry.id, x.part.heading), x)
+    return list(found.values())
+
+
+@dataclass
+class Requirement:
+    entry: Knowledge
+    part: int  # its first passage
+    id: str
+    text: str
+    state: str | None  # rejected, draft or None
+    valid: bool  # its status does not sound so, but people have said it
+
+
+def requirements(
+    s: Session, workspace_id: str | None, name: str, tags: Collection[str] = ()
+) -> list[Requirement]:
+    """Those with exactly this ID, that of the newest file first. Several files can have it."""
+    name = " ".join(name.split()).strip("“”\"'").casefold()
+    if not workspace_id or not name:
+        return []
+    order = _tables(s, workspace_id, tags)
+    found: dict[str, Requirement] = {}
+    for x in _with_ids(s, order, [name], passages.MOST_PASSAGES, live=True):
+        if x.entry.id in found:
+            found[x.entry.id].text += f"\n{x.part.text}"
+        else:
+            p = x.part
+            valid = requirement_status.said_valid(x.entry, p)
+            found[x.entry.id] = Requirement(x.entry, p.number, p.heading, p.text, p.state, valid)
+    return sorted(found.values(), key=lambda x: order.index(x.entry.id))
 
 
 def is_empty(s: Session, workspace_id: str, tags: Collection[str] = ()) -> bool:
@@ -673,15 +879,16 @@ def _weight(has: str | None, wanted: str) -> float:
 
 
 def _first(
-    best: Iterable[tuple[int, int]], most: int, weights: Sequence[float] | None
-) -> list[tuple[int, int]]:
-    """Of the best passages, at most two of each entry. The last place is for another domain if
-    none of its own has come so far and a good one is there: a cause is often in another part of the
-    vehicle than the problem."""
+    best: Iterable[tuple[int, int]], most: int, weights: Sequence[float] | None,
+    tables: Collection[int] = (),
+) -> list[tuple[int, int]]:  # fmt: skip
+    """Of the best passages, at most two of each entry, or more of one with requirements. The last
+    place is for another domain if none of its own has come so far and a good one is there: a cause
+    is often in another part of the vehicle than the problem."""
     of_entry: Counter[int] = Counter()
     found: list[tuple[int, int]] = []
     for x in best:
-        if of_entry[x[0]] < 2:
+        if of_entry[x[0]] < (OF_REQUIREMENTS if x[0] in tables else OF_ENTRY):
             of_entry[x[0]] += 1
             found.append(x)
             if len(found) == (max(most, NEAR) if weights else most):

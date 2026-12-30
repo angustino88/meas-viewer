@@ -585,6 +585,18 @@ export interface MatchedSignal {
 /** From the AI, which also says how it knows it. */
 /** Whether there is an AI for this person, and with which token it is asked. */
 export interface AiState { available: boolean; source_code: 'off' | 'server' | 'all'; model: string; host: string; own_allowed: boolean; hours: number; day: { used: number; limit: number } | null; own: { ending: string; model: string; used: boolean; used_at: string | null; outdated: boolean; until: string } | null }
+/** A server for which people can enter an own token. cloud: Jira Cloud, which also needs the e-mail address of the account.
+ *  can_keep: for all browsers of this person. works: it can be read, and its server is still in the settings */
+export interface TokenServer {
+  service: 'jira' | 'git'; address: string; host: string; cloud: boolean; allowed: boolean; can_keep: boolean
+  own: { ending: string; email: string; kept: boolean; created_at: string; used_at: string; until: string | null; works: boolean } | null
+}
+export interface AccessTokens { servers: TokenServer[]; hours: number; unused_days: number }
+export interface TokenInput { service: string; address: string; token: string; email: string; repository: string; keep: boolean; agreed: boolean }
+/** `stage`: what its status belongs to, whatever it is called there */
+export interface TicketRow { key: string; url: string; title: string; status: string; stage: 'new' | 'doing' | 'done' | '' }
+/** text: exactly what the AI gets, with so many comments and changes in it */
+export interface Ticket extends TicketRow { text: string; comments: number; changes: number; others: Pick<TicketRow, 'key' | 'url' | 'title' | 'status'>[] }
 export interface AiSuggestion extends MatchedSignal { why: string }
 /** `listed` of all signals were shown to the AI. */
 export interface AiSignals { suggestions: AiSuggestion[][]; listed: number; of: number }
@@ -631,7 +643,7 @@ export interface KnowledgeEntry {
   filename: string | null // of a document
   pages: number | null
   size: number // letters
-  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string } } // what was typed
+  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string }; requirements?: number; rejected?: number; drafts?: number; status?: StatusColumn; replaces?: { new: number; changed: number; removed: number } } // what was typed. `requirements`: how many a document has, and how many of them are rejected or a draft. `replaces`: what is different from its version before
   pattern: NamedSearch | null // of a case, to find it in new recordings
   tags: string[]
   domain: string | null // the part of the vehicle. null: nobody has sorted it yet
@@ -662,7 +674,15 @@ export interface Lesson extends DraftEntry { answer: 'kept' | 'no' | null }
 /** An answer whose real cause nobody has said yet. `measurement_id` null: the recording was deleted. `said`: what the user has written about it in the conversation */
 export interface AskBack { id: string; workspace_id: string; measurement_id: string | null; filename: string; question: string; created_at: string; causes: { number: number; title: string }[]; said: string }
 export interface DraftInput extends CaseTexts { cause_number?: number; case: boolean; title?: string }
-export interface Passage { number: number; page: number | null; heading: string; text: string }
+/** Which column of a file with requirements is their status. `columns`: all that can be it. `chosen`: a person has said it. `unknown`: how many of its values have no known meaning. `proposed`: looks like the status, but nobody has said it */
+export interface StatusColumn { column: string | null; columns: string[]; chosen: boolean; unknown: number; proposed?: string | null }
+/** What a status means for the assistant */
+export type StatusMeaning = 'used' | 'draft' | 'rejected'
+/** `known`: false means that it is only used because nobody has said anything. `empty`: requirements without a value */
+export interface StatusChoices { proposed: string | null; columns: { name: string; empty: number; values: { value: string; count: number; meaning: StatusMeaning; known: boolean }[] }[] }
+/** Of a requirement, from the column with its status */
+export type Standing = 'rejected' | 'draft' | null
+export interface Passage { number: number; page: number | null; heading: string; text: string; state: Standing }
 export interface KnowledgeText extends KnowledgeEntry {
   parts: Passage[]
   recording_there: boolean // the one in which a case was found
@@ -698,9 +718,13 @@ export type AnalysisState = 'running' | 'done' | 'stopped' | 'failed'
 export type Outcome = 'open' | 'confirmed' | 'wrong' | 'settled'
 /** `thread`: of its conversation, the ID of the first question. `begins`: the first question, if it is not this one */
 /** `background`: the server works on it. Else the browser of who asked has to ask for each step, and it is `paused` while none does. */
-export interface AnalysisRow { id: string; question: string; thread: string; begins: string; state: AnalysisState; background: boolean; paused: boolean; by: string; mine: boolean; created_at: string; outcome: Outcome | null }
+export interface AnalysisRow { id: string; question: string; thread: string; begins: string; state: AnalysisState; background: boolean; paused: boolean; by: string; mine: boolean; created_at: string; outcome: Outcome | null; tickets?: TicketRow[] }
+/** Something wrong that a ticket reports, in the words of the AI. `solved`: says the ticket */
+export interface TicketIssue { ticket: string; title: string; solved: boolean }
 export interface AnalysisStep {
+  ticket?: TicketRow | null // that it has read
   id: string // E1, as the evidence of the causes calls it
+  action?: string // the tool of the server that it has used
   title: string
   why: string
   detail: string
@@ -709,12 +733,13 @@ export interface AnalysisStep {
   signals: string[]
   ranges: TimeRange[]
   search?: (EventSearch & { total: number }) | null // of a search for events, which can become the pattern of a case
-  sources: { name: string; id: string; kind: KnowledgeKind; title: string; page: number | null; part: number; builtin?: boolean }[] // builtin: a skill that comes with Meadas
+  sources: { name: string; id: string; kind: KnowledgeKind; title: string; page: number | null; part: number; builtin?: boolean; requirement?: string }[] // builtin: a skill that comes with Meadas. requirement: its ID
   recordings: { name: string; id: string; filename: string }[]
   places?: CodePlace[] // lines of the source code that it has found or read
   logic?: LogicCheck[]
   setters?: Setters | null
   rule?: Rule | null
+  requirement?: RequirementCheck | null
   earlier?: boolean // from an earlier question of the conversation
   compared?: { id: string; version: string; of?: string } | null // the other version of the source code, and the ID of the chosen one
 }
@@ -775,7 +800,15 @@ export interface Rule {
   delay_ns: number; same_ns: number; different_ns: number; unknown_ns: number; expected: number; recorded: number; short: number; total: number
   differences: (TimeRange & { kind: 'more' | 'less'; values: { signal: string; name: string; value: string }[] })[]
 }
-export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; domain?: string | null; logic?: LogicCheck[]; setters?: Setters | null; rule?: Rule | null; learned?: Lesson[]; said?: string }
+/** A requirement of the knowledge, and whether the recording meets it. `when` empty: it always applies. `must` empty: it cannot be checked */
+export interface RequirementCheck {
+  id: string; text: string; entry: string; title: string; part: number; when: string; must: string
+  standing?: Standing
+  state: 'met' | 'not_met' | 'untested' | 'unknown'; why: string; signals: string[]; delay_ns: number; applied: number; short: number; total: number; different_ns: number; unknown_ns: number; start_ns: number; end_ns: number
+  times: { start_ns: number; end_ns: number; values: { signal: string; name: string; value: string }[] }[]
+  step?: string // of an answer: which one has checked it
+}
+export interface AnalysisResult { requirements?: RequirementCheck[]; summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; domain?: string | null; logic?: LogicCheck[]; setters?: Setters | null; rule?: Rule | null; learned?: Lesson[]; said?: string }
 /** One version of the source code that a question has used. `folder`: with several of them, the paths of its files begin with it */
 export interface AnalysisCode { id: string; project: string; version: string; folder?: string }
 /** code.hidden: why this user cannot see it, or nothing */
@@ -819,7 +852,7 @@ export interface KnowledgeOverview {
   named: number // in how many of them the assistant had named the cause
 }
 /** `after`: goes on with the conversation of this question, and with its settings */
-export interface AnalysisInput { after?: string; question: string; where: string; skill?: string; code?: string; more_code?: string[]; tags: string[]; signals: string[]; beside?: { id: string; letter: string; offset_ns: number }[]; start_ns?: number; end_ns?: number }
+export interface AnalysisInput { after?: string; question: string; where: string; skill?: string; tickets?: string[]; code?: string; more_code?: string[]; tags: string[]; signals: string[]; beside?: { id: string; letter: string; offset_ns: number }[]; start_ns?: number; end_ns?: number }
 export type Match =
   | { status: 'found'; how: 'same' | 'link'; signal: MatchedSignal }
   | { status: 'question'; suggestions: MatchedSignal[]; likely?: boolean }

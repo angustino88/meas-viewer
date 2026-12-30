@@ -18,9 +18,9 @@ const now = () => useSending.getState().now!
 
 beforeEach(() => { closeSending(); vi.resetAllMocks(); api.addDocument.mockResolvedValue({ new: true }); api.knownDocuments.mockResolvedValue([]) })
 
-it('takes what can be read, and no open Word files', () => {
-  const { documents, others } = usable(['A.PDF', 'b.docx', '~$b.docx', 'c.xlsx', '.hidden.md', 'd.md'].map((x) => file(x)))
-  expect([documents.map((x) => x.name), others]).toEqual([['A.PDF', 'b.docx', 'd.md'], 3])
+it('takes what can be read, and no open Office files', () => {
+  const { documents, others } = usable(['A.PDF', 'b.docx', '~$b.docx', 'c.xlsx', '~$c.xlsx', 'c.xls', '.hidden.md', 'd.md'].map((x) => file(x)))
+  expect([documents.map((x) => x.name), others]).toEqual([['A.PDF', 'b.docx', 'c.xlsx', 'd.md'], 4])
 })
 
 it('knows the folders inside of the chosen one', () => {

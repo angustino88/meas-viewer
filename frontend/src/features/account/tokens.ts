@@ -1,4 +1,4 @@
-import type { AiState } from '../../api/types'
+import type { AiState, TokenServer } from '../../api/types'
 
 type Own = NonNullable<AiState['own']>
 
@@ -13,3 +13,27 @@ export function whichToken({ own }: Pick<AiState, 'own'>) {
 }
 
 export const tokenBody = (token: string, model: string) => ({ token: token.trim(), model: model.trim() })
+
+/** What there is for a server, in the list of the tokens */
+export function aboutToken({ own, allowed }: Pick<TokenServer, 'own' | 'allowed'>) {
+  if (own && !allowed) return 'Not used any more'
+  if (!allowed) return 'Not possible without HTTPS'
+  if (!own) return 'No token'
+  if (!own.works) return 'Enter it again'
+  return `${own.ending ? `…${own.ending}` : 'Entered'}, ${own.kept ? 'in all your browsers' : 'until you sign out'}`
+}
+
+/** In the account */
+export function howManyTokens(servers: Pick<TokenServer, 'own'>[]) {
+  const mine = servers.filter((x) => x.own)
+  if (mine.some((x) => !x.own!.works)) return 'Look at one again'
+  return mine.length ? `${mine.length} entered` : 'None yet'
+}
+
+/** The saved token that an import of this repository uses, if there is one */
+export function savedFor(servers: TokenServer[], address: string) {
+  const host = /^\s*(?:git clone\s+)?(?:\w+:\/\/)?(?:[^@/\s]+@)?(?:www\.)?([^/:\s]+)(:\d+)?/i.exec(address)
+  if (!host?.[1]) return undefined
+  const [name, port] = [host[1].toLowerCase(), host[2] ?? '']
+  return servers.find((x) => x.service === 'git' && x.own?.works && (x.address === name + port || (/ssh:|@/.test(address) && x.address.split(':')[0] === name)))
+}

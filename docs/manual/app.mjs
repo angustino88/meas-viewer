@@ -1,6 +1,6 @@
 /**
  * Starts Meadas on this computer for the pictures of the manual: the API, the web pages, stand-ins for the login of
- * Microsoft, for the AI and for the mail server. Everything is in one folder, and nothing real is touched or asked.
+ * Microsoft, for the AI, for Jira and for the mail server. Everything is in one folder, and nothing real is touched or asked.
  */
 import { spawn } from 'node:child_process'
 import { createWriteStream, existsSync } from 'node:fs'
@@ -13,7 +13,8 @@ export const WORK = join(BUILD, 'work')
 export const ROOT = join(import.meta.dirname, '..', '..')
 export const WEB = 'http://localhost:5173'
 export const API = `${WEB}/api/v1`
-const PORTS = { api: 8000, web: 5173, login: 8765, ai: 8766, mail: 8025 }
+const PORTS = { api: 8000, web: 5173, login: 8765, ai: 8766, jira: 8767, mail: 8025 }
+export const JIRA = `http://localhost:${PORTS.jira}`
 
 /** The Python that has the packages of the backend. */
 function python() {
@@ -66,6 +67,8 @@ export async function start(folder) {
     AI_API_KEY: '',
     AI_DAY_TOKENS: '1000000',
     AI_SOURCE_CODE: 'server',
+    JIRA_URL: JIRA,
+    TOKEN_KEY: 'a-made-up-key-only-for-the-pictures-of-the-manual',
     EMAIL_HOST: 'localhost',
     EMAIL_PORT: String(PORTS.mail),
     EMAIL_USE_TLS: 'false',
@@ -92,6 +95,7 @@ export async function start(folder) {
     })
     launch('login', PYTHON, ['-m', 'tests.fake_entra'], backend)
     launch('mail', PYTHON, ['-m', 'tests.fake_smtp', join(folder, 'mail.html')], backend)
+    launch('jira', PYTHON, ['-m', 'tests.fake_jira'], backend)
     launch('api', PYTHON, ['-m', 'uvicorn', 'app.main:app', '--port', String(PORTS.api)], backend)
     launch('web', process.execPath, [join('node_modules', 'vite', 'bin', 'vite.js'), '--port', String(PORTS.web), '--strictPort'], join(ROOT, 'frontend'))
     await Promise.all(Object.entries(PORTS).map(([name, port]) => until(() => answers(port), name)))

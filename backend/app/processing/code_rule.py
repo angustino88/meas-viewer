@@ -36,6 +36,7 @@ class Compared:
 
 
 NOT_KNOWN = Steps(np.zeros(1, np.int64), np.array([UNKNOWN], np.int8))
+ALWAYS = Steps(np.zeros(1, np.int64), np.array([TRUE], np.int8))
 
 
 def cycle_of(t: np.ndarray) -> int:
@@ -66,19 +67,19 @@ def known_with(x: Steps, signals: list[Steps]) -> Steps:
     """Only where all of its signals are there"""
     if not signals:
         return x
-    t, states = _together([x, *signals])
+    t, states = together([x, *signals])
     return _shorter(t, np.where((states[1:] == TRUE).all(axis=0), states[0], UNKNOWN))
 
 
 def joined(conditions: list[Steps], match_all: bool) -> Steps:
     """One that is false decides an "and", also when another one is not known."""
-    t, states = _together(conditions)
+    t, states = together(conditions)
     return _shorter(t, states.min(axis=0) if match_all else states.max(axis=0))
 
 
 def compare(code: Steps, seen: Steps, start: int, end: int, delay: int) -> Compared:
     """`delay`: the bus tells of a decision later, so shorter differences are none."""
-    t, (a, b) = _together([code, seen])
+    t, (a, b) = together([code, seen])
     # The part to look at. Its limits are steps too.
     at = np.unique(np.clip(np.append(t, [start, end]), start, end))
     i = np.searchsorted(t, at[:-1], side="right") - 1
@@ -103,7 +104,7 @@ def _times(state: np.ndarray) -> int:
     return int((np.diff((state == TRUE).astype(np.int8), prepend=0) == 1).sum())
 
 
-def _together(each: list[Steps]) -> tuple[np.ndarray, np.ndarray]:
+def together(each: list[Steps]) -> tuple[np.ndarray, np.ndarray]:
     t = np.unique(np.concatenate([x.t for x in each]))
     states = np.full((len(each), len(t)), UNKNOWN, np.int8)
     for row, x in zip(states, each, strict=True):

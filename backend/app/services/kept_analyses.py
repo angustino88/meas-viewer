@@ -37,9 +37,9 @@ from app.services.workspaces import EXAMPLES, Access
 MOST_SHOWN = 100
 MOST_WORDS = 20  # of a search
 # What people read of a step. The rest is only for the AI, or to go on with it.
-OF_STEP = ("id", "title", "why", "detail", "state", "text", "signals", "ranges", "search",
-           "sources", "recordings", "places", "logic", "setters", "rule", "earlier",
-           "check")  # fmt: skip
+OF_STEP = ("id", "action", "title", "why", "detail", "state", "text", "signals", "ranges", "search",
+           "sources", "recordings", "places", "logic", "setters", "rule", "requirement", "earlier",
+           "check", "ticket")  # fmt: skip
 
 
 # ---------------------------------------------------------------- what people have said
@@ -252,6 +252,7 @@ def _of_search(x: dict | None) -> set[str]:
 def _text(m: Measurement, a: Analysis, signals: list[dict]) -> str:
     said = [
         m.filename, asked(a), a.user.display_name, *a.context.get("tags", ()),
+        *(x[t] for x in a.context.get("tickets", ()) for t in ("key", "title", "status")),
         a.result["summary"],
         *(t for x in a.result["causes"] for t in (x["title"], x["why"])),
         *(t for x in a.result["advice"] for t in (x["text"], x["why"])),

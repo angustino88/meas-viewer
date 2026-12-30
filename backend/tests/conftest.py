@@ -17,11 +17,14 @@ os.environ["CHUNK_BYTES"] = "100000"
 os.environ["DISK_WARN_PERCENT"] = os.environ["DISK_BLOCK_PERCENT"] = "100"
 os.environ["AI_BACKGROUND"] = "0"  # the tests ask for each step. See test_agent_runs.py
 os.environ["AI_BASE_URL"] = os.environ["AI_MODEL"] = ""  # never asks a real AI
+os.environ["JIRA_URL"] = ""  # never asks a real Jira, see fake_jira.py
+os.environ["TOKEN_KEY"] = ""  # see test_access_tokens.py
 os.environ["TOOL_AUTHOR"] = ""  # see test_auth.py
 os.environ["AAD_TENANT_ID"], os.environ["AAD_CLIENT_ID"] = str(uuid.uuid4()), "tests"
 
 import pytest  # noqa: E402
 from fake_ai import endpoint  # noqa: E402, F401
+from fake_jira import jira  # noqa: E402, F401
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.core.db import get_engine, session_scope  # noqa: E402

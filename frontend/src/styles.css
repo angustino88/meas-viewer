@@ -11,6 +11,8 @@
  * - The colors of folders are chosen by people. They are only on the page with all files, where there are no curves.
  * - The colors of feedback say its kind (--kind, light with an icon) and its state (--state, filled). They are only on the pages with
  *   the feedback, where there are no curves. A bug is a problem, so it is red, and what is in progress or done is teal or green as everywhere.
+ * - The colors of the assistant (--from) say where something comes from: this recording, what the team knows, other recordings or the
+ *   source code. They are light behind an icon or a number, and only in the answers and questions of the assistant.
  * Elsewhere there is no blue, because it looks like the first curve.
  * No color stands alone: there is always a text, an icon or a shape that says the same.
  * How well they can be read is tested in colors.test.ts: 4.5:1 for text, 3:1 for curves, icons, fields and what is filled.
@@ -63,6 +65,8 @@
   --state-new: #1f6fd0; --state-planned: #6a4ce2; --state-declined: #5b6772; --on-state: #ffffff;
   --kind-feature: #a51c69; --kind-feature-soft: #fbe2ef; --kind-improvement: #4d5a00; --kind-improvement-soft: #ebf1c8;
   --kind-support: #1a5c93; --kind-support-soft: #dcebf9;
+  /* Where the assistant has something from, see features/assistant/sources.ts. Tested for color vision deficiency, always with an icon. */
+  --from-recording: #0c7d87; --from-recording-soft: #e4f1f2; --from-team: #7444b4; --from-team-soft: #f0eaf7; --from-others: #9c1854; --from-others-soft: #f4e6ec; --from-code: #7e6f08; --from-code-soft: #f1efe4;
 }
 :root[data-theme='dark'], .login {
   color-scheme: dark;
@@ -101,6 +105,7 @@
   --state-new: #5da2f2; --state-planned: #a797f5; --state-declined: #97a4b1; --on-state: #0f1419;
   --kind-feature: #f58cc4; --kind-feature-soft: #45223a; --kind-improvement: #c9d65a; --kind-improvement-soft: #31371a;
   --kind-support: #8fc3f5; --kind-support-soft: #1d3349;
+  --from-recording: #22a8b5; --from-recording-soft: #17343c; --from-team: #938cf6; --from-team-soft: #2c2f47; --from-others: #ef6a9a; --from-others-soft: #3c2937; --from-code: #a89618; --from-code-soft: #2f311f;
 }
 
 * { box-sizing: border-box; }
@@ -255,6 +260,24 @@ button.small, button .small, :is(.small, .hint, .signals-meter, .sources, .dtc-h
 .ai-token .more { display: grid; gap: 10px; margin: 0 16px 14px 44px; padding-top: 12px; border-top: 1px solid var(--line); }
 .ai-token .more label { display: grid; gap: 4px; font-weight: 500; }
 .ai-token .more input { width: 100%; height: 32px; }
+.my-tokens { display: grid; gap: 14px; }
+.my-tokens b { font-weight: 600; }
+.my-tokens > ul { display: grid; margin: 0; padding: 0; border-top: 1px solid var(--line); list-style: none; }
+.my-tokens > ul > li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.my-token { display: flex; align-items: center; gap: 8px; }
+.my-token > div { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.token-form { display: grid; gap: 12px; margin-top: 10px; padding: 14px; background: var(--plot); border: 1px solid var(--edge); border-radius: 6px; }
+.token-form p, .token-form .promise { overflow-wrap: anywhere; }
+.token-form fieldset { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
+.token-form legend { margin-bottom: 4px; padding: 0; font-weight: 500; }
+.token-form > label { display: grid; gap: 4px; font-weight: 500; }
+.token-form > label input { width: 100%; height: 32px; }
+.token-form label.check { display: flex; align-items: flex-start; gap: 8px; }
+.token-form label.check input { flex: none; margin: 3px 0 0; }
+.token-form .promise { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.token-form .promise h3 { font-size: 14px; font-weight: 600; }
+.token-form .promise ul { list-style: disc; display: grid; gap: 4px; margin: 0; padding-left: 18px; }
+.token-form footer { display: flex; justify-content: flex-end; gap: 8px; }
 .ai-token .promise { padding-top: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .ai-token .promise h3 { font-size: 14px; font-weight: 600; }
 .ai-token .promise ul { display: grid; gap: 6px; margin: 6px 0 0; padding-left: 18px; }
@@ -1028,6 +1051,10 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .knowledge-dialog .knowledge-form label { display: grid; gap: 3px; }
 .knowledge-dialog .knowledge-form label.check { display: flex; align-items: flex-start; gap: 8px; }
 .knowledge-dialog .knowledge-form label.check input { flex: none; margin-top: 3px; }
+.requirement-status table { width: 100%; border-collapse: collapse; }
+.requirement-status :is(th, td) { padding: 5px 12px 5px 0; border-bottom: 1px solid var(--grid); text-align: left; overflow-wrap: anywhere; }
+.requirement-status th { color: var(--text-2); font-size: 13px; font-weight: 600; }
+.requirement-status .right { text-align: right; padding-right: 24px; white-space: nowrap; }
 .knowledge-dialog:has(.case-form) { width: 1160px; }
 .entry-form h4 { margin: 0; padding-bottom: 3px; border-bottom: 1px solid var(--line); color: var(--text-2); font-weight: 600; }
 .entry-form header { margin: 0; }
@@ -1044,7 +1071,7 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .entry-form textarea { width: 100%; max-height: 340px; padding: 7px 9px; line-height: 1.45; resize: vertical; field-sizing: content; }
 .long-text textarea { min-height: 54px; }
 .entry-form footer { position: sticky; z-index: 1; bottom: 0; margin: 4px -20px -20px; padding: 10px 20px; background: var(--chrome); border-top: 1px solid var(--line); }
-.entry-form footer p { flex: 1; min-width: 0; margin: 0; }
+:is(.entry-form, .requirement-status) footer p { flex: 1; min-width: 0; margin: 0; }
 .entry-form .pattern-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; margin: 0; }
 .knowledge-dialog .entry-form label.check { align-items: flex-start; white-space: normal; }
 .knowledge-dialog .entry-form label.check > span { min-width: 0; overflow-wrap: anywhere; }
@@ -1543,14 +1570,30 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .assistant-list li > .icon-button { position: absolute; top: 3px; right: 3px; opacity: 0; }
 .assistant-list li > .icon-button:focus-visible, .assistant-list li:hover > .icon-button, .assistant-list [aria-pressed='true'] + .icon-button { opacity: 1; }
 .assistant-list li button:not(.icon-button) { display: grid; justify-content: stretch; gap: 0; width: 100%; height: auto; padding: 4px 34px 4px 8px; background: none; border-color: transparent; text-align: left; font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
+.state-mark { display: inline-block; margin-right: 5px; color: var(--text-2); vertical-align: -2px; }
+.state-mark.confirmed { color: var(--good); }
+.state-mark.running { color: var(--on-text); }
+.state-mark.failed { color: var(--warning); }
 .assistant-list li .name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; }
 .assistant-list li button:not(.icon-button):hover { background: var(--raised); }
 .assistant-list [aria-pressed='true'], .assistant-list li [aria-pressed='true']:hover { background: var(--select); }
 .assistant-ask { display: grid; align-content: start; gap: 8px; max-width: 760px; padding: 12px 16px; }
 .assistant-ask p { margin: 0; }
 .assistant-ask textarea { width: 100%; min-height: 71px; max-height: 220px; field-sizing: content; }
-.examples { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.examples .link { max-width: 100%; text-align: left; white-space: normal; }
+/* Where the assistant has something from: --from is the color, --from-soft the light one behind it */
+.from-recording { --from: var(--from-recording); --from-soft: var(--from-recording-soft); }
+.from-team { --from: var(--from-team); --from-soft: var(--from-team-soft); }
+.from-others { --from: var(--from-others); --from-soft: var(--from-others-soft); }
+.from-code { --from: var(--from-code); --from-soft: var(--from-code-soft); }
+.source-icon { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; background: var(--from-soft); border-radius: 5px; color: var(--from); }
+.ask-title { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 10px; }
+.ask-title label { font-size: 17px; font-weight: 600; line-height: 22px; }
+.ask-mark { display: grid; grid-row: span 2; place-items: center; width: 40px; height: 40px; background: var(--on); border-radius: 10px; color: var(--on-on); }
+.ask-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: 13px; }
+.ask-sources > span { display: inline-flex; align-items: center; gap: 5px; }
+.ask-sources .source-icon { width: 18px; height: 18px; border-radius: 4px; }
+.examples { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; }
+.examples button { justify-content: flex-start; max-width: 100%; height: auto; min-height: 32px; padding: 4px 10px 4px 5px; font-weight: 400; text-align: left; white-space: normal; }
 /* What the question uses: all labels are in one column, and all fields begin at the same place and are as wide. */
 .ask-settings { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 14px; margin: 2px 0; }
 .ask-settings > :is(.ask-setting, .ai-where) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: inherit; align-items: start; margin: 0; }
@@ -1560,6 +1603,34 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .ask-setting > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; min-height: 28px; }
 .ask-setting > .folder-tags { gap: 6px; max-height: 90px; overflow: auto; }
 .ask-setting select { flex: 0 1 320px; min-width: 0; }
+.ask-setting input:not([type]) { flex: 0 1 200px; min-width: 0; }
+.ask-setting .notice { flex-basis: 100%; }
+/* Each chosen ticket is a card: what it is above, and what is known about it below. */
+.ask-setting .ticket { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; flex-basis: 100%; align-items: center; gap: 2px 8px; min-width: 0; padding: 4px 4px 5px 6px; background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; }
+.ticket .ticket-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-about { display: flex; flex-wrap: wrap; grid-column: 1 / -1; align-items: center; gap: 2px 10px; }
+.ticket-issues { display: grid; flex-basis: 100%; gap: 6px; min-width: 0; }
+.ticket-find { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.ticket-issues ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ticket-issues label { display: flex; align-items: flex-start; gap: 8px; line-height: 20px; }
+.ticket-issues label > input { flex: none; margin: 4px 0 0; }
+.ticket-issues label > span { min-width: 0; overflow-wrap: anywhere; }
+.ticket-issues .ticket-key { height: 18px; padding: 0 5px 0 4px; font-size: 12px; vertical-align: middle; }
+.ticket-key { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 22px; padding: 0 7px 0 5px; background: var(--plot); border: 1px solid var(--edge); border-radius: 4px; color: var(--text); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; text-decoration: none; white-space: nowrap; }
+a.ticket-key:hover { background: var(--raised); }
+.ticket-status { display: inline-block; flex: none; padding: 0 8px; border-radius: 10px; line-height: 20px; }
+.ticket-status.stage-doing { background: var(--on-soft); color: var(--text); }
+.ticket-status.stage-done { background: var(--good-soft); color: var(--good); }
+.ticket-links { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.ticket-links li, div.ticket-links { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ticket-links .ticket-title { min-width: 0; overflow-wrap: anywhere; }
+.ticket-dialog .ticket-links { margin-bottom: 8px; }
+.ticket-keys { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0; }
+.assistant-list .ticket-key, summary .ticket-key { height: 18px; padding: 0 5px 0 4px; font-size: 12px; }
+summary .ticket-key { margin-left: 2px; vertical-align: middle; }
+.ticket-dialog { width: 760px; }
+.ticket-dialog p { margin-bottom: 10px; }
+.ticket-dialog pre { max-height: 60vh; margin: 0; padding: 10px 12px; overflow: auto; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .ask-setting select, .knowledge-form select { padding-left: 6px; } /* The browser adds 4 px, so its text begins where that of the other fields does. */
 /* It stays in view in a low panel, when there are many projects or tags. */
 .ask-row { position: sticky; z-index: 1; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: -4px 0; padding: 4px 0; background: var(--plot); }
@@ -1601,13 +1672,39 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .answer-body ul { margin: 0; padding: 0; list-style: none; }
 .answer-report li { padding: 5px 0; border-top: 1px solid var(--grid); }
 .answer-body b { font-weight: 600; }
-.causes > li, .knowledge-entry .text.answer-report .causes > li { display: grid; grid-template-columns: 86px minmax(0, 1fr); align-items: start; column-gap: 10px; }
-.answer-report .summary { font-size: 16px; }
-.likelihood { justify-self: start; padding: 1px 6px; border: 1px solid var(--edge); border-radius: 3px; font-size: 13px; }
-.likelihood.high { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
-.likelihood.was { background: var(--good); border-color: var(--good); color: var(--on-good); }
-.likelihood.low { color: var(--text-2); border-style: dashed; }
-.evidence { height: 20px; margin-left: 2px; padding: 0 5px; font-size: 13px; font-weight: 400; vertical-align: baseline; }
+.answer-body .part-head, .knowledge-entry .part-head { margin: 20px 0 4px; color: var(--on-text); font-size: 15px; font-weight: 600; }
+.answer-body .answer-steps .part-head { margin-top: 4px; }
+.knowledge-entry .text.answer-report section { padding: 0; }
+.causes > li, .knowledge-entry .text.answer-report .causes > li { padding: 9px 0; }
+.answer-report section > ul > li:first-child, .knowledge-entry .text.answer-report section > ul > li:first-child, .answer-report .causes > li:first-child { padding-top: 4px; border-top: 0; }
+.answer-report .summary { padding: 10px 12px; background: var(--on-soft); border-radius: 6px; font-size: 16px; }
+.answer-body .answer-report .summary { margin: 4px 0 0; }
+/* The archive has the answer in a frame that scrolls. Lines above and below are enough, so that all texts begin at the same edge. */
+.archived > header { gap: 8px; }
+.knowledge-entry.archived .text { padding: 12px 0; border-width: 1px 0; border-radius: 0; }
+/* Before the title of a cause, always at the same place and as wide. The stronger the color and the more bars, the more likely it is. */
+.likelihood { display: inline-flex; align-items: center; gap: 6px; min-width: 100px; height: 24px; margin-right: 5px; padding: 0 8px 0 7px; border: 1px solid transparent; border-radius: 4px; font-size: 13px; font-weight: 600; vertical-align: middle; white-space: nowrap; }
+/* As wide as the icons of the other labels, so that all words begin at the same place */
+.likelihood-bars { display: inline-flex; flex: none; align-items: flex-end; justify-content: space-between; width: 15px; height: 13px; }
+.likelihood-bars i { width: 4px; height: 5px; background: currentColor; border-radius: 1px; opacity: .3; }
+.likelihood-bars i:nth-child(2) { height: 9px; }
+.likelihood-bars i:nth-child(3) { height: 13px; }
+.likelihood-bars i.on { opacity: 1; }
+.likelihood.high { background: var(--on); color: var(--on-on); }
+.likelihood.medium { background: var(--on-soft); color: var(--on-text); }
+.likelihood.low { background: var(--raised); color: var(--text-2); }
+.likelihood.was { background: var(--good); color: var(--on-good); }
+.likelihood.out { border: 1px dashed var(--edge); color: var(--text-2); }
+.evidence { display: inline-flex; align-items: center; gap: 3px; height: 20px; margin-left: 2px; padding: 0 6px 0 4px; background: var(--from-soft); border: 1px solid transparent; border-radius: 4px; font-size: 13px; font-weight: 400; vertical-align: baseline; }
+.evidence svg { color: var(--from); }
+button.evidence:hover:not(:disabled) { border-color: var(--from); }
+.suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 8px; }
+.suggestions button { height: auto; min-height: 30px; padding: 3px 12px 3px 9px; border-radius: 15px; font-weight: 400; text-align: left; white-space: normal; }
+.suggestions svg { flex: none; color: var(--on-text); }
+.source-counts { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.answer-body .answer-steps .source-counts { margin: 0 0 6px; }
+.source-counts li, .knowledge-entry .text .source-counts li, .answer-report .source-counts li { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; color: var(--text-2); font-size: 13px; }
+.source-counts svg { color: var(--from); }
 .answer-report .ruled-out b { color: var(--text-2); text-decoration: line-through; }
 .cause-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
 .cause-links button { height: 26px; padding: 0 9px; font-size: 13px; font-weight: 400; }
@@ -1642,10 +1739,13 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .cause-wrong input { flex: 1; min-width: 0; }
 .offers li { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 10px; }
 .offers li button { justify-content: flex-start; }
-.answer-steps details { border-top: 1px solid var(--grid); }
-.answer-steps summary { display: flex; gap: 8px; padding: 5px 0; cursor: pointer; overflow-wrap: anywhere; }
+/* The number is as in the causes. It has no background when the answer does not rely on it. */
+.steps > details { border-top: 1px solid var(--grid); }
+.steps summary { display: flex; gap: 8px; padding: 5px 0; cursor: pointer; overflow-wrap: anywhere; }
+.steps summary:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.steps .step-id { flex: none; justify-content: flex-start; min-width: 44px; margin: 0; }
+.steps .step-id.unused { background: none; color: var(--text-2); }
 .answer-steps summary > :last-child { min-width: 0; }
-.answer-steps .step-id { flex: none; width: 26px; color: var(--text-2); }
 .answer-steps .why { display: block; }
 .answer-steps pre { max-height: 260px; margin: 0 0 6px; padding: 8px 10px; overflow: auto; background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; font: 12.500px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .answer-steps details ul { margin: 0 0 8px; }
@@ -1661,7 +1761,7 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .report-actions { display: flex; gap: 6px; margin-right: 6px; }
 .step-links { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
 .step-links button { height: 24px; padding: 0 7px; font-size: 13px; font-weight: 400; }
-.next-step { padding: 6px 0; border-top: 1px solid var(--grid); }
+.next-step { padding: 6px 0; }
 
 /* Neutral, because color belongs to the signals */
 .event-layer { position: absolute; top: 26px; bottom: 24px; z-index: 4; height: calc(100% - 50px); pointer-events: none; }
@@ -2590,19 +2690,30 @@ button.code-block-head:hover .code-block-open { text-decoration: underline; }
 .code-word { padding: 0 4px; background: var(--raised); border-radius: 3px; font: 0.9em/1.4 var(--mono); overflow-wrap: anywhere; user-select: text; }
 .code-said { display: block; margin: 4px 0; padding: 6px 10px; overflow: auto; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; font: 400 12.500px/19px var(--mono); white-space: pre; tab-size: 4; user-select: text; }
 .logic > p { margin: 0 0 2px; }
-.logic li { display: grid; grid-template-columns: 86px minmax(0, 1fr); column-gap: 10px; padding: 6px 0; border-top: 1px solid var(--grid); }
-.logic-state { display: inline-flex; align-items: center; justify-self: start; align-self: start; gap: 3px; padding: 1px 6px; border: 1px solid var(--edge); border-radius: 3px; font-size: 13px; }
+/* The state stands before the title, and what is below has the whole width */
+.logic li { padding: 7px 0; border-top: 1px solid var(--grid); }
+.logic-state { display: inline-flex; float: left; align-items: center; gap: 3px; height: 20px; margin-right: 8px; padding: 0 6px; border: 1px solid var(--edge); border-radius: 4px; font-size: 13px; }
 .logic-state.true { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
 .logic-state:is(.unclear, .unknown) { color: var(--text-2); border-style: dashed; }
 .logic-state.can { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
 .logic-state.unchecked { color: var(--text-2); border-style: dashed; }
 .logic-state.out { color: var(--text-2); }
-.logic-state.more { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
+.logic-state.more { background: var(--critical-soft); border-color: transparent; color: var(--critical); }
+.requirements p { margin: 0 0 4px; }
+.requirements blockquote { margin: 0 0 6px; padding: 2px 0 2px 10px; border-left: 2px solid var(--edge); color: var(--text-2); }
+.requirements dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; margin: 0 0 6px; }
+.requirements dt { color: var(--text-2); }
+.requirements dd { margin: 0; overflow-wrap: anywhere; }
+.requirements .requirement-times { margin: 0; padding: 0; list-style: none; }
+.requirements .requirement-times li { display: block; padding: 1px 0; border: 0; }
+.logic-state.met { background: var(--good-soft); border-color: transparent; color: var(--good); }
+.logic-state.not_met { background: var(--critical-soft); border-color: transparent; color: var(--critical); }
+.logic-state.untested { color: var(--text-2); border-style: dashed; }
 .rule li { grid-template-columns: 128px minmax(0, 1fr); }
 .rule dl { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 4px 10px; margin: 4px 0 8px; }
 .rule dt { color: var(--text-2); }
 .rule dd { margin: 0; }
-.logic .setter { grid-template-columns: 128px minmax(0, 1fr); }
+.setter > .logic-state { float: none; margin: 0 0 4px; } /* above the code */
 .setter ul { margin-top: 4px; }
 .setter .logic-state.true { background: none; border-color: var(--edge); color: inherit; }
 @media (max-width: 800px) { .code-browse { grid-template-columns: minmax(0, 1fr); grid-template-rows: 40% minmax(0, 1fr); } .code-border { display: none; } }

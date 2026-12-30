@@ -1,4 +1,5 @@
-"""The text of a document: PDF, Word, Markdown and plain text. Pictures in it are not read."""
+"""The text of a document: PDF, Word, Markdown and plain text, or a table of requirements. Pictures
+in it are not read."""
 
 import io
 import re
@@ -10,7 +11,11 @@ from xml.etree import ElementTree
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
-EXTENSIONS = (".pdf", ".docx", ".md", ".txt")
+from app.decoders import requirements
+
+TABLES = (".xlsx", ".csv")
+EXTENSIONS = (".pdf", ".docx", ".md", ".txt", *TABLES)
+ONLY = "Only PDF, Word (.docx), Markdown, text, Excel (.xlsx) and CSV files are supported."
 MOST_PAGES = 5000
 MOST_SECONDS = 600  # for a PDF. A page usually takes some milliseconds
 MOST_XML = 50_000_000  # bytes of the text of a Word file, when it is unpacked
@@ -28,12 +33,16 @@ class Piece:
     text: str
     page: int | None = None
     heading: bool = False
+    # Of the requirement below this heading: its columns that can be a status
+    fields: dict[str, str] | None = None
 
 
 @dataclass
 class Document:
     pieces: list[Piece]
     pages: int | None = None
+    # With requirements. The heading of each piece is its ID
+    table: requirements.Table | None = None
 
 
 def read(filename: str, content: bytes) -> Document:
@@ -44,8 +53,10 @@ def read(filename: str, content: bytes) -> Document:
         found = _docx(content)
     elif name.endswith((".md", ".txt")):
         found = _text(content, name.endswith(".md"))
+    elif name.endswith(TABLES):
+        found = _table(name, content)
     else:
-        raise InvalidDocument("Only PDF, Word (.docx), Markdown and text files are supported.")
+        raise InvalidDocument(ONLY)
     found.pieces = [x for x in found.pieces if x.text]
     if not any(re.search(r"\w", x.text) for x in found.pieces):
         raise InvalidDocument(
@@ -121,16 +132,29 @@ def _said(p: ElementTree.Element) -> str:
     return "".join(said).strip()
 
 
-def _text(content: bytes, markdown: bool) -> Document:
-    if content.startswith((b"\xff\xfe", b"\xfe\xff")):
-        text = content.decode("utf-16", "replace")
-    else:
-        try:
-            text = content.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = content.decode("cp1252", "replace")
+def _table(name: str, content: bytes) -> Document:
+    try:
+        found = requirements.read(name, content, _decoded(content) if name[-4:] == ".csv" else "")
+    except requirements.InvalidTable as e:
+        raise InvalidDocument(str(e)) from e
     pieces = []
-    for paragraph in _paragraphs(text):
+    for x in found.requirements:
+        pieces += [Piece(x.id, heading=True, fields=x.fields), Piece(x.told())]
+    return Document(pieces, table=found)
+
+
+def _decoded(content: bytes) -> str:
+    if content.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return content.decode("utf-16", "replace").replace("\0", "")
+    try:
+        return content.decode("utf-8-sig").replace("\0", "")
+    except UnicodeDecodeError:
+        return content.decode("cp1252", "replace").replace("\0", "")
+
+
+def _text(content: bytes, markdown: bool) -> Document:
+    pieces = []
+    for paragraph in _paragraphs(_decoded(content)):
         lines = paragraph.split("\n")
         while markdown and lines and (m := re.match(r"#{1,6}\s+(.+)", lines[0])):
             pieces.append(Piece(m[1].strip(" #"), heading=True))

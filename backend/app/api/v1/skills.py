@@ -24,7 +24,7 @@ def _out(x: skills.Skill, usage: skills.Usage) -> SkillOut:
 def list_skills(s: Db, w: OpenWorkspace) -> SkillsOut:
     """Also those that are not used now, with the reason"""
     used, there = skills.usage(s, w.id), skills.listed(s, w.id)
-    actions = agent.possible(code=True, files=True, skilled=False)
+    actions = agent.possible(code=True, files=True, skilled=False, required=True)
     return SkillsOut(
         skills=[_out(x, used.get(x.id, skills.Usage())) for x in there],
         actions=[

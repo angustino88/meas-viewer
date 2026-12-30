@@ -5,6 +5,8 @@ import { API, PYTHON, ROOT, run, WEB } from './app.mjs'
 import { settle, tools } from './stage.mjs'
 
 const EXAMPLE = join(ROOT, 'docs', 'example')
+/** Each sign-in needs it again, but the stand-in for Jira takes every token. */
+export const JIRA_TOKEN = 'made-up-token-for-the-pictures-4711'
 
 export async function signIn(page, name) {
   await page.goto(WEB)
@@ -198,6 +200,18 @@ export async function setup(folder, ann, bob, page) {
   const spaces = { drives, engine, network, other, winter, fresh, supplier }
   spaces.winter2 = await space(ann, 'Cold starts')
   await prepare(ann, page, ids, spaces)
+  // Requirements of a project. No other picture opens this workspace, so the answers of the other drives stay as they are.
+  ids.required = await upload(ann, supplier, join(EXAMPLE, 'vehicle.blf'), 'brake_test_4.blf')
+  await attach(ann, supplier, ids.required, [[join(EXAMPLE, 'vehicle.dbc'), 1, 'vehicle.dbc']])
+  const older = await document(ann, supplier, 'Brake requirements.csv', REQUIREMENTS.replace('0.3 s', '0.5 s').replace(/BRK-21.*\n/, ''), 'Model A')
+  await until(async () => (await ask(ann, 'GET', `/knowledge/${older}`)).state === 'ready', 'the older requirements')
+  const newer = await document(ann, supplier, 'Brake requirements.csv', REQUIREMENTS, 'Model A')
+  await until(async () => (await ask(ann, 'GET', `/knowledge/${newer}`)).state === 'ready', 'the requirements')
+  const theirs = await document(ann, supplier, 'Sensor requirements.csv', SUPPLIER_REQUIREMENTS, 'Model A')
+  await until(async () => (await ask(ann, 'GET', `/knowledge/${theirs}`)).state === 'ready', 'the requirements of the supplier')
+  const about = `/measurements/${ids.required}/ai/analyses`
+  const { id: requirements } = await ask(ann, 'POST', about, { question: REQUIRED_QUESTION })
+  await answered(ann, `${about}/${requirements}`)
   // One of the samples that everybody has
   const sample = async () => (await ask(ann, 'GET', '/measurements')).find((m) => m.workspace_id === 'e'.repeat(32) && m.filename === 'country_road.blf')
   await until(async () => (await sample())?.status === 'READY', 'the examples')
@@ -218,6 +232,7 @@ export const CODE_QUESTION = 'The camera works. Why does the FCW report a fault 
 export const RULE_QUESTION = 'Does the FCW ever report a fault when it should still work?'
 export const PLACE_QUESTION = 'The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it?'
 export const FILES_QUESTION = 'Do both files say the same, and what is the reason for a difference?'
+export const REQUIRED_QUESTION = 'Does this drive meet BRK-12, BRK-14, BRK-17 and BRK-21?'
 export const SOFTWARE = join(EXAMPLE, 'software', 'driver-assistance')
 /** What the assistant can look up, see ai.mjs. */
 const SPECIFICATION = `# Brake test
@@ -230,6 +245,20 @@ A wheel may lose more than 30 % of its speed for 0.3 s at most. Then the ABS mus
 
 ## Temperature
 Wait until the brakes are colder than 100 °C before the next stop.
+`
+
+/** As a tool for requirements exports them */
+const REQUIREMENTS = `ID;Title;Description;Status
+BRK-12;Brake light;The brake light shall be on 0.3 s after the driver has pressed the brake pedal at the latest.;Approved
+BRK-14;No locked front wheel;While the vehicle drives faster than 15 km/h, no front wheel shall turn slower than 10 km/h.;Approved
+BRK-17;Temperature;The brake discs shall never be hotter than 550 °C.;Approved
+BRK-19;Pedal travel;The driver shall not press the pedal further than 60 mm.;Rejected
+BRK-21;Emergency stop;When the vehicle brakes with more than 7 m/s² from above 60 km/h, the hazard lights shall be on after 0.5 s at the latest.;In review
+`
+
+/** The same with a status that Meadas cannot know */
+const SUPPLIER_REQUIREMENTS = `ID;Description;Priority;Supplier Status
+${['Agreed', 'Agreed', 'Not agreed', 'Agreed', '30', 'Partly agreed', 'Agreed', '30', 'Agreed', ''].map((x, i) => `SEN-${i + 1};The sensor shall send its message every ${10 * (i + 1)} ms.;${i % 3 ? 'High' : 'Low'};${x}`).join('\n')}
 `
 
 /** How this team works, which the assistant follows. The second one is not finished. */
@@ -260,19 +289,21 @@ async function software(ann, space, from, version) {
   return id
 }
 
+/** Adds a document to the knowledge of a workspace. Returns its ID. */
+async function document(ann, space, name, text, ...tags) {
+  const body = new FormData()
+  body.append('file', new File([text], name))
+  for (const x of tags) body.append('tag', x)
+  const r = await ann.request.post(`${API}/knowledge/documents?workspace=${space}`, { multipart: body, headers: { Origin: WEB } })
+  if (!r.ok()) throw new Error(await r.text())
+  return (await r.json()).id
+}
+
 /** What people have made in their recordings: which signals the vehicle view uses, a computed signal, displays and comments. */
 async function prepare(ann, page, ids, spaces) {
   const know = `?workspace=${spaces.drives}`
-  const document = async (name, text, ...tags) => {
-    const body = new FormData()
-    body.append('file', new File([text], name))
-    for (const x of tags) body.append('tag', x)
-    const r = await ann.request.post(`${API}/knowledge/documents${know}`, { multipart: body, headers: { Origin: WEB } })
-    if (!r.ok()) throw new Error(await r.text())
-    return (await r.json()).id
-  }
-  const old = await document('Brake test specification 2025.md', SPECIFICATION.replace('30 %', '40 %'), 'Model A', 'Release 3')
-  const now = await document('Brake test specification.md', SPECIFICATION, 'Model A', 'Release 4')
+  const old = await document(ann, spaces.drives, 'Brake test specification 2025.md', SPECIFICATION.replace('30 %', '40 %'), 'Model A', 'Release 3')
+  const now = await document(ann, spaces.drives, 'Brake test specification.md', SPECIFICATION, 'Model A', 'Release 4')
   await ask(ann, 'POST', `/knowledge/marks${know}`, { ids: [old], outdated: true })
   while ((await ask(ann, 'GET', `/knowledge/summary${know}`)).waiting) await wait(200)
   await ask(ann, 'PUT', `/knowledge/${now}/about`, { title: 'Brake test specification', tags: ['Model A', 'Release 4'], start_here: true })

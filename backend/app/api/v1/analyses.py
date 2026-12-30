@@ -22,7 +22,16 @@ from app.api.schemas import (
     SettledIn,
 )
 from app.domain.models import Analysis, Measurement, User
-from app.services import agent, agent_runs, kept_analyses, open_questions, roles, source_code
+from app.services import (
+    access_tokens,
+    agent,
+    agent_runs,
+    jira,
+    kept_analyses,
+    open_questions,
+    roles,
+    source_code,
+)
 from app.services.workspaces import Access
 
 router = APIRouter(prefix="/measurements/{measurement_id}/ai/analyses", tags=["ai"])
@@ -35,6 +44,7 @@ def _row(a: Analysis, user: User) -> dict:
         "question": a.question,
         "thread": agent.thread_of(a),
         "begins": a.context.get("begins", ""),
+        "tickets": a.context.get("tickets", []),
         "state": a.state,
         "background": agent.in_background(a),
         "paused": agent.paused(a),
@@ -84,11 +94,17 @@ def ask(measurement_id: str, body: AnalysisIn, s: Db, user: CurrentUser) -> Anal
     """Keeps the question, and begins to work on it. With an own token, the first `next` does."""
     m = ready_measurement(s, measurement_id, user)
     after = agent.find(s, user, m, body.after) if body.after else None
+    tickets = []
+    if body.tickets:
+        agent.may_have_ticket(m)
+        logins = access_tokens.for_jira(s, user)
+        s.commit()  # gives the connection to the database back while Jira is asked
+        tickets = jira.read(logins, body.tickets)
     a = agent.start(
         s, user, m, body.question, body.where, body.tags, body.signals, body.start_ns, body.end_ns,
         [x for x in (body.code, *body.more_code) if x],
         agent.beside(s, user, m, [x.model_dump() for x in body.beside]), after,
-        agent_runs.possible(s, user), body.skill,
+        agent_runs.possible(s, user), body.skill, tickets,
     )  # fmt: skip
     s.commit()
     agent_runs.begin(a)

@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import { ApiError, api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
-import type { Analysis, AnalysisInput, AnalysisRow, Group, Offer, Outcome } from '../../api/types'
+import type { Analysis, AnalysisInput, AnalysisRow, Group, Offer, Outcome, TicketIssue } from '../../api/types'
 import { formatSeconds } from '../../shared/format'
 import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 import { useAiWhere } from '../analysis/ai'
@@ -24,10 +24,13 @@ interface AssistantState {
   shown: string | null // the analysis on the right side, null: a new question
   question: string // as typed
   skill: string | null // that the next question has to use. null: the assistant chooses
+  tickets: string[] // of Jira, for the next question: the addresses of those that were read
+  ticket: string // one more, as typed: its key or link
+  issues: { found: TicketIssue[]; chosen: TicketIssue[] } | null // that the AI has found in these tickets. null: nobody has asked
   next: Record<string, string> // the next question of a conversation, as typed
   problem: string | null // why the next step did not come. It is tried again
 }
-const initial: AssistantState = { shown: null, question: '', skill: null, next: {}, problem: null }
+const initial: AssistantState = { shown: null, question: '', skill: null, tickets: [], ticket: '', issues: null, next: {}, problem: null }
 export const useAssistant = create<AssistantState>()(() => initial)
 export const resetAssistant = () => useAssistant.setState(initial)
 
@@ -63,7 +66,7 @@ export const useAnalysis = (measurementId: string, id: string) => useQuery({
   refetchInterval: (q) => (isElsewhere(q.state.data) ? 2000 : false),
 })
 
-const rowOf = ({ id, question, thread, begins, state, background, paused, by, mine, created_at, outcome }: Analysis): AnalysisRow => ({ id, question, thread, begins, state, background, paused, by, mine, created_at, outcome })
+const rowOf = ({ id, question, thread, begins, state, background, paused, by, mine, created_at, outcome, tickets }: Analysis): AnalysisRow => ({ id, question, thread, begins, state, background, paused, by, mine, created_at, outcome, tickets })
 /** Takes over what the server says about one of them, and into the list. */
 export function keep(measurementId: string, now: Analysis) {
   queryClient.setQueryData(oneKey(measurementId, now.id), now)
@@ -140,11 +143,11 @@ export function lookingAt(): Pick<AnalysisInput, 'signals' | 'beside' | 'start_n
   return { signals: ids, ...beside, ...(part && { start_ns: start, end_ns: end }) }
 }
 
-export async function askAssistant(measurementId: string, workspace: string | null, question: string, code: string[] = [], skill?: string) {
+export async function askAssistant(measurementId: string, workspace: string | null, question: string, code: string[] = [], skill?: string, tickets: string[] = []) {
   const tags = (workspace && useAssistantTags.getState()[workspace]) || []
-  const now = await api.startAnalysis(measurementId, { question: question.trim(), where: useAiWhere.getState().where, tags, ...(code.length > 0 && { code: code[0], more_code: code.slice(1) }), ...(skill && { skill }), ...lookingAt() })
+  const now = await api.startAnalysis(measurementId, { question: question.trim(), where: useAiWhere.getState().where, tags, ...(code.length > 0 && { code: code[0], more_code: code.slice(1) }), ...(skill && { skill }), ...(tickets.length > 0 && { tickets }), ...lookingAt() })
   keep(measurementId, now)
-  useAssistant.setState({ shown: now.id, question: '', skill: null })
+  useAssistant.setState({ shown: now.id, question: '', skill: null, tickets: [], ticket: '', issues: null })
 }
 
 /** Goes on with a conversation. The server takes its settings from there. */
@@ -155,6 +158,8 @@ export async function askNext(measurementId: string, after: AnalysisRow, questio
 }
 
 export const LIKELIHOOD: Record<'high' | 'medium' | 'low', string> = { high: 'Likely', medium: 'Possible', low: 'Less likely' }
+/** The bars before the word */
+export const LEVELS = { high: 3, medium: 2, low: 1 }
 export const STATES: Record<AnalysisRow['state'], string> = { running: 'Working', done: 'Done', stopped: 'Stopped', failed: 'Not finished' }
 
 export const timeOf = ({ start, end }: Range) => (end > start ? `${formatSeconds(start, 3)} to ${formatSeconds(end, 3)} s` : `${formatSeconds(start, 3)} s`)

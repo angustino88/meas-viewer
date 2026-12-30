@@ -1,3 +1,4 @@
+import json
 from email.utils import parseaddr
 from functools import lru_cache
 from pathlib import Path
@@ -127,9 +128,35 @@ class Settings(BaseSettings):
     # has a port. Empty: none. The name is that of doc-parse.
     github_hosts: list[str] = ["github.com", "bitbucket.org"]
 
+    # Every Jira of the company, from which the assistant can read a ticket: Jira Cloud, such as
+    # "example.atlassian.net", or Jira Data Center, such as "jira.example.com", also with a path
+    # behind it. A list, as github_hosts, or only one. https:// is added. http:// has to be written,
+    # and only works for a Jira on this computer. Each person enters an own token. Empty: there are
+    # no tickets.
+    jira_url: str = ""
+
+    # A secret of at least 32 characters. With it, people can keep their tokens for Jira Cloud,
+    # GitHub and Bitbucket for all of their browsers. It encrypts them, and is never in the
+    # database. With another one, they have to enter the tokens again. Empty: until the sign-out.
+    token_key: SecretStr = SecretStr("")
+
     @property
     def authors(self) -> list[str]:
         return [name.strip() for name in self.tool_author.split(";") if name.strip()]
+
+    @property
+    def jira_urls(self) -> list[str]:
+        text = self.jira_url.strip()
+        found = json.loads(text) if text.startswith("[") else text.replace(",", " ").split()
+        found = [x.strip().rstrip("/") for x in found]
+        return [x if "://" in x else f"https://{x}" for x in found]
+
+    def check_tokens(self) -> None:
+        if 0 < len(self.token_key.get_secret_value()) < 32:
+            raise RuntimeError(
+                "TOKEN_KEY needs at least 32 characters. Make one with: openssl rand -base64 32. "
+                "See “Tokens of people” in README.md."
+            )
 
     def check_ai(self) -> None:
         if not (self.ai_base_url or self.ai_model):
@@ -139,6 +166,22 @@ class Settings(BaseSettings):
             raise RuntimeError(
                 "Set both AI_BASE_URL, such as http://ai.example.com:8000/v1, and AI_MODEL, "
                 "or none of them. See “AI suggestions” in README.md."
+            )
+
+    def check_jira(self) -> None:
+        def fits(text: str) -> bool:
+            address = urlsplit(text)
+            plain = not (address.query or address.fragment or address.username)
+            return address.scheme in ("http", "https") and bool(address.hostname) and plain
+
+        try:
+            good = all(map(fits, self.jira_urls))
+        except ValueError, AttributeError:  # no list, or something else than texts in it
+            good = False
+        if not good:
+            raise RuntimeError(
+                'Set JIRA_URL to the names of your Jira servers, such as ["example.atlassian.net", '
+                '"jira.example.com"], or leave it empty. See “Jira tickets” in README.md.'
             )
 
     def check_mail(self) -> None:

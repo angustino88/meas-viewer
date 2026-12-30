@@ -337,6 +337,93 @@ class AiState(BaseModel):
     day: AiToday | None = None  # without a limit, nothing
 
 
+class OwnAccessToken(BaseModel):
+    ending: str  # the last letters
+    email: str  # only for Jira Cloud
+    kept: bool  # for all browsers of this person, or only until the sign-out
+    created_at: datetime  # and agreed, if it is kept
+    used_at: datetime
+    until: datetime | None  # the end of the sign-in, if it is not kept
+    works: bool  # it can be read, and its server is still in the settings
+
+
+class AccessTokenServer(BaseModel):
+    """A server for which people can enter an own token"""
+
+    service: Literal["jira", "git"]
+    address: str
+    host: str
+    cloud: bool  # Jira Cloud, which needs the e-mail address of the account with the token
+    allowed: bool  # whether a token can be entered
+    can_keep: bool  # for all browsers
+    own: OwnAccessToken | None
+
+
+class AccessTokens(BaseModel):
+    servers: list[AccessTokenServer]
+    hours: int  # that a sign-in lasts at most
+    unused_days: int  # after which one that is kept is deleted
+
+
+class AccessTokenIn(BaseModel):
+    service: Literal["jira", "git"]
+    address: str = Field(max_length=2000)
+    token: SecretStr
+    email: str = Field(default="", max_length=255)
+    repository: str = Field(default="", max_length=2000)  # that it can read, to try it there
+    keep: bool = False  # for all browsers of this person
+    # That this server keeps it, and that it can only read. Needed to keep it
+    agreed: bool = False
+
+
+class JiraState(BaseModel):
+    available: bool
+
+
+# Of Jira: their keys, or links to them
+TicketKeys = Annotated[list[Annotated[str, Field(max_length=2000)]], Field(max_length=3)]
+
+
+class TicketsIn(BaseModel):
+    tickets: TicketKeys = Field(min_length=1)
+
+
+# What each status of Jira belongs to, whatever it is called. Empty: Jira does not say it
+TicketStage = Literal["new", "doing", "done", ""]
+
+
+class TicketRow(BaseModel):
+    """A ticket that a question is about, as it was then"""
+
+    key: str
+    url: str
+    title: str
+    status: str  # in the words of this Jira
+    stage: TicketStage = ""
+
+
+class LinkedTicket(BaseModel):
+    key: str
+    url: str
+    title: str
+    status: str
+
+
+class TicketOut(TicketRow):
+    text: str  # exactly what the AI gets
+    comments: int  # that are in it
+    changes: int
+    others: list[LinkedTicket]  # that Jira links with it
+
+
+class TicketIssue(BaseModel):
+    """Something wrong that a ticket reports, in the words of the AI"""
+
+    ticket: str  # its key
+    title: str
+    solved: bool  # says the ticket
+
+
 class AiTokenIn(BaseModel):
     token: SecretStr = SecretStr("")  # empty: that of before
     model: str = Field(default="", max_length=180)  # empty: that of the server
@@ -1385,6 +1472,37 @@ class DomainsIn(BaseModel):
     domains: list[DomainIn] = Field(max_length=50)  # without “General”, which is always there
 
 
+class StatusValue(BaseModel):
+    value: str
+    count: int
+    meaning: Literal["used", "draft", "rejected"]
+    known: bool  # else it is only used because nobody has said anything
+
+
+class StatusColumn(BaseModel):
+    name: str
+    values: list[StatusValue]  # the most frequent one first
+    empty: int  # requirements without a value
+
+
+class StatusOut(BaseModel):
+    """What can be the status of the requirements in a file"""
+
+    proposed: str | None
+    columns: list[StatusColumn]
+
+
+class StatusIn(BaseModel):
+    column: str | None = Field(max_length=1000)  # None: no column is the status
+    values: dict[Annotated[str, Field(max_length=100)], Literal["used", "draft", "rejected"]] = (
+        Field(default={}, max_length=1000)
+    )
+
+
+class StatusSaved(BaseModel):
+    others: int  # files with the same columns, for which it counts too
+
+
 class KnowledgeSummary(BaseModel):
     waiting: int  # documents that are not read yet
     sets: list[KnowledgeSet]
@@ -1422,6 +1540,7 @@ class PassageOut(BaseModel):
     page: int | None
     heading: str
     text: str
+    state: str | None  # of a requirement: rejected, draft or None
 
 
 class Sighting(BaseModel):
@@ -1717,6 +1836,7 @@ class AnalysisIn(BaseModel):
     more_code: list[Annotated[str, Field(max_length=32)]] = Field(default=[], max_length=10)
     tags: KnowledgeTags = []  # only entries of the knowledge with all of them, or with none
     skill: SkillId | None = None  # that the assistant has to use. None: it chooses itself
+    tickets: TicketKeys = []
     question: str = Field(max_length=2000)
     # What the user looks at: the signals in the graph, and the time if only a part is shown
     signals: list[str] = Field(default=[], max_length=500)
@@ -1729,6 +1849,7 @@ class AnalysisRow(BaseModel):
     question: str
     thread: str = ""  # of its conversation: the ID of the first question
     begins: str = ""  # the first question, if it is not this one
+    tickets: list[TicketRow] = []  # of Jira, that the question is about
     state: AnalysisState
     background: bool = False  # the server works on it. False: the browser of who asked has to
     paused: bool = False  # it is running, but no browser asks for the next step
@@ -1742,6 +1863,7 @@ class AnalysisStep(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: str  # E1, as the evidence of the causes calls it
+    action: str = ""  # the tool, see ACTIONS in services/agent.py
     title: str
     why: str
     detail: str = ""
@@ -1756,7 +1878,9 @@ class AnalysisStep(BaseModel):
     logic: list[dict] = []  # conditions of the source code, calculated on the recording
     setters: dict | None = None  # which places of it can have set something at a moment
     rule: dict | None = None  # when the whole recording did something else than the code says
+    requirement: dict | None = None  # of the knowledge, and whether the recording meets it
     compared: dict | None = None  # the other version of the source code
+    ticket: TicketRow | None = None  # that this step has read
     earlier: bool = False  # from an earlier question of the conversation
 
 

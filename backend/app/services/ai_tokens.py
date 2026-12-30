@@ -38,9 +38,9 @@ class Own:
     model: str
 
 
-def _cipher(cookie: str) -> Fernet:
+def cipher(cookie: str, use: bytes = b"own token for the AI") -> Fernet:
     # Another use of the cookie than its hash in the table of the sign-ins, which is not secret
-    key = HKDF(SHA256(), 32, salt=None, info=b"own token for the AI").derive(cookie.encode())
+    key = HKDF(SHA256(), 32, salt=None, info=use).derive(cookie.encode())
     return Fernet(base64.urlsafe_b64encode(key))
 
 
@@ -48,7 +48,7 @@ def _address() -> str:
     return get_settings().ai_base_url.rstrip("/")
 
 
-def _on_this_computer(host: str) -> bool:
+def on_this_computer(host: str) -> bool:
     if host in ("localhost", "host.docker.internal"):
         return True
     try:
@@ -61,7 +61,7 @@ def allowed() -> bool:
     """Not over a network where others could read them. The browser only gets its cookie, which a
     token needs, with HTTPS or on the same computer."""
     address = urlsplit(_address())
-    return address.scheme == "https" or _on_this_computer(address.hostname or "")
+    return address.scheme == "https" or on_this_computer(address.hostname or "")
 
 
 def _need_allowed() -> None:
@@ -118,7 +118,7 @@ def save(s: Session, cookie: str, token: str, model: str) -> None:
     s.merge(
         AiToken(
             session_hash=auth.hash_of(cookie),
-            token=_cipher(cookie).encrypt(token.encode()).decode(),
+            token=cipher(cookie).encrypt(token.encode()).decode(),
             # Of a short one, the last letters would be too much of it.
             ending=token[-SHOWN:] if len(token) >= 4 * SHOWN else "",
             address=_address(),
@@ -176,7 +176,7 @@ def _read(x: AiToken, cookie: str) -> str:
             "Enter it again under your name, or use the token of the server.",
         )
     try:
-        return _cipher(cookie).decrypt(x.token.encode()).decode()
+        return cipher(cookie).decrypt(x.token.encode()).decode()
     except InvalidToken as e:
         raise ServiceError(
             409,

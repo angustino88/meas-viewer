@@ -1,8 +1,8 @@
 import type { Analysis, Cause, Group, LogicCheck, Rule, Setters } from '../../api/types'
 import { formatSeconds } from '../../shared/format'
-import { Icon, type IconName } from '../../shared/ui'
+import { Icon } from '../../shared/ui'
 import { draw, goTo, timeOf } from '../assistant/assistant'
-import { AREAS, KINDS, left, LOGIC, type OpenCode, ORIGINS, ruleSays, setName, SETTERS, whyUnknown } from './code'
+import { AREAS, KINDS, left, LOGIC, LOGIC_ICONS, type OpenCode, ORIGINS, ruleSays, setName, SETTERS, whyUnknown } from './code'
 import { CodeOfLine, Place } from './CodeBlock'
 
 type Code = Analysis['code']
@@ -17,8 +17,6 @@ export const CausePlaces = ({ cause: c, code, read }: { cause: Cause; code: Code
   <p className="code-places">{c.area && <span className="tag">{AREAS[c.area]}</span>}{c.places?.map((p, i) => <Place key={i} {...p} code={code} read={read} />)}</p>
 ) : null)
 
-const ICONS: Record<LogicCheck['state'], IconName> = { true: 'check', false: 'close', unclear: 'question', unknown: 'question' }
-
 interface Shown { code: Code; read: OpenCode; groups: Group[]; gone?: boolean } // `gone`: the recording was deleted
 
 const Moment = ({ at, gone }: { at: number; gone: boolean }) => {
@@ -29,7 +27,7 @@ const Moment = ({ at, gone }: { at: number; gone: boolean }) => {
 /** `place`: if it is not clear without it */
 const Check = ({ check: c, place = false, code, read, groups, gone = false }: { check: LogicCheck; place?: boolean } & Shown) => (
   <li>
-    <span className={`logic-state ${c.state}`}><Icon name={ICONS[c.state]} size={14} /> {LOGIC[c.state]}</span>
+    <span className={`logic-state ${c.state}`}><Icon name={LOGIC_ICONS[c.state]} size={14} /> {LOGIC[c.state]}</span>
     <div>
       {place && c.code && <CodeOfLine path={c.path} line={c.line} text={c.code} code={code} read={read} />}
       {c.formula && <p><b>{c.formula}</b>{c.values.length > 0 && <span className="muted"> {c.values.map((v) => `${v.name}: ${v.value}`).join(', ')}</span>}</p>}

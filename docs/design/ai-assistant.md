@@ -101,6 +101,8 @@ flowchart LR
 | `services/open_questions.py` | Causes that people have ruled out, and questions that the knowledge could not answer |
 | `services/auto_checks.py` | Searches new recordings for the patterns of solved cases, without an AI |
 | `services/standard.py`, `benchmark_ai.py` | Measure how good the answers are |
+| `services/jira.py`, `access_tokens.py` | Reads the tickets for a question, with the token of the person who asks |
+| `services/ticket_text.py`, `ticket_people.py` | Make their texts clear: without marks, long logs and repeats, and without the names of people, also Chinese and Japanese ones |
 | `services/source_code.py`, `code_links.py`, `code_changes.py` | Source code: search, which variable is which signal, and what has changed between versions |
 
 ## One question from start to end
@@ -138,9 +140,10 @@ sequenceDiagram
 2. What is known from the start (`_about`): format, length and number of signals, the time and the signals that the person looks at, hits of the automatic checks, bookmarks,
    solved cases whose pattern is in this recording, and causes that were ruled out.
 3. In a conversation: the earlier questions, answers and steps, each up to a fifth of `AI_LIST_CHARS`.
-4. The skills that can be used, each with its title and when to use it. Then the whole text of those in use, which is never shortened.
-5. The steps so far (`_told`). The newest are complete. When there is no room, older ones are cut to 600 letters. One result can have a fifth of `AI_LIST_CHARS`.
-6. Its own notes from the last step: what speaks for and against each cause.
+4. The [tickets](#tickets-of-jira), if the question has some, never shortened.
+5. The skills that can be used, each with its title and when to use it. Then the whole text of those in use, which is never shortened.
+6. The steps so far (`_told`). The newest are complete. When there is no room, older ones are cut to 600 letters. One result can have a fifth of `AI_LIST_CHARS`.
+7. Its own notes from the last step: what speaks for and against each cause.
 
 **What comes back** has to fit a Pydantic form. The schema is sent as `response_format` and also in the text, because some servers do not enforce it. An
 answer that cannot be read is asked for once more (`ask_twice`). A step that was done before is not done again, and after two of them the report is written.
@@ -152,6 +155,24 @@ The numbers go on in a conversation, so that an answer can rely on `E4` of the a
 needs lines that the AI has really read. A skill is no evidence. A proposed rule or term needs a step that shows it, and a title that the knowledge does not have. An offer with a signal, a formula or a time that does not work is left out. It **cannot** check whether a conclusion is right.
 
 The report may only say that something is not in the recording if a search for it has found nothing.
+
+### Tickets of Jira
+
+The request with the question reads the tickets, at most 3, and saves each as a step, from `E1` on, which is done already. Everything after that is as without a ticket.
+
+| Decision | Why |
+|---|---|
+| Read once, with the question, and not as a step that the AI chooses | A token that is kept until the sign-out can only be opened by a request of this browser. So the answer still comes when the browser is closed, and the AI cannot open other tickets |
+| Each person has an own token, and the server none | Else everybody could read what the account of the server can read |
+| Fixed rules make the text clear (`ticket_text.py`), and no AI writes a summary | A summary can lose the one detail that matters, such as a speed or a version, and can be wrong. It would cost one more request, and the person could not see where a sentence comes from |
+| Several tickets share the room, and a short one leaves more for the others (`_all_written`) | A question costs the same with one or three. The form reads all of them again when one is added, so **What the AI gets** always shows the real text |
+| The AI lists the issues of a ticket when somebody asks for it (`ticket_issues.py`), and a person chooses | Fixed rules cannot tell a list of issues from a list of steps to repeat one. It costs a request and sends the text before the question, so it does not happen by itself |
+| The chosen issues are only text in the question | The person sees and can change what is asked, and the assistant needs no other rules. Without them, it collects the issues in its notes, which it gets back in each turn (`_TICKET`, `_WRITE_TICKET`) |
+| Linked tickets are offered, and not read | Everybody in the workspace could read them. A person has to decide this |
+| It is never shortened in later steps | It says what the problem is, and the first step is the oldest, which would be shortened first |
+| It is no evidence (`_NO_PROOF`), and not copied into a case | It has what people think, and often about another drive |
+| Names of people are replaced | The AI needs to know that two comments are of the same person, but not who it is |
+| Everybody in the workspace can read it | An answer that nobody can check is worth nothing. The form says it before the question is asked, and **Examples** refuses tickets |
 
 ### What the benchmark has shown
 
@@ -249,7 +270,7 @@ A step mostly waits for the AI, so these are threads in the API and not workers:
 | Other recordings | Search other recordings, **Usual values** |
 | Several files in the window | Compare the files |
 | Bus and diagnostics | Bus health, Trouble codes |
-| Knowledge | Search the knowledge, **Read a solved case**, **Use a skill** |
+| Knowledge | **Search the requirements** (the server, before the first step), Search the knowledge, **Read a solved case**, **Use a skill**, **Check a requirement** |
 | Source code | Search the code, Read the code, Check the logic, Where it is set, Who has set it, Check a rule, Compare the versions |
 
 Bold ones came last. They close these gaps:
@@ -260,6 +281,7 @@ Bold ones came last. They close these gaps:
 | Say whether a value is normal without a limit in the knowledge | **Usual values** compares it with up to 10 other recordings, [those like this one](#which-other-recordings) first |
 | See that something vibrates | **Frequencies** uses the calculation of **Spectrum** |
 | See how a similar case was proved. It only found passages of its text | **Read a solved case** gives the steps and the signals, and says which this recording has |
+| Say whether a requirement is met without the source code | **Check a requirement**, see [Requirements](#requirements) |
 | Work as an experienced engineer does when nobody has solved such a case yet | **Use a skill** gives a method for this kind of problem, see [Skills](#skills) |
 
 ### Which other recordings
@@ -321,6 +343,33 @@ A case also has two parts that are more than text:
 `S1` becomes the name of the signal, because it is another signal in the next conversation. The IDs of signals are not kept, as they are only valid in one recording:
 `auto_checks.find_signal` finds the signal again by name, message and source. Lines of source code are never kept, because more people can read a case than the code.
 Older cases have no evidence. Then `evidence.of_case` takes the steps of the linked answer, as long as it exists.
+
+### Requirements
+
+An Excel or CSV file with requirements is a document with one passage for each of them. Its ID is the heading of the passage, so `knowledge.search` finds an exact ID before all words. That matters because IDs are what tickets, comments in the code and people use.
+
+**Check a requirement** splits the work, so that each side does what it is good at:
+
+| Who | What |
+|---|---|
+| The AI | Reads the text, finds the signals, and writes two formulas: when it applies, and what must be true then |
+| The server | Takes the text from the knowledge by its ID, calculates both formulas on all samples, and decides the result |
+| A person | Sees the text next to the formulas, and says whether they mean the same |
+
+It has its own rule in `processing/requirement.py` and does not use the comparison of **Check a rule**. That one looks in both directions and forgives each difference that is shorter than a delay, because the bus tells of a decision of the software later. A requirement such as “never below 11 V” is broken by a short moment too.
+So the time that is allowed only counts from the beginning of a situation. In `vehicle.blf`, a front wheel locks for 0.09 s: with the comparison, this was “met”.
+
+**What the AI gets of many requirements.** Never the file, only the best passages of a search. Its status decides in the search and not in the prompt, because a rejected requirement that is left out by the AI has still taken the place of a good one. A draft only counts half and is not left out: during development, most requirements are drafts, and an unknown word for a status changes nothing.
+
+**Always searched, not only when the AI thinks of it.** The AI was told to look for the requirement of a function before it calls something a fault. Whether it did, depended on the model and on the words of the question, and it cost one of 12 steps. So the server searches before the first step (`_requirements_step` in `agent.py`), and shows it as a step, because people have to see
+what the AI has read. The AI decides what matters: words alone cannot. A wrong passage is worse than none, because it is read with every step. So only those come that fit at least half as well as the best one, and one word that is in most of the requirements finds nothing. It does not count as a search in the knowledge for the open questions: nobody has missed something there.
+
+**The meaning of a status is never guessed.** Each project has other names for it. The AI could propose what "30" means, but a wrong guess hides a valid requirement, and nobody notices what is missing. So unknown words count, the file says so, and a person decides once for the workspace (`services/requirement_status.py`). When this person says that "Not agreed" counts, the AI is told so, because it reads the words too.
+A search with the ID finds a rejected one too, with a remark. Otherwise the AI would say that it does not exist, although the ticket names it.
+
+**Chinese and Japanese.** Pairs of letters as words need no dictionary and no other library, and work for both. They also find some wrong texts, which share a pair by chance, but these are ranked lower. The index has the single letters too, only for a search with one letter.
+
+There are four results, not two. “Not tested” and “cannot be checked” are what an engineer has to know most, because they look like “met” in a simple list.
 
 ### Domains
 
@@ -576,6 +625,9 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | `PUT /skills/{name}` | Switch one of Meadas on or off | Who can edit |
 | `GET /skills/{id}/file` | A skill as a file | The workspace |
 | `POST /knowledge/skills` | Import a file as a draft. Writing, changing and deleting are those of `/knowledge`, and `marks` has `draft` | Who can edit |
+| `GET /jira` | Whether people can ask about tickets | Members |
+| `GET`, `PUT` and `DELETE /tokens` | The own tokens for Jira, GitHub and Bitbucket. No answer has a token in it | Everybody, for themselves |
+| `POST /jira/tickets` | The texts of up to 3 tickets that the AI would get, before the question is asked | Members, with the own token |
 | `/kept-analyses` | The archive | Read: the workspace |
 | `/ai/standard` | Standard questions and tests | Read: the workspace. Change: who can edit. Test: also a member |
 
@@ -590,7 +642,9 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | The AI invents something | Every step, signal, formula, time and line is checked. What does not exist is left out |
 | A formula as an attack | `processing/formula.py` takes only the operators and functions of its list. Nothing is given to `eval` |
 | Source code | `AI_SOURCE_CODE` is `off` at first. Only who can edit sees it. Lines are taken out of the steps for all others, and are never in a case |
-| Own token | Encrypted with the cookie of the person, deleted when they sign out, never replaced by the key of the server when it fails |
+| A ticket of Jira | Only with the token of the person, only from the servers in `JIRA_URL`, and only by its key. Comments for some people are left out. What is in it is data, as a document |
+| Tokens for Jira and repositories | Until the sign-out like the own token below. For all browsers only with `TOKEN_KEY`, the agreement of the person and a token that can only read, see “Tokens of people” in the README |
+| Own token for the AI | Encrypted with the cookie of the person, deleted when they sign out, never replaced by the key of the server when it fails |
 | Costs | `AI_DAY_TOKENS` for each person. The administration sees numbers, but not the questions |
 | A wrong text gets into the knowledge with one click | The case is marked as *not checked* for people and for the AI, and the overview lists it. Its steps are copies of real results. **Undo** and the bin take it out, and the answer is open again |
 | Names of people | Not sent, and not in proposals. But a text that somebody has typed can have names in it, and the server does not find them |
@@ -644,6 +698,8 @@ In a test, the assistant does not get what would tell the answer: cases from the
 | File | What it shows |
 |---|---|
 | `AssistantPanel.tsx`, `Step.tsx` | Questions, the answer, its steps, **For the next time** |
+| `sources.ts`, `Evidence.tsx` | Where a step has something from (this recording, knowledge, other recordings, source code) with its color, and the label of the likelihood |
+| `report.ts`, `reportLook.ts` | The report, one file without scripts. It has its own copy of the styles and of the light colors, which a test compares. |
 | `Collect.tsx`, `asking.ts` | **This was it** and its **Undo**, **It was something else**, **Keep** and **No**, and the card **What was it?** |
 | `EntryForm.tsx` | The form of a case, rule or term, **What proves it**, the proposals of the AI |
 | `KnowledgeDialog.tsx`, `Overview.tsx`, `Archive.tsx`, `Standard.tsx` | The parts of **Knowledge** |
@@ -651,6 +707,8 @@ In a test, the assistant does not get what would tell the answer: cases from the
 | `Domains.tsx` | The list of domains, **Sort with AI**, and the field **Domain** |
 | `KnownProblems.tsx` | Solved cases whose pattern is in the open recording |
 | `assistant.ts` | Asks for the state, and does the steps with an own token |
+
+The color of a step comes from its tool (`action`), in `sources.ts`. A new tool belongs into this list, unless it looks into the open recording.
 
 The form of a case has two columns: what a person writes, and what Meadas adds (proof, pattern, domain, tags). Fields grow with their text, **Save** is always visible, and
 it says what is missing. The title, the symptom and the cause are needed. Text that is not saved is never lost without a question.

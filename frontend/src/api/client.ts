@@ -1,8 +1,8 @@
 import type {
   Aligned, CodeChange, CodeDifferenceLine, CodeFile, CodeFound, CodeLink, CodeName, CodeRepository, CodeToken, CodeVersion,
-  AccessRequest, AiFoundList, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, KnownProblems, OpenQuestion, Skills, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, Change, ChangeableMessage, Changes, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
-  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
-  NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, VideoState,
+  AccessRequest, AiFoundList, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, KnownProblems, OpenQuestion, Skills, StandardInput, StandardQuestion, StatusChoices, StatusMeaning, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, Change, ChangeableMessage, Changes, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
+  Frame, Group, HitList, HitQuery, Identifier, AccessTokens, TokenInput, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
+  NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, Ticket, TicketIssue, VideoState,
 } from './types'
 
 const BASE = '/api/v1'
@@ -300,6 +300,12 @@ export const api = {
   saveAiToken: (body: { token: string; model: string }) => send<AiState>('PUT', '/ai/token', body),
   useAiToken: (used: boolean) => send<AiState>('PUT', '/ai/token/used', { used }),
   removeAiToken: () => send<void>('DELETE', '/ai/token'),
+  jira: () => request<{ available: boolean }>('/jira'),
+  accessTokens: () => request<AccessTokens>('/tokens'),
+  saveAccessToken: (body: TokenInput) => send<AccessTokens>('PUT', '/tokens', body),
+  removeAccessToken: (service: string, address: string) => send<void>('DELETE', `/tokens?${new URLSearchParams({ service, address })}`),
+  tickets: (tickets: string[]) => send<Ticket[]>('POST', '/jira/tickets', { tickets }),
+  ticketIssues: (tickets: string[]) => send<TicketIssue[]>('POST', '/jira/issues', { tickets }),
   aiSignals: (id: string, signals: WantedSignal[], where: string) => send<AiSignals>('POST', `${m(id)}/ai/signals`, { signals, where }),
   aiFind: (id: string, text: string, where: string) => send<AiFoundList>('POST', `${m(id)}/ai/find`, { text, where }),
   aiVehicle: (id: string, part: 'car' | 'around', signals: Record<string, string>, where: string) => send<AiVehicle>('POST', `${m(id)}/ai/vehicle`, { part, signals, where }),
@@ -348,6 +354,10 @@ export const api = {
   /** What the AI would choose for each of these entries. Nothing is saved */
   proposeDomains: (workspace: string, ids: string[]) => send<Record<string, string>>('POST', at('/knowledge/domains/propose', workspace), { ids }),
   readKnowledge: (entry: string) => request<KnowledgeText>(`/knowledge/${entry}`),
+  /** Which columns of a file with requirements can be their status, with all values */
+  requirementStatus: (entry: string) => request<StatusChoices>(`/knowledge/${entry}/status`),
+  /** For all files with the same columns. Returns how many others these are */
+  chooseStatus: (entry: string, body: { column: string | null; values: Record<string, StatusMeaning> }) => send<{ others: number }>('PUT', `/knowledge/${entry}/status`, body),
   /** Rules and terms that say nearly the same as a new one, or the opposite. `without`: the entry that is changed */
   similarEntries: (workspace: string, body: { title: string; text: string; without?: string }) => send<KnowledgeEntry[]>('POST', at('/knowledge/similar', workspace), body),
   /** Which of these files, by their SHA-256, are there already */

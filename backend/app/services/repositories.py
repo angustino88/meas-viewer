@@ -1,8 +1,9 @@
 """The source code of a repository on GitHub, GitHub Enterprise, Bitbucket Cloud or Data Center.
 
 A repository often has the projects of many control units, so people first see its folders and files
-and then choose which ones are loaded. Each step asks the server again: nothing is kept in between,
-also not the token.
+and then choose which ones are loaded. Each step asks the server again: nothing is kept in between.
+A token that somebody types is used once. One that somebody has saved comes from access_tokens.py,
+as `saved`: the token for each server.
 """
 
 import posixpath
@@ -10,17 +11,18 @@ import re
 import tempfile
 import threading
 from collections import Counter
-from collections.abc import Collection, Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
+from types import MappingProxyType
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from app.core.config import get_settings
 from app.services import source_code
 from app.services.errors import ServiceError
-from app.services.git import Git, GitError, NoAccess, Refs, Tree, explain
+from app.services.git import Git, GitError, NoAccess, Refs, Tree, explain, may
 from app.services.source_code import MOST_FILES, why_not
 
 AT_ONCE = 3  # repositories that one process of the API reads at the same time
@@ -238,10 +240,50 @@ def _open(source: Repository, token: str, tmp: Path) -> Iterator[Git]:
 
 
 def _all_tokens(
-    main: Repository, token: str, more: Iterable[tuple[str, str]]
+    main: Repository, token: str, more: Iterable[tuple[str, str]], saved: Mapping[str, str]
 ) -> list[tuple[Repository, str]]:
     """`more`: for submodules that `token` cannot read, with the addresses of these"""
-    return [(main, token), *((find(address), other) for address, other in more)]
+    typed = ((find(address), other) for address, other in more)
+    return [(main, token), *typed, *((Repository(h, "", ""), t) for h, t in saved.items())]
+
+
+def check_token(host: str, address: str, token: str) -> None:
+    """Before one is saved for this server: it has to read this repository, and may not write into
+    it. GitHub does not say what else a token may do, so only the kind is accepted that can be
+    limited to reading."""
+    if not address.strip():
+        raise ServiceError(400, "Enter the address of a repository that the token can read.")
+    source = find(address)
+    if source.host != host:
+        raise ServiceError(400, f"This repository is not on {host}.")
+    if _in_github(source) and not token.startswith("github_pat_"):
+        raise ServiceError(400, "Only a fine-grained token of GitHub can be limited to reading. It "
+                                "begins with github_pat_.")  # fmt: skip
+    if not may(f"{source.address}.git", source.user, token, "read"):
+        raise NoAccess(400, "There is no such repository, or the token may not read it, or has "
+                            "expired.")  # fmt: skip
+    _need_only_reads(source, token)
+
+
+def _in_github(source: Repository) -> bool:
+    return not source.in_bitbucket and not source.base
+
+
+def _need_only_reads(source: Repository, token: str) -> None:
+    if may(f"{source.address}.git", source.user, token, "write"):
+        raise ServiceError(400, f"This token for {source.host} can also write into the repository. "
+                                "Make one that can only read, and save it instead.")  # fmt: skip
+
+
+def _token_for(source: Repository, typed: str, saved: Mapping[str, str]) -> str:
+    """The typed one, or the saved one if it can read this repository. Without one, everybody can
+    perhaps read it."""
+    if typed or not (token := saved.get(source.host, "")):
+        return typed
+    if not may(f"{source.address}.git", source.user, token, "read"):
+        return ""
+    _need_only_reads(source, token)
+    return token
 
 
 def _tokens_for(source: Repository, tokens: list[tuple[Repository, str]]) -> list[str]:
@@ -326,14 +368,28 @@ def _submodule(git: Git, module: Module, tokens: list[tuple[Repository, str]]) -
     return None
 
 
+@contextmanager
+def _said_of_saved(source: Repository, token: str, saved: Mapping[str, str]) -> Iterator[None]:
+    """The saved token could not read this repository, so it was tried without one."""
+    try:
+        yield
+    except NoAccess as e:
+        if token or source.host not in saved:
+            raise
+        raise NoAccess(400, f"There is no such repository, or your saved token for {source.host} "
+                            "may not read it, or has expired.") from e  # fmt: skip
+
+
 def folders(
-    address: str, ref: str, token: str, tmp: Path, more: Iterable[tuple[str, str]] = ()
-) -> Listing:
+    address: str, ref: str, token: str, tmp: Path, more: Iterable[tuple[str, str]] = (),
+    saved: Mapping[str, str] = MappingProxyType({}),
+) -> Listing:  # fmt: skip
     """All folders with source files, and the names of these. `more`: addresses of submodules, with
     tokens for them"""
     source, ref = find(address), ref.strip()
-    tokens = _all_tokens(source, token, more)
-    with _open(source, token, tmp) as git:
+    token = _token_for(source, token, saved)
+    tokens = _all_tokens(source, token, more, saved)
+    with _said_of_saved(source, token, saved), _open(source, token, tmp) as git:
         refs = git.refs()
         name, commit, link = resolve(refs, source, ref)
         parts, modules = _parts(git, source, commit, tokens)
@@ -391,13 +447,14 @@ def _megabytes(size: int) -> str:
 @contextmanager
 def files(
     address: str, commit: str, chosen: Collection[str], top: str, token: str, tmp: Path,
-    more: Iterable[tuple[str, str]] = (),
+    more: Iterable[tuple[str, str]] = (), saved: Mapping[str, str] = MappingProxyType({}),
 ) -> Iterator[Iterator[tuple[str, int, Iterable[bytes]]]]:  # fmt: skip
     """The chosen files, for `source_code.add_files`. `top`: the folder that their paths begin at,
     as when somebody chooses this folder on a computer. "" is the repository itself. `more`: as in
     `folders`"""
     source, wanted, top = find(address), set(chosen), top.strip("/")
-    tokens = _all_tokens(source, token, more)
+    token = _token_for(source, token, saved)
+    tokens = _all_tokens(source, token, more, saved)
     if not wanted:
         raise ServiceError(400, "Choose a file.")
     if top and not all(p.startswith(f"{top}/") for p in wanted):

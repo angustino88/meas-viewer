@@ -5,6 +5,7 @@ import { queryClient } from '../../api/queryClient'
 import type { AiState, Analysis, CauseArea, CodeChange, CodeLink, CodeToken, CodeVersion, LogicCheck, Rule, SetterState, Setters } from '../../api/types'
 import { formatCount, formatSeconds } from '../../shared/format'
 import { onSetting, readSetting, saveSetting } from '../../shared/settings'
+import type { IconName } from '../../shared/ui'
 import { persist } from '../files/transfer'
 import { serviceOf } from './folders'
 
@@ -63,6 +64,7 @@ export function placeIn(code: Used, path: string): { id: string; name: string; p
 
 export const AREAS: Record<CauseArea, string> = { software: 'Software', calibration: 'Calibration', vehicle: 'Vehicle or wiring', bus: 'Bus or database', design: 'Works as designed' }
 export const LOGIC: Record<LogicCheck['state'], string> = { true: 'True', false: 'False', unclear: 'Unclear', unknown: 'Not known' }
+export const LOGIC_ICONS: Record<LogicCheck['state'], IconName> = { true: 'check', false: 'close', unclear: 'question', unknown: 'question' }
 export const SETTERS: Record<SetterState, string> = { can: 'Can have set it', unknown: 'Not known', unchecked: 'Not checked', out: 'Ruled out', other: 'Another value' }
 /** Fcw_State_en = ASSIST_ACTIVE */
 export const setName = (x: Setters) => (x.value ? `${x.name} = ${x.value}` : x.name)

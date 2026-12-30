@@ -2,6 +2,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { Evidence, Group, KnowledgeEntry, KnowledgeKind, NamedSearch, OpenQuestion, Passage, PatternChoice, StandardInput, StandardQuestion } from '../../api/types'
+import { StandingTag } from './Requirements'
+import { RequirementStatus, StatusNote } from './RequirementStatus'
+import { statusProblem } from './requirements'
 import { formatBytes, formatCount } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { describeSearch, searchPanels } from '../checks/checks'
@@ -28,7 +31,8 @@ export type KnowledgeView =
   | { show: 'overview' }
   | { show: 'archive' }
   | { show: 'archived'; id: string }
-  | { show: 'entry'; id: string; part?: number; skill?: boolean } // skill: from the list of the skills
+  | { show: 'entry'; id: string; part?: number; skill?: boolean; others?: number } // skill: from the list of the skills. others: files that a new meaning of the status counts for too
+  | { show: 'status'; id: string; title: string } // of requirements
   | { show: 'skills' }
   | { show: 'skill'; id: string }
   | { show: 'add'; files: File[] }
@@ -46,11 +50,16 @@ const NONE: Group[] = []
 const isFresh = (x: KnowledgeEntry) => Date.now() - Date.parse(x.updated_at) < WRITING
 const LIST: KnowledgeView = { show: 'list' }
 const MOST_SHOWN = 200
+const MOST_PARTS = 500 // of one document
 const MOST_FAILED = 20
 const WRITING = 180_000 // ms, in which the AI has written a case after one click
 export const count = (n: number, one: string, more = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : more}`
 export const date = (text: string) => new Date(text).toLocaleDateString('en-GB', { dateStyle: 'medium' })
-export const factsOf = (x: KnowledgeEntry) => [KINDS[x.kind], x.domain, x.pages && `${formatCount(x.pages)} page${x.pages === 1 ? '' : 's'}`, x.by, date(x.updated_at)].filter(Boolean).join(' · ')
+const kindOf = (x: KnowledgeEntry) => (x.details.requirements ? 'Requirements' : KINDS[x.kind])
+export const factsOf = (x: KnowledgeEntry) => [x.details.requirements ? count(x.details.requirements, 'requirement') : KINDS[x.kind], x.domain, x.pages && `${formatCount(x.pages)} page${x.pages === 1 ? '' : 's'}`, x.by, date(x.updated_at)].filter(Boolean).join(' · ')
+const changesOf = (x: { new: number; changed: number; removed: number }) => `${formatCount(x.new)} new, ${formatCount(x.changed)} changed and ${formatCount(x.removed)} removed`
+/** Of a long document those around the wanted one, because thousands make the page slow */
+const shownParts = (all: Passage[], wanted = 0) => { const first = Math.max(0, Math.min(all.findIndex((p) => p.number === wanted) - 20, all.length - MOST_PARTS)); return all.slice(first, first + MOST_PARTS) }
 const placeOf = ({ page, heading }: Passage) => [page && `Page ${page}`, heading].filter(Boolean).join(' · ')
 
 /** Documents, solved cases, rules, terms and skills of a workspace. Everybody there can read them, and who can edit can change them. */
@@ -82,7 +91,7 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
   const back = () => { if (mayLeave()) setView(LIST) }
   const skills = () => { if (mayLeave()) setView({ show: 'skills' }) }
   const ofSkill = view.show === 'form' && view.fill.kind === 'skill'
-  const cancel = () => { if (mayLeave()) { if (view === start) close(); else setView(view.show === 'form' && view.old ? { show: 'entry', id: view.old.id, skill: ofSkill } : ofSkill ? { show: 'skills' } : LIST) } }
+  const cancel = () => { if (mayLeave()) { if (view === start) close(); else setView(view.show === 'status' ? { show: 'entry', id: view.id } : view.show === 'form' && view.old ? { show: 'entry', id: view.old.id, skill: ofSkill } : ofSkill ? { show: 'skills' } : LIST) } }
   const standard = () => setView({ show: 'standard' })
   const test = useTry(recording, close)
   return (
@@ -90,15 +99,17 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
       {view.show === 'test' || view.show === 'standard-form' ? <button type="button" className="link small" onClick={standard}><Icon name="back" size={13} /> Standard questions</button>
         : view.show === 'archived' ? <button type="button" className="link small" onClick={() => setView({ show: 'archive' })}><Icon name="back" size={13} /> Archive</button>
           : view.show === 'skill' || ofSkill || (view.show === 'entry' && view.skill) ? <button type="button" className="link small" onClick={skills}><Icon name="back" size={13} /> Skills</button>
+          : view.show === 'status' ? <button type="button" className="link small" onClick={cancel}><Icon name="back" size={13} /> {view.title}</button>
           : view.show !== 'list' && <button type="button" className="link small" onClick={back}><Icon name="back" size={13} /> All entries</button>}
       {view.show === 'list' ? <List space={space} edit={edit} kind={view.kind} domain={view.domain} text={text} setText={setText} go={setView} />
         : view.show === 'domains' ? <Domains space={space} edit={edit} sort={view.sort} touched={touched} go={(to) => { if (mayLeave()) setView(to) }} />
+        : view.show === 'status' ? <RequirementStatus id={view.id} touched={touched} leave={cancel} done={(others) => setView({ show: 'entry', id: view.id, others })} />
         : view.show === 'overview' ? <Overview space={space} edit={edit} recording={recording} go={setView} close={close} />
         : view.show === 'skills' ? <SkillList space={space} edit={edit} go={setView} />
         : view.show === 'skill' ? <BuiltIn key={view.id} space={space} id={view.id} edit={edit} go={setView} test={test} />
         : view.show === 'archive' ? <Archive space={space} search={searched} setSearch={setSearched} go={setView} />
         : view.show === 'archived' ? <Archived key={view.id} space={space} id={view.id} edit={edit} go={setView} />
-        : view.show === 'entry' ? <Entry key={view.id} space={space} id={view.id} part={view.part} edit={edit} go={setView} groups={groups} close={close} test={test} search={recording ? (pattern) => { close(); showPattern(pattern, groups) } : null} />
+        : view.show === 'entry' ? <Entry key={view.id} space={space} id={view.id} part={view.part} others={view.others} edit={edit} go={setView} groups={groups} close={close} test={test} search={recording ? (pattern) => { close(); showPattern(pattern, groups) } : null} />
           : view.show === 'add' ? <Add space={space} files={view.files} done={back} />
             : view.show === 'questions' ? <Questions space={space} edit={edit} go={setView} />
               : view.show === 'standard' ? <Standard space={space} edit={edit} recording={recording} go={setView} />
@@ -152,7 +163,7 @@ function List({ space, edit, kind = null, domain = null, text, setText, go }: { 
         <input type="search" aria-label="Search the knowledge" placeholder="Search, for example: battery voltage at cold start" value={text} onChange={(e) => setText(e.target.value)} />
         {edit && (
           <>
-            <button type="button" title="PDF, Word (.docx), Markdown or text. Only the text is kept, not the file" disabled={sending} onClick={() => choose(false)}><Icon name="upload" /> Add documents</button>
+            <button type="button" title="PDF, Word (.docx), Markdown or text, and requirements as Excel (.xlsx) or CSV. Only the text is kept, not the file" disabled={sending} onClick={() => choose(false)}><Icon name="upload" /> Add documents</button>
             <button type="button" title="All documents in a folder of your computer, also in the folders inside of it" disabled={sending} onClick={() => choose(true)}><Icon name="folder" /> Add a folder</button>
             <button type="button" title="A problem that was solved: how it was noticed, its cause and the fix" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', tags: filter.tags, domain: filter.domain } })}><Icon name="plus" /> New case</button>
             <button type="button" title="What must be true, such as a limit" onClick={() => go({ show: 'form', fill: { kind: 'rule', title: '', tags: filter.tags, domain: filter.domain } })}><Icon name="plus" /> New rule</button>
@@ -196,7 +207,7 @@ function List({ space, edit, kind = null, domain = null, text, setText, go }: { 
               {found.data.map((x) => (
                 <li key={`${x.entry.id}/${x.number}`}>
                   <button type="button" className="entry" onClick={() => go({ show: 'entry', id: x.entry.id, part: x.number })}>
-                    <b>{x.entry.title}</b> <span className="muted small">{[KINDS[x.entry.kind], x.entry.domain, placeOf(x)].filter(Boolean).join(' · ')}</span><Marks of={x.entry} />
+                    <b>{x.entry.title}</b> <span className="muted small">{[kindOf(x.entry), x.entry.domain, placeOf(x)].filter(Boolean).join(' · ')}</span><StandingTag of={x.state} /><Marks of={x.entry} />
                     <span className="small excerpt">{x.text}</span>
                   </button>
                 </li>
@@ -234,6 +245,7 @@ export const Marks = ({ of }: { of: KnowledgeEntry }) => (
   <>
     {of.state === 'waiting' && <span className="tag">Not read yet</span>}
     {of.unread && <span className="tag" title="Somebody has said what the cause was. Nobody has checked the text yet">Not checked</span>}
+    {statusProblem(of) && <span className="tag" title={statusProblem(of)!}>Status not clear</span>}
     {of.start_here && <span className="tag">Start here</span>}
     {of.details.draft && !of.outdated && <span className="tag" title="The assistant only uses it when somebody chooses it for a question">Draft</span>}
     {of.outdated && <span className="tag outdated">Outdated</span>}
@@ -361,7 +373,7 @@ function Add({ space, files, done }: { space: string; files: File[]; done: () =>
   return (
     <form className="knowledge-form" onSubmit={(e: FormEvent) => { e.preventDefault(); void sendDocuments(space, documents, readTags(tags), folders, domain); done() }}>
       <h3>{documents.length === 1 ? documents[0]!.name : `Add ${count(documents.length, 'document')}`}</h3>
-      <p className="muted small">{formatBytes(bytes)}{others > 0 && `. ${count(others, 'other file')} cannot be used: only PDF, Word (.docx), Markdown and text files can be read`}.</p>
+      <p className="muted small">{formatBytes(bytes)}{others > 0 && `. ${count(others, 'other file')} cannot be used: only PDF, Word (.docx), Markdown, text, Excel (.xlsx) and CSV files can be read`}.</p>
       <TagInput value={tags} set={setTags} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="What they are for, such as the project, the vehicle and the version" />
       <DomainField space={space} value={domain} set={setDomain} />
       {inside.length > 0 && <label className="check"><input type="checkbox" checked={folders} onChange={(e) => setFolders(e.target.checked)} /> <span>Also use the names of the folders as tags: {inside.slice(0, 8).map((x) => x.tag).join(', ')}{inside.length > 8 && ` and ${inside.length - 8} more`}</span></label>}
@@ -398,7 +410,7 @@ function Proof({ of, groups, close }: { of: Evidence; groups: Group[]; close: ()
 }
 
 /** `search`: looks for the pattern in the open recording */
-function Entry({ space, id, part, edit, go, search, groups, close, test }: { space: string; id: string; part?: number; edit: boolean; go: (view: KnowledgeView) => void; search: ((pattern: NamedSearch) => void) | null; groups: Group[]; close: () => void; test: ((id: string) => void) | null }) {
+function Entry({ space, id, part, others = 0, edit, go, search, groups, close, test }: { space: string; id: string; part?: number; others?: number; edit: boolean; go: (view: KnowledgeView) => void; search: ((pattern: NamedSearch) => void) | null; groups: Group[]; close: () => void; test: ((id: string) => void) | null }) {
   const client = useQueryClient()
   const wanted = useRef<HTMLElement>(null)
   const ai = useAi()
@@ -433,12 +445,16 @@ function Entry({ space, id, part, edit, go, search, groups, close, test }: { spa
       {edit && x.kind === 'case' && recording && x.recording_there && <p><button type="button" className="link small" title="To test whether the assistant finds this cause by itself" onClick={() => go({ show: 'standard-form', fill: { measurement_id: recording.id, question: of.symptom ?? '', expected: of.cause ?? '', tags: x.tags } })}>Use as standard question</button></p>}
       {x.kind === 'skill' && <OwnSkill space={space} id={id} edit={edit} go={go} test={test} />}
       <div className="text">
-        {x.kind === 'document' ? x.parts.map((p) => (
+        {x.details.replaces && <p className="muted small">Compared with the version before, which is outdated now: {changesOf(x.details.replaces)}.</p>}
+        {others > 0 && <p className="small" role="status">Saved. It also counts for {count(others, 'other file', 'other files')} with the same column.</p>}
+        {!!x.details.requirements && <StatusNote of={x} change={edit ? () => go({ show: 'status', id, title: x.title }) : null} />}
+        {x.kind === 'document' ? shownParts(x.parts, part).map((p) => (
           <section key={p.number} ref={p.number === part ? wanted : undefined} className={p.number === part ? 'wanted' : ''}>
-            {placeOf(p) && <h4 className="muted small">{placeOf(p)}</h4>}
+            {placeOf(p) && <h4 className="muted small">{placeOf(p)} <StandingTag of={p.state} /></h4>}
             <p className="lines">{p.text}</p>
           </section>
-        )) : x.kind === 'skill' ? <SkillText of={of} />
+        )).concat(x.parts.length > MOST_PARTS ? <p key="more" className="muted small">These are {formatCount(MOST_PARTS)} of {formatCount(x.parts.length)} parts. Search the knowledge for the others, for example by their ID.</p> : [])
+          : x.kind === 'skill' ? <SkillText of={of} />
           : x.kind !== 'case' ? <p className="lines">{text}</p>
           : CASE.filter(([key]) => of[key]).map(([key, name]) => <section key={key}><h4 className="muted small">{name}</h4><p className="lines">{of[key]}</p></section>)}
         {!!x.evidence?.steps.length && <Proof of={x.evidence} groups={groups} close={close} />}

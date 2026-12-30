@@ -100,6 +100,7 @@ def test_an_answer_stays_when_its_recording_is_deleted(samples, endpoint):
 
     x = bob.get(f"{KEPT}/{a['id']}").json()
     assert [s["text"] for s in x["steps"]] == [s["text"] for s in a["steps"]]
+    assert [s["action"] for s in x["steps"]] == [s["action"] for s in a["steps"]]
     assert x["result"] == a["result"] and x["ruled_out"]["1"]["note"] == "It was dry"
     names = {s["id"]: s for s in x["signals"]}
     searched = x["steps"][1]["search"]["conditions"][0]["signal"]

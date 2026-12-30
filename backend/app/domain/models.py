@@ -904,6 +904,28 @@ class AiToken(Base):
     used_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # for a question
 
 
+class AccessToken(Base):
+    """The token of a person for Jira, GitHub or Bitbucket, see services/access_tokens.py."""
+
+    __tablename__ = "access_tokens"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # made from the next four
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # Only in this browser, until the sign-out. None: in all browsers of this person
+    session_hash: Mapped[str | None] = mapped_column(
+        ForeignKey("user_sessions.token_hash", ondelete="CASCADE"), index=True
+    )
+    service: Mapped[str] = mapped_column(String(16))  # jira or git
+    address: Mapped[str] = mapped_column(Text)  # of the server. It is never sent to another one
+    token: Mapped[str] = mapped_column(Text)  # encrypted
+    ending: Mapped[str] = mapped_column(String(8))  # to recognize it
+    email: Mapped[str] = mapped_column(String(255))  # of the account. Only Jira Cloud needs it
+    site: Mapped[str] = mapped_column(String(64))  # of Jira Cloud, for a token with scopes
+    terms: Mapped[int]  # the number of the agreement, 0 without one
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)  # and agreed
+    used_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
 class RecordingView(Base):
     """How a user has left a recording: the graph and the panels below it."""
 
@@ -1198,6 +1220,10 @@ class KnowledgePart(Base):
     page: Mapped[int | None] = mapped_column(Integer)
     heading: Mapped[str] = mapped_column(String(200))
     text: Mapped[str] = mapped_column(Text)
+    # Of a requirement: rejected, draft, or None, see services/requirement_status.py
+    state: Mapped[str | None] = mapped_column(String(8))
+    # Of its first passage: the columns that can be a status, so that people can choose another one
+    fields: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True))
 
 
 class KnowledgeWord(Base):
@@ -1211,6 +1237,21 @@ class KnowledgeWord(Base):
         ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     found: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class StatusRule(Base):
+    """What people have said about the status of requirements, for files with the same columns. See
+    services/requirement_status.py"""
+
+    __tablename__ = "status_rules"
+
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    header: Mapped[str] = mapped_column(String(64), primary_key=True)  # of the names of the columns
+    column: Mapped[str | None] = mapped_column(Text)  # None: no column is the status
+    values: Mapped[dict[str, str]] = mapped_column(JSON)  # what each one means, in small letters
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
 
 
 class Verdict(StrEnum):
