@@ -229,6 +229,20 @@ export const api = {
   table: (id: string, body: TableRows & { signal_ids: string[]; offset: number; limit: number }, abort?: AbortSignal) =>
     send<TablePage | { status: 'pending' }>('POST', `${m(id)}/signals/table`, body, abort),
   tableSeek: (id: string, body: TableRows & { t_ns: number }) => send<{ status: 'ready'; offset: number } | { status: 'pending' }>('POST', `${m(id)}/signals/table/seek`, body),
+  /** The car in 3D, if an administrator has put a file with one on the server. */
+  carModel: async (progress?: (part: number) => void): Promise<ArrayBuffer | null> => {
+    const response = await answer('/car-model')
+    if (response.status === 204) return null
+    const total = Number(response.headers.get('Content-Length'))
+    const [reader, pieces] = [response.body!.getReader(), [] as Uint8Array<ArrayBuffer>[]]
+    for (let got = 0; ;) {
+      const { done, value } = await reader.read()
+      if (done) return new Blob(pieces).arrayBuffer()
+      pieces.push(value)
+      got += value.length
+      if (total) progress?.(Math.min(got / total, 1))
+    }
+  },
   vehicle: (id: string, body: VehicleQuery, signal?: AbortSignal) => send<VehicleData | { status: 'pending' }>('POST', `${m(id)}/vehicle`, body, signal),
   surroundings: (id: string, body: VehicleQuery, signal?: AbortSignal) => send<SurroundingsData | { status: 'pending' }>('POST', `${m(id)}/surroundings`, body, signal),
   meanings: (id: string, body: { input: string; ids: string[]; values: Record<string, string>; unit: string; signals: Record<string, string>; adjust: Record<string, Adjust> }, signal?: AbortSignal) =>

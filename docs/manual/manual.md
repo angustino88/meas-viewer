@@ -1444,7 +1444,7 @@ See what the sensors have sent, and next to it what the camera has filmed.
 - Drag the border between them to make one of them larger. When the car has enough room, the list with its values comes back.
 - Click **Side by side** again to see only one of them. A [display](#displays) remembers the choice.
 
-## Four views {#views}
+## Five views {#views}
 
 **Path** shows the whole way that the car drove, and **Follow the car** the way close to it.
 
@@ -1455,6 +1455,8 @@ The best path comes from GPS, the four wheel speeds and the yaw rate together. W
 **Around the car** shows the car from above with the road to the right. Turn the wheel to zoom. Point at an object to see [which signals it comes from](#object-signals).
 
 **3D** shows the same from **Behind**, **Driver**, **Side** or **Above**. Drag to look from another side.
+
+**Car parts** shows the car alone, and [which part a signal belongs to](#car-parts).
 
 ![The same kind of scene in 3D: another car cuts in](vehicle-3d.png)
 
@@ -1467,6 +1469,37 @@ The best path comes from GPS, the four wheel speeds and the yaw rate together. W
 | Dashed and solid lines | The lane lines, as the camera says |
 
 Boxes, lines and the path are measured. The shape of a car or a person inside of a box is only a picture for its type.
+
+## Which part of the car is it? {#car-parts}
+
+See where a signal belongs in the car: a wheel, a radar, the engine.
+
+1. Open **Vehicle** and click **Car parts**.
+2. Click a signal in the list **Signals and car parts**. A line points at its part, and the picture turns to it. All other parts are pale.
+3. Click the name of a message above its signals to see all parts of this message.
+
+![The signal of a wheel speed, and a line to its wheel](vehicle-parts.png)
+
+It works from the other side too: click a part in the picture, and the list shows only its signals. **Show all signals** brings the others back.
+
+![The car is taken apart, and a click on the engine shows its signals](vehicle-parts-apart.png)
+
+| Button | What it does |
+|---|---|
+| **Take apart** | Moves the parts away from each other. Drag it to the left to put the car together |
+| **See through the rest** | Switch it off to see the other parts in their colors too |
+| **Whole car** | Puts the car together, and chooses nothing |
+| **Show it in the graph** | Below the chosen signal: adds its curve |
+
+- The list has the signals that are chosen under **Signals**, see [Choose the signals of the car](#vehicle-signals). If one is missing, choose it there.
+- Behind each signal you see its part. **Whole car** is for signals such as the speed. **Not in this car** means that the car in the picture does not have this part.
+- Below the name of the part you see the value of the signal at P1.
+- Is a part hidden? Take the car apart first, then click it.
+- Drag to look from another side, and turn the wheel to zoom.
+
+::: note
+The car is a picture and not your vehicle. For driver assistance, the lines point at the sensors that such a function usually uses. No recording says which ones your car really uses.
+:::
 
 ## Which signals does an object come from? {#object-signals}
 

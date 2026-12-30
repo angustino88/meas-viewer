@@ -1166,7 +1166,11 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle, .vehicle-main { display: flex; flex-direction: column; min-width: 0; }
 .vehicle { height: 100%; container: vehicle / inline-size; }
 /* Next to the video there is no room for the values. The legend has them too, and a wider half brings them back. */
-@container vehicle (max-width: 720px) { .vehicle aside:not(:has(.vehicle-setup)) { display: none; } }
+@container vehicle (max-width: 720px) {
+  .vehicle aside:not(:has(.vehicle-setup, .car-parts)) { display: none; }
+  .vehicle-body:has(.car-parts) { flex-direction: column; }
+  .vehicle-body:has(.car-parts) aside { flex: 0 1 42%; width: auto; min-height: 0; border-left: 0; border-top: 1px solid var(--line); }
+}
 .value-facts { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0 0 0 auto; }
 .value-facts div { display: flex; gap: 6px; white-space: nowrap; }
 .value-facts dt { color: var(--text-2); }
@@ -1218,6 +1222,33 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-label.own { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
 .vehicle-label.ring { padding: 0 3px; background: none; border: 0; box-shadow: none; font-size: 12px; }
 .vehicle-label.ring b { color: var(--text-2); font-weight: 500; }
+.car-picture:active { cursor: grabbing; }
+.car-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.car-lines path { fill: none; stroke: var(--on-text); stroke-width: 1.5; }
+.car-lines path.end { fill: var(--on-text); stroke: var(--plot); stroke-width: 1.5; }
+.car-tag { position: absolute; top: 10px; left: 50%; display: grid; max-width: calc(100% - 24px); padding: 3px 12px; transform: translateX(-50%); background: var(--plot); border: 1.5px solid var(--on-text); border-radius: 4px; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
+.car-tag b { font-size: 16px; font-weight: 600; }
+.car-tag span { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.car-loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; }
+.car-loading progress { width: 200px; accent-color: var(--on); }
+.car-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; flex: none; padding: 5px 12px; border-top: 1px solid var(--grid); }
+.car-bar label { display: flex; align-items: center; gap: 7px; }
+.car-bar label:first-child { flex: 1 1 200px; }
+.car-bar input[type='range'] { flex: 1; min-width: 80px; max-width: 420px; accent-color: var(--on); }
+.car-parts h3 { margin: 0 0 6px; font-size: 14px; }
+.car-parts input { width: 100%; }
+.car-parts p { margin: 6px 0; }
+.car-parts ul { margin: 0; padding: 0; list-style: none; }
+.car-parts > ul { margin-top: 6px; }
+.car-parts > ul > li { content-visibility: auto; contain-intrinsic-size: auto 160px; }
+.car-parts li button:not(.link) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; width: 100%; height: auto; min-height: 0; padding: 2px 6px 2px 14px; background: none; border: 0; border-radius: 3px; color: inherit; font: inherit; text-align: left; white-space: normal; }
+.car-parts li button.message { padding-left: 6px; margin-top: 4px; font-weight: 600; }
+.car-parts li button span { min-width: 0; overflow-wrap: anywhere; }
+.car-parts li button small { max-width: 100%; margin-left: auto; color: var(--text-2); font-size: 13px; line-height: inherit; text-align: right; }
+.car-parts li button:not(.link):hover { background: var(--chrome); }
+.car-parts li button[aria-pressed='true'], .car-parts li button[aria-pressed='true']:hover { background: var(--on); color: var(--on-on); }
+.car-parts li button[aria-pressed='true'] small { color: inherit; }
+.car-parts li p { margin: 1px 6px 3px 14px; font-size: 13px; }
 .vehicle-cameras { position: absolute; top: 8px; left: 10px; z-index: 1; cursor: default; }
 .vehicle-cameras button { height: 24px; padding: 0 9px; font-size: 14px; }
 .full-only { display: contents; } /* else the player of the graph is above */

@@ -1,6 +1,7 @@
 import type { Group } from '../../api/types'
 import { resetEvents } from '../analysis/events'
 import { useHistogram, useSpectrum, useTable } from '../analysis/values'
+import type { Chosen } from '../analysis/carParts'
 import { useVehicle } from '../analysis/vehicle'
 import { resetXy } from '../analysis/xy'
 import { MOST_OPEN, type TracePlace, useTracePlace } from '../trace/state'
@@ -19,7 +20,7 @@ export interface Look {
   time: { view: Range | null; probes: Record<ProbeName, number> | null; probeCount: ProbeCount; activeProbe: ProbeName } // view null: everything
   chosen: { selected: (SignalRef & { recording?: string })[]; show: 'all' | 'color' | 'only' } // the active one is the last
   panels: Panels
-  vehicle: Pick<ReturnType<typeof useVehicle.getState>, 'view' | 'whole' | 'camera3d' | 'hidden'>
+  vehicle: Pick<ReturnType<typeof useVehicle.getState>, 'view' | 'whole' | 'camera3d' | 'hidden' | 'part' | 'apart' | 'through'>
   place: TracePlace // in the trace
   length: number | null // of the recording. Of an MF4 file, not everyone knows it from the beginning
 }
@@ -32,7 +33,7 @@ export function lookNow(groups: Group[]): Look {
   const sources = new Map([...groups, ...comparedSources().flatMap((x) => x.groups)].map((g) => [g.id, g.source]))
   const whole = !s.view || (s.view.start === s.full?.start && s.view.end === s.full.end)
   const ids = [...s.selected.filter((x) => x !== s.active), ...(s.active ? [s.active] : [])]
-  const { view, whole: path, camera3d, hidden } = useVehicle.getState()
+  const { view, whole: path, camera3d, hidden, part, apart, through } = useVehicle.getState()
   return {
     compared: s.compared.map(({ id, letter, offset }) => ({ id, letter, offset })),
     display: capture(s, groups),
@@ -46,7 +47,7 @@ export function lookNow(groups: Group[]): Look {
       }),
     },
     panels,
-    vehicle: { view, whole: path, camera3d, hidden },
+    vehicle: { view, whole: path, camera3d, hidden, part, apart, through },
     place: useTracePlace.getState().place,
     length: s.duration,
   }
@@ -142,6 +143,7 @@ const isRange = (r: unknown): r is Range => isObject(r) && Number.isFinite(r.sta
 const isPoint = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
 const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const isRow = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0
+const KINDS_CHOSEN: Chosen['kind'][] = ['signal', 'message', 'part']
 const isKey = (v: unknown): v is string => typeof v === 'string' && v.length < 500
 
 /** What this version understands of it. The other window can have a newer version, or can be wrong. */
@@ -170,10 +172,13 @@ export function parseLook(value: unknown): Look | null {
     },
     panels: parsePanels(value.panels),
     vehicle: {
-      view: (['path', 'follow', 'around', '3d'] as const).find((x) => x === vehicle.view) ?? null,
+      view: (['path', 'follow', 'around', '3d', 'parts'] as const).find((x) => x === vehicle.view) ?? null,
       whole: vehicle.whole === true,
       camera3d: isObject(camera) && isPoint(camera.from) && isPoint(camera.to) ? { from: camera.from, to: camera.to } : null,
       hidden: listOf(vehicle.hidden).filter((x) => typeof x === 'string'),
+      part: isObject(vehicle.part) && isKey(vehicle.part.id) && KINDS_CHOSEN.includes(vehicle.part.kind as Chosen['kind']) ? { kind: vehicle.part.kind as Chosen['kind'], id: vehicle.part.id } : null,
+      apart: Number.isFinite(vehicle.apart) ? Math.min(Math.max(vehicle.apart as number, 0), 1) : 0,
+      through: vehicle.through !== false,
     },
     place: {
       middle: isRow(place.middle) ? place.middle : null,

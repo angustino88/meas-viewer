@@ -102,3 +102,10 @@ it('takes nothing that it does not understand', () => {
   expect(parseLook({ ...look, time: { view: { start: 5, end: 1 }, probes: 'x' }, compared: [{ id: '../x', letter: 'B', offset: 0 }], vehicle: { view: 'new', camera3d: { from: [1], to: 2 } }, chosen: null, length: -1 }))
     .toMatchObject({ time: { view: null, probes: null, probeCount: 2, activeProbe: 'p1' }, compared: [], vehicle: { view: null, camera3d: null, hidden: [] }, chosen: { selected: [], show: 'all' }, length: null })
 })
+
+it('shares the parts of the car, and takes only what makes sense', () => {
+  const look = JSON.parse(JSON.stringify(lookNow(groups)))
+  const vehicle = (x: object) => parseLook({ ...look, vehicle: { view: 'parts', ...x } })!.vehicle
+  expect(vehicle({ part: { kind: 'part', id: 'hood' }, apart: 0.5, through: false })).toMatchObject({ view: 'parts', part: { kind: 'part', id: 'hood' }, apart: 0.5, through: false })
+  expect(vehicle({ part: { kind: 'x', id: 'hood' }, apart: 7 })).toMatchObject({ part: null, apart: 1, through: true })
+})

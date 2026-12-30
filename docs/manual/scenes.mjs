@@ -842,6 +842,20 @@ export const SCENES = {
     return t.around('.vehicle', 0)
   },
   'vehicle-3d': (t) => vehicle(t, 'motorway', 37, { view: '3d' }),
+  'vehicle-parts': async (t) => {
+    await vehicle(t, 'vehicle', 66.4, { view: 'parts', lanes: ['WheelSpeedFL'] })
+    await t.page.waitForSelector('.car-picture canvas')
+    await t.page.locator('.car-parts button', { hasText: 'WheelSpeedFL' }).click() // not by its role: the browser leaves out what is not in sight
+    await t.page.waitForTimeout(1500) // the camera flies there
+    return t.around('.vehicle', 0)
+  },
+  'vehicle-parts-apart': async (t) => {
+    await vehicle(t, 'vehicle', 40, { view: 'parts' })
+    await t.page.waitForSelector('.car-picture canvas')
+    await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ part: { kind: 'part', id: 'engine' }, apart: 0.7, through: false }))
+    await t.page.waitForTimeout(1500)
+    return t.around('.vehicle', 0)
+  },
   'vehicle-functions': (t) => vehicle(t, 'city', 60.4, { view: 'around' }),
   'vehicle-dashboard': (t) => vehicle(t, 'motorway', 34, { view: '3d', dashboard: true }),
   'vehicle-dashboard-large': (t) => vehicle(t, 'city', 60.4, { view: '3d', dashboard: true, large: true, height: 1050 }),

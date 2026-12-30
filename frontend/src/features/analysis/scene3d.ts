@@ -1,5 +1,5 @@
 import {
-  Box3, Matrix4, type Ray, Raycaster, Vector2,
+  Box3, Matrix4, type Object3D, type Ray, Raycaster, Vector2,
   ACESFilmicToneMapping, BackSide, BoxGeometry, type BufferGeometry, Color, DirectionalLight, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Fog, Group, HemisphereLight, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, RingGeometry, Scene as World, Shape, SphereGeometry, type Texture, Vector3, WebGLRenderer,
 } from 'three'
@@ -10,7 +10,8 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { CarLamp, VehicleData } from '../../api/types'
-import { area, arrow, band, car, type CarModel, contactShadow, fading, flat, grain, type Kind, lampsOf, type LightModel, lightPost, type Look, look, openDoors, other, picture, RED, signPost, SIZE, softBand, wall } from './models3d'
+import { apart, drivingCar } from './carModel'
+import { area, arrow, BACK, band, car, type CarModel, contactShadow, fading, flat, grain, type Kind, lampsOf, type LightModel, lightPost, type Look, look, NOSE, openDoors, other, picture, RED, signPost, SIZE, softBand, wall } from './models3d'
 import type { Lamp, Light, Sign } from './roadside'
 import { drawSign, LAMPS, written } from './signs'
 import { seenId } from './sources'
@@ -86,9 +87,9 @@ export class View3D {
   private readonly camera = new PerspectiveCamera(40, 1, 0.1, 900)
   private readonly controls: OrbitControls
   private readonly colors: (typeof COLORS)['light']
-  private readonly own: CarModel
+  private own: CarModel
   private readonly lit: ReturnType<typeof lampsOf>
-  private readonly looks: { others: Look; people: Look; red: Material; brake: Material; head: Material }
+  private readonly looks: { others: Look; people: Look; red: Material; brake: Material; head: Material; turn: Material }
   private readonly lane: MeshStandardMaterial
   private readonly arrows: MeshBasicMaterial
   private readonly places = new Group() // of the path, which does not move with the car
@@ -110,6 +111,7 @@ export class View3D {
   private readonly labels: Pool<{ element: HTMLElement; visible: boolean }>
   private texts: Label[] = []
   private boards: { post: Group; at: Vector3; size: number; text: Vector3 }[] = [] // the signs in this picture
+  private last: Picture | null = null
   private path: VehicleData | null = null
   private zero = { x: 0, y: 0 }
   private size = { width: 0, height: 0 }
@@ -159,7 +161,7 @@ export class View3D {
     this.own = car(look(c.own), true)
     this.lit = lampsOf()
     this.own.group.add(...Object.values(this.lit))
-    this.looks = { others: look(c.others), people: look(c.people), red: flat(RED), brake: new MeshBasicMaterial({ color: '#ff2718', toneMapped: false }), head: new MeshBasicMaterial({ color: '#fffbe9', toneMapped: false }) }
+    this.looks = { others: look(c.others), people: look(c.people), red: flat(RED), brake: new MeshBasicMaterial({ color: '#ff2718', toneMapped: false }), head: new MeshBasicMaterial({ color: '#fffbe9', toneMapped: false }), turn: new MeshBasicMaterial({ color: '#ff9a0a', toneMapped: false }) }
 
     const line = (at: number, along: boolean) => band(along ? [{ x: at, y: -200 }, { x: at, y: 200 }] : [{ x: -200, y: at }, { x: 200, y: at }], 0.045, 0.004)
     this.grid.geometry = merged(Array.from({ length: 41 }, (_, i) => (i - 20) * GRID).flatMap((at) => [line(at, true), line(at, false)]))
@@ -212,7 +214,23 @@ export class View3D {
     this.draw()
   }
 
-  show({ path, pose, t, scene, colorOf, marked = new Map() }: Picture) {
+  /** Takes the car of a file in place of the simple one. */
+  drive(file: Object3D) {
+    this.world.remove(this.own.group)
+    this.own = drivingCar(file)
+    apart.value = 0
+    const { min, max } = new Box3().setFromObject(this.own.group)
+    for (const side of ['left', 'right'] as const) this.lit[side].clear() // its own lamps are colored
+    for (const x of [this.lit.low_beam, this.lit.high_beam, this.lit.fog_front]) x.position.x = max.x - NOSE
+    this.lit.fog_rear.position.x = min.x - BACK
+    this.own.group.add(...Object.values(this.lit))
+    this.world.add(this.own.group)
+    if (this.last) this.show(this.last)
+  }
+
+  show(picture: Picture) {
+    this.last = picture
+    const { path, pose, t, scene, colorOf, marked = new Map() } = picture
     this.marked = marked
     this.objects = scene?.objects ?? []
     if (this.path !== path) {
@@ -242,11 +260,15 @@ export class View3D {
       this.places.position.set(-(x * cos + y * sin), x * sin - y * cos, 0)
       this.grid.position.set(Math.round(pose.x / GRID) * GRID - this.zero.x, Math.round(pose.y / GRID) * GRID - this.zero.y, 0)
       for (const wheel of this.own.front) wheel.rotation.z = pose.wheel
-      for (const { place, tyre } of this.own.wheels) recolor(tyre, pose.slips.includes(`wheel_speed_${place}`) ? this.looks.red : null)
+      for (const { place, tyre } of this.own.wheels) for (const x of tyre) recolor(x, pose.slips.includes(`wheel_speed_${place}`) ? this.looks.red : null)
       for (const lamp of this.own.lamps) recolor(lamp, pose.braking ? this.looks.brake : null)
+      for (const side of ['left', 'right'] as const) for (const lamp of this.own.turns?.[side] ?? []) {
+        if (pose.lamps.includes(side)) recolor(lamp, this.looks.turn)
+        else if (!this.own.lamps.includes(lamp)) recolor(lamp, null)
+      }
       for (const [name, group] of Object.entries(this.lit)) group.visible = pose.lamps.includes(name as CarLamp)
       openDoors(this.own, pose.open)
-      for (const [side, door] of [['left', 'door_fl'], ['right', 'door_fr']] as const) this.lit[side].getObjectByName('mirror')!.visible = !pose.open.includes(door) // it went away with the door
+      for (const [side, door] of [['left', 'door_fl'], ['right', 'door_fr']] as const) { const mirror = this.lit[side].getObjectByName('mirror'); if (mirror) mirror.visible = !pose.open.includes(door) } // it went away with the door
       for (const lamp of this.own.heads) recolor(lamp, pose.lamps.some((x) => x.endsWith('_beam')) ? this.looks.head : null)
       this.shadow((FRONT + REAR) / 2, 0, 0, FRONT - REAR, 1.8)
       const speed = ownSpeed(pose)
