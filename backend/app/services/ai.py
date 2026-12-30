@@ -154,8 +154,11 @@ def patiently(work: Callable[[], None], what: str) -> None:
             return log.exception("The AI could not %s", what)
 
 
-def ask[T: Answer](instructions: str, question: str, answer: type[T], asker: Asker | None) -> T:
-    """Without an asker it is not counted, see check_ai.py."""
+def ask[T: Answer](
+    instructions: str, question: str, answer: type[T], asker: Asker | None, seconds: float = 0
+) -> T:
+    """Without an asker it is not counted, see check_ai.py. `seconds`: for a long answer, if this
+    is more than others have."""
     if not available():
         raise ServiceError(404, "No AI is set up on this server.")
     access = _access(asker)
@@ -179,18 +182,18 @@ def ask[T: Answer](instructions: str, question: str, answer: type[T], asker: Ask
     with _place():
         start, said, failed = time.monotonic(), b"", True
         try:
-            said = _asked(body, access)
+            said = _asked(body, access, seconds)
             result = _read(said, answer)
             failed = False
             return result
         finally:
-            seconds = time.monotonic() - start
-            _count(said, failed, seconds, answer.__name__.strip("_"), asker, access)
+            took = time.monotonic() - start
+            _count(said, failed, took, answer.__name__.strip("_"), asker, access)
 
 
-def _asked(body: dict, access: _Access) -> bytes:
+def _asked(body: dict, access: _Access, seconds: float = 0) -> bytes:
     try:
-        return _answer_to(body, access.key)
+        return _answer_to(body, access.key, max(seconds, get_settings().ai_timeout))
     except _Refused as e:
         # Some endpoints repeat the key, or a part of it, in their answer.
         text = "(not shown, because an own token was used)" if access.own else repr(e.text)
@@ -226,11 +229,11 @@ _REASONS_OWN = {
 }
 
 
-def _answer_to(body: dict, key: str) -> bytes:
+def _answer_to(body: dict, key: str, seconds: float) -> bytes:
     """Not every server knows all settings, so the question is asked again without them."""
     while True:
         try:
-            return _post(body, key)
+            return _post(body, key, seconds)
         except _Refused as e:
             # Which one means "I do not know response_format" depends on the server.
             if e.code not in (400, 422, 500, 501):
@@ -293,7 +296,7 @@ class _Refused(Exception):
         super().__init__(e.code)
 
 
-def _post(body: dict, key: str) -> bytes:
+def _post(body: dict, key: str, seconds: float) -> bytes:
     s = get_settings()
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if key:
@@ -306,7 +309,7 @@ def _post(body: dict, key: str) -> bytes:
         _NoRedirect, urllib.request.HTTPSHandler(context=tls_context())
     )
     try:
-        with opener.open(request, timeout=s.ai_timeout) as response:
+        with opener.open(request, timeout=seconds) as response:
             return response.read(MOST_BYTES)
     except urllib.error.HTTPError as e:
         raise _Refused(e) from e

@@ -23,7 +23,8 @@ The request and the actual value of the same thing, in the same unit. The status
 - Always lower or higher by the same amount: an offset of the sensor, or a controller without an integral part.
 - It stays below at high requests only: a limit is active, or the actuator is too weak.
 - It swings with a constant request: the controller is too strong, or something mechanical has play. If the request swings first, look at who sends the request.
-- It does not react at all: the request does not arrive, the function is not enabled, or the actuator has failed.
+- It stays low, but the car does what was asked: something else does a part of the work, such as the electric motor instead of the brakes. Look for its power or torque at these times.
+- It does not react at all, and the car does not do it either: the request does not arrive, the function is not enabled, or the actuator has failed.
 
 ## What to watch out for
 - Several functions can send a request. The actuator follows the one with priority, and not the one that you look at.
