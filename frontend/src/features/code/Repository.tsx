@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { CodeRepository } from '../../api/types'
+import type { CodeModule, CodeRepository } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { HistoryField } from '../../shared/HistoryField'
 import { Icon, Notice, Spinner } from '../../shared/ui'
@@ -33,7 +33,7 @@ export function Repository({ space, done }: { space: string; done: () => void })
   const used = useUsed((s) => s.all)
   const addresses = useMemo(() => addressesIn(used).map((x) => ({ value: x.address, more: x.name })), [used])
   const names = useMemo(() => namesIn(used, from.address).map((value) => ({ value })), [used, from.address])
-  if (found) return <Choose space={space} x={found} token={from.token} change={() => setFound(null)} done={done} />
+  if (found) return <Choose space={space} x={found} token={from.token} update={setFound} change={() => setFound(null)} done={done} />
   const set = (some: Partial<typeof from>) => setFrom({ ...from, ...some })
   const submit = (e: FormEvent) => { e.preventDefault(); if (!read.isPending) read.mutate() }
   return (
@@ -57,10 +57,9 @@ interface Patterns { list: string[]; draft: string }
 const NONE: Patterns = { list: [], draft: '' }
 const allOf = (x: Patterns) => [...new Set([...x.list, ...patternsIn(x.draft)])]
 
-function Choose({ space, x, token, change, done }: { space: string; x: CodeRepository; token: string; change: () => void; done: () => void }) {
-  const root = useMemo(() => treeOf(x.folders), [x])
+function Choose({ space, x, token, update, change, done }: { space: string; x: CodeRepository; token: string; update: (to: CodeRepository) => void; change: () => void; done: () => void }) {
+  const root = useMemo(() => treeOf(x.folders, x.modules), [x])
   const everything = useMemo(() => filesIn(root), [root])
-  const modules = useMemo(() => new Map(x.modules.map((m) => [m.path, m.address])), [x])
   // The folder of the link, with all that is in it
   const [ticked, setTicked] = useState<Paths>(() => new Set(x.folder ? everything.filter((f) => f.startsWith(`${x.folder}/`)) : []))
   const [include, setInclude] = useState(NONE)
@@ -71,6 +70,15 @@ function Choose({ space, x, token, change, done }: { space: string; x: CodeRepos
   const top = useMemo(() => topOf(root, ticked), [root, ticked])
   const [project, setProject] = useState<string | null>(null) // null: as suggested
   const [version, setVersion] = useState(x.version)
+  const [entered, setEntered] = useState<Record<string, string>>({}) // tokens for submodules, by their addresses
+  const tokens = Object.entries(entered).filter(([, t]) => t.trim()).map(([address, t]) => ({ address, token: t }))
+  const control = useRef(new AbortController())
+  useEffect(() => () => control.current.abort(), [])
+  const again = useMutation({
+    // The same commit, also when somebody has changed the branch meanwhile
+    mutationFn: () => { control.current = new AbortController(); return api.codeFolders(space, { address: x.address, ref: x.commit, token, tokens }, control.current.signal) },
+    onSuccess: ({ folders, skipped, modules }) => update({ ...x, folders, skipped, modules }),
+  })
   const running = useImporting((s) => s.now?.running)
   const name = project ?? (nameOfPath(top) || x.project).slice(0, 100)
   const ready = !running && files.length > 0 && files.length <= MOST_FILES && !!name.trim() && !!version.trim()
@@ -81,7 +89,7 @@ function Choose({ space, x, token, change, done }: { space: string; x: CodeRepos
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!ready) return
-    void importRepository(space, { address: x.address, commit: x.commit, files, top, token }, { project: name.trim(), version: version.trim() }).then((v) => { if (v) chooseCode(space, v) })
+    void importRepository(space, { address: x.address, commit: x.commit, files, top, token, tokens }, { project: name.trim(), version: version.trim() }).then((v) => { if (v) chooseCode(space, v) })
     done()
   }
   const left = ticked.size - files.length
@@ -91,7 +99,7 @@ function Choose({ space, x, token, change, done }: { space: string; x: CodeRepos
     <form className="code-repository" onSubmit={submit}>
       <p className="code-from"><b>{x.address.replace(/^https:\/\//, '')}</b> <span className="tag">{x.ref === x.commit ? 'commit' : x.ref}</span> <span className="muted" title={x.commit}>{x.commit.slice(0, 8)}</span> <button type="button" className="link small" onClick={change}>Change</button></p>
       <div className="code-choose">
-        <FileTree root={root} name={x.project} start={x.folder} ticked={ticked} tick={setTicked} rules={rules} exclude={setExcluded} modules={modules} />
+        <FileTree root={root} name={x.project} start={x.folder} ticked={ticked} tick={setTicked} rules={rules} exclude={setExcluded} />
         <div className="code-options">
           <PatternList label="Include only" placeholder="All files, or for example *.c, *.h" x={include} set={setInclude} files={ticked} />
           <PatternList label="Exclude" placeholder="For example test, *.xml, docs/old" x={exclude} set={setExclude} files={ticked} />
@@ -113,11 +121,32 @@ function Choose({ space, x, token, change, done }: { space: string; x: CodeRepos
         </div>
       </div>
       {skipped.length > 0 && <p className="muted small">Not listed: {skipped.map(([why, n]) => `${count(n, 'file')} (${why})`).join(', ')}.</p>}
-      {missing.length > 0 && <Notice tone="warning">
-        {count(missing.length, 'submodule')} could not be read, so {missing.length === 1 ? 'its' : 'their'} files are not in the tree:
-        <ul className="code-missing">{missing.map((m) => <li key={m.path}><b>{m.path}</b>{m.address && ` (${m.address.replace(/^https:\/\//, '')})`}: {m.why}</li>)}</ul>
-      </Notice>}
+      {missing.length > 0 && <Missing modules={missing} entered={entered} set={(address, to) => setEntered({ ...entered, [address]: to })} read={() => again.mutate()} reading={again.isPending} ready={tokens.length > 0} error={again.error?.message} />}
     </form>
+  )
+}
+
+/** Submodules that could not be read. One that another token can perhaps read has a field for it, once for each repository. */
+function Missing({ modules, entered, set, read, reading, ready, error }: { modules: CodeModule[]; entered: Record<string, string>; set: (address: string, to: string) => void; read: () => void; reading: boolean; ready: boolean; error?: string }) {
+  const needs = modules.filter((m) => m.needs_token)
+  return (
+    <Notice tone="warning">
+      {count(modules.length, 'submodule')} could not be read, so the tree does not have {modules.length === 1 ? 'its' : 'their'} files:
+      <ul className="code-missing">{modules.map((m) => {
+        const name = m.address.replace(/^https:\/\//, '')
+        return (
+          <li key={m.path}><b>{m.path}</b> @ {m.commit.slice(0, 8)}{name && ` (${name})`}: {m.why}
+            {needs.find((o) => o.address === m.address) === m && <input type="password" autoComplete="off" maxLength={4000} aria-label={`Token for ${name}`} placeholder={`Token for ${name}`} value={entered[m.address] ?? ''} onChange={(e) => set(m.address, e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (ready && !reading) read() } }} />}
+          </li>
+        )
+      })}</ul>
+      {needs.length > 0 && <div className="code-again">
+        <button type="button" disabled={!ready || reading} onClick={read}>Read again</button>
+        {reading ? <Spinner label="Reading the submodules" /> : <span className="small">Enter a token that can read the repository. Meadas also tries it for the other submodules on the same server, and does not keep it.</span>}
+      </div>}
+      {error && <p role="alert">{error}</p>}
+    </Notice>
   )
 }
 

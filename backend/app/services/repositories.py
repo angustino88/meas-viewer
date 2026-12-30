@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from app.core.config import get_settings
 from app.services import source_code
 from app.services.errors import ServiceError
-from app.services.git import Git, GitError, Refs, Tree, explain
+from app.services.git import Git, GitError, NoAccess, Refs, Tree, explain
 from app.services.source_code import MOST_FILES, why_not
 
 AT_ONCE = 3  # repositories that one process of the API reads at the same time
@@ -79,6 +79,7 @@ class Module:
     commit: str
     source: Repository | None = None
     why: str = ""  # it cannot be read
+    needs_token: bool = False  # another token can perhaps read it
 
     @property
     def address(self) -> str:
@@ -236,13 +237,35 @@ def _open(source: Repository, token: str, tmp: Path) -> Iterator[Git]:
         _turns.release()
 
 
+def _all_tokens(
+    main: Repository, token: str, more: Iterable[tuple[str, str]]
+) -> list[tuple[Repository, str]]:
+    """`more`: for submodules that `token` cannot read, with the addresses of these"""
+    return [(main, token), *((find(address), other) for address, other in more)]
+
+
+def _tokens_for(source: Repository, tokens: list[tuple[Repository, str]]) -> list[str]:
+    """Which ones to try, the most likely one first. A token only goes to the server that it was
+    entered for. One can often read all repositories of an owner, or of the server."""
+
+    def distance(entered: Repository) -> int:
+        if entered.path.lower() == source.path.lower():
+            return 0
+        same = (entered.base, entered.owner.lower()) == (source.base, source.owner.lower())
+        return 1 if same else 2
+
+    there = [x for x in tokens if x[0].host == source.host and x[1]]
+    return list(dict.fromkeys(token for _, token in sorted(there, key=lambda x: distance(x[0]))))
+
+
 def _parent(path: str) -> str:
     return path.rpartition("/")[0]
 
 
 def _parts(
-    git: Git, source: Repository, commit: str, token: str, needed: Collection[str] | None = None
-) -> tuple[list[_Part], list[Module]]:
+    git: Git, source: Repository, commit: str, tokens: list[tuple[Repository, str]],
+    needed: Collection[str] | None = None,
+) -> tuple[list[_Part], list[Module]]:  # fmt: skip
     """The repository with its submodules, and with those inside of them. `needed`: only the
     submodules in these folders."""
     git.fetch(commit)
@@ -253,7 +276,7 @@ def _parts(
         for m in there[max(MOST_MODULES - len(modules), 0) :]:
             m.why = f"Only {MOST_MODULES} submodules can be read at once."
         with ThreadPoolExecutor(MODULES_AT_ONCE) as pool:
-            level = [x for x in pool.map(lambda m: _submodule(git, m, source, token), there) if x]
+            level = [x for x in pool.map(lambda m: _submodule(git, m, tokens), there) if x]
         parts, modules = [*parts, *level], [*modules, *there]
     return parts, modules
 
@@ -279,35 +302,41 @@ def _modules(part: _Part) -> list[Module]:
     return found
 
 
-def _submodule(git: Git, module: Module, main: Repository, token: str) -> _Part | None:
-    """The token is only for the server that it was entered for. When it cannot be used for this
-    repository, everybody can perhaps read it."""
+def _submodule(git: Git, module: Module, tokens: list[tuple[Repository, str]]) -> _Part | None:
+    """When no token can be used for this repository, everybody can perhaps read it."""
     source = module.source
     if module.why or not source:
         return None
-    given, why = token if source.host == main.host else "", ""
-    for own in dict.fromkeys((given, "")):
+    given = _tokens_for(source, tokens)
+    problems: list[ServiceError] = []
+    for own in (*given, ""):
         work = Path(tempfile.mkdtemp(dir=git.work))
         try:
             there = Git(f"{source.address}.git", source.user, own, work, git)
             there.fetch(module.commit)
             return _Part(module.path, source, there, there.tree(module.commit))
         except GitError as e:
-            why = explain(str(e), source.host, given).message
+            problems.append(explain(str(e), source.host, given[0] if given else ""))
         except ServiceError as e:
-            why = e.message
+            problems.append(e)
             break
-    module.why = why
+    # One that could open it says more than those that could not.
+    problem = next((x for x in problems if not isinstance(x, NoAccess)), problems[-1])
+    module.why, module.needs_token = problem.message, isinstance(problem, NoAccess)
     return None
 
 
-def folders(address: str, ref: str, token: str, tmp: Path) -> Listing:
-    """All folders with source files, and the names of these"""
+def folders(
+    address: str, ref: str, token: str, tmp: Path, more: Iterable[tuple[str, str]] = ()
+) -> Listing:
+    """All folders with source files, and the names of these. `more`: addresses of submodules, with
+    tokens for them"""
     source, ref = find(address), ref.strip()
+    tokens = _all_tokens(source, token, more)
     with _open(source, token, tmp) as git:
         refs = git.refs()
         name, commit, link = resolve(refs, source, ref)
-        parts, modules = _parts(git, source, commit, token)
+        parts, modules = _parts(git, source, commit, tokens)
         day = git.day(commit)
     there: dict[str, list[str]] = {}
     skipped = Counter[str]()
@@ -316,7 +345,7 @@ def folders(address: str, ref: str, token: str, tmp: Path) -> Listing:
             skipped[why] += 1
         else:
             there.setdefault(_parent(path), []).append(path.rpartition("/")[2])
-    if not there:
+    if not there and not any(m.needs_token for m in modules):
         raise ServiceError(400, "There are no source files in this repository.")
     if sum(map(len, there.values())) > MOST_LISTED:
         raise ServiceError(413, f"This repository has more than {MOST_LISTED:,} source files, "
@@ -361,11 +390,14 @@ def _megabytes(size: int) -> str:
 
 @contextmanager
 def files(
-    address: str, commit: str, chosen: Collection[str], top: str, token: str, tmp: Path
-) -> Iterator[Iterator[tuple[str, int, Iterable[bytes]]]]:
+    address: str, commit: str, chosen: Collection[str], top: str, token: str, tmp: Path,
+    more: Iterable[tuple[str, str]] = (),
+) -> Iterator[Iterator[tuple[str, int, Iterable[bytes]]]]:  # fmt: skip
     """The chosen files, for `source_code.add_files`. `top`: the folder that their paths begin at,
-    as when somebody chooses this folder on a computer. "" is the repository itself."""
+    as when somebody chooses this folder on a computer. "" is the repository itself. `more`: as in
+    `folders`"""
     source, wanted, top = find(address), set(chosen), top.strip("/")
+    tokens = _all_tokens(source, token, more)
     if not wanted:
         raise ServiceError(400, "Choose a file.")
     if top and not all(p.startswith(f"{top}/") for p in wanted):
@@ -374,7 +406,7 @@ def files(
         raise ServiceError(413, f"A version can have {MOST_FILES:,} files. Choose fewer.")
     name = top.rpartition("/")[2] or source.name  # `finish` takes it away again
     with _open(source, token, tmp) as git:
-        parts, modules = _parts(git, source, commit, token, set().union(*map(_around, wanted)))
+        parts, modules = _parts(git, source, commit, tokens, set().union(*map(_around, wanted)))
         if bad := next((m for m in modules if m.why), None):
             raise ServiceError(400, f"The submodule {bad.path} cannot be read. {bad.why}")
         use = [(x, [(p, n) for p, n in x.files if p in wanted and not why_not(p, 0)])

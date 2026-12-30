@@ -1191,7 +1191,7 @@ export const SCENES = {
     }
     await page.route('**/code/repository/folders*', (route) => route.fulfill({ json: {
       address: 'https://github.com/example/vehicle-software', ref: 'main', commit: '4be1c7d2'.repeat(5), project: 'vehicle-software', version: '2026-03-04 4be1c7d2',
-      folder: 'projects/driver-assistance', folders: Object.entries(folders).map(([path, files]) => ({ path, files })), skipped: { 'no source files': 48 }, modules: [{ path: 'libs/com-stack', address: 'https://github.com/example/com-stack', why: '' }],
+      folder: 'projects/driver-assistance', folders: Object.entries(folders).map(([path, files]) => ({ path, files })), skipped: { 'no source files': 48 }, modules: [{ path: 'libs/com-stack', commit: '9d2f60ab'.repeat(5), address: 'https://github.com/example/com-stack', why: '', needs_token: false }],
     } }))
     await button('Source code').click()
     await button('Import from GitHub or Bitbucket').click()
@@ -1206,6 +1206,31 @@ export const SCENES = {
     await page.getByLabel('Exclude', { exact: true }).fill('*.xml,')
     await page.getByRole('textbox', { name: 'Project', exact: true }).fill('Driver assistance')
     await row('Aeb').hover()
+    return around('.code-dialog[open]', 0)
+  },
+  'code-submodules': async ({ files, page, around, button, size }) => {
+    await size(1240, 960)
+    await files('drives')
+    // The answer that the server gives after it has asked GitHub. The repositories are invented.
+    const some = (prefix, n, type = 'c') => Array.from({ length: n }, (_, i) => `${prefix}_${i + 1}.${type}`)
+    const folders = { '': ['CMakeLists.txt', 'README.md'], 'libs/com-stack': some('Com', 31), 'libs/common/inc': some('Std', 14, 'h'), 'projects/brake-control': some('Brake', 11), 'projects/driver-assistance': some('Assist', 17) }
+    const module = (path, commit, address, why = '') => ({ path, commit: commit.repeat(5), address: `https://github.com/${address}`, why, needs_token: !!why })
+    await page.route('**/code/repository/folders*', (route) => route.fulfill({ json: {
+      address: 'https://github.com/example/vehicle-software', ref: 'main', commit: '4be1c7d2'.repeat(5), project: 'vehicle-software', version: '2026-03-04 4be1c7d2', folder: '',
+      folders: Object.entries(folders).map(([path, files]) => ({ path, files })), skipped: {},
+      modules: [module('libs/com-stack', '9d2f60ab', 'example/com-stack'), module('libs/radar', '71c0e5d4', 'example-radar/radar-core', 'There is no such repository, or the token may not read it, or has expired.')],
+    } }))
+    await button('Source code').click()
+    await button('Import from GitHub or Bitbucket').click()
+    await page.getByRole('combobox', { name: 'Address of the repository' }).fill('https://github.com/example/vehicle-software')
+    await button('Show the folders').click()
+    const row = (name) => page.getByRole('treeitem', { name, exact: true })
+    await row('libs').click()
+    await row('projects').click()
+    await row('driver-assistance').getByRole('checkbox').click()
+    await row('com-stack').getByRole('checkbox').click()
+    await page.getByLabel('Token for github.com/example-radar/radar-core').scrollIntoViewIfNeeded()
+    await page.getByText('Include only').hover()
     return around('.code-dialog[open]', 0)
   },
   'known-problem': async (t) => {

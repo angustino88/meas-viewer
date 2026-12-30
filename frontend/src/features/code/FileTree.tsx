@@ -17,17 +17,17 @@ interface Props {
   tick: (to: Paths) => void
   rules: Rules
   exclude: (pattern: string, on: boolean) => void
-  modules: ReadonlyMap<string, string> // folders that are repositories of their own, with their addresses
 }
 
 /** The folders and files of a repository, to tick what is imported. What the rules leave out stays visible, with the reason. */
-export function FileTree({ root, name, start, ticked, tick, rules, exclude, modules }: Props) {
+export function FileTree({ root, name, start, ticked, tick, rules, exclude }: Props) {
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState<Paths>(() => new Set(['', start, ...above(start)]))
   const [text, setText] = useState('')
   const [only, setOnly] = useState(false)
   const [active, setActive] = useState(start)
+  const all = useMemo(() => countIn(root), [root])
   const can = useMemo(() => countIn(root, (f) => isImported(rules, f)), [root, rules])
   const now = useMemo(() => countIn(root, (f) => ticked.has(f) && isImported(rules, f)), [root, rules, ticked])
   const rows = useMemo(() => rowsOf(root, name, open, text, only ? (f) => ticked.has(f) && isImported(rules, f) : undefined), [root, name, open, text, only, ticked, rules])
@@ -74,7 +74,6 @@ export function FileTree({ root, name, start, ticked, tick, rules, exclude, modu
     else return
     e.preventDefault()
   }
-  const all = useMemo(() => { const found: string[] = []; const walk = (f: Folder) => { found.push(f.path); f.folders.forEach(walk) }; walk(root); return found }, [root])
 
   return (
     <div className="code-tree-side">
@@ -84,7 +83,7 @@ export function FileTree({ root, name, start, ticked, tick, rules, exclude, modu
           <button type="button" aria-pressed={!only} onClick={() => setOnly(false)}>All</button>
           <button type="button" aria-pressed={only} onClick={() => setOnly(true)}>To import</button>
         </div>
-        <IconButton icon="openAll" label="Open all folders" disabled={!!text} onClick={() => setOpen(new Set(all))} />
+        <IconButton icon="openAll" label="Open all folders" disabled={!!text} onClick={() => setOpen(new Set(all.keys()))} />
         <IconButton icon="closeAll" label="Close all folders" disabled={!!text} onClick={() => { setOpen(new Set([''])); setActive('') }} />
       </div>
       <div ref={box} className="code-tree" role="tree" aria-label="Files of the repository" aria-multiselectable tabIndex={0} aria-activedescendant={rows.length ? `${id}-${at}` : undefined} onKeyDown={press}>
@@ -94,22 +93,24 @@ export function FileTree({ root, name, start, ticked, tick, rules, exclude, modu
             const { total, some, checked, partly } = stateOf(row)
             const rule = path ? fitting(rules.exclude, path) : undefined, own = patternFor(path)
             const isOpen = !!folder && (open.has(path) || !!text)
-            const module = folder && [path, ...above(path)].slice(0, row.name.split('/').length).find((p) => modules.has(p)) // one line can have several folders
+            const module = folder?.module, empty = !!folder && !all.get(path) // only a submodule, and what is around it
+            const inside = !!folder && folder.folders.length + folder.files.length > 0
             return (
-              <div key={path} id={`${id}-${index}`} role="treeitem" aria-level={depth + 1} aria-expanded={folder ? isOpen : undefined} aria-checked={partly ? 'mixed' : checked} aria-label={row.name} aria-disabled={!total}
-                data-folder={!!folder || undefined} className={`code-row${total ? '' : ' left-out'}${index === at ? ' active' : ''}`} style={{ transform: `translateY(${y}px)` }} title={path || name} onClick={() => { setActive(path); if (folder) turn(row); else toggle(row) }}>
+              <div key={path} id={`${id}-${index}`} role="treeitem" aria-level={depth + 1} aria-expanded={inside ? isOpen : undefined} aria-checked={partly ? 'mixed' : checked} aria-label={row.name} aria-disabled={!total}
+                data-folder={!!folder || undefined} className={`code-row${total ? '' : empty ? ' empty' : ' left-out'}${index === at ? ' active' : ''}`} style={{ transform: `translateY(${y}px)` }} title={path || name} onClick={() => { setActive(path); if (folder) turn(row); else toggle(row) }}>
                 <span className="guides" style={{ width: depth * STEP }} />
-                <span className="turn">{folder && <Icon name={isOpen ? 'down' : 'right'} size={14} />}</span>
+                <span className="turn">{inside && <Icon name={isOpen ? 'down' : 'right'} size={14} />}</span>
                 <input type="checkbox" tabIndex={-1} aria-label={`Import ${row.name}`} disabled={!total} checked={checked} ref={(x) => { if (x) x.indeterminate = partly }} onClick={(e) => { e.stopPropagation(); setActive(path) }} onChange={() => toggle(row)} />
                 <TreeIcon name={row.name} folder={!!folder} open={isOpen} />
                 <span className="name"><Marked name={row.name} text={text} /></span>
-                {module && <span className="tag" title={`A repository of its own: ${modules.get(module)}`}>submodule</span>}
+                {module && <span className="tag" title={`A repository of its own${module.address && `: ${module.address}`}\nCommit ${module.commit}`}>submodule @ {module.commit.slice(0, 8)}</span>}
                 <span className="row-actions" onClick={(e) => e.stopPropagation()}>
                   {folder && path && total > 0 && <button type="button" tabIndex={-1} title="Tick this folder, and nothing else" onClick={() => tick(new Set(filesIn(folder)))}>Only this</button>}
-                  {path && (rules.exclude.includes(own) ? <button type="button" tabIndex={-1} title="Take it out of the list “Exclude”" onClick={() => exclude(own, false)}>Include</button>
+                  {path && !empty && (rules.exclude.includes(own) ? <button type="button" tabIndex={-1} title="Take it out of the list “Exclude”" onClick={() => exclude(own, false)}>Include</button>
                     : !rule && <button type="button" tabIndex={-1} title="Leave it out (Delete key)" onClick={() => exclude(own, true)}>Exclude</button>)}
                 </span>
-                {rule ? <span className="tag" title={`The rule ${rule} leaves it out`}>Excluded{rule !== own && <> by {rule}</>}</span>
+                {empty ? module && <span className={`tag${module.why ? ' unread' : ''}`} title={module.why || 'There is nothing in it that can be imported'}>{module.why ? 'Cannot be read' : 'No source files'}</span>
+                  : rule ? <span className="tag" title={`The rule ${rule} leaves it out`}>Excluded{rule !== own && <> by {rule}</>}</span>
                   : !total ? <span className="tag" title={folder ? 'The rules leave out all files in it' : 'It does not fit to “Include only”'}>{folder ? 'Nothing left' : 'Not included'}</span>
                     : folder && <span className={`amount${some ? ' some' : ''}`}>{partly ? `${formatCount(some)} of ${count(total, 'file')}` : count(total, 'file')}</span>}
               </div>

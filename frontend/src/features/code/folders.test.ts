@@ -28,6 +28,15 @@ it('shows what is open, with folders that have nothing else in one line', () => 
   expect(shown(['', 'projects', 'projects/brake'], '', (f) => f.includes('/src/'))).toEqual(['repo', ' projects', '  brake', '   src'])
 })
 
+it('has submodules at their place, also without files', () => {
+  const module = (path: string, why = '') => ({ path, commit: 'c'.repeat(40), address: `https://github.com/a/${path}`, why, needs_token: !!why })
+  const tree = treeOf([{ path: 'libs/com/src/deep', files: ['Com.c'] }, { path: 'main', files: ['Main.c'] }], [module('libs/com'), module('secret/ecu', 'It needs a token.')])
+  const names = (open: string[], wanted?: (f: string) => boolean) => rowsOf(tree, 'repo', new Set(open), '', wanted).map((r) => `${' '.repeat(r.depth)}${r.name}${r.folder?.module ? ' @' : ''}`)
+  expect(names(['', 'libs/com']), 'the line of a submodule ends with it').toEqual(['repo', ' libs/com @', '  src/deep', ' main', ' secret/ecu @'])
+  expect(names([''], () => true), 'nothing to import').toEqual(['repo', ' libs/com @', ' main'])
+  expect(countIn(tree).get('secret/ecu')).toBe(0)
+})
+
 it('finds files and folders', () => {
   expect(shown([], 'STEER')).toEqual(['repo', ' projects', '  steering', '   Steering.c'])
   expect(shown([], 'common')).toEqual(['repo', ' libs/common/inc'])

@@ -34,6 +34,10 @@ class GitError(Exception):
     """What git wrote before it gave up"""
 
 
+class NoAccess(ServiceError):
+    """There is no such repository, or it needs another token. Servers do not say which."""
+
+
 @dataclass
 class Refs:
     commits: dict[str, str] = field(default_factory=dict)  # of refs/heads/main, refs/tags/v1, HEAD
@@ -281,9 +285,9 @@ def explain(text: str, host: str, token: str) -> ServiceError:
         return problem("The repository does not have this commit any more.")
     if re.search(r"could not read Username|Authentication failed|not found|error: 40[134]", text):
         if token:
-            return problem("There is no such repository, or the token may not read it, or has "
-                           "expired.")  # fmt: skip
-        return problem("There is no such repository, or it is private and needs a token.")
+            return NoAccess(400, "There is no such repository, or the token may not read it, or "
+                                 "has expired.")  # fmt: skip
+        return NoAccess(400, "There is no such repository, or it is private and needs a token.")
     lines = [line for line in text.splitlines() if line.strip()]
     last = next((x for x in reversed(lines) if x.startswith("fatal:")), lines[-1] if lines else "")
     return problem(f"{host} cannot be read: {last.removeprefix('fatal:').strip()[:300]}")

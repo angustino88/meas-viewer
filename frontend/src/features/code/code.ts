@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
-import type { AiState, Analysis, CauseArea, CodeChange, CodeLink, CodeVersion, LogicCheck, Rule, SetterState, Setters } from '../../api/types'
+import type { AiState, Analysis, CauseArea, CodeChange, CodeLink, CodeToken, CodeVersion, LogicCheck, Rule, SetterState, Setters } from '../../api/types'
 import { formatCount, formatSeconds } from '../../shared/format'
 import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 import { persist } from '../files/transfer'
@@ -274,7 +274,7 @@ export const importCode = (space: string, files: File[], about: { project: strin
 })
 
 /** Some files of a repository. The server loads them, once: it can still be at it when the connection is lost. */
-export const importRepository = (space: string, from: { address: string; commit: string; files: string[]; top: string; token: string }, about: { project: string; version: string }) =>
+export const importRepository = (space: string, from: { address: string; commit: string; files: string[]; top: string; token: string; tokens: CodeToken[] }, about: { project: string; version: string }) =>
   importWith(space, about, { of: 0, from: serviceOf(from.address) }, (id, signal) => api.loadCode(id, from, signal))
 
 export const stopImport = () => control.abort()
