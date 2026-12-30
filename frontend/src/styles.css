@@ -1276,7 +1276,10 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .car-parts li button:not(.link):hover { background: var(--chrome); }
 .car-parts li button[aria-pressed='true'], .car-parts li button[aria-pressed='true']:hover { background: var(--on); color: var(--on-on); }
 .car-parts li button[aria-pressed='true'] small { color: inherit; }
-.car-parts li p { margin: 1px 6px 3px 14px; font-size: 13px; }
+.car-parts li button { scroll-margin-bottom: 40px; } /* not behind the line below */
+.car-chosen { position: sticky; bottom: -12px; display: flex; align-items: center; gap: 12px; height: 34px; margin: 8px -12px -12px; padding: 0 12px; background: var(--plot); border-top: 1px solid var(--line); white-space: nowrap; }
+.car-chosen b { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
+.car-chosen > :last-child:not(:first-child) { flex: none; margin-left: auto; }
 .vehicle-cameras { position: absolute; top: 8px; left: 10px; z-index: 1; cursor: default; }
 .vehicle-cameras button { height: 24px; padding: 0 9px; font-size: 14px; }
 .full-only { display: contents; } /* else the player of the graph is above */
