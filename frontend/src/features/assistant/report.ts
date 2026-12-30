@@ -6,7 +6,7 @@ import { escape as e } from './html'
 import { chip, likelihood, sourceCounts, stepChip, STYLE, tag } from './reportLook'
 import { allowed, inOrder, requirementSays, STATE_ICONS, STATES } from './requirements'
 import { partsOf } from './results'
-import { reliedOn } from './sources'
+import { reliedOn, sourceTitle } from './sources'
 
 /** The recording, for the head of the report. An archived answer still knows this much of it. */
 export interface About { id: string; filename: string; format: string; start_time_ns: string | null; duration_ns: number | null }
@@ -100,7 +100,7 @@ ${list('Fixes', advice('fix'))}
 ${list('Further tests', advice('test'))}
 ${list('What is still open', result.open.map((o) => `<li>${e(o)}</li>`))}
 ${list('To look at in Meadas', result.offers.map((o) => `<li><h3>${e(o.title)}</h3><p class="muted">${OFFERS[o.kind]}: ${e(offerText(o, groups))}</p></li>`))}` : ''}
-${part('What the assistant did', steps.length ? [sourceCounts(steps), ...steps.map((s) => `<section class="step" id="${e(s.id)}"><h3>${stepChip(s, used.has(s.id))} ${e(s.title)}${s.detail && ` <span>${e(s.detail)}</span>`}</h3>${s.why ? `<p class="muted small lines">${e(s.why)}</p>` : ''}${stepResult(s)}${s.sources.length ? `<p class="muted small">Sources: ${s.sources.map((k) => `${e(k.name)} ${e(k.title)}${k.page ? `, page ${k.page}` : ''}`).join('; ')}</p>` : ''}</section>`)] : [])}
+${part('What the assistant did', steps.length ? [sourceCounts(steps), ...steps.map((s) => `<section class="step" id="${e(s.id)}"><h3>${stepChip(s, used.has(s.id))} ${e(s.title)}${s.detail && ` <span>${e(s.detail)}</span>`}</h3>${s.why ? `<p class="muted small lines">${e(s.why)}</p>` : ''}${stepResult(s)}${s.sources.length ? `<p class="muted small">Sources: ${s.sources.map((k) => `${e(k.name)} ${e(sourceTitle(k))}${k.page ? `, page ${k.page}` : ''}`).join('; ')}</p>` : ''}</section>`)] : [])}
 </body></html>`
 }
 

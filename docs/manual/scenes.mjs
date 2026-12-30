@@ -1128,6 +1128,14 @@ export const SCENES = {
     await analyzed(t)
     await t.page.waitForSelector('.requirements li')
   },
+  'assistant-requirements-searched': async (t) => {
+    await t.size(1440, 1000)
+    await t.open('required', { lanes: [['WheelSpeedFL', 'WheelSpeedFR']], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 300)
+    await analyzed(t)
+    await t.page.locator('[data-step=E1] summary').click()
+    await t.page.locator('.answer-steps').evaluate((x) => x.scrollIntoView())
+  },
   'knowledge-requirements': async (t) => {
     await knowledge(t, 900, 'supplier')
     await t.page.locator('.knowledge-dialog .entry:not(:has(.outdated))', { hasText: 'Brake requirements' }).click()

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from test_admin import root  # noqa: F401
 from test_assistant import FINISH, action, ask, report, run, url
 from test_auth import entra, sign_in  # noqa: F401
+from test_knowledge import add
 from test_workspaces import person
 
 from app.core.config import Settings, get_settings
@@ -612,6 +613,27 @@ def test_with_a_skill(signed_in, blf, endpoint):
     a = run(signed_in, blf["id"], a)
     assert [x["title"] for x in a["steps"]] == ["Read the ticket", "Use a skill"]
     assert [x["id"] for x in a["steps"]] == ["E1", "E2"]
+
+
+def test_requirements_that_the_ticket_names(signed_in, blf, endpoint, jira):
+    rows = "ID,Text\nBRK-7,The horn shall sound.\nBRK-8,The front wheel shall never lock.\n"
+    x = add(signed_in, "Brake.csv", rows.encode())
+    try:
+        jira.issue["fields"]["description"] = "It is against BRK-7."
+        a = ask(signed_in, blf["id"], tickets=["BRAKE-147"])
+        endpoint.says(FINISH, report())
+        a = run(signed_in, blf["id"], a)
+        assert [(x["id"], x["detail"]) for x in a["steps"]] == [
+            ("E1", "BRAKE-147"),
+            ("E2", "BRK-7"),
+        ]
+        assert a["most_steps"] == 14
+        jira.issue["fields"]["description"] = "It locks."
+        a = ask(signed_in, blf["id"], tickets=["BRAKE-147"], question="Why?")
+        endpoint.says(FINISH, report())
+        assert run(signed_in, blf["id"], a)["steps"][1]["detail"] == "BRK-8", "by its title"
+    finally:
+        signed_in.delete(f"{API}/knowledge/{x['id']}")
 
 
 def test_no_question_without_the_ticket(signed_in, blf, jira):

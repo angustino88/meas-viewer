@@ -151,12 +151,14 @@ def ranked(
     found: Mapping[str, Sequence[tuple[int, bytes]]],
     weights: Sequence[float] | None = None,
     less: Mapping[tuple[int, int], float] | None = None,
+    near: float = 0,
 ) -> Iterator[tuple[int, int]]:
     """The passages that have a wanted word, the best one first (BM25): the entry and its passage.
 
     `lengths`: of all entries that are searched. `found`: for each wanted word the entries that have
     it, by their place in `lengths`. `weights`: how much each entry counts. `less`: how much single
-    passages count, and with 0 they are left out."""
+    passages count, and with 0 they are left out. `near`: only those that fit at least this part
+    as well as the best one, whatever `less` says."""
     each = [np.frombuffer(x, _SMALL) for x in lengths]
     starts = np.cumsum([0, *map(len, each)])
     if not starts[-1]:
@@ -174,6 +176,7 @@ def ranked(
         points[at] += rare * times * 2.2 / (times + long[at])
     if weights is not None:
         points *= np.repeat(np.array(weights, np.float32), [len(x) for x in each])
+    points[points < near * points.max()] = 0
     for (i, number), share in (less or {}).items():
         points[starts[i] + number] *= share
     there = np.flatnonzero(points)

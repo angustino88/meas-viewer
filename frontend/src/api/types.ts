@@ -733,7 +733,7 @@ export interface AnalysisStep {
   signals: string[]
   ranges: TimeRange[]
   search?: (EventSearch & { total: number }) | null // of a search for events, which can become the pattern of a case
-  sources: { name: string; id: string; kind: KnowledgeKind; title: string; page: number | null; part: number; builtin?: boolean }[] // builtin: a skill that comes with Meadas
+  sources: { name: string; id: string; kind: KnowledgeKind; title: string; page: number | null; part: number; builtin?: boolean; requirement?: string }[] // builtin: a skill that comes with Meadas. requirement: its ID
   recordings: { name: string; id: string; filename: string }[]
   places?: CodePlace[] // lines of the source code that it has found or read
   logic?: LogicCheck[]

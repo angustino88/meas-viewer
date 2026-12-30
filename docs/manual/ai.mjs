@@ -205,7 +205,6 @@ const TOGETHER = {
 /** A question about requirements. The results are really calculated. */
 const REQUIRED = {
   steps: [
-    () => ({ action: 'search_knowledge', text: 'BRK-12 BRK-14 BRK-17 BRK-21', why: 'What do these requirements say?' }),
     () => ({ action: 'find_signals', text: 'BrakePressed BrakeLight VehicleSpeed WheelSpeedFL WheelSpeedFR LongAccel HazardLights', why: 'The signals that the requirements are about.' }),
     (S) => ({ action: 'check_requirement', text: 'BRK-12', when: `${S('BrakePressed')} == 1`, must: `${S('BrakeLight')} == 1`, least_s: 0.3, why: 'Does the brake light come on in time, each time?' }),
     (S) => ({ action: 'check_requirement', text: 'BRK-14', when: `${S('VehicleSpeed')} > 15`, must: `${S('WheelSpeedFL')} > 10 and ${S('WheelSpeedFR')} > 10`, why: 'Does a front wheel lock while the car drives?' }),
@@ -248,25 +247,28 @@ const LESSONS = [
   { kind: 'term', title: 'WheelSpeedFL, FR, RL and RR', text: 'The speeds of the four wheels: front left, front right, rear left and rear right.', domain: BRAKES, evidence: ['E2'] },
 ]
 
+/** Those of the AI. The search in the requirements comes before them, and does not count */
+const STEP = /^E\d+: (?!find_requirements)/gm
+
 function assistant(question, reporting) {
   // After somebody has written a rule about it, the answer is another one.
   if (question.split('\n')[1].includes('vibrate') && question.includes('flat spot')) return reporting ? KNOWN : UNKNOWN.steps[1]
-  if (question.split('\n')[1].includes('vibrate')) return reporting ? UNKNOWN.report : UNKNOWN.steps[question.match(/^E\d+: /gm)?.length ?? 0]
+  if (question.split('\n')[1].includes('vibrate')) return reporting ? UNKNOWN.report : UNKNOWN.steps[question.match(STEP)?.length ?? 0]
   const known = question.match(/^Signals so far: (.*)$/m)?.[1] ?? ''
   const S = (name) => known.match(new RegExp(`(S\\d+) ${name}\\b`))?.[1] ?? name
   if (question.split('\n')[1].includes('hardest') || question.includes('The conversation so far:')) {
     const { report, steps } = question.includes('The conversation so far:') ? HOW_FAST : HARDEST
-    const own = question.split('That was before.').at(-1).match(/^E\d+: /gm)?.length ?? 0
+    const own = question.split('That was before.').at(-1).match(STEP)?.length ?? 0
     return reporting ? { ...report, offers: report.offers.map((x) => ({ ...x, signals: x.signals.map(S) })) } : steps[own](S)
   }
-  if (question.split('\n')[1].includes('whenever')) return reporting ? TOGETHER.report : TOGETHER.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
-  if (question.split('\n')[1].includes('BRK-')) return reporting ? REQUIRED.report : REQUIRED.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
-  if (question.split('\n')[1].includes('both files')) return reporting ? BOTH_FILES.report : BOTH_FILES.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
-  if (question.split('\n')[1].includes('Which place')) return reporting ? WHICH_PLACE.report : WHICH_PLACE.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
-  if (question.split('\n')[1].includes('ever report')) return reporting ? ALWAYS.report : ALWAYS.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
-  if (question.split('\n')[1].includes('FCW')) return reporting ? IN_CODE.report : IN_CODE.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
+  if (question.split('\n')[1].includes('whenever')) return reporting ? TOGETHER.report : TOGETHER.steps[question.match(STEP)?.length ?? 0](S)
+  if (question.split('\n')[1].includes('BRK-')) return reporting ? REQUIRED.report : REQUIRED.steps[question.match(STEP)?.length ?? 0](S)
+  if (question.split('\n')[1].includes('both files')) return reporting ? BOTH_FILES.report : BOTH_FILES.steps[question.match(STEP)?.length ?? 0](S)
+  if (question.split('\n')[1].includes('Which place')) return reporting ? WHICH_PLACE.report : WHICH_PLACE.steps[question.match(STEP)?.length ?? 0](S)
+  if (question.split('\n')[1].includes('ever report')) return reporting ? ALWAYS.report : ALWAYS.steps[question.match(STEP)?.length ?? 0](S)
+  if (question.split('\n')[1].includes('FCW')) return reporting ? IN_CODE.report : IN_CODE.steps[question.match(STEP)?.length ?? 0](S)
   if (reporting) return REPORT(S)
-  return STEPS[question.match(/^E\d+: /gm)?.length ?? 0](S)
+  return STEPS[question.match(STEP)?.length ?? 0](S)
 }
 
 /** Words in an entry of the knowledge → its domain. The first one that fits. The title counts more than the text */

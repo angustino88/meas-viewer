@@ -1302,20 +1302,9 @@ class Tools:
             self.s, self.workspace_id, text, MOST_PASSAGES, self.tags, True, self.without,
             domains.known(domain, self.domains),
         ):  # fmt: skip
-            x, p = hit.entry, hit.part
-            place = knowledge.made_for(x)
-            place += f", page {p.page}" if p.page else ""
-            chapter = "requirement" if x.details.get(knowledge.REQUIREMENTS) else "chapter"
-            place += f", {chapter} “{p.heading}”" if p.heading else ""
-            place += _standing(p.state, requirement_status.said_valid(x, p))
-            place += knowledge.trust(x)
-            lines.append(f"K{len(lines) + 1} {x.kind} “{x.title}”{place}:\n{p.text}")
-            sources.append(
-                {
-                    "name": f"K{len(lines)}", "id": x.id, "kind": x.kind, "title": x.title,
-                    "page": p.page, "part": p.number,
-                }
-            )  # fmt: skip
+            line, source = _passage(len(lines) + 1, hit)
+            lines.append(line)
+            sources.append(source)
         checks = _fitting_checks(
             auto_checks.searches(self.s, self.workspace_id), text, self.where, self.may_see
         )
@@ -1329,6 +1318,20 @@ class Tools:
             return Result("Nothing in the knowledge has these words. Try other ones, also in "
                           "the language in which the team writes.")  # fmt: skip
         return Result("\n\n".join(lines), sources=sources)
+
+    def requirements_for(
+        self, question: str, tickets: str, known: Collection[tuple[str, int]] = ()
+    ) -> tuple[Result, list[str]]:
+        """What the server looks for by itself, and the IDs of what it has found. `known`: the entry
+        and the passage of those that the conversation has already."""
+        hits = knowledge.fitting(self.s, self.workspace_id, question, tickets, self.tags)
+        hits = [x for x in hits if (x.entry.id, x.part.number) not in known]
+        if not hits:
+            return Result("No requirement has the words of the question. There can still be one "
+                          "for it with other words, or in another language."), []  # fmt: skip
+        told = [_passage(n, x) for n, x in enumerate(hits, 1)]
+        text = "\n\n".join(line for line, _ in told)
+        return Result(text, sources=[x for _, x in told]), [x.part.heading for x in hits]
 
     def read_case(self, title: str) -> Result:
         """All that a solved case says, with the steps and signals that have proved it. Of each
@@ -2074,6 +2077,23 @@ _STANDING = {
     "rejected": ", REJECTED: it does not count any more",
     "draft": ", only a draft that nobody has approved",
 }
+
+
+def _passage(number: int, hit: knowledge.Hit) -> tuple[str, dict]:
+    """For the AI, and as a source of the step"""
+    x, p = hit.entry, hit.part
+    place = knowledge.made_for(x)
+    place += f", page {p.page}" if p.page else ""
+    required = bool(x.details.get(knowledge.REQUIREMENTS)) and bool(p.heading)
+    chapter = "requirement" if required else "chapter"
+    place += f", {chapter} “{p.heading}”" if p.heading else ""
+    place += _standing(p.state, requirement_status.said_valid(x, p))
+    place += knowledge.trust(x)
+    source = {
+        "name": f"K{number}", "id": x.id, "kind": x.kind, "title": x.title,
+        "page": p.page, "part": p.number,
+    } | ({"requirement": p.heading} if required else {})  # fmt: skip
+    return f"K{number} {x.kind} “{x.title}”{place}:\n{p.text}", source
 
 
 def _standing(state: str | None, valid: bool) -> str:

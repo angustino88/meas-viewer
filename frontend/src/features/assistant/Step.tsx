@@ -9,7 +9,7 @@ import { draw, goTo, OUTCOMES, timeOf } from './assistant'
 import type { KnowledgeView } from './KnowledgeDialog'
 import { Requirements } from './Requirements'
 import { partsOf } from './results'
-import { SOURCES, sourceOf } from './sources'
+import { SOURCES, sourceOf, sourceTitle } from './sources'
 import { TicketBadge } from './TicketBadge'
 
 export type OpenKnowledge = ((view: KnowledgeView) => void) | null
@@ -38,7 +38,7 @@ export function Step({ step: s, used = false, open, toggle, groups, know, code =
           {s.ranges.map((r, i) => <button key={i} type="button" title={`Go to ${timeOf({ start: r.start_ns, end: r.end_ns })}`} onClick={() => goTo(r)}>{formatSeconds(r.start_ns, 3)} s</button>)}
         </div>
       )}
-      {!!s.sources.length && <ul>{s.sources.map((k) => <li key={k.name}><span className="muted">{k.name}</span> {know ? <button type="button" className="link" onClick={() => know(k.builtin ? { show: 'skill', id: k.id } : { show: 'entry', id: k.id, part: k.part, skill: k.kind === 'skill' })}>{k.title}{k.page && `, page ${k.page}`}</button> : k.title}</li>)}</ul>}
+      {!!s.sources.length && <ul>{s.sources.map((k) => <li key={k.name}><span className="muted">{k.name}</span> {know ? <button type="button" className="link" onClick={() => know(k.builtin ? { show: 'skill', id: k.id } : { show: 'entry', id: k.id, part: k.part, skill: k.kind === 'skill' })}>{sourceTitle(k)}{k.page && `, page ${k.page}`}</button> : sourceTitle(k)}</li>)}</ul>}
       {!!s.recordings.length && <ul>{s.recordings.map((r) => <li key={r.name}><span className="muted">{r.name}</span> {gone ? r.filename : <a href={`#/m/${r.id}`}>{r.filename}</a>}</li>)}</ul>}
     </details>
   )

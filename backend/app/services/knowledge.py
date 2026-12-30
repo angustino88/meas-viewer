@@ -20,6 +20,7 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
+from itertools import islice
 
 from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.orm import Session, joinedload
@@ -63,6 +64,10 @@ OF_ENTRY = 2  # passages of the same entry that a search finds
 OF_REQUIREMENTS = 5  # each one is something else
 REQUIREMENTS = "requirements"  # in the details of a document: how many it has
 MOST_IDS = 20  # of requirements, in one search
+MOST_FITTING, MOST_NAMED = 5, 10  # requirements that a question gets at once: by words, and by IDs
+# A word in more of the requirements than this part says nothing alone, such as "vehicle". Of only
+# a few requirements, all can be about the same.
+COMMON, FEW = 0.2, 50
 OF_DRAFT = 0.5  # how much one counts for the assistant that nobody has approved yet
 # What is typed in, by its kind, and how it is called in the text
 FIELDS = {
@@ -733,7 +738,7 @@ def _less(s: Session, of: Sequence[str], place: dict[str, int]) -> dict[tuple[in
     return {(place[i], n): 0 if state == REJECTED else OF_DRAFT for i, n, state in s.execute(rows)}
 
 
-def named_in(text: str) -> list[str]:
+def named_in(text: str, most: int = MOST_IDS) -> list[str]:
     """What can be the ID of a requirement, in small letters: a word with a number in it, such as
     AEB-REQ-12, also right beside Chinese or Japanese ones. A number alone only counts if there is
     nothing else."""
@@ -746,7 +751,7 @@ def named_in(text: str) -> list[str]:
     words = [x.strip("()[]{}<>\"'“”„‘’.,;:!?。、，；：（）「」") for x in parts]
     whole = " ".join(text.split()).casefold()
     ids = [x.casefold() for x in words if re.search(r"\d", x) and re.search(r"[^\W\d]", x)]
-    return list(dict.fromkeys([*([whole] if len(whole) <= 100 else []), *ids]))[:MOST_IDS]
+    return list(dict.fromkeys([*([whole] if len(whole) <= 100 else []), *ids]))[:most]
 
 
 def _with_ids(
@@ -782,6 +787,48 @@ def _tables(s: Session, workspace_id: str | None, tags: Collection[str]) -> list
 
 def has_requirements(s: Session, workspace_id: str | None, tags: Collection[str] = ()) -> bool:
     return bool(workspace_id and _tables(s, workspace_id, tags))
+
+
+def fitting(
+    s: Session, workspace_id: str | None, question: str, tickets: str = "",
+    tags: Collection[str] = (),
+) -> list[Hit]:  # fmt: skip
+    """The requirements for a question, before the AI has looked for anything: those whose IDs are
+    in it or in the text of its tickets, or else those with its words, the best ones first."""
+    tables = _tables(s, workspace_id, tags) if workspace_id else []
+    ids = list(dict.fromkeys([*named_in(question), *named_in(tickets, 10 * MOST_IDS)]))
+    if hits := _with_ids(s, tables, ids, 10 * MOST_NAMED, live=True):
+        return _each_once(hits)[:MOST_NAMED]
+    # A number is mostly a time in the recording.
+    words = [x for x in dict.fromkeys(passages.words_of(question)) if not x.isdigit()][:MOST_WORDS]
+    if not tables or not words:
+        return []
+    place = {x: i for i, x in enumerate(tables)}
+    rows = s.execute(select(Knowledge.id, Knowledge.lengths).where(Knowledge.id.in_(tables)))
+    lengths = {i: x or b"" for i, x in rows}
+    w = KnowledgeWord
+    found: dict[str, list[tuple[int, bytes]]] = {x: [] for x in words}
+    for word, entry_id, at in s.execute(
+        select(w.word, w.knowledge_id, w.found).where(w.word.in_(words), w.knowledge_id.in_(tables))
+    ):
+        found[word].append((place[entry_id], at))
+    every = sum(len(x) for x in lengths.values()) // 2  # two bytes for each passage
+    there = [sum(len(at) for _, at in x) // 4 for x in found.values() if x]  # four for each
+    if len(there) == 1 and every >= FEW and there[0] > every * COMMON:
+        return []
+    of = [lengths.get(x, b"") for x in tables]
+    best = passages.ranked(of, found, None, _less(s, tables, place), near=0.5)
+    parts = (s.get(KnowledgePart, (tables[i], n)) for i, n in islice(best, 4 * MOST_FITTING))
+    hits = _each_once(Hit(s.get_one(Knowledge, x.knowledge_id), x) for x in parts if x)
+    return hits[:MOST_FITTING]
+
+
+def _each_once(hits: Iterable[Hit]) -> list[Hit]:
+    """A long requirement has several passages."""
+    found: dict[tuple[str, str], Hit] = {}
+    for x in hits:
+        found.setdefault((x.entry.id, x.part.heading), x)
+    return list(found.values())
 
 
 @dataclass

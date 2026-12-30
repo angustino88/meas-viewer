@@ -124,8 +124,9 @@ _OF_FILES = ("compare_files",)  # only when several files are in the window
 _OF_SKILLS = ("use_skill",)  # only when there are some
 _OF_KNOWLEDGE = ("search_knowledge", "read_case")  # not again if there is nothing in it
 _OF_REQUIREMENTS = ("check_requirement",)  # only when the knowledge has some
-# Only the server does it, before the first step of the AI
-READ_TICKET = "read_ticket"
+# Only the server does these, before the first step of the AI
+READ_TICKET, FIND_REQUIREMENTS = "read_ticket", "find_requirements"
+_AT_FIRST = ("use_skill", READ_TICKET, FIND_REQUIREMENTS)
 # These show nothing about the recording. Older answers have a step that has checked the answer.
 _NO_PROOF = ("use_skill", "check_answer", READ_TICKET)
 _OF_A_TIME = ("statistics", "state_changes", "what_changed", "what_goes_with", "frequencies")
@@ -556,6 +557,10 @@ long `must` may be untrue at a time, such as 0.3 for "for 0.3 s at most", and 0 
 server compares both over the whole recording, or from `start_s` to `end_s`, and lists every time \
 when it was not met.
 How to work with requirements:
+- The step find_requirements has looked for the words and the IDs of the question already, before \
+your first action. What it has found, you have read: do not search for it again. It only compares \
+words, so leave out what is about something else. If the right one is missing, look for it with \
+search_knowledge and other words.
 - If the question, a ticket or a comment in the code names the ID of a requirement, read it first.
 - Whether something is a fault, or only how it is meant to be, is decided by a requirement. So \
 look for the one about the function in question, and check it, before you call something a fault.
@@ -1041,12 +1046,15 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
     asker = ai.asker(user, "assistant")
     if not steps or steps[-1]["state"] != "waiting":
         look = tools({})
+        # Only to choose the next step. For the report, nobody needs them.
+        required = knowledge.has_requirements(s, place, tags)
+        if required and (step := _requirements_step(a, steps, earlier, look)):
+            _save(s, analysis_id, steps=[*steps, step])
+            return False
         about = _about(s, m, a, look)
         # The first search stays: open_questions.py needs it to know what the knowledge lacks.
         searched = any(x["action"] == "search_knowledge" for x in steps)
         empty = searched and look.knows_nothing()
-        # Only to choose the next step. For the report, nobody needs them.
-        required = knowledge.has_requirements(s, place, tags)
         offer = "".join(f"\n{x}" for x in skills.told(offered, skills.used(steps)))
         room = get_settings().ai_list_chars
         tickets = _tickets_of(a, [*earlier, *steps])
@@ -1100,9 +1108,11 @@ def _to_choose(
 
 
 def most_steps(a: Analysis) -> int:
-    """To read how to work, or what the problem is, is no work, so it does not cost a step."""
+    """To read how to work, or what the problem is, is no work, so it does not cost a step. Neither
+    does what the server has looked for by itself."""
     most = MOST_STEPS + MORE_FOR_CODE * bool(a.context.get("code"))
-    return most + len(skills.used(a.steps)) + len(_tickets(a.steps))
+    looked = sum(x.get("action") == FIND_REQUIREMENTS for x in a.steps)
+    return most + len(skills.used(a.steps)) + len(_tickets(a.steps)) + looked
 
 
 def _tickets(steps: list[dict]) -> list[dict]:
@@ -1173,6 +1183,29 @@ def _ticket_step(x: jira.Ticket, number: int) -> dict:
         "why": "The question belongs to this ticket.", "title": "Read the ticket", "detail": x.key,
         "state": "done", "since": utcnow().isoformat(), **asdict(Result(x.text)),
         "ticket": x.about,
+    }  # fmt: skip
+
+
+def _requirements_step(
+    a: Analysis, steps: list[dict], earlier: list[dict], tools: Tools
+) -> dict | None:
+    """Always the first look, so that it does not depend on the AI whether it knows what the vehicle
+    has to do. A question that goes on with a conversation only gets what is new."""
+    if any(x["action"] not in _AT_FIRST or x["action"] == FIND_REQUIREMENTS for x in steps):
+        return None
+    tickets = _tickets(steps)
+    question = " ".join([a.question, *(x["ticket"]["title"] for x in tickets)])
+    known = {(y["id"], y.get("part")) for x in earlier for y in x.get("sources", ())}
+    found, ids = tools.requirements_for(question, "\n".join(x["text"] for x in tickets), known)
+    if not ids and earlier:
+        return None
+    found.text = _short(found.text)
+    asked = _Action(action=FIND_REQUIREMENTS, text=question).model_dump(exclude={"notes", "why"})
+    return {
+        "id": f"E{a.context.get('steps_before', 0) + len(steps) + 1}", "action": FIND_REQUIREMENTS,
+        "asked": asked, "notes": "", "memo": {}, "why": "What must the vehicle do here?",
+        "title": "Search the requirements", "detail": ", ".join(ids) or "none with these words",
+        "state": "done", "since": utcnow().isoformat(), **asdict(found),
     }  # fmt: skip
 
 
@@ -1349,7 +1382,7 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
     if at_first is None:
         at_first = [i for n, i in a.signals.items() if int(n[1:]) <= MOST_SHOWN]
     shown = _signals(s, tools.ids, at_first)
-    begun = any(x["action"] not in ("use_skill", READ_TICKET) for x in a.steps)
+    begun = any(x["action"] not in _AT_FIRST for x in a.steps)
     if shown and not begun:
         lines.append(f"Signals in the graph of the user: {', '.join(map(tools.named, shown))}")
     checked = s.get(CheckResult, m.id)

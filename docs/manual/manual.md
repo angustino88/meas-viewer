@@ -2044,9 +2044,18 @@ The AI has turned the text into these conditions, and it can misunderstand it. A
 :::
 
 - Click the ID to open the requirement in the **Knowledge**. **Draft** or **Rejected** next to it is its status in your file.
-- The assistant also uses requirements by itself: when your question, a [ticket](#assistant-ticket) or a comment in the [source code](#assistant-code) names an ID, it reads this requirement. So it can say whether something is a fault, or meant to be like this.
-- Each requirement is one of the 12 steps of a question. Ask about 5 at a time, then ask the next ones below the answer.
+- Each check of a requirement is one of the 12 steps of a question. Ask about 5 at a time, then ask the next ones below the answer.
 - This does not replace a test of your project. It shows quickly where to look.
+
+**You do not have to ask for requirements.** Meadas searches them at the beginning of every question, also of “Why does the front left wheel lock?”. So the assistant knows what the vehicle has to do, and can say whether something is a fault, or meant to be like this. You see it under **What the assistant did**, as the step **Search the requirements** with the IDs that were found:
+
+![Meadas has searched the requirements before the first step of the assistant](assistant-requirements-searched.png)
+
+- When your question or your [ticket](#assistant-ticket) has IDs, it finds these requirements, 10 at most.
+- Without an ID, it finds up to 5 with the words of your question and the title of your ticket. It compares only words. So write “brake light” and not only “it”, in the language of your requirements.
+- **none with these words** means that nothing fits. The assistant can still search with other words. When you ask on below an answer, the step is only there if it finds a new one.
+- It does not count as one of the 12 steps. It is only there when the workspace has requirements for the tags under **Knowledge for**.
+- The assistant decides which ones matter. One that was found is not checked yet: only those under **Requirements** in the answer are.
 
 ## Debug with the source code {#assistant-code}
 
@@ -2320,6 +2329,7 @@ The bin deletes a version. The answers stay, but without the code in them.
 It chooses from these steps, at most 12 for a question:
 
 - read your [Jira tickets](#assistant-ticket), if you have chosen some. These are always the first steps, and do not count as one of the 12
+- search the [requirements](#assistant-requirements) of the workspace, if it has some. Meadas does this by itself at the beginning of every question, and it does not count as one of the 12
 - use a [skill](#knowledge-skills): the method for this kind of problem. This does not count as one of the 12 steps, and a question can use up to 3 skills
 - search the knowledge of the workspace
 - check a [requirement](#assistant-requirements) of the knowledge on the whole recording
@@ -2632,7 +2642,7 @@ For [skills](#knowledge-skills), there is another template: click **Skills**, an
 
 ## Add requirements {#knowledge-requirements}
 
-Add the requirements of your project as a table. Then everybody finds each one by its ID, and the assistant can [check a recording](#assistant-requirements) with them.
+Add the requirements of your project as a table. Then everybody finds each one by its ID, Meadas searches them for every question to the assistant, and the assistant can [check a recording](#assistant-requirements) with them.
 
 1. In the tool where your requirements are, such as DOORS, Polarion, Codebeamer or Jira, export them as Excel (.xlsx) or CSV.
 2. Look into the file: the first row needs the names of the columns, see below.
@@ -2660,7 +2670,7 @@ Add the requirements of your project as a table. Then everybody finds each one b
 **When there is a new version,** export the file again with the same name, and add it with the same tags. Meadas marks the older one as **Outdated** by itself, so the assistant only uses the new one. The new entry says how many requirements are new, changed and removed. If the file has another name now, mark the older one yourself, see [Tags and old versions](#knowledge-tags).
 
 ::: note
-What the assistant reads for a question is sent to the AI of your server, also the texts of these requirements. Ask first if your customer allows this.
+For every question, the requirements that fit are sent to the AI of your server, with their texts. Ask first if your customer allows this.
 :::
 
 ## Status of requirements {#requirement-status}

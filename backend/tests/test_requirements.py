@@ -379,7 +379,7 @@ def many(client):
 
 
 def test_the_ai_hears_that_a_requirement_is_rejected(many, one_step):  # noqa: F811
-    said, checked = one_step(
+    *_, said, checked = one_step(
         "brems speed",
         action("search_knowledge", text="L-0 L-5"),
         action("check_requirement", text="L-0", must="S1 >= 0"),
@@ -395,7 +395,7 @@ def said(client):
 
 
 def test_the_ai_hears_that_a_requirement_is_valid(said, one_step):  # noqa: F811
-    found, checked = one_step(
+    *_, found, checked = one_step(
         "brems speed",
         action("search_knowledge", text="S-0"),
         action("check_requirement", text="S-0", must="S1 >= 0"),
@@ -487,7 +487,7 @@ def checked(brake_file, one_step):  # noqa: F811
     """The results of these checks, after the signals were found"""
 
     def do(*checks):
-        steps = one_step("brems speed", *checks)
+        steps = one_step("brems speed", *checks)[1:]
         return [x["requirement"] for x in steps], [x["text"] for x in steps]
 
     return do
@@ -544,15 +544,15 @@ def test_the_answer_has_the_last_check_of_each_one(client, blf, brake_file, endp
         check(must="S2 >= 0"),
         check("BRK-REQ-2", must="S2 <= 400"),
         FINISH,
-        report(causes=[{"title": "None", "likelihood": "high", "evidence": ["E4"]}]),
+        report(causes=[{"title": "None", "likelihood": "high", "evidence": ["E5"]}]),
     )
     a = run(client, blf["id"], ask(client, blf["id"]))
     result = a["result"]["requirements"]
     assert [(x["id"], x["state"], x["step"]) for x in result] == [
-        ("BRK-REQ-1", "met", "E4"), ("BRK-REQ-2", "met", "E5")]  # fmt: skip
-    assert a["result"]["causes"][0]["evidence"] == ["E4"]
-    assert "requirement “BRK-REQ-1”" in a["steps"][0]["text"]
-    assert a["steps"][3]["sources"][0]["title"] == "Brake"
+        ("BRK-REQ-1", "met", "E5"), ("BRK-REQ-2", "met", "E6")]  # fmt: skip
+    assert a["result"]["causes"][0]["evidence"] == ["E5"]
+    assert "requirement “BRK-REQ-1”" in a["steps"][1]["text"]
+    assert a["steps"][4]["sources"][0]["title"] == "Brake"
     rules = [x["messages"][0]["content"] for x in endpoint.asked]
     assert "check_requirement: `text`" in rules[0] and "with its ID whether" in rules[-1]
     assert "must" in str(endpoint.asked[0])
@@ -563,3 +563,74 @@ def test_without_requirements_the_ai_is_not_told_of_them(client, blf, endpoint):
     a = run(client, blf["id"], ask(client, blf["id"]))
     assert "check_requirement" not in str(endpoint.asked) and a["result"]["requirements"] == []
     assert "check_requirement" not in agent.possible(True, True, True)
+    assert a["steps"] == [] and "find_requirements" not in str(endpoint.asked)
+
+
+# ---------------------------------------------------------------- always looked for
+
+
+def fitting(entry, question, tickets=""):
+    with session_scope() as s:
+        place = s.get_one(Knowledge, entry["id"]).workspace_id
+        return [x.part.heading for x in knowledge.fitting(s, place, question, tickets)]
+
+
+def test_the_requirements_are_searched_before_the_first_step(client, blf, brake_file, endpoint):
+    asked = len(endpoint.asked)
+    endpoint.says(
+        FINISH, report(causes=[{"title": "Light", "likelihood": "high", "evidence": ["E1"]}])
+    )
+    a = ask(client, blf["id"], question="Why is the brake light off at 12 s?")
+    most = a["most_steps"]
+    a = run(client, blf["id"], a)
+    (x,) = a["steps"]
+    assert (x["id"], x["action"], x["title"]) == (
+        "E1", "find_requirements", "Search the requirements")  # fmt: skip
+    assert x["detail"] == "BRK-REQ-1" and x["sources"][0]["title"] == "Brake"
+    assert x["sources"][0]["requirement"] == "BRK-REQ-1"
+    assert a["most_steps"] == most + 1, "it does not cost a step"
+    told = endpoint.question(asked)
+    assert "E1: find_requirements (BRK-REQ-1)" in told
+    assert "requirement “BRK-REQ-1”" in told and "shall be on when braking" in told
+    assert "has looked for the words" in endpoint.asked[asked]["messages"][0]["content"]
+    assert a["result"]["causes"][0]["evidence"] == ["E1"]
+    assert len(endpoint.asked) == asked + 2, "no question to the AI for it"
+
+    # The next question of the conversation only gets what is new.
+    endpoint.says(FINISH, report())
+    b = ask(client, blf["id"], question="And the brake light later?", after=a["id"])
+    assert run(client, blf["id"], b)["steps"] == []
+    endpoint.says(FINISH, report())
+    b = ask(client, blf["id"], question="Is the light or the speed wrong?", after=a["id"])
+    assert [(x["id"], x["detail"]) for x in run(client, blf["id"], b)["steps"]] == [
+        ("E2", "BRK-REQ-2")]  # fmt: skip
+
+
+def test_when_no_requirement_has_the_words(client, blf, brake_file, endpoint):
+    endpoint.says(FINISH, report())
+    (x,) = run(client, blf["id"], ask(client, blf["id"], question="Is the battery empty?"))["steps"]
+    assert x["detail"] == "none with these words" and x["sources"] == []
+    assert "There can still be one" in x["text"]
+
+
+def test_which_requirements_fit_a_question(client):
+    lines = [f"C-{i},The vehicle shall send the message M{i}q.,Approved" for i in range(60)]
+    lines += [f"H-{i},The vehicle shall sound the horn {i}.,Approved" for i in range(8)]
+    lines += ["H-8,The horn shall never sound.,Rejected"]
+    lines += ["W-1,The wiper shall clean the window.,Draft"]
+    x = upload(client, content="\n".join(["ID,Text,Status", *lines]))
+    assert fitting(x, "What does the vehicle do at 3 s?") == [], "nearly all have this word"
+    horn = fitting(x, "Why is the horn of the vehicle silent?")
+    assert len(horn) == 5 and all(i.startswith("H-") for i in horn) and "H-8" not in horn
+    assert len(fitting(x, "Which message does the vehicle send?")) == 5, "together they say more"
+    assert fitting(x, "Why does the wiper stop?") == ["W-1"]
+    assert fitting(x, "Is C-7 or H-8 met when the wiper runs?") == ["C-7", "H-8"], "IDs first"
+    assert fitting(x, "Why does it fail?", "Against C-9.\nSee also C-11") == ["C-9", "C-11"]
+    assert fitting(x, "What is it?") == [] and fitting(x, "12") == []
+
+
+def test_only_requirements_with_most_of_the_words(client):
+    x = upload(client, content="ID,Text\nA-1,The brake light shall be red.\n"
+                               "A-2,The light of the glove box shall be white.\n"
+                               "A-3,The horn shall sound.\nA-4,The seat shall move.\n")  # fmt: skip
+    assert fitting(x, "Why is the red brake light off?") == ["A-1"]

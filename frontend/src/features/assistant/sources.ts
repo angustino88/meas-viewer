@@ -14,13 +14,13 @@ export const ALL_SOURCES = Object.keys(SOURCES) as Source[]
 type Of = Pick<AnalysisStep, 'action' | 'title'>
 /** Every other tool of the server looks into this recording */
 const TOOLS: Record<string, Source> = {
-  use_skill: 'team', search_knowledge: 'team', read_case: 'team', read_ticket: 'team',
+  use_skill: 'team', search_knowledge: 'team', read_case: 'team', read_ticket: 'team', find_requirements: 'team',
   other_recordings: 'others', usual_values: 'others',
   find_in_code: 'code', read_code: 'code', check_logic: 'code', where_set: 'code', who_set: 'code', check_rule: 'code', compare_code: 'code',
 }
 /** The archive has kept older answers without the tool, but with its title */
 const TITLES: Record<string, string> = {
-  'Use a skill': 'use_skill', 'Search the knowledge': 'search_knowledge', 'Read a solved case': 'read_case', 'Read the ticket': 'read_ticket',
+  'Use a skill': 'use_skill', 'Search the knowledge': 'search_knowledge', 'Read a solved case': 'read_case', 'Read the ticket': 'read_ticket', 'Search the requirements': 'find_requirements',
   'Search other recordings': 'other_recordings', 'Usual values': 'usual_values',
   'Search the code': 'find_in_code', 'Read the code': 'read_code', 'Check the logic': 'check_logic', 'Where it is set': 'where_set', 'Who has set it': 'who_set', 'Check a rule': 'check_rule', 'Compare the versions': 'compare_code',
 }
@@ -33,3 +33,6 @@ export function counted(steps: Of[]): { source: Source; count: number }[] {
 
 /** The steps that the answer relies on */
 export const reliedOn = (causes: Pick<Cause, 'evidence'>[], advice: { evidence: string[] }[] = []) => new Set([...causes, ...advice].flatMap((x) => x.evidence))
+
+/** Of the requirements in one file, each has its ID. */
+export const sourceTitle = (x: { title: string; requirement?: string }) => (x.requirement ? `${x.requirement}, ${x.title}` : x.title)

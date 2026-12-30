@@ -2137,6 +2137,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 | Step | What it does |
 |---|---|
 | **Read the ticket** | Only for a question about a [Jira ticket](#jira-tickets): its text. Each ticket is a step at the beginning, and does not count as one of the 12 |
+| **Search the requirements** | Only when the knowledge has [requirements](#requirements) with the tags under **Knowledge for**: those that fit the question. The server does it by itself before the first step of the AI, and it does not count as one of the 12 |
 | **Use a skill** | The whole text of one [skill](#skills), which says how to work on this kind of question. It does not count as one of the steps. Up to 3 for a question, or only the one that a person has chosen |
 | **Search the knowledge** | The 6 best passages of the documents, cases and rules with the tags under **Knowledge for**, those of the [domain](#knowledge) of the problem first, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
 | **Read a solved case** | One case of the knowledge with all its texts, the steps that have proved it, and which of its signals this recording has too, so that the same can be checked here |
@@ -2461,7 +2462,9 @@ An Excel (`.xlsx`) or CSV file with requirements is one entry of the [knowledge]
   it counts half in the ranking of the assistant. Approved, agreed, or empty: it counts. People find all of them, with a mark.
 - **Other columns and words**, such as `Supplier Status` with `Not agreed` or `30`: nothing is guessed. The requirement counts, and the file is marked as **Status not clear** (when a value is not known, or a column looks like a status by its name or by half of its values) until a person who can edit the workspace has chosen the column and what each value means (table `status_rules`). This counts for all files of the workspace with the same names of columns, in any order. Without such a rule, the newest one
   whose column is in the file is used, so one more column in the next version changes nothing. A column can be the status when it has up to 50 different values of up to 100 letters. Up to 30 such columns are kept with each requirement, so nobody has to add the file again.
-- **Many requirements:** the assistant never gets the whole file, only up to 6 passages for a search. Measured with 20,000 generated requirements in one file on SQLite: 4 s to read it, and about 0.1 s for a search of the assistant.
+- **For every question:** the server looks for fitting requirements before the first step of the AI, without a request to the AI (`knowledge.fitting`). IDs come first: those in the question and in the text of its tickets, up to 10 requirements. Without one, the words of the question and of the titles of its tickets, up to 5 requirements that fit at least half as well as the
+  best one. Numbers are no words here, because they are mostly times. One single word that more than 20% of at least 50 requirements have, such as "vehicle", finds nothing. Rejected ones are left out, except by their ID. A question that goes on with a conversation only gets what is new. These texts are sent with every step of the question.
+- **Many requirements:** the assistant never gets the whole file, only up to 6 passages for a search. Measured with 20,000 generated requirements in one file on SQLite: 4 s to read it, about 0.1 s for a search of the assistant, and 0.03 s for the one before each question.
 - **New version:** a file with the same name and the same tags, and at least half of the IDs of the smaller one, marks the older one as outdated. The new entry keeps how many are new, changed and removed. Deleting the new one does not bring the older one back: click **Not outdated**.
 - **Check a requirement** is a step of the assistant, only when the knowledge has requirements with the chosen tags. The AI gives the ID, a formula for the situation, a formula for what must be true then, and the time that is allowed. The server takes the text of the requirement from the knowledge, never from the AI, calculates both
   on the original samples, and shows them together, so that a person can see whether they say the same.
@@ -2475,7 +2478,7 @@ An Excel (`.xlsx`) or CSV file with requirements is one entry of the [knowledge]
 
 - **Time:** it counts from the beginning of the situation, and is at least 0.1 s or 2 cycles of the slowest signal, because signals come one after the other. For the same reason, a difference of this length at the end of the situation is no violation. Without a situation, nothing is added: the time is how long it may be untrue at a time, 0 s if the
   requirement does not say more. Where a signal is missing for more than 1 s or 10 cycles, nothing is known.
-- **In the answer:** the last check of each requirement, those that are not met first, also in **Save report** and in the archive. It takes one of the 12 steps for each.
+- **In the answer:** the last check of each requirement, those that are not met first, also in **Save report** and in the archive. Each check takes one of the 12 steps.
 - **Limits:** the AI can misunderstand a text. **Met** is only about this recording. Requirements about pictures, sounds or anything else that is not a signal cannot be checked. The texts that the assistant reads are sent to the [AI endpoint](#ai-suggestions).
 
 ### Skills
