@@ -17,7 +17,7 @@ The signal that shows the action, such as a status, a request or a lamp. What th
 6. Compare each important input with a second one that must fit to it, for example the distance of an object with its relative speed.
 7. If it happens several times, use **What goes with it**. An input that is different in all events counts more than one of a single event.
 8. If it is there the whole time, nothing changes at its start, so do not look for a change. Look with **Statistics** for a value that is unusual the whole time. A function that limits something protects a part. So look at everything that this part does not like: too hot and too cold, a high or low voltage, a nearly empty or full battery, a fault.
-9. **Changes of states** for every signal that could be the cause, and compare its times with those of the action: is it there each time, also at the beginning?
+9. **Test a cause** for every signal that could be the cause: was it there each time when the action began, and until it ended?
 10. **Search other recordings** with the same conditions, to see whether it is new or always there.
 
 ## How to decide

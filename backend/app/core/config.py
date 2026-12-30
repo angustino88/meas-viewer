@@ -113,6 +113,13 @@ class Settings(BaseSettings):
     # That one person can use in a day with the key of the server. 0: no limit
     ai_day_tokens: int = Field(default=0, ge=0)
 
+    # Whether the server looks at the moment of the question, the trouble codes and the bus health
+    # before the first step of the AI
+    ai_first_look: bool = True
+    # How often the AI may correct an answer in which the server has found something wrong. It can
+    # also do up to 3 more steps the first time. 0: never
+    ai_corrections: int = Field(default=2, ge=0, le=5)
+
     # Questions to the assistant that each process of the API works on at once, also when nobody has
     # the recording open. 0: only while the browser of the person who asked has it open
     ai_background: int = Field(default=4, ge=0, le=8)

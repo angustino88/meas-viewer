@@ -1947,6 +1947,8 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `AI_TIMEOUT` | Seconds that one answer may take, 90 if not set, 10 to 270. More for a slow model. The report of the assistant is much longer than all other answers, so it always has 270 |
 | `AI_DAY_TOKENS` | Tokens that each member can use in a day with `AI_API_KEY`, questions and answers together. 0, if not set: no limit |
 | `AI_BACKGROUND` | Questions to [the assistant](#the-assistant) that each of the `API_PROCESSES` works on at once, also when the browser is closed: 4 if not set, 8 at most. 0: only while the person who asked has the recording open, so a closed browser costs no tokens |
+| `AI_FIRST_LOOK` | Whether the server looks at the time of the question, the trouble codes and the bus health before [the assistant](#the-assistant) begins: `true` if not set |
+| `AI_CORRECTIONS` | How often the assistant may correct an answer in which the server has found something wrong: 2 if not set, 0 to 5. 0: the first answer counts. More is better and costs more |
 | `JIRA_URL` | The names of the Jira servers, such as `["example.atlassian.net", "jira.example.com"]`, if people can ask the assistant [about a ticket](#jira-tickets). Its text goes to `AI_BASE_URL`. Empty, if not set: no tickets |
 | `AI_SOURCE_CODE` | Whether [the assistant may read source code](#source-code) and send parts of it to `AI_BASE_URL`: `off` (if not set), `server` only with `AI_API_KEY`, or `all` also with the own token of a member |
 | `BACKEND_NO_PROXY` | Host of the endpoint, if it is reached without the [proxy](#company-proxy) but `BACKEND_HTTPS_PROXY` is set |
@@ -2005,18 +2007,22 @@ docker compose exec backend python -m app.benchmark_ai
 
 It prints **RIGHT**, **WRONG** or **FAILED** for each question, with its seconds, steps and tokens, then how many are right. For a wrong answer it also shows what was wanted, the answer, the causes and the steps.
 
-There are three kinds of questions, and each has its own result at the end:
+There are four kinds of questions, and each has its own result at the end:
 
 | Kind | Example | Right when |
 |---|---|---|
 | `find` (12) | When does the ACC status change from standby to active? | The answer has the right numbers and names |
 | `why` (13) | At 66.5 s, the speed of the front left wheel falls for a moment. Is its sensor broken, or is there another cause? | The **first** cause of the report is the right one |
+| `made` (`--made N`) | At 56.8 s, the ACC and the FCW report a fault. What is the cause? | The first cause is the part whose fault was made |
 | `code` (6) | From 60 to 66 s, FCW_Status is Fault, but the camera works. Is the software right? | The first cause is the right one, and names a line of the right file |
 
 The questions of the kind `why` only tell what somebody has noticed. The AI has to find the cause in other signals. Often there is a wrong one that looks
 right, such as another fault some seconds before, or there is no fault at all. For one question the recording does not show the cause:
 there the answer is wrong when the AI gives one a high likelihood. Two questions belong together: in one the wheel really locks, and in the other its sensor is broken.
 An AI that always gives the same answer has only one of them right.
+
+The questions of the kind `made` are about sample recordings that the script gives a fault, with a cause that is known for sure. The fault happens 3 times, and next to the one of the question, another part has a problem too, a moment before. So an AI that only looks
+at this moment names the wrong one. For these questions, the script also counts in how many a step with the signal of the cause is named, because a right cause can be a guess.
 
 The questions of the kind `code` are about the invented software in `docs/example/software`, which the AI gets whatever `AI_SOURCE_CODE` says. One is about a fault in it, and in another one it works as it was meant. In
 two of them, three scenarios set the same state, and only the line of the right one counts.
@@ -2026,14 +2032,27 @@ two of them, three scenarios set the same state, and only the line of the right 
 | `--model NAME` | Another model at the same address, to compare it with `AI_MODEL` |
 | `--repeat 3` | Asks everything 3 times. The answers differ a little each time, so one or two right answers more or less say nothing |
 | `--only acc-active hood` | Only these questions. `--list` shows all of them, and asks nothing |
-| `--kind why` | Only the questions of this kind: `find`, `why` or `code` |
+| `--kind why` | Only the questions of this kind: `find`, `why`, `code` or `made` |
+| `--made 30` | Also 30 questions about recordings with a made fault, at most 60. They are the same each time |
+| `--save before.json` | Keeps the results in a file |
+| `--compare before.json` | Compares each question with the same one of another run, and says whether the difference can be luck |
+| `--without-first-look` | The server does not look at the obvious places before the AI |
+| `--without-corrections` | The first answer of the AI counts |
 | `--without-code` | Does not give the source code to the AI. This shows how much it helps |
 | `--without-skills` | Does not give the [skills](#skills) that come with Meadas to the AI. This shows how much they help |
 | `--at-once 1` | One question after the other, for an endpoint that is slow or refuses many requests. Usually 4, at most 8 |
 
 - The script looks for words and numbers, and no other AI judges the answers. A cause in unusual words can count as wrong, and whether the reasons for a right one are good is not checked. So read some of the answers too.
 - Meadas was improved with some of these questions, so good results here do not mean that it is as good with your recordings. **Standard questions** in the [knowledge](#knowledge) show that.
-- Each question is up to 16 requests to the AI, or 20 with source code, which cost tokens. They are not in the **AI usage** of the [administration](#administration).
+- To compare two models or settings, run it twice with `--made 60 --save` and `--compare`. For example, does the correcting of answers help with your model? Inside the container, `/tmp` is a place for the file:
+
+  ```bash
+  docker compose exec backend python -m app.benchmark_ai --made 60 --without-corrections --save /tmp/before.json
+  docker compose exec backend python -m app.benchmark_ai --made 60 --compare /tmp/before.json
+  ```
+
+- Below **Right**, the script says between which shares the real one is with 95%. With 31 questions, this is a wide range: 25 right ones mean between 64% and 91%.
+- Each question is up to 20 requests to the AI, or 24 with source code, which cost tokens. They are not in the **AI usage** of the [administration](#administration).
 - Only invented recordings are sent. The script has a database and files of its own, deletes them at the end, and does not touch the data of the server.
 - For your own recordings and knowledge, use **Standard questions** in the [knowledge](#knowledge).
 
@@ -2137,6 +2156,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 
 | Step | What it does |
 |---|---|
+| **What changed**, **Trouble codes**, **Bus health** | At the beginning of a conversation, the server does these by itself: what has changed at the time that the question names, or in a part of up to 30 s that the person looks at, and the other two if the recording has frames. They do not count as one of the 12. One that finds nothing to look at, or takes more than a minute, is left out. `AI_FIRST_LOOK=false` switches this off |
 | **Read the ticket** | Only for a question about a [Jira ticket](#jira-tickets): its text. Each ticket is a step at the beginning, and does not count as one of the 12 |
 | **Search the requirements** | Only when the knowledge has [requirements](#requirements) with the tags under **Knowledge for**: those that fit the question. The server does it by itself before the first step of the AI, and it does not count as one of the 12 |
 | **Use a skill** | The whole text of one [skill](#skills), which says how to work on this kind of question. It does not count as one of the steps. Up to 3 for a question, or only the one that a person has chosen |
@@ -2148,6 +2168,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 | **Changes of states** | When each state began, up to 30 for each of up to 10 signals. Only of signals with states |
 | **What changed** | A moment compared with the same length of time before it, at least 1 s: up to 15 new states, 15 values that have moved in an unusual way, with how they go if they rise and fall, and 6 numbered signals, such as objects of a radar |
 | **What goes with it** | While up to 5 conditions are true, or in a part of the time: the up to 15 signals that are most different from the rest of the recording, with the values, and whether each begins before or after it |
+| **Test a cause** | A formula for a cause, such as `Radar_Fail == 1`, and up to 5 conditions for its effect: at how many of the effects the cause was there when they began, during which part of their time, which of both began first, and how often it was there without the effect. The first 5 effects without it are listed |
 | **Search events** | Up to 5 conditions. The times of the first 20 events, with the values of other signals during the first 10, and how they go around the first 4 |
 | **Search other recordings** | The same conditions in up to 10 other recordings of the workspace that have these signals, [those like this one](#the-assistant) first |
 | **Usual values** | The range or the states of up to 10 signals, compared with up to 10 other recordings of the workspace that have them in the same unit, also those like this one first |
@@ -2171,6 +2192,8 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 - **What goes with it** compares the same signals as **What changed**. For each signal it looks for the state, or the range of values with one or two limits, that is true most of the time during the events and rarely else. Both shares have to differ by at least 50 percentage points.
   A signal that drifts can differ by chance, so the same events are also put at up to 40 other places of the recording: a signal that is as different at more than 10% of them is left out. Events that are less than 0.2 s apart count as one. What is true for more than 90% of the recording has no rest to compare with.
   It took 0.3 to 1.4 s for 300 signals with 60,000 samples each in a test, and found all 4 signals that were made to fit. 2 to 3 of the 300 others were left by chance, so the result says that it is no proof.
+- **Test a cause** says **Fits** when the cause was there at the beginning of each effect, and for at least 90% of its time. A cause can begin up to 0.3 s after its effect, because the bus sends both one after the other, and can end up to 1 s before it, because what comes later also ends later.
+  It **Fits only partly** when it was missing at some of the effects. This can also mean that the conditions for the effect find two different problems, so the test can be limited to a part of the time. It **Does not fit** when it was there at less than 20% of the effects. What is there for more than 90% of the recording **Says little**. Two effects of the same cause also fit to each other, so it is no proof.
 - **Other recordings like this one:** what is normal for one vehicle can be a fault of another one. So recordings of the same folder come first, then those of folders that have all of its tags, then those that share the most tags, and of each the newest.
   When at least 3 recordings of the same folder, or with all of its tags, have a signal, **Usual values** compares only with these. The result says which others can be of other vehicles. A recording outside of all folders is compared with the newest ones.
 - **Trouble codes** say their status in words: whether the fault is there now, or was only stored earlier. The time when a tester has read a code is not the time of the fault, and the AI is told so.
@@ -2180,7 +2203,11 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 - **This was not it** below a cause, with a reason, rules it out. The AI gets the 20 newest of these causes with the next questions about the same recording, but not
   about others, where the same cause can be right. After a question with **Look only in**, only what was ruled out under the same limit is told. Who can edit the workspace can rule out.
 - **An answer that takes too long**, or cannot be read, is asked for a second time, and the AI is told which field was wrong. Only when this fails too, the question ends with a message, and **Continue** goes on with it. The log of the server has a line for each of them, such as `The answer of the AI cannot be read (conditions.0: Input should be …; finish_reason: 'stop')`. It says where the mistake is, and never what the AI wrote. A few of these lines are normal for a small model, above all when the endpoint does not enforce the schema (`response_format`). They cost one more question each.
-- **What the server checks:** only steps, signals, formulas and times that exist are taken from the answer. It cannot check whether a conclusion is right, and small models are wrong more often.
+- **What the server checks:** only steps, signals, formulas and times that exist are taken from the answer. A cause whose test does not fit is at most **Less likely**, and one that fits only partly at most **Possible**.
+  Numbers and names with an underscore have to be in one of the steps. They may be rounded, in another common unit, or the difference of two numbers of the same line. Whole numbers up to 12 are not checked, because they mostly count something. With made-up numbers next to real steps,
+  the check found 98% of times such as 47.31 s, 87% of those such as 47.3 s, and 59% of whole numbers, and reported none of the real ones. It cannot check whether a conclusion is right, and small models are wrong more often.
+- **Correcting an answer:** when the first cause does not fit, was not tested or names no step, or a number is in no step, the AI gets its answer back with what is wrong. It can take up to 3 more steps then, once, and writes the answer again.
+  This happens up to `AI_CORRECTIONS` times, 2 if not set, and ends earlier when an answer is not better than the one before. The best answer counts, not the last one. If the AI cannot be reached then, the answer that is already there counts. Numbers that are still in no step are named below the answer.
 - **Nothing is changed by itself.** A bookmark, signal or case is only made when somebody clicks.
 - **It has no internet.** It only knows the recording, the workspace, and what the model has learned in its training.
 - **Report** opens the answer as one page, to read, **Print** or save with **Save report**: what people have confirmed, the causes, curves, fixes and all steps. The file is HTML with its pictures inside,
@@ -2207,7 +2234,7 @@ a comment in the DBC file can have names in it. **Look only in** also holds for 
 The AI is told how many signals are hidden, but not the text of the field, so that it does not take them for missing. A question is refused when no message and no channel of the recording fits.
 The answer and its report show the text of the field.
 
-**What it costs:** usually 5 to 13 questions to the AI, and one more for each skill that it chooses itself, each with up to `AI_LIST_CHARS` characters of results. Old results are shortened when all together are longer. The
+**What it costs:** usually 5 to 13 questions to the AI, up to 5 more when it corrects its answer, and one more for each skill that it chooses itself, each with up to `AI_LIST_CHARS` characters of results. Old results are shortened when all together are longer. The
 [administration](#administration) lists it as **AI Assistant**. The model needs to follow a JSON schema and should be a larger one: small ones choose poor steps.
 
 ### Jira tickets

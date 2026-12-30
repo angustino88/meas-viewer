@@ -17,7 +17,8 @@ The status of the function, if possible with a reason why it is off. The conditi
 6. Look whether other functions change at the same moment. When several of them go at once, look for what they share: a sensor, a message, a control unit or the supply voltage.
 7. Look whether the result is there anyway, because something else does the work. Then the first one is held back on purpose. An example is an electric car that slows down with its motor: the power of the motor is below 0, the car gets slower as the driver wants, and the brakes get pressure only when this is not enough.
 8. **Bus health** and **Trouble codes** for missing messages and stored faults of the sensors that it needs.
-9. Look when it is available again, and what was back right before.
+9. **Test a cause** for the best reason, with the state of the function as the effect. If it was also not available without this reason, there is a second one.
+10. Look when it is available again, and what was back right before.
 
 ## How to decide
 - One condition is not true: that is the cause, if the function is off exactly as long as it is not true. Check it at every change, not only at one.

@@ -1678,7 +1678,7 @@ Ask a question about a recording, such as “Why does the front left wheel lock?
 
 At the top, **It can look into** shows where the assistant can search for the answer. **Source code** is only there when you have chosen some. The questions below the field are examples: click one to write it into the field.
 
-You see each step as it happens, and how many there can be at most. This can take some minutes, and you can go on working. You can also close the recording or the browser: the assistant goes on, and the answer is there when you open the recording again. **Stop** ends the work, and **Continue** goes on.
+You see each step as it happens, and how many there can be at most. When Meadas finds something wrong in the first answer, the assistant looks again and corrects it, see [Tested causes](#assistant-tested). This can take some minutes, and you can go on working. You can also close the recording or the browser: the assistant goes on, and the answer is there when you open the recording again. **Stop** ends the work, and **Continue** goes on.
 
 ::: note
 With [your own token](#ai-token), leave the recording open. Only your browser can open this token, so the assistant waits when you close the recording. It goes on when you open it again.
@@ -1917,6 +1917,31 @@ The assistant can be wrong and still sound sure. Check the steps before you chan
 :::
 
 Everybody who can open the workspace can read the questions and answers of a recording. Every member can go on with a conversation. Only the person who asked can stop or continue a question.
+
+## Tested causes {#assistant-tested}
+
+A cause can sound right and still be wrong. So the assistant tests its causes with the recording, and Meadas counts: was the cause there each time when the problem began, and how often was it there without the problem? The label next to a cause says what came out. Click it to open the test.
+
+![The first cause fits, and the second one does not](assistant-test.png)
+
+| Label | What it means |
+|---|---|
+| **Fits** | The cause was there each time when the problem began, and as long as the problem |
+| **Can have started it** | It was there each time when the problem began, but the problem went on without it |
+| **Fits only partly** | The problem was also there without it. So it is not the cause, or not the only one, or the test has also found another problem. Click the label to see the times without it |
+| **Says little** | It was there nearly the whole time, also without the problem. It can still be the cause, but this test cannot show it |
+| **Does not fit** | It was missing nearly every time. The answer can only call it **Less likely** |
+| **Not tested** | The problem was not in the part of the recording that was tested |
+
+No label means that nobody has tested the cause, for example because the recording has no signal for it.
+
+In this picture, the ACC reports a fault. The radar has failed at the same time, and an engine warning lamp is on later in the drive. The test shows that the lamp has nothing to do with it.
+
+::: note
+**Fits** is no proof. Two problems with the same cause also go together. Ask yourself whether the cause can really do this.
+:::
+
+Meadas also checks the numbers and names in the answer. When the assistant writes one that no step has, it has to correct it. If this does not help, the answer says **No step of the assistant has “1.7 bar”. Please check it yourself.**
 
 ## Make a report {#assistant-report}
 
@@ -2326,7 +2351,9 @@ The bin deletes a version. The answers stay, but without the code in them.
 
 ## What the assistant can do {#assistant-steps}
 
-It chooses from these steps, at most 12 for a question:
+First, Meadas looks at the places where everybody looks first: what has changed at the time that your question names, the trouble codes, and the health of the bus. These steps say **Meadas always looks here first**, and do not count. So name the time in your question if you know it, such as “at 60 s” or “from 70 to 80 s”. Without one, a part of up to 30 s that you see in the graph counts.
+
+Then the assistant chooses from these steps, at most 12 for a question. If its answer needs a correction, it can take up to 3 more:
 
 - read your [Jira tickets](#assistant-ticket), if you have chosen some. These are always the first steps, and do not count as one of the 12
 - search the [requirements](#assistant-requirements) of the workspace, if it has some. Meadas does this by itself at the beginning of every question, and it does not count as one of the 12
@@ -2341,6 +2368,7 @@ It chooses from these steps, at most 12 for a question:
 - compare a moment with the time right before it, for all signals of the recording. So it also finds a cause that nobody has asked for, such as a blind radar. In a recording with more than 2,000 signals, it first chooses which ones to compare
 - compare all the time in which something happens with the rest of the recording, for all signals: what goes with it, and what begins before it?
 - search events, and read the values of other signals during them
+- [test a cause](#assistant-tested): was it there each time when the problem began, and how often without the problem?
 - calculate with signals, and compare one with another: when is a wheel 8 km/h slower than the car?
 - search for the same in up to 10 other recordings of the workspace, those of the same [folder](#folders) or with the same tags first
 - compare the values of a signal with those in up to 10 other recordings: is this normal for your vehicle? When 3 or more recordings of the same folder or tags have this signal, only these count
@@ -2351,7 +2379,7 @@ It chooses from these steps, at most 12 for a question:
 
 ![The step “What goes with it” has found that the ACC brakes, and not the driver](assistant-together.png)
 
-In this picture, the question was what else is different whenever the car brakes. The step has compared the 4 times with the rest of the drive. The first lines say which signals fit best, and which of them begin before the car slows down. Step **E1** says that the assistant has worked with a skill of the team. What goes together is no proof: it says where to look next.
+In this picture, the question was what else is different whenever the car brakes. The step has compared the 4 times with the rest of the drive. The first lines say which signals fit best, and which of them begin before the car slows down. Step **E3** says that the assistant has worked with a skill of the team. What goes together is no proof: it says where to look next.
 
 After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 

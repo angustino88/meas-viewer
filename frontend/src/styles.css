@@ -1679,6 +1679,7 @@ summary .ticket-key { margin-left: 2px; vertical-align: middle; }
 .answer-report section > ul > li:first-child, .knowledge-entry .text.answer-report section > ul > li:first-child, .answer-report .causes > li:first-child { padding-top: 4px; border-top: 0; }
 .answer-report .summary { padding: 10px 12px; background: var(--on-soft); border-radius: 6px; font-size: 16px; }
 .answer-body .answer-report .summary { margin: 4px 0 0; }
+.answer-report .summary + .notice { margin-top: 8px; }
 /* The archive has the answer in a frame that scrolls. Lines above and below are enough, so that all texts begin at the same edge. */
 .archived > header { gap: 8px; }
 .knowledge-entry.archived .text { padding: 12px 0; border-width: 1px 0; border-radius: 0; }
@@ -1698,6 +1699,11 @@ summary .ticket-key { margin-left: 2px; vertical-align: middle; }
 .evidence { display: inline-flex; align-items: center; gap: 3px; height: 20px; margin-left: 2px; padding: 0 6px 0 4px; background: var(--from-soft); border: 1px solid transparent; border-radius: 4px; font-size: 13px; font-weight: 400; vertical-align: baseline; }
 .evidence svg { color: var(--from); }
 button.evidence:hover:not(:disabled) { border-color: var(--from); }
+.tested { display: inline-flex; align-items: center; gap: 3px; height: 20px; margin-left: 4px; padding: 0 6px 0 4px; border: 1px solid transparent; border-radius: 4px; font-size: 13px; font-weight: 400; vertical-align: baseline; }
+.tested.good { background: var(--good-soft); color: var(--good); }
+.tested.some { border: 1px dashed var(--edge); background: none; color: var(--text-2); }
+.tested.bad { background: var(--critical-soft); color: var(--critical); }
+button.tested:hover:not(:disabled) { border-color: currentColor; }
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 8px; }
 .suggestions button { height: auto; min-height: 30px; padding: 3px 12px 3px 9px; border-radius: 15px; font-weight: 400; text-align: left; white-space: normal; }
 .suggestions svg { flex: none; color: var(--on-text); }

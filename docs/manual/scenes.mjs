@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { requests } from './requests.mjs'
 import { membershipRequests, notifications, report } from './report.mjs'
 import { BUILD, WEB, WORK } from './app.mjs'
-import { PLACE_QUESTION, QUESTION, signIn, SOFTWARE } from './setup.mjs'
+import { PLACE_QUESTION, QUESTION, signIn, SOFTWARE, TEST_QUESTION } from './setup.mjs'
 
 /** The lower panel, as high as possible, without the list of signals. */
 async function vehicle({ page, open, inside, size, settle, around }, name, second, { view = 'around', large = false, dashboard = false, height = 900, lanes = ['VehicleSpeed'], hidden = [], width = 1240, whole = false, select, before } = {}) {
@@ -974,6 +974,16 @@ export const SCENES = {
     await higher(t, 400)
     await analyzed(t)
   },
+  'assistant-test': async (t) => {
+    await t.size(1440, 1080)
+    await t.open('country_road', { lanes: ['ACC_Status', 'Radar_Fail', 'EngineWarningLamp'], view: [50, 96], bottom: 'assistant', list: false })
+    await higher(t, 480)
+    await t.page.waitForSelector('.assistant-list')
+    await t.page.waitForLoadState('networkidle')
+    await t.page.locator('.assistant-list li button', { hasText: TEST_QUESTION }).first().click()
+    await t.page.locator('.answer-report .tested').first().click()
+    await t.page.locator('.steps details[open] pre').first().waitFor()
+  },
   'assistant-working': async ({ files, size }) => {
     await size(1240, 600)
     const question = { id: 'x', most_steps: 12, paused: false }
@@ -1097,7 +1107,7 @@ export const SCENES = {
     await t.open('country_road', { lanes: ['FCW_Status', ['Radar_Fail', 'Cam_Fail']], view: [54, 72], p1: 61, bottom: 'assistant', list: false })
     await higher(t, 300)
     await analyzed(t)
-    await t.button('E4').first().click()
+    await t.button('E7').first().click()
     await t.page.locator('.answer-steps .code-block-line', { hasText: 'CameraFailed' }).waitFor()
     return t.around('.bottom', 0)
   },
@@ -1417,7 +1427,7 @@ export const SCENES = {
     await t.open('motorway', { lanes: ['LongAccel', 'ACC_AccelRequest', 'BrakePressure'], view: [55, 75], bottom: 'assistant', list: false })
     await higher(t, 400)
     await analyzed(t)
-    await t.page.locator('[data-step=E3] summary').click()
+    await t.page.locator('[data-step=E5] summary').click()
   },
   skills: async (t) => {
     await knowledge(t, 760)

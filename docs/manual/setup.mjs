@@ -228,6 +228,7 @@ export async function setup(folder, ann, bob, page) {
 }
 
 export const QUESTION = 'Why does the front left wheel lock when the car stops?'
+export const TEST_QUESTION = 'Why does the ACC report a fault at 60 s?'
 export const CODE_QUESTION = 'The camera works. Why does the FCW report a fault from 60 s on?'
 export const RULE_QUESTION = 'Does the FCW ever report a fault when it should still work?'
 export const PLACE_QUESTION = 'The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it?'
@@ -344,12 +345,14 @@ async function prepare(ann, page, ids, spaces) {
   const solvedByCode = (await asked(RULE_QUESTION, ids.country_road, { code })).split('/').at(-1)
   const { id: clicked, title: atFirst } = await ask(ann, 'POST', `/knowledge/answers/${solvedByCode}/confirm${know}`, { cause_number: 0, said: '' })
   await until(async () => (await ask(ann, 'GET', `/knowledge/${clicked}`)).title !== atFirst, 'the case')
+  const withTest = await asked(TEST_QUESTION, ids.country_road)
+  await ask(ann, 'PUT', `${withTest}/settled`, { settled: true }) // so that nobody has to look at it in the other pictures
   for (const x of [PLACE_QUESTION, CODE_QUESTION]) await asked(x, ids.country_road, { code })
   const hardest = (await asked('When does the car brake the hardest?', ids.city)).split('/').at(-1)
   await asked('How fast was it then, and how long did it need to stop?', ids.city, { after: hardest })
   // The archive: one answer is confirmed, and one is not.
   const analysis_id = (await asked('Why does the front left wheel lock in the third brake test?', lost[0])).split('/').at(-1)
-  await ask(ann, 'PUT', `/knowledge/${solvedId}`, { ...solved, analysis_id, cause_number: 0, evidence: ['E4', 'E5', 'E6'] })
+  await ask(ann, 'PUT', `/knowledge/${solvedId}`, { ...solved, analysis_id, cause_number: 0, evidence: ['E6', 'E7', 'E8'] }) // the server has looked at two other places first
   await asked('Why does the steering wheel vibrate with the old wheels?', lost[1])
   for (const action of ['delete', 'remove']) await ask(ann, 'POST', '/measurements/bulk', { ids: lost, action })
   await until(async () => (await ask(ann, 'GET', `/kept-analyses${know}`)).total === 2, 'the archive')

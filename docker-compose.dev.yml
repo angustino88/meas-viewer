@@ -66,6 +66,8 @@ x-backend: &backend
     AI_TIMEOUT: ${AI_TIMEOUT:-90}
     AI_DAY_TOKENS: ${AI_DAY_TOKENS:-0}
     AI_BACKGROUND: ${AI_BACKGROUND:-4}
+    AI_FIRST_LOOK: ${AI_FIRST_LOOK:-true}
+    AI_CORRECTIONS: ${AI_CORRECTIONS:-2}
     AI_SOURCE_CODE: ${AI_SOURCE_CODE:-off}
     GITHUB_HOSTS: ${GITHUB_HOSTS:-["github.com", "bitbucket.org"]}
     JIRA_URL: ${JIRA_URL:-}

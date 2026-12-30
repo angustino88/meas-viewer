@@ -36,3 +36,6 @@ export const reliedOn = (causes: Pick<Cause, 'evidence'>[], advice: { evidence: 
 
 /** Of the requirements in one file, each has its ID. */
 export const sourceTitle = (x: { title: string; requirement?: string }) => (x.requirement ? `${x.requirement}, ${x.title}` : x.title)
+
+/** Why there is a step that the AI has not chosen */
+export const GIVEN = 'Meadas always looks here first'

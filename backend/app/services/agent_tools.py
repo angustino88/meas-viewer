@@ -17,7 +17,7 @@ import re
 import tempfile
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from functools import cached_property
 from itertools import groupby
 from pathlib import Path
@@ -47,6 +47,7 @@ from app.processing.names import same_state
 from app.processing.passages import words_of
 from app.processing.spectrum import SpectrumError, spectrum
 from app.query import before_during, contrast, hits, series
+from app.query import cause as cause_test
 from app.query import course as courses
 from app.services import (
     ai,
@@ -150,6 +151,7 @@ class Result:
     rule: dict | None = None  # the code and the whole recording, see `check_rule`
     requirement: dict | None = None  # and whether it is met, see `check_requirement`
     compared: dict | None = None  # the other version of the source code
+    cause: dict | None = None  # and how it goes together with its effect, see `test_cause`
 
 
 @dataclass
@@ -724,6 +726,40 @@ class Tools:
         first = zip(starts[:MOST_EVENTS].tolist(), ends[:MOST_EVENTS].tolist(), strict=True)
         ranges = [{"start_ns": a, "end_ns": b} for a, b in first]
         return Result("\n".join(lines), [x.id for x, *_ in best[:MOST_CHANGED]], ranges)
+
+    def test_cause(
+        self, given: list[Condition], match: str, least_ns: int, cause: str, start: int, end: int
+    ) -> Result:
+        """Whether something was there each time when its effect began, and how often it was there
+        without it. `cause`: a formula. `start` and `end`: only for the effects in this time"""
+        if not cause.strip():
+            raise ServiceError(400, "`text` needs a formula for the cause, such as S3 == 1.")
+        conditions = self.conditions(given)
+        shown = self._condition(cause)
+        if problem := self._read([shown]).get(shown.id):
+            raise ServiceError(409, f"{shown.name} {problem}.")
+        effect = [c.signal for c in conditions if c.signal]
+        if {x.id for x in self._real([shown])} == {x.id for x in self._real(effect)}:
+            raise ServiceError(400, "The cause and the effect have the same signals, so this would "
+                                    "only compare them with themselves.")  # fmt: skip
+        effects = self._search(self.m, conditions, match, least_ns)
+        # A formula that is no condition would be true for each value that is not 0
+        true = event_search.Condition(shown, "!=", 0.0)
+        causes = self._search(self.m, [true], "all", 0)
+        used = [*effect, shown]
+        length = self.m.duration_ns or max(
+            (_last_time(self.folder / x.file) for x in self._real(used) if x.file), default=0
+        )
+        found = cause_test.test(
+            (effects.starts, effects.ends), (causes.starts, causes.ends), length, start,
+            None if end >= END else end,
+        )  # fmt: skip
+        row = asdict(found) | {
+            "cause": shown.name, "effect": self.told(conditions, match),
+            "missed": [{"start_ns": a, "end_ns": b} for a, b in found.missed],
+        }  # fmt: skip
+        signals = list(dict.fromkeys(x.id for x in self._real(used)))
+        return Result(_cause_told(row), signals, row["missed"], cause=row)
 
     def _goes_with(
         self, x: Signal, d: contrast.Difference, starts: np.ndarray, ends: np.ndarray
@@ -2099,6 +2135,48 @@ def _passage(number: int, hit: knowledge.Hit) -> tuple[str, dict]:
 def _standing(state: str | None, valid: bool) -> str:
     said = ", valid: the team has said so for its status" if valid else ""
     return _STANDING.get(state or "", said)
+
+
+_TESTED = {
+    "fits": "FITS: it was there each time when the effect began, and as long as the effect. This "
+    "is what a cause does, but also what another effect of the same cause does.",
+    "starts": "CAN HAVE STARTED IT: it was there each time when the effect began, but the effect "
+    "went on without it. It is only the cause if the effect stays by itself once it has begun. "
+    "Else it is another cause.",
+    "partly": "FITS ONLY PARTLY: the effect was also there without it. Either it is not the cause, "
+    "or not the only one, or the conditions for the effect also find another problem. Look at the "
+    "effects without it, and test it again with `start_s` and `end_s` if they are something else.",
+    "always": "SAYS LITTLE: it was there nearly the whole time, also without the effect, so it "
+    "does not say why the effect was there just then.",
+    "no": "DOES NOT FIT: it was missing at nearly all of the effects, so it is not their cause.",
+}
+
+
+def _cause_told(x: dict) -> str:
+    lines = [f"Cause: {x['cause']}", f"Effect: {x['effect']}"]
+    if x["state"] == "never":
+        return "\n".join([*lines, "NOT TESTED: the effect is never there in this time. Other "
+                                  "conditions for it are needed."])  # fmt: skip
+    lines.append(_TESTED[x["state"]])
+    if not x["causes"]:
+        return "\n".join([*lines, "The cause is never there in the whole recording."])
+    lines.append(
+        f"There at {x['met']} of {_count(x['effects'], 'effect')}, during {x['during']:.0%} of "
+        f"their time, and during {x['share']:.0%} of the whole recording."
+    )
+    if (at := x["begins_ns"]) is not None:
+        when = "at the same time as" if abs(at) < contrast.SHORTEST else (
+            f"{seconds(abs(at))} {'before' if at < 0 else 'after'}")  # fmt: skip
+        lines.append(f"It begins {when} the effect{' (median)' * (x['met'] > 1)}.")
+    if x["alone"]:
+        lines.append(f"It was there {x['alone']} of {x['causes']} times without the effect. Then "
+                     "something else must be needed too.")  # fmt: skip
+    if x["missed"]:
+        some = ", ".join(_span(y["start_ns"], y["end_ns"]) for y in x["missed"])
+        lines.append(f"Effects without it: {some}.")
+    if x["effects"] < FEW_EVENTS:
+        lines.append(f"With only {_count(x['effects'], 'effect')}, this can also be chance.")
+    return "\n".join(lines)
 
 
 _MET = {

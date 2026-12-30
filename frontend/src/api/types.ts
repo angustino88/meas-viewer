@@ -740,6 +740,8 @@ export interface AnalysisStep {
   setters?: Setters | null
   rule?: Rule | null
   requirement?: RequirementCheck | null
+  cause?: TestedCause | null // that it has tested
+  given?: boolean // that the server has done by itself, before the first step of the AI
   earlier?: boolean // from an earlier question of the conversation
   compared?: { id: string; version: string; of?: string } | null // the other version of the source code, and the ID of the chosen one
 }
@@ -788,7 +790,11 @@ export type Offer = { title: string } & (
   | ({ kind: 'events' } & EventSearch)
   | { kind: 'bookmark'; start_ns: number; end_ns: number }
   | { kind: 'formula'; formula: string; unit: string; inputs: Record<string, string> })
-export interface Cause { title: string; why: string; likelihood: 'high' | 'medium' | 'low'; evidence: string[]; area?: CauseArea | ''; places?: { path: string; line: number }[] }
+/** How a cause and its effect go together. `met`: effects at whose beginning it was there. `alone`: how often it was there without the effect */
+export type TestedState = 'fits' | 'starts' | 'partly' | 'always' | 'no' | 'never'
+export interface TestedCause { state: TestedState; cause: string; effect: string; effects: number; met: number; causes: number; alone: number; during: number; share: number; begins_ns: number | null; missed: TimeRange[] }
+/** `test`: the step that has tested it, and `tested`: what it says. Empty: it was not tested */
+export interface Cause { title: string; why: string; likelihood: 'high' | 'medium' | 'low'; evidence: string[]; test?: string; tested?: TestedState | ''; area?: CauseArea | ''; places?: { path: string; line: number }[] }
 export interface Advice { kind: 'fix' | 'test'; text: string; why: string; evidence: string[] }
 export type SetterState = 'can' | 'unknown' | 'unchecked' | 'out' | 'other'
 /** Every place of the source code that sets something, and whether it can have done it at a moment. `more`: places that were not looked at */
@@ -808,11 +814,11 @@ export interface RequirementCheck {
   times: { start_ns: number; end_ns: number; values: { signal: string; name: string; value: string }[] }[]
   step?: string // of an answer: which one has checked it
 }
-export interface AnalysisResult { requirements?: RequirementCheck[]; summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; domain?: string | null; logic?: LogicCheck[]; setters?: Setters | null; rule?: Rule | null; learned?: Lesson[]; said?: string }
+export interface AnalysisResult { requirements?: RequirementCheck[]; summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; domain?: string | null; logic?: LogicCheck[]; setters?: Setters | null; rule?: Rule | null; learned?: Lesson[]; said?: string; unproved?: string[] } // unproved: numbers and names that are in no step
 /** One version of the source code that a question has used. `folder`: with several of them, the paths of its files begin with it */
 export interface AnalysisCode { id: string; project: string; version: string; folder?: string }
-/** code.hidden: why this user cannot see it, or nothing */
-export interface Analysis extends AnalysisRow { beside?: { letter: string; filename: string | null }[]; tags: string[]; where: string; code: (AnalysisCode & { others?: AnalysisCode[]; hidden: string }) | null; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }>; case: { id: string; title: string } | null; cause: number | null }
+/** code.hidden: why this user cannot see it, or nothing. `corrects`: the server has found something wrong in a first answer */
+export interface Analysis extends AnalysisRow { beside?: { letter: string; filename: string | null }[]; tags: string[]; where: string; code: (AnalysisCode & { others?: AnalysisCode[]; hidden: string }) | null; error: string | null; steps: AnalysisStep[]; most_steps: number; corrects?: boolean; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }>; case: { id: string; title: string } | null; cause: number | null }
 
 /** Answers of the assistant whose recording was deleted. */
 export interface KeptRow { id: string; question: string; begins: string; filename: string; by: string; mine: boolean; created_at: string; outcome: Outcome; outdated: boolean; tags: string[]; summary: string }

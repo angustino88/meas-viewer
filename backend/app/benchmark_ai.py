@@ -12,7 +12,13 @@ the tool, with the same steps and limits. There are three kinds of questions:
   line of the right file. With --without-code the AI does not get the code, which shows how much it
   helps.
 
+- "made": only with --made. The same as "why" for recordings with a made fault, as many as you want,
+  because 31 questions are too few to compare two versions. See app/benchmark_faults.py.
+
+--save keeps the results, and --compare tells whether another run was really better, or only lucky.
+
 The AI has the skills that come with the tool. --without-skills shows how much they help.
+--without-first-look and --without-corrections do the same for what the server does besides the AI.
 
 Another AI does not judge the answers.
 
@@ -21,7 +27,9 @@ read or changed, and the questions are not in the report of the administrators.
 """
 
 import argparse
+import json
 import logging
+import math
 import os
 import re
 import sys
@@ -29,13 +37,14 @@ import tempfile
 import time
 from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import can
 import cantools
 from sqlalchemy import func, select, update
 
+from app import benchmark_faults
 from app.core.config import get_settings
 from app.core.db import get_engine, session_scope
 from app.domain.models import (
@@ -78,9 +87,12 @@ class Question:
     unknown: bool = False  # the recording does not show the cause
     file: str = ""  # of the source code, where the cause is
     lines: tuple[int, int] = (1, 1_000_000)  # from and to, in this file
+    shown: tuple[str, ...] = ()  # signals of a made fault. The evidence has to have one of them
 
     @property
     def kind(self) -> str:
+        if self.shown:
+            return "made"
         if self.file:
             return "code"
         return "why" if self.cause or self.unknown else "find"
@@ -202,7 +214,8 @@ QUESTIONS = (
              lines=(22, 32)),
 )  # fmt: skip
 
-KINDS = {"find": "Finding", "why": "Finding the cause", "code": "Finding it in the code"}
+KINDS = {"find": "Finding", "why": "Finding the cause", "code": "Finding it in the code",
+         "made": "Finding the cause of a made fault"}  # fmt: skip
 SOFTWARE = "driver-assistance"  # in docs/example/software
 OLDER = "2.3"  # and the version before
 
@@ -250,6 +263,22 @@ def is_right(
     )
 
 
+def made_questions(made: Iterable[benchmark_faults.Made]) -> list[Question]:
+    faults = benchmark_faults.FAULTS
+    return [
+        Question(f"{x.name[:-4].replace('_', '-')}-{x.fault}", x.name, x.text,
+                 cause=faults[x.fault].words, shown=tuple(faults[x.fault].cause))
+        for x in made
+    ]  # fmt: skip
+
+
+def is_shown(q: Question, causes: Sequence[dict], steps: Iterable[dict]) -> bool:
+    """A right cause can be a guess. Then no step that it names has its signal."""
+    named = causes[0]["evidence"] if causes else ()
+    return any(name in f"{x['detail']}\n{x['text']}"
+               for x in steps if x["id"] in named for name in q.shown)  # fmt: skip
+
+
 def wanted(q: Question) -> str:
     if q.unknown:
         return "no cause with a high likelihood, because the recording does not show it"
@@ -268,6 +297,8 @@ class Tried:
     seconds: float = 0
     asked: int = 0  # tokens
     answered: int = 0
+    shown: bool = False  # and the evidence has the signal of the cause
+    unproved: int = 0  # numbers and names in the answer that are in no step
 
 
 def _add_user() -> str:
@@ -305,10 +336,15 @@ def ask(q: Question, with_code: bool = True) -> Tried:
     right = not problem and is_right(q, answer, causes, with_code)
     told = tuple(f"{c['title']} ({c['likelihood']}): {c['why']}" for c in causes)
     seconds = time.monotonic() - start
-    return Tried(right, answer, told, problem, steps, seconds, *(int(x or 0) for x in tokens))
+    return Tried(
+        right, answer, told, problem, steps, seconds, *(int(x or 0) for x in tokens),
+        shown=right and is_shown(q, causes, a.steps), unproved=len(said.get("unproved", ())),
+    )  # fmt: skip
 
 
-def prepare(folder: Path, with_skills: bool = True) -> None:
+def prepare(
+    folder: Path, with_skills: bool = True, made: Sequence[benchmark_faults.Made] = ()
+) -> None:
     """Reads the sample recordings and the source code"""
     software = examples.FOLDER / examples.SOFTWARE / SOFTWARE
     files = folder / "examples"
@@ -317,9 +353,11 @@ def prepare(folder: Path, with_skills: bool = True) -> None:
         if x.suffix in (".blf", ".dbc", *examples.NAMES):  # the videos would only take time
             (files / x.name).symlink_to(x.resolve())
     _broken_sensor(files)
+    benchmark_faults.write(made, files / "vehicle.dbc", files, files)
     examples.FOLDER = files
     examples.fill()
-    names, until = {x.name for x in files.glob("*.blf")}, time.monotonic() + READING
+    names = {x.name for x in files.glob("*.blf")}
+    until = time.monotonic() + READING * (1 + len(made) / 10)
     while True:
         with session_scope() as s:
             rows = s.execute(select(Measurement.filename, Measurement.status, Measurement.error))
@@ -400,7 +438,53 @@ def _show(q: Question, x: Tried) -> None:
     sys.stdout.flush()
 
 
-def run(questions: list[Question], repeat: int, at_once: int, with_code: bool = True) -> int:
+def between(right: int, count: int) -> tuple[float, float]:
+    """Where the real share is, with 95% (Wilson). With few questions, luck decides a lot."""
+    z, p = 1.96, right / count
+    middle, wide = (
+        p + z * z / (2 * count),
+        z * math.sqrt(p * (1 - p) / count + z * z / (4 * count * count)),
+    )
+    of = 1 + z * z / count
+    return max((middle - wide) / of, 0), min((middle + wide) / of, 1)
+
+
+def by_luck(better: int, worse: int) -> float:
+    """How likely it is that two equal versions differ like this or more (McNemar, exact). Only
+    questions that one of them had right and the other one wrong say something."""
+    n, k = better + worse, min(better, worse)
+    return min(2 * sum(math.comb(n, i) for i in range(k + 1)) / 2**n, 1) if n else 1.0
+
+
+def compare(tried: dict[str, list[Tried]], before: Path) -> None:
+    """Each question with the same one of the run before, the first try with the first one"""
+    old = json.loads(before.read_text(encoding="utf-8"))
+    pairs = [
+        (x["right"], y.right)
+        for name, of in tried.items()
+        for x, y in zip(old["tried"].get(name, ()), of, strict=False)
+    ]
+    if not pairs:
+        print(f"\n{before} has none of these questions.")
+        return
+    better, worse = pairs.count((False, True)), pairs.count((True, False))
+    print(f"\nCompared with {before} ({old['about']}), {len(pairs)} answers:")
+    print(f"  Right: {sum(x for x, _ in pairs)} before, {sum(y for _, y in pairs)} now. "
+          f"{better} got better, {worse} got worse")  # fmt: skip
+    luck = by_luck(better, worse)
+    print(f"  Two equal versions would differ like this or more with {luck:.0%}. "
+          + ("So it is a real difference." if luck < 0.05 else "So it can be luck. Ask more, for "
+             "example with --made 60 or --repeat."))  # fmt: skip
+
+
+def run(
+    questions: list[Question],
+    repeat: int,
+    at_once: int,
+    with_code: bool = True,
+    save: Path | None = None,
+    before: Path | None = None,
+) -> int:
     print(f"Asking {len(questions)} questions{f' {repeat} times' if repeat > 1 else ''}\n")
     tried: dict[str, list[Tried]] = {q.name: [] for q in questions}
     start, in_a_row, every_question = time.monotonic(), 0, questions * repeat
@@ -422,32 +506,58 @@ def run(questions: list[Question], repeat: int, at_once: int, with_code: bool = 
     right, failed = sum(x.right for x in every), sum(bool(x.problem) for x in every)
     print(f"\nRight: {right} of {len(every)} ({right / len(every):.0%})", end="")
     print(f", without an answer: {failed}" if failed else "")
+    low, high = between(right, len(every))
+    print(f"  With other questions of this kind, it would be between {low:.0%} and {high:.0%}")
     of_kind = {k: [x for q in questions if q.kind == k for x in tried[q.name]] for k in KINDS}
     if sum(bool(of) for of in of_kind.values()) > 1:
         for kind, of in of_kind.items():
             if of:
                 print(f"  {KINDS[kind]}: {sum(x.right for x in of)} of {len(of)}")
+    if made := of_kind["made"]:
+        shown = sum(x.shown for x in made)
+        print(f"  Of a made fault, and shown by a step with its signal: {shown} of {len(made)}")
+    if unproved := sum(bool(x.unproved) for x in every):
+        print(f"  With numbers or names that are in no step: {unproved} of {len(every)}")
     print(f"In all: {time.monotonic() - start:.0f} s, {_cost(every)}")
+    if save:
+        s = get_settings()
+        about = f"{s.ai_model}, " + ("with" if s.ai_first_look else "without") + " first look, "
+        about += f"{s.ai_corrections} corrections"
+        kept = {name: [asdict(x) for x in of] for name, of in tried.items()}
+        save.write_text(json.dumps({"about": about, "tried": kept}, indent=1), encoding="utf-8")
+        print(f"Saved in {save}")
+    if before:
+        compare(tried, before)
     return 0
 
 
 def main(given: list[str] | None = None) -> int:
-    names = [q.name for q in QUESTIONS]
     p = argparse.ArgumentParser(
         prog="python -m app.benchmark_ai",
         description="Asks the AI questions about the sample recordings, and counts the right "
-        "answers. This costs tokens: up to 16 requests to the AI for each question, and 20 with "
+        "answers. This costs tokens: up to 20 requests to the AI for each question, and 24 with "
         "source code.",
     )
     p.add_argument("--list", action="store_true", help="show the questions and ask nothing")
-    p.add_argument("--only", nargs="+", choices=names, metavar="NAME", help="ask only these")
+    p.add_argument("--only", nargs="+", metavar="NAME", help="ask only these")
     p.add_argument("--kind", choices=KINDS,
-                   help="only when and how much (find), causes (why), or source code (code)",
+                   help="only when and how much (find), causes (why), source code (code), or made "
+                   "faults (made)",
                    )  # fmt: skip
     p.add_argument("--without-code", action="store_true",
                    help="do not give the source code to the AI")  # fmt: skip
     p.add_argument("--without-skills", action="store_true",
                    help="do not give the skills that come with the tool to the AI")  # fmt: skip
+    p.add_argument("--without-first-look", action="store_true",
+                   help="the server does not look at the obvious places before the AI")  # fmt: skip
+    p.add_argument("--without-corrections", action="store_true",
+                   help="the first answer of the AI counts")  # fmt: skip
+    p.add_argument("--made", type=int, default=0, metavar="N",
+                   choices=range(benchmark_faults.MOST + 1),
+                   help="also questions about N recordings with a made fault, up to "
+                   f"{benchmark_faults.MOST}. They are the same each time")  # fmt: skip
+    p.add_argument("--save", type=Path, metavar="FILE", help="keep the results, to compare them")
+    p.add_argument("--compare", type=Path, metavar="FILE", help="with the results of another run")
     p.add_argument(
         "--repeat",
         type=int,
@@ -461,11 +571,17 @@ def main(given: list[str] | None = None) -> int:
     x = p.parse_args(given)
     if x.repeat < 1:
         p.error("--repeat must be at least 1")
-    questions = [
-        q for q in QUESTIONS if (not x.only or q.name in x.only) and x.kind in (None, q.kind)
-    ]
+    made = benchmark_faults.plan(x.made)
+    every = [*QUESTIONS, *made_questions(made)]
+    if x.only and (wrong := set(x.only) - {q.name for q in every}):
+        p.error(f"there is no question {', '.join(sorted(wrong))}. --list shows them")
+    if x.compare and not x.compare.is_file():
+        p.error(f"there is no file {x.compare}")
+    questions = [q for q in every if (not x.only or q.name in x.only) and x.kind in (None, q.kind)]
     if not questions:
-        p.error("no question is of this kind")
+        p.error("no question is of this kind" + " without --made" * (x.kind == "made"))
+    asked = {q.recording for q in questions}
+    made = [y for y in made if y.name in asked]
     if x.list:
         for q in questions:
             print(f"{q.name:<16} {q.recording:<18} {q.text} Wanted: {wanted(q)}")
@@ -478,6 +594,10 @@ def main(given: list[str] | None = None) -> int:
                        "AI_SOURCE_CODE": "server"}  # fmt: skip
         if x.model:
             os.environ["AI_MODEL"] = x.model
+        if x.without_first_look:
+            os.environ["AI_FIRST_LOOK"] = "false"
+        if x.without_corrections:
+            os.environ["AI_CORRECTIONS"] = "0"
         s = get_settings()
         if s.data_dir != folder:
             raise RuntimeError("The settings were read too early.")
@@ -488,8 +608,9 @@ def main(given: list[str] | None = None) -> int:
             print(f"Model: {s.ai_model}\nReading the sample recordings", flush=True)
             Base.metadata.create_all(get_engine())
             try:
-                prepare(folder, not x.without_skills)
-                return run(questions, x.repeat, x.at_once, not x.without_code)
+                prepare(folder, not x.without_skills, made)
+                with_code = not x.without_code
+                return run(questions, x.repeat, x.at_once, with_code, x.save, x.compare)
             finally:
                 _stop_jobs()
         except (RuntimeError, ServiceError) as e:
