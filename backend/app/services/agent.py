@@ -75,11 +75,9 @@ log = logging.getLogger(__name__)
 
 MOST_STEPS = 12
 MORE_FOR_CODE = 4
-FOR_THE_CHECK = 3  # so many of the steps are kept for what comes after `check_answer`
 # Seconds. It is by far the longest answer. For a model that thinks first, 90 s were not enough, and
 # then a second try with the same time was too late again.
 FOR_THE_REPORT = 270
-MOST_SEARCHES = 4  # of it
 MOST_PLACES = 5  # in the source code, of a cause
 MOST_LEARNED = 3  # rules and terms that a report proposes
 MOST_REPEATED = 2  # steps that were done before. Then it does not know what else to do
@@ -92,7 +90,6 @@ OF_TALK = 5  # so much of the question is for earlier answers, and as much for t
 OF_ONE = 5  # one result can have this part of the question
 OF_SKILLS = 2  # and all skills together this one
 GIVE_UP = timedelta(minutes=10)  # so long a step waits for signals or a job
-CHECKS = True  # whether it checks its answer before the report. Only the benchmark changes it
 PAUSED = timedelta(minutes=1)  # after so long without a step, no browser asks for the next one
 
 ACTIONS = {
@@ -118,14 +115,14 @@ ACTIONS = {
     "who_set": "Who has set it",
     "check_rule": "Check a rule",
     "compare_code": "Compare the versions",
-    "check_answer": "Check the answer",
     "finish": "Write the report",
 }
 _OF_CODE = source_code.STEPS
 _OF_FILES = ("compare_files",)  # only when several files are in the window
 _OF_SKILLS = ("use_skill",)  # only when there are some
 _OF_KNOWLEDGE = ("search_knowledge", "read_case")  # not again if there is nothing in it
-_OF_MEADAS = ("check_answer",)  # what the AI does not choose, see `_doubted`
+# These show nothing about the recording. Older answers have a step that has checked the answer.
+_NO_PROOF = ("use_skill", "check_answer")
 _OF_A_TIME = ("statistics", "state_changes", "what_changed", "what_goes_with", "frequencies")
 AREAS = ("software", "calibration", "vehicle", "bus", "design")  # where a cause is
 
@@ -193,7 +190,7 @@ def possible(code: bool, files: bool, skilled: bool, empty: bool = False) -> dic
     """The actions with their titles. The AI is not told of the others. `skilled`: with skills.
     `empty`: there is no knowledge to search"""
     without = _OF_CODE * (not code) + _OF_FILES * (not files) + _OF_SKILLS * (not skilled)
-    without += _OF_MEADAS + _OF_KNOWLEDGE * empty
+    without += _OF_KNOWLEDGE * empty
     return {x: title for x, title in ACTIONS.items() if x not in without}
 
 
@@ -202,20 +199,6 @@ def _form(code: bool, files: bool, skilled: bool, empty: bool) -> type[_Action]:
     names = Field(json_schema_extra={"enum": list(possible(code, files, skilled, empty))})
     base = _CodeAction if code else _Action
     return create_model(base.__name__, __base__=base, action=(Annotated[Text, names], ...))
-
-
-class _Search(ai.Answer):
-    text: Text
-    why: Text = ""
-
-
-class _Doubt(ai.Answer):
-    """What the AI wants to check before it writes the report"""
-
-    answer: Text = ""
-    other: Text = ""
-    against: Text = ""
-    searches: Annotated[list[_Search], BeforeValidator(as_list)] = []
 
 
 class _Cause(ai.Answer):
@@ -349,9 +332,7 @@ there now or only stored.
 In statistics, state_changes and conditions, a formula can stand for a signal, such as "S2 - S1", \
 "abs(S3)", "derivative(S1)" or "true_for(S4 == 1)". Formulas know + - * / **, comparisons, and, \
 or, not, and {FUNCTION_NAMES}. In them, a state is its number.
-- finish: when you can answer the question, or when nothing more would help. `text` is "facts" if \
-the question only asks what is in the recording, such as when, how often or how much. It stays \
-empty if it asks for a reason, or whether something is right.
+- finish: when you can answer the question, or when nothing more would help.
 
 How to work:
 - Begin with the knowledge, because the team may have seen this before. Then find the signals.
@@ -564,54 +545,6 @@ The question goes on with a conversation, and the user has read the earlier answ
 - `causes` only has causes if the new question asks for them, or if they are different now. Else \
 it is empty.
 - `evidence` can also have the numbers of earlier steps. If an earlier answer was wrong, say it."""
-
-
-_DOUBT = f"""You are an experienced engineer for measurements of vehicles. You have analyzed a \
-recording to answer the question of a colleague, step by step. Before you write the report, try \
-to prove your own answer wrong, as a critical colleague would do.
-- `answer`: the cause that you would name first now, or your verdict, in one sentence. Empty if \
-the question asks neither for a reason nor whether something is right. Then the other fields are \
-empty too.
-- `other`: the cause that is most likely if this answer is wrong, in one sentence. Another kind of \
-cause, and not the same one in other words: if the answer is a wrong measurement, it is what could \
-have happened for real, and if the answer is a warning or a state, it is what has caused that.
-- `against`: what in this recording must look different if `other` is right and not `answer`, and \
-what of it nobody has looked at yet, in 1 to 3 short sentences. Name the signals, and whether they \
-must rise or fall, and when.
-- `searches`: at most {MOST_SEARCHES} searches for signals, which are done at once. `text` has \
-words that the names, messages or comments of the wanted signals could contain, also \
-abbreviations and other languages. One topic in each. `why` says in one short sentence what you \
-want to know. Search for
-  - what you would say is not in the recording. That no step has shown it does not mean that it is \
-not there.
-  - other parts, functions and conditions that can cause or prevent the same, and that no step has \
-looked at. Think of the whole vehicle, its driver and its surroundings, and not only of what the \
-question names.
-  - the signals that `against` needs. These are the most important ones.
-Leave out what a step has searched for already. Write in the language of the question, with the \
-names of the signals and never S1.
-{_DATA}"""
-
-_CHECKING = """
-
-You have an answer, and now you check it. The step check_answer says what you thought first, the \
-other cause that is most likely, what must look different if this one is right, and which signals \
-its searches have found.
-- Use the next actions to decide between these two. Look at the values that must be different, at \
-the time of the problem, also of signals that you know already. Do not search for more signals \
-before this is done.
-- Ask of both causes: was it there each time when the problem was there, also at the beginning? \
-Would the problem also be there at other times, and is it?
-- Do not defend the answer. Say in `notes` which of the two explains more of the results, and why.
-- Use finish as soon as this is clear."""
-
-_WRITE_CHECKED = """
-
-The step check_answer has what you thought before you have checked it, and the other cause that \
-was most likely. Compare both with all results before you write: the first cause of the report is \
-the one that explains more of them now, also when this is not what you thought first. That the \
-check has found nothing against it is no proof. The step is no evidence itself, so name the \
-steps before and after it."""
 
 
 # ---------------------------------------------------------------- questions
@@ -890,18 +823,17 @@ def go_on(s: Session, a: Analysis) -> None:
 # ---------------------------------------------------------------- one step
 
 
-def _until(questions: int, seconds: float = 0) -> datetime:
-    """So long nobody else works on it: for the questions to the AI, each with a second try, and
-    for the tool"""
-    each = max(seconds, get_settings().ai_timeout)
-    return utcnow() + timedelta(seconds=2 * questions * each + 60)
+def _until(seconds: float = 0) -> datetime:
+    """So long nobody else works on it: for a question to the AI with a second try, and for the
+    tool"""
+    return utcnow() + timedelta(seconds=2 * max(seconds, get_settings().ai_timeout) + 60)
 
 
 def advance(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalStorage) -> bool:
     """One question to the AI with what it wants to know, or another look at what a step has waited
     for. Returns whether the next request should wait a moment."""
     now = utcnow()
-    until = _until(2)  # to choose a step, and to check the answer
+    until = _until()
     claimed = s.execute(
         update(Analysis)
         .where(
@@ -978,14 +910,13 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
                      others, offered, methods)  # fmt: skip
 
     asker = ai.asker(user, "assistant")
-    checked = _checked_at(steps)
     if not steps or steps[-1]["state"] != "waiting":
         look = tools({})
         about = _about(s, m, a, look)
         # The first search stays: open_questions.py needs it to know what the knowledge lacks.
         searched = any(x["action"] == "search_knowledge" for x in steps)
         empty = searched and look.knows_nothing()
-        # Only to choose the next step. To check the answer and for the report, nobody needs them.
+        # Only to choose the next step. For the report, nobody needs them.
         offer = "".join(f"\n{x}" for x in skills.told(offered, skills.used(steps)))
         room = get_settings().ai_list_chars
         if talk:
@@ -993,37 +924,18 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
             about, room = f"{about}\n\n{before}", room - len(before)
         s.commit()  # gives the connection to the database back while the AI thinks
         left = most_steps(a) - len(steps)
-        action, facts = None, a.context.get("check") == "facts"
-        again = sum(x.get("repeated", False) for x in steps[checked:])
-        worked = any(x["action"] != "use_skill" for x in steps)
-        to_check = CHECKS and worked and not checked and "check" not in a.context
-        # Most questions take all steps, and then there would be none left to look at anything.
-        now = to_check and left <= FOR_THE_CHECK
-        if left > 0 and again < MOST_REPEATED and not facts and not now:
+        action, again = None, sum(x.get("repeated", False) for x in steps)
+        if left > 0 and again < MOST_REPEATED:
             told = f"{_told(steps, room)}\n\nActions left before the report: {left}"
             question = f"{about}{offer}\n\n{told}"
             rules, answer = _to_choose(bool(code), bool(others), bool(offered), empty)
-            rules += _TALK * bool(talk) + _CHECKING * bool(checked)
+            rules += _TALK * bool(talk)
             action = ask_twice(rules, question, answer, asker)
         if action is None or action.action == "finish":
             question = f"{about}\n\n{_told(steps, room)}"
-            facts = facts or bool(action and action.text.strip().casefold().startswith("fact"))
-            if to_check and not facts:
-                try:
-                    doubt = ask_twice(_DOUBT, question, _Doubt, asker)
-                except ai.Unreadable, ai.Slow:  # an answer without the check is better than none
-                    doubt = _Doubt()
-                if doubt.answer.strip():
-                    steps.append(_doubted(doubt, steps, tools({}), a))
-                    s.rollback()
-                    _save(s, analysis_id, steps=steps, signals=known)
-                else:  # there is nothing to check, so it goes on, or writes the report
-                    after = {"check": "none" if now else "facts"}
-                    _save(s, analysis_id, context=a.context | after)
-                return False
             rules, form = (_WRITE_CODE, _CodeReport) if code else (_WRITE, _Report)
-            rules += _WRITE_TALK * bool(talk) + _WRITE_CHECKED * bool(checked)
-            _save(s, analysis_id, busy_until=_until(1, FOR_THE_REPORT))
+            rules += _WRITE_TALK * bool(talk)
+            _save(s, analysis_id, busy_until=_until(FOR_THE_REPORT))
             report = ask_twice(rules, question, form, asker, FOR_THE_REPORT)
             result = _checked(report, steps, tools({}), m, earlier)
             alone = place and not testing and not talk
@@ -1050,15 +962,9 @@ def _to_choose(code: bool, files: bool, skilled: bool, empty: bool) -> tuple[str
 
 
 def most_steps(a: Analysis) -> int:
-    """To read how to work, and to think about the answer, is no work. So a skill and the check do
-    not cost a step."""
+    """To read how to work is no work, so a skill does not cost a step."""
     most = MOST_STEPS + MORE_FOR_CODE * bool(a.context.get("code"))
-    return most + len(skills.used(a.steps)) + bool(_checked_at(a.steps))
-
-
-def _checked_at(steps: list[dict]) -> int:
-    """Up to where the steps are the ones before the check of the answer and itself. 0: none"""
-    return next((n for n, x in enumerate(steps, 1) if x.get("check")), 0)
+    return most + len(skills.used(a.steps))
 
 
 def _read_lines(steps: list[dict]) -> list[tuple[str, int, int]]:
@@ -1104,40 +1010,6 @@ def _new_step(x: _Action, steps: list[dict], before: int) -> dict:
         step |= {"state": "done", "memo": {}, "repeated": True,
                  "text": f"You have done this before, see {same['id']}."}  # fmt: skip
     return step
-
-
-def _doubted(x: _Doubt, steps: list[dict], tools: Tools, a: Analysis) -> dict:
-    """The AI has named its answer, and what could be wrong with it. Its searches are done at once,
-    without another question to it: it has often said that a signal is not there, and has never
-    looked for it."""
-    before = {_words(y["asked"]["text"]) for y in steps if y["action"] == "find_signals"}
-    new = {_words(y.text): y for y in x.searches if y.text.strip()}
-    searches = [y for words, y in new.items() if words not in before][:MOST_SEARCHES]
-    names = {y.id: y.name for y in _signals(tools.s, tools.ids, tools.known.values())}
-
-    def written(text: str) -> str:
-        """People read it, and S1 is only for the AI."""
-        text = " ".join(text.split())
-        return re.sub(r"\bS\d+\b", lambda y: names.get(tools.known.get(y[0]), y[0]), text)
-
-    against, other = written(x.against), written(x.other)[:500]
-    # The notes are for the next turn, so those of the last one stay.
-    asked = _Action(
-        action="check_answer", text=x.answer, notes=steps[-1].get("notes", ""),
-        why=f"What would show that it is wrong: {against}" if against else "",
-    )  # fmt: skip
-    step = _new_step(asked, steps, a.context.get("steps_before", 0))
-    try:
-        found = tools.check_answer([(y.text, y.why) for y in searches])
-    finally:
-        tools.close()
-    found.text = _short(found.text)
-    detail = f"“{written(x.answer)[:500]}”" + (f" or “{other}”" if other else "")
-    return step | {"state": "done", "check": True, "detail": detail, **asdict(found)}
-
-
-def _words(text: str) -> frozenset[str]:
-    return frozenset(text.casefold().split())
 
 
 def _carry_out(step: dict, tools: Tools) -> None:
@@ -1554,10 +1426,7 @@ def _checked(
     """What of the report is right in itself: evidence that exists, and proposals that work.
     `earlier`: steps of the conversation before."""
     every = [*earlier, *steps]
-    # A skill says how to look for something, and a check what the AI has thought. That is no
-    # evidence.
-    no_proof = ("use_skill", *_OF_MEADAS)
-    done = {x["id"] for x in every if not x.get("repeated") and x["action"] not in no_proof}
+    done = {x["id"] for x in every if not x.get("repeated") and x["action"] not in _NO_PROOF}
     recordings = {y["name"]: y["filename"] for x in every for y in x["recordings"]}
     by_id = {x.id: x.name for x in _signals(tools.s, tools.ids, tools.known.values())}
     names = {k: by_id[i] for k, i in tools.known.items() if i in by_id}

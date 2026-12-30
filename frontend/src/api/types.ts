@@ -716,7 +716,6 @@ export interface AnalysisStep {
   setters?: Setters | null
   rule?: Rule | null
   earlier?: boolean // from an earlier question of the conversation
-  check?: boolean // what the AI thought before it has checked it, so no evidence
   compared?: { id: string; version: string; of?: string } | null // the other version of the source code, and the ID of the chosen one
 }
 /** Lines of the source code: from `line` to `end` */

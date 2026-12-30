@@ -2026,12 +2026,11 @@ two of them, three scenarios set the same state, and only the line of the right 
 | `--kind why` | Only the questions of this kind: `find`, `why` or `code` |
 | `--without-code` | Does not give the source code to the AI. This shows how much it helps |
 | `--without-skills` | Does not give the [skills](#skills) that come with Meadas to the AI. This shows how much they help |
-| `--without-check` | Writes the report without [the check of the answer](#the-assistant). This shows how much it helps, and what it costs |
 | `--at-once 1` | One question after the other, for an endpoint that is slow or refuses many requests. Usually 4, at most 8 |
 
 - The script looks for words and numbers, and no other AI judges the answers. A cause in unusual words can count as wrong, and whether the reasons for a right one are good is not checked. So read some of the answers too.
 - Meadas was improved with some of these questions, so good results here do not mean that it is as good with your recordings. **Standard questions** in the [knowledge](#knowledge) show that.
-- Each question is up to 18 requests to the AI, or 22 with source code, which cost tokens. They are not in the **AI usage** of the [administration](#administration).
+- Each question is up to 16 requests to the AI, or 20 with source code, which cost tokens. They are not in the **AI usage** of the [administration](#administration).
 - Only invented recordings are sent. The script has a database and files of its own, deletes them at the end, and does not touch the data of the server.
 - For your own recordings and knowledge, use **Standard questions** in the [knowledge](#knowledge).
 
@@ -2149,7 +2148,6 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 | **Frequencies** | The strongest frequencies of up to 4 signals, also in a part of the time, and up to which frequency the samples can show one. The same as **Spectrum** |
 | **Compare the files** | Only with [several files in the window](#bus-log-and-measurement-file-together): whether two signals of different files say the same, or all signals with the same name in A and another file, up to 20. For each pair: how much later one is (up to 1 s), the largest and the mean difference, and the first 5 times when they differ |
 | **Bus health**, **Trouble codes** | What the panels with these names find, without the raw bytes. Only of the open recording |
-| **Check the answer** | Not chosen by the AI. Once before the report: its first answer, the other cause that is most likely, what must be different if that one is right, and up to 4 searches for signals that this needs, with up to 10 signals each. It does not count as one of the steps |
 
 - **Find signals** ranks names first that the words explain well, and words that only few signals have count more. A comment with several of the words counts as much as
   a name, so `xK_x7` with the comment "Wheel speed front left" is found too. Names and such comments take turns, so neither fills all 30 places. The AI only gets these, however many signals the recording has.
@@ -2170,9 +2168,6 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 - **Other recordings like this one:** what is normal for one vehicle can be a fault of another one. So recordings of the same folder come first, then those of folders that have all of its tags, then those that share the most tags, and of each the newest.
   When at least 3 recordings of the same folder, or with all of its tags, have a signal, **Usual values** compares only with these. The result says which others can be of other vehicles. A recording outside of all folders is compared with the newest ones.
 - **Trouble codes** say their status in words: whether the fault is there now, or was only stored earlier. The time when a tester has read a code is not the time of the fault, and the AI is told so.
-- **Check the answer** comes when the AI wants to write the report, or when 3 steps are left, so that it can look at what the searches have found. The AI is asked for the other cause that is most likely, what must look different in the recording if that one is right,
-  and what it would call missing. The server looks for these signals at once. There is no check when the question only asks for facts, such as when or how often, when the AI has no answer that could be wrong, or when it answers from the steps of the conversation before.
-  If a small model cannot answer in the right form, the report is written without it. The step is no evidence, and is not copied into a case.
 - **Notes:** with each step, the AI writes down what speaks for and against each cause, and gets these notes back with the next one. They are only for the AI, and are kept with the question.
 - **The answer** has possible causes with how likely they are, fixes, further tests, what is still open, and up to 5 things to do with one click: show signals, search
   events, add a bookmark, or create a computed signal. Each cause names its steps (`E1`, `E2`), and each step shows its result and its sources.
@@ -2206,7 +2201,7 @@ a comment in the DBC file can have names in it. **Look only in** also holds for 
 The AI is told how many signals are hidden, but not the text of the field, so that it does not take them for missing. A question is refused when no message and no channel of the recording fits.
 The answer and its report show the text of the field.
 
-**What it costs:** usually 6 to 14 questions to the AI, and one more for each skill that it chooses itself, each with up to `AI_LIST_CHARS` characters of results. Old results are shortened when all together are longer. The
+**What it costs:** usually 5 to 13 questions to the AI, and one more for each skill that it chooses itself, each with up to `AI_LIST_CHARS` characters of results. Old results are shortened when all together are longer. The
 [administration](#administration) lists it as **AI Assistant**. The model needs to follow a JSON schema and should be a larger one: small ones choose poor steps.
 
 ### Source code
@@ -2371,7 +2366,7 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   model, the number of entries and a note. Up to 50 tests are kept. The AI compares each answer with the confirmed one: **Right** is the first cause or the summary, **Among the
   causes** a later one. People can correct this. So a test shows whether documents, another `AI_MODEL` or a new version make the answers better.
   In a test, the assistant does not get cases from the same recording, its bookmarks and causes that were ruled out. The confirmed answer is only sent for the comparison.
-  Each question needs about 6 to 14 questions to the AI, one after the other, while the page is open. Who can edit the workspace and is a member can test.
+  Each question needs about 5 to 13 questions to the AI, one after the other, while the page is open. Who can edit the workspace and is a member can test.
 - The assistant sends the passages that fit its search to the AI. Do not add documents that your AI endpoint must not see.
 
 ### Skills

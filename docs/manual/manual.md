@@ -1757,7 +1757,7 @@ An answer is often longer than the panel. Click **More room for this panel** at 
 Next to the question, you see whether people have checked the answer: **Not confirmed**, **Confirmed**, **All causes wrong** or **No case needed**.
 
 ::: note
-The assistant [checks its answer](#assistant-check), but it can still be wrong and sound sure. Check the steps before you change something on a vehicle.
+The assistant can be wrong and still sound sure. Check the steps before you change something on a vehicle.
 :::
 
 Everybody who can open the workspace can read the questions and answers of a recording. Every member can go on with a conversation. Only the person who asked can stop or continue a question.
@@ -2126,7 +2126,6 @@ It chooses from these steps, at most 12 for a question:
 - with [several files in the window](#two-files): find signals in all of them, and compare whether two files say the same, also with other units and with a delay
 - read **Bus health** and the trouble codes of **Diagnostics**
 - with [source code](#assistant-code): search the code, read functions, check their conditions with the recording, find out which of several places has set a state, and compare it with an older version. A question can then have 16 steps
-- check its own answer before it writes the report, see [below](#assistant-check). This does not count as a step either
 
 ![The step “What goes with it” has found that the ACC brakes, and not the driver](assistant-together.png)
 
@@ -2137,22 +2136,6 @@ After each step it notes for itself what speaks for and against each cause. It w
 **What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, how a value goes there in a few words, such as “rises to 52 at 66.31 s, falls to 39.8 at 66.51 s”, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of other recordings, the results are sent, how long each is, and whether it is in the same folder or has the same tags, but never the names of folders and their tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. Such a text has at most 8 points of a curve, from a time of up to 30 s. **Never** whole curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
-
-## It checks its own answer {#assistant-check}
-
-When you ask for a reason, the assistant does not stop at the first answer that fits. It tries to prove this answer wrong, as a critical colleague would do.
-
-![The step “Check the answer” says what could be wrong, and has looked for the signals that this needs](assistant-check.png)
-
-1. The step **Check the answer** has two causes: the one that it thought of first, and the one that is most likely if this is wrong. It also says what must be different in the recording then.
-2. It looks for the signals that it needs to decide between both, and for everything that seems to be missing in the recording. Click the step to see what it has found.
-3. It looks at these signals in the next steps. Then it writes the report. The first cause there is the one that explains more of the results, so it can be another one than it thought at first.
-
-In this picture, it first thought of a worn tire. An icy or wet road could be the reason too, so it has looked for both: the recording has no signal for the road, but it has the temperature outside.
-
-- It keeps the last 3 of its steps for this check.
-- When you only ask when something happens, or how often, there is no check.
-- The check can find a wrong answer, but not every one. So look at the steps yourself.
 
 # Knowledge {#knowledge}
 

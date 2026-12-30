@@ -1283,16 +1283,6 @@ export const SCENES = {
     await analyzed(t)
     await t.page.locator('[data-step=E3] summary').click()
   },
-  'assistant-check': async (t) => {
-    await t.size(1440, 1000)
-    await t.open('vehicle', { lanes: [['WheelSpeedFL', 'WheelSpeedFR'], 'BrakePressure', 'OutsideTemp'], view: [62, 72], bottom: 'assistant', list: false })
-    await higher(t, 560)
-    await analyzed(t)
-    await t.page.locator('[data-step=E7] summary').click()
-    await t.page.locator('[data-step=E7] table').first().waitFor()
-    await t.page.locator('[data-step=E7]').evaluate((x) => x.scrollIntoView())
-    return t.around('.bottom', 0)
-  },
   skills: async (t) => {
     await knowledge(t, 760)
     await t.button('Skills').click()

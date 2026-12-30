@@ -36,7 +36,7 @@ To change one, open its file there, or in the draw.io desktop app. Then save it,
 |---|---|---|
 | The AI chooses, the server calculates | A model cannot read millions of samples, and is bad at counting. Every number comes from the original samples | `agent.py` `_run`, `agent_tools.py` |
 | Each cause names its evidence | An answer that nobody can check is worth nothing in a fault analysis | `agent.py` `_checked` |
-| It doubts its own answer | A model stops at the first cause that fits, and calls something missing that it has never looked for | `agent.py` `_DOUBT`, `_doubted` |
+| It looks for more than one cause | A model stops at the first cause that fits, and calls something missing that it has never looked for | `agent.py`, the rules in `_WORK` and `_WRITE` |
 | It can only read | None of its steps writes anything. A bookmark, a signal or a case is made when a person clicks | `agent.py` `ACTIONS` |
 | It learns only from what people have confirmed | It would take its own mistakes for facts, see [How it learns](#how-it-learns) | `kept_analyses.py`, `evidence.py` |
 | The tool collects, a person only says yes | Nobody fills in a form after the problem is solved, see [How it collects](#how-it-collects) | `collecting.py` |
@@ -123,11 +123,6 @@ sequenceDiagram
     T-->>R: Text, signals, times, sources
     R->>R: Save the step as E1, E2, …
   end
-  Note over R,M: Once, when it wants to write the report or 3 steps are left
-  R->>M: What would prove your answer wrong?
-  M-->>R: Its answer, what speaks against it, up to 4 searches
-  R->>T: Do these searches at once
-  R->>R: Save it as the step “Check the answer”, go on with the loop
   R->>M: Write the report from these steps
   M-->>R: Summary, causes, advice, offers, what is open
   R->>R: Check it, save it as done
@@ -156,27 +151,11 @@ The numbers go on in a conversation, so that an answer can rely on `E4` of the a
 **What the server checks in the report** (`_checked`): a step that does not exist is no evidence, and a cause without evidence is never more than *low*. A cause in the software
 needs lines that the AI has really read. A skill is no evidence. A proposed rule or term needs a step that shows it, and a title that the knowledge does not have. An offer with a signal, a formula or a time that does not work is left out. It **cannot** check whether a conclusion is right.
 
-### The check of the answer
-
-The rules have always said "look for what would prove it wrong". It was not enough. In the benchmark, a model said that a recording has no signal for the temperature of the battery, but it had never searched for one.
-In another question it stopped at the function that the question names, and did not look at the steering that had prevented it. So the check is a step of its own (`_DOUBT`):
-
-| Decision | Why |
-|---|---|
-| The server asks for it, the AI cannot choose it | Who is sure of an answer does not think of checking it |
-| The AI also names what it would call missing, and the server searches for it at once | It was the reason of one of the two wrong answers above, and the search costs no question to the AI |
-| It comes when 3 steps are left at the latest (`FOR_THE_CHECK`) | In the benchmark, each question for a cause took all 12 steps. A check after them could not look at anything |
-| It names a second cause, and what must be different if this one is right. The steps after it have to decide between both | In the first version it only named what would prove the answer wrong. The model then looked for more signals and kept its first answer, although the right cause was the second one in its list, see [What the benchmark has shown](#what-the-benchmark-has-shown) |
-| It does not count as a step, but there are no more steps for it | Three more steps would cost still more. Each step sends everything again |
-| Not for questions that only ask for facts | There is no other cause to look for. The AI says so with `finish`, or with an empty `answer` |
-| The step is no evidence, and is in no case | It is what the AI has thought, not what the recording shows |
-| The same model, in the same loop | It has all results already. A second model would have to read everything again |
-
 The report may only say that something is not in the recording if a search for it has found nothing.
 
 ### What the benchmark has shown
 
-A small model has answered the four questions of the benchmark that were most often wrong, 12 times without skills and the check, and 20 times with them:
+A small model has answered the four questions of the benchmark that were most often wrong, 12 times without skills and without [the check of the answer](#the-check-of-the-answer-was-taken-out), and 20 times with both:
 
 | | Right | Steps | Tokens for each question |
 |---|---|---|---|
@@ -203,12 +182,28 @@ A second run with these four questions and the opposite one, three times each, a
 | Without the check | 11 of 15 | 187,000 |
 | With the check, first 10 answers | 7 of 10, and 2 had no answer | 221,000 |
 
-This is too little to say whether the check helps. It has shown two more reasons:
+It has shown two more reasons for wrong answers:
 
 | What was wrong | What was changed |
 |---|---|
-| The report took longer than 90 s, two times in a row. This only happened with the check, where the AI has more to compare | The report has 270 s |
+| The report took longer than 90 s, two times in a row | The report has 270 s |
 | "Why is there no pressure in the brakes?" The results had the power of the motor, -33 kW, and the AI still named a hidden fault of the brakes or of the signal first | A rule for the report: what the results show goes before what they cannot show. Three skills say that something else can do the same work, with the electric car as the example. So this question is no proof any more |
+
+A third run, after these two changes, had 12 of 15 right, and each question had an answer.
+
+### The check of the answer was taken out
+
+For some days, there was a step **Check the answer** before the report: the AI named its first answer, the other cause that was most likely, and what had to be different then, and the server searched for the signals that this needed. The third run compared both ways, with the same version of Meadas:
+
+| | With the check | Without the check |
+|---|---|---|
+| Right | 12 of 15 | 12 of 15 |
+| Tokens for each question | 213,000 | 193,000 |
+| Time of the whole run | 908 s | 751 s |
+
+It cost 10% more tokens and did not give more right answers. To be sure of a difference between 80% and 90%, each way would need about 200 answers, so 80 million tokens in all. The better answers came from better results, skills and rules, and these have stayed.
+
+Answers from this time still have the step (`check_answer`). It says what the AI has thought, so it is no evidence (`_NO_PROOF`), and is not copied into a case (`evidence.usable`).
 
 ### How a value goes
 
@@ -618,8 +613,7 @@ into the proposal of a case is an instruction to the model, and the server does 
 
 | Limit | Value | Why |
 |---|---|---|
-| Steps of a question | 12, with source code 16. The last 3 are for [the check](#the-check-of-the-answer) | Time and costs. Code needs some more to follow it |
-| Searches of the check | 4 with 10 signals each | It has to stay short, because the steps after it look at only a few signals |
+| Steps of a question | 12, with source code 16 | Time and costs. Code needs some more to follow it |
 | One result | `AI_LIST_CHARS` / 5 | One long result would push out all others |
 | Skills of a question | 3, together `AI_LIST_CHARS` / 2 | The AI reads them again in each turn |
 | Own skills of a workspace | 50 with 6,000 letters, 400 of them for when to use it | The titles of all of them are in each question. A long method is followed badly |
@@ -639,7 +633,7 @@ A question about a cause needs about 200,000 tokens, and a proposal, or a case w
 | How | What it shows | Needs an AI |
 |---|---|---|
 | `backend/tests` with a stand-in AI | Each step, the checks, access, and what is sent | No |
-| `python -m app.benchmark_ai` | Right answers to questions about the sample recordings, also with `--without-code`, `--without-skills` and `--without-check` | Yes |
+| `python -m app.benchmark_ai` | Right answers to questions about the sample recordings, also with `--without-code` and `--without-skills` | Yes |
 | **Standard questions** in the tool | The same with the recordings and confirmed answers of the team | Yes |
 | **Overview**: how many answers were confirmed, and in how many the cause was named | How good it is in daily work | No |
 
@@ -692,6 +686,7 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 | Tool calls of the endpoint instead of a form | Not all servers for own models have them. A form with a schema works with all, and one step at a time is easy to show and to stop |
 | Several assistants that work together | More tokens and more places for mistakes. One loop with good steps is easier to check |
 | A second model that judges the report | It has not seen the recording, so it can only say whether the text sounds right. Or it does all steps again, for twice the price |
+| A step that checks the answer before the report | It was there, and [did not give more right answers](#the-check-of-the-answer-was-taken-out) |
 | Keep curves with a case | Large, and the assistant cannot read them. The steps say what the curves have shown, and the pattern finds them again |
 | Let the AI run Python on the samples | Much more is possible, but the server would run code that nobody has read |
 
@@ -700,7 +695,7 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 | Open | What would help |
 |---|---|
 | How much the new steps, the evidence and the proposals improve the answers with a real model. So far they are only tested with a stand-in | Run `benchmark_ai.py` before and after with the `AI_MODEL` of the team, and add a question for each new step |
-| How much the skills and the check of the answer help now. [The first version did not](#what-the-benchmark-has-shown) | Run `benchmark_ai.py --kind why --repeat 3`, and again with `--without-check` and with `--without-skills`. If the check still does not help, take it out |
+| How much the skills help now. [The first version did not](#what-the-benchmark-has-shown) | Run `benchmark_ai.py --kind why --repeat 3`, and again with `--without-skills` |
 | A question costs much, because each step sends the rules and all results again | Endpoints that keep the beginning of a question for the next one (prompt caching) charge much less for it. It depends on the endpoint |
 | Nobody writes a skill from an empty form | Let the AI propose one from several confirmed cases of the same kind, as a draft |
 | A changed skill does not say what it was before | Keep the older versions, and show in the standard test which one was used |

@@ -41,22 +41,10 @@ const STEPS = [
     action: 'other_recordings', why: 'Does it also happen on other drives with this car?',
     conditions: [{ signal: S('WheelSpeedFL'), operator: '<', value: '10' }, { signal: S('WheelSpeedFR'), operator: '>', value: '12' }],
   }),
-  () => ({ action: 'finish', why: 'The results answer the question.' }),
-  // After the check of the answer
+  () => ({ action: 'find_signals', text: 'outside temperature', why: 'Was the road perhaps icy?' }),
   (S) => ({ action: 'statistics', signals: [S('OutsideTemp')], why: 'Was it so cold that the road could be slippery?' }),
-  () => ({ action: 'finish', why: 'The check is done.' }),
+  () => ({ action: 'finish', why: 'The results answer the question.' }),
 ]
-/** What it wants to check before the report. Without such an answer, the assistant writes the report at once. */
-const DOUBT = {
-  answer: 'The front left wheel has less grip, for example because of a worn tire.',
-  other: 'The road was icy or wet, and the tire is good.',
-  against: 'Very cold weather, or rain. Nobody has looked at this yet, and not at the ABS itself.',
-  searches: [
-    { text: 'friction rain', why: 'Does a signal say how slippery the road is?' },
-    { text: 'outside temperature', why: 'Was it cold enough for ice?' },
-    { text: 'abs warning', why: 'Does the ABS report a fault?' },
-  ],
-}
 const REPORT = (S) => ({
   summary: 'The front left wheel locks twice in the hard stop, at 66.5 s and at 67.1 s: it turns with less than 10 km/h, while the front right one still has more than 12 km/h. The ABS ends it each time after 0.2 s at most. It did not happen on the other drives.',
   causes: [
@@ -271,7 +259,6 @@ function answer(question, instructions) {
   if (instructions.startsWith('You compare the answer')) return judge(question)
   if (instructions.includes('Write the case.')) return question.includes('ever report') ? { ...RULE_DRAFT, more: RULE_LESSONS } : { ...DRAFT, more: LESSONS }
   if (instructions.includes('Say what is worth keeping.')) return { more: LESSONS }
-  if (instructions.includes('prove your own answer wrong')) return question.split('\n')[1].includes('wheel lock') ? DOUBT : {}
   if (question.startsWith('Question of the user:')) return assistant(question, instructions.includes('Now write the report'))
   const list = (question.split('Signals of the recording:')[1] ?? '').split('\n')
   if (question.startsWith('The user looks for:')) {
