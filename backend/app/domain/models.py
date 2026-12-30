@@ -456,6 +456,7 @@ class Measurement(Base):
     trashed_by: Mapped[User | None] = relationship(foreign_keys=[trashed_by_id])
     check: Mapped[CheckResult | None] = relationship(passive_deletes=True)
     video: Mapped[Video | None] = relationship(passive_deletes=True)
+    changed: Mapped[ChangedRecording | None] = relationship(passive_deletes=True)
     groups: Mapped[list[ChannelGroup]] = relationship(
         back_populates="measurement", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -475,6 +476,24 @@ class Video(Base):
     duration_ns: Mapped[int] = mapped_column(BigInteger)
     # Time in the recording at which the video begins
     start_ns: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class ChangedRecording(Base):
+    """How a recording was made from another one, see services/changes.py. It is not real: nobody
+    has recorded it like this."""
+
+    __tablename__ = "changed_recordings"
+
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Not a foreign key: the original can be deleted before this one.
+    source_id: Mapped[str] = mapped_column(String(32))
+    source_name: Mapped[str] = mapped_column(String(255))
+    changes: Mapped[list] = mapped_column(JSON)  # see processing/changes.py
+    repair: Mapped[bool] = mapped_column(default=True)  # the checksums
+    counts: Mapped[list | None] = mapped_column(JSON(none_as_null=True))  # frames of each change
+    notes: Mapped[list] = mapped_column(JSON, default=list)  # what the user has to know
 
 
 class UploadChunk(Base):
@@ -1339,7 +1358,7 @@ class Job(Base):
     )
     kind: Mapped[str] = mapped_column(
         String(12)
-    )  # ingest | unpack | convert | decode | compute | bus | check | delete
+    )  # ingest | change | unpack | convert | decode | compute | bus | check | delete
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     state: Mapped[str] = mapped_column(String(8), default=JobState.QUEUED)
     attempt: Mapped[int] = mapped_column(Integer, default=0)

@@ -40,6 +40,23 @@ const pattern = (pattern, operator, value) => ({ signal: null, pattern, operator
 const events = (conditions, least = '0', match = 'all') => ({ events: { conditions, match, least, searched: true } })
 const layout = ({ inside }, state) => inside('features/workspace/shortcuts', ({ useLayout }, state) => useLayout.setState(state), state)
 
+/** The dialog that makes a new recording, with some changes in it. */
+async function changing(t) {
+  await t.open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure'], p1: 60, p2: 75 })
+  await t.page.evaluate(async () => {
+    const { setList } = await import('/src/features/changes/state.ts')
+    const { useLayout } = await import('/src/features/workspace/shortcuts.ts')
+    const change = (kind, can_id, message, more) => ({ kind, channel: 1, can_id, extended: false, message, ...more })
+    setList(useLayout.getState().measurementId, [
+      change('set', 432, 'VehicleStatus', { signal: 'VehicleSpeed', value: 0, start_ns: 60e9, end_ns: 62e9 }),
+      change('delay', 416, 'VehicleDynamics', { delay_ns: 50e6 }),
+      change('remove', 464, 'WheelSpeeds', { start_ns: 90e9, end_ns: 91.5e9 }),
+    ])
+    useLayout.setState({ changing: 'edit' })
+  })
+  await t.page.waitForSelector('dialog[open] .changes-list')
+}
+
 /** Shows the answer of the assistant, which is there since setup.mjs. */
 async function analyzed({ page }) {
   await page.waitForSelector('.assistant-list')
@@ -550,6 +567,19 @@ export const SCENES = {
     await t.size(1240, 900)
     await t.open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure', 'LongAccel'], p1: 60, p2: 75 })
     await layout(t, { exporting: true })
+    return t.dialog()
+  },
+  changes: async (t) => {
+    await t.size(1240, 900)
+    await changing(t)
+    return t.dialog()
+  },
+  'change-form': async (t) => {
+    await t.size(1240, 900)
+    await changing(t)
+    const { page } = t
+    await page.getByRole('button', { name: 'Edit VehicleSpeed = 0' }).click()
+    await page.waitForSelector('.change-form [aria-label=Value]')
     return t.dialog()
   },
   video: async (t) => {

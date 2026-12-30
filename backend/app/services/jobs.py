@@ -23,7 +23,7 @@ from app.parsers import video
 
 log = logging.getLogger(__name__)
 
-HEAVY = {"ingest", "unpack", "convert", "video"}
+HEAVY = {"ingest", "change", "unpack", "convert", "video"}
 HEARTBEAT_SECONDS = 20
 LOST_AFTER = timedelta(minutes=5)
 MAX_ATTEMPTS = 3

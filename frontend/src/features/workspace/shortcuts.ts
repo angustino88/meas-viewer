@@ -34,6 +34,7 @@ interface Layout {
   displays: boolean
   live: boolean // the menu to work together with others
   exporting: boolean
+  changing: 'edit' | 'made' | null // a new recording with changes, or how this one was made
   filming: boolean
   computing: { signal: SignalInfo | null; draft?: FormulaDraft } | null // null inside: a new one, which can have a draft
   comparing: boolean
@@ -47,7 +48,7 @@ interface Layout {
   pins: Pin[] // rows of the trace that stay at the top
   tracing: { messages: string[] | null; t_ns: number } | null // what the trace shall show: this time, and only these messages
 }
-const closed = { together: false, help: false, guide: null, time: false, palette: false, displays: false, live: false, exporting: false, filming: false, computing: null, comparing: false, opening: false, legend: null, marking: null, listed: null, notice: null, toast: null, styling: null, pins: [], tracing: null }
+const closed = { together: false, help: false, guide: null, time: false, palette: false, displays: false, live: false, exporting: false, changing: null, filming: false, computing: null, comparing: false, opening: false, legend: null, marking: null, listed: null, notice: null, toast: null, styling: null, pins: [], tracing: null }
 
 export const isMoving = (panel: BottomPanel | null) => panel === 'vehicle' || panel === 'video'
 
@@ -222,6 +223,7 @@ export const SHORTCUTS = {
     feedback: { label: 'Feedback: report a problem, or ask for something', show: 'F2', keys: ['f2'], run: () => openFeedback() },
     import: { label: 'Import a signal list', show: 'Shift W', keys: ['shift+w'], run: chooseSignals },
     export: { label: 'Export signals, or the list of them', show: 'W', keys: ['w'], run: (s) => s.panes.length && useLayout.setState({ exporting: true }) },
+    change: { label: 'Change this log', show: 'Shift E', keys: ['shift+e'], run: () => useLayout.getState().canLog && useLayout.setState({ changing: 'edit' }) },
     compare: { label: 'Compare with another recording', show: 'Shift A', keys: ['shift+a'], run: () => useLayout.setState({ comparing: true }) },
     openFiles: { label: 'Open more files next to this one', show: 'Shift O', keys: ['shift+o'], run: () => useLayout.setState({ opening: true }) },
     nextFile: { label: 'Show the next open file', show: 'Alt PageDown', keys: ['alt+pagedown'], run: () => stepFile(1) },
@@ -287,7 +289,7 @@ const COMMANDS = Object.assign({}, ...Object.values(SHORTCUTS)) as Record<Comman
 export const allCommands = () => Object.entries(COMMANDS) as [Command, Shortcut][]
 const BY_KEY = new Map(Object.values(COMMANDS).flatMap((c) => c.keys.map((k) => [k, c] as const)))
 // Before the first signal is read, the length of a recording can be unknown.
-const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.feedback, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.live, COMMANDS.compute, COMMANDS.assistant, COMMANDS.compare, COMMANDS.openFiles, COMMANDS.nextFile, COMMANDS.lastFile, COMMANDS.xyPlot, COMMANDS.table, COMMANDS.histogram, COMMANDS.spectrum, COMMANDS.vehicle, COMMANDS.watch, COMMANDS.together])
+const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.feedback, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.live, COMMANDS.compute, COMMANDS.assistant, COMMANDS.change, COMMANDS.compare, COMMANDS.openFiles, COMMANDS.nextFile, COMMANDS.lastFile, COMMANDS.xyPlot, COMMANDS.table, COMMANDS.histogram, COMMANDS.spectrum, COMMANDS.vehicle, COMMANDS.watch, COMMANDS.together])
 
 function execute(command: Shortcut) {
   const s = useWorkspace.getState()

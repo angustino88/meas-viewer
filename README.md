@@ -1,6 +1,6 @@
 # Meadas
 
-**Meadas** is the **Mea**surement **D**ata **A**nalysis **S**ystem: a browser-based viewer for automotive measurement files and logs of CAN, LIN, FlexRay and Ethernet. Read-only: recordings are never changed.
+**Meadas** is the **Mea**surement **D**ata **A**nalysis **S**ystem: a browser-based viewer for automotive measurement files and logs of CAN, LIN, FlexRay and Ethernet. Recordings are never changed: a CAN log with your changes is always a new recording.
 
 ![CAN log with DBC decoding, charts and trace](docs/can-trace.png)
 
@@ -35,6 +35,7 @@
 - **Displays:** save lanes, colors, scaling, filters and searches under a name and open them with any other recording. Every recording opens as you left it, on every PC
 - **Automatic checks:** every new recording is checked for bus faults and for your own searches, and the list of files shows how much was found
 - **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
+- **Change a CAN log:** a new BLF or ASC file with other values, ramps, frozen signals, missing, late or added messages, and right or wrong checksums, for tests, see [Changing a CAN log](#changing-a-can-log)
 - **Download:** the original file, as it was uploaded
 - **Signal lists:** export which signals are selected as a small file, and import it with any other recording
 - **Guide:** the most common tasks step by step, with pictures, in the viewer itself
@@ -782,6 +783,7 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Look at the same signals in several files, one at a time | Tick the files in the list and **Open with same signals**, or `Shift` `O`, see [Several files in one window](#several-files-in-one-window) |
 | Change to the next or previous open file | `Alt` `PageDown` and `Alt` `PageUp`, or click its tab |
 | Compare recordings | `Shift` `A` or **Compare** |
+| Change a CAN log | `Shift` `E` or the pencil, see [Changing a CAN log](#changing-a-can-log) |
 | Watch the video of the recording | `Shift` `M` opens **Video**. It follows the probe that was moved last, and plays along with P1 |
 | See the car and the video together | `Shift` `P`, or **Side by side** next to the tabs of **Vehicle** and **Video**. Both follow P1 then. Displays and sessions remember it |
 | Write a comment | `Shift` `B` for P1 or P1 to P2. The **Bookmarks** tab lists all of them; click one to go there |
@@ -1201,6 +1203,39 @@ probe moves, so you can watch the signals of a message. Without **Link to probe*
 The data of CAN is never cut off: scroll sideways to see all 64 bytes of a CAN FD frame, while time, ID and message stay in place. There is a
 gap after every 8 bytes. Expand a frame with more than 8 bytes to see them numbered, also without a DBC or ARXML file. **DLC** is the code in the frame, **Len** the
 number of bytes: DLC 15 stands for 64 bytes.
+
+## Changing a CAN log
+
+The pencil in the header of a BLF or ASC file, `Shift` `E`, or **Change this message** in the menu of the trace, makes a **new**
+recording from a list of changes. The original is never changed. The new recording is an ordinary one: it is checked, compared, exported and
+downloaded like all others, and counts for the storage of the workspace.
+
+| Change | Details |
+|---|---|
+| Set, ramp, offset, factor | Any signal of a DBC or ARXML file, also in one page of a multiplexer. The limits are those of its bits, not the minimum and maximum in the file. With an offset or factor, values beyond them get the nearest possible one, and a note says how many |
+| Hold the last value | The value before the start of the time range, or the first one in it |
+| Remove, delay | All frames of a message in the time range. A delay is up to 60 s. Frames after the range wait until the delayed ones are sent, with 0.25 ms between them, so the order stays |
+| Add a message | Once, or with a cycle of at least 0.1 ms. More than 8 bytes are sent as CAN FD. When a file describes the message, its live counter counts |
+| Make the checksum wrong | All bits of the checksum are inverted |
+
+- The changes are made in the order of the list. All times are those of the original, both ends included.
+- **Checksums** are calculated again in frames whose data has changed, with the algorithm that the bus health knows: from the ARXML file, chosen by hand, or
+  found with the frames of the recording, see [Algorithms for checksums](#algorithms-for-checksums). When it is not known, the form warns, and a note in the new
+  recording says how many frames can be wrong. Without the tick, the frames keep their old checksum.
+- Live counters stay as they were recorded. After **Remove**, they jump, as after a real loss.
+- **SecOC** cannot be signed again, because the keys are not in the log. Signals in container PDUs cannot be changed.
+- Only frames of CAN and CAN FD are written, with error frames, remote frames and the states of the controller. A note says how many frames of other buses are missing. MF4 and
+  ByteSoup files cannot be changed.
+- **BLF** keeps whole nanoseconds, **ASC** microseconds. A state such as bus off, for which the BLF format has no public code, is only in ASC.
+- Up to 200 changes, which can add 1,000,000 frames together.
+- The new recording is in the workspace and folder of the original, or in your own workspace when you can only view that one. It gets the same DBC and
+  ARXML files.
+- **Changed** marks it in the list of files and in its header, also when somebody renames it. Its changes, the frames that each has reached and the name of the
+  original are saved in the database, but not in the BLF or ASC file: give a downloaded file a name that says it. The assistant is told that the recording is not
+  real, and does not compare other recordings with it.
+- **Save list** writes the changes as JSON. In another recording, a message on another channel is found when only one channel has its identifier.
+
+Sending a log to a real bus from a PC is not part of Meadas.
 
 ## Computed signals, displays and export
 

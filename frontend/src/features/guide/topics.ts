@@ -72,7 +72,7 @@ export const TOPICS: Topic[] = [
       'Click a signal to see its place: a box marks its digits in the data, in every frame of this message. **Draw** adds it to the graph.',
     ],
     tips: [
-      'Right-click a row to show only this message, hide it, draw all its signals, or compare it with the selected frame. `Alt` `↓` goes to the next frame of the same message.',
+      'Right-click a row to show only this message, hide it, draw all its signals, or compare it with the selected frame. **Change this message** makes a new log with other values, or without the message. `Alt` `↓` goes to the next frame of the same message.',
       'Bold bytes changed since the frame before with the same ID. Gray ones are the same.',
       'Double-click left of a row to write a comment. Later, the symbol there shows the text.',
       'To see less, choose **Changed only** in the list with **All frames**, or **Changed, except counters and CRCs**.',

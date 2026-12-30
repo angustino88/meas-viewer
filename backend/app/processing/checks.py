@@ -31,6 +31,7 @@ from app.decoders.bulk import (
     raw_values,
     segments,
     signal_bits,
+    write_raw,
 )
 from app.decoders.dbc import Match
 from app.processing import crc
@@ -753,6 +754,16 @@ class _Part:
         differs = self.checksum.rest(data) != self.constants.values[group]
         return differs & self.constants.known[group]
 
+    def right(self, data: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The checksum that each frame must have, and whether it is known."""
+        data = data[:, : self.length]
+        c, group = self.checksum, self.checksum.groups(data)
+        now, constant = _read(data, c.byte, c.algorithm, c.little), self.constants.values[group]
+        rest = c.rest(data)
+        simple = c.algorithm.kind in ("sum", "minus")
+        value = now - rest + constant if simple else now ^ rest ^ constant
+        return value, self.constants.known[group]
+
 
 class _ChecksumCheck:
     """`parts` has one part for each page, or only None when it is the same for all of them."""
@@ -1050,6 +1061,102 @@ def analyze(
         [_out(key, m) for key, m in sorted(messages.items())],
         [_out_pdu(*key, m) for key, m in sorted(pdus.items())],
     )
+
+
+class Learned:
+    """The counters and checksums of one message, for processing/changes.py: which signals they
+    are, and how the checksums of other frames are calculated."""
+
+    def __init__(self, m: _Message, names: Names) -> None:
+        self._m = m
+        message = m.find.message if m.find else None
+        self.counters = [c.counter for c in m.counters]
+        # One that is only known by its name, because the recording has too few of its frames
+        if message and not self.counters and (name := names.counter_of(message, "")):
+            signal, none = signals_of(message)[name], np.zeros(0, "int64")
+            if not _cannot_count(signal) and names.counter(name) == "sure":
+                self.counters = [counter_of(signal, none, none)]
+        self._known = {c.signal.name: c.signal for c in m.checksums}
+        self._known |= {c.own.signal.name: c.own.signal for c in m.own}
+        problems = [x["signal"] for x in m.bad_formulas]
+        self.unknown = [x for x in (*m.unknown_checksums, *problems) if x not in self._known]
+
+    @property
+    def checksums(self) -> list[str]:
+        """Those that can be calculated"""
+        return list(self._known)
+
+    def correct(self, data: np.ndarray, sizes: np.ndarray, leave: set[str]) -> dict[str, int]:
+        """Writes the right checksums into these frames, and returns for each signal how many
+        frames could not get one. `leave`: signals that the user changes on purpose."""
+        missed: dict[str, int] = {}
+        # One checksum can protect another one, and the DBC does not say which comes first.
+        for _ in range(max(1, len(self._known))):
+            missed = {x: self._write(x, data, sizes) for x in self._known if x not in leave}
+        frames = _Frames(self._m.find.message, data, sizes) if self._m.find else None
+        for name in self.unknown:
+            signal = signals_of(self._m.find.message).get(name)
+            if name not in leave and signal:
+                missed[name] = int(frames.carry(signal).sum())
+        return {name: n for name, n in missed.items() if n}
+
+    def _write(self, name: str, data: np.ndarray, sizes: np.ndarray) -> int:
+        signal = self._known[name]
+        frames = _Frames(self._m.find.message, data, sizes)
+        open_ = frames.carry(signal)
+        for check in self._m.checksums:
+            for page, part in check.parts.items() if check.signal.name == name else ():
+                chosen = open_ & (sizes == part.length)
+                if page is not None:
+                    chosen &= frames.pages == page
+                rows = np.flatnonzero(chosen)
+                right, known = part.right(data[rows])
+                write_raw(signal, data, rows[known], right[known])
+                open_[rows[known]] = False
+        for check in self._m.own:
+            if check.own.signal.name != name:
+                continue
+            for size in np.unique(sizes[open_]).tolist():
+                rows = np.flatnonzero(open_ & (sizes == size))
+                try:
+                    _, right = check.own.values(data[rows][:, :size])
+                except FormulaError:
+                    continue
+                write_raw(signal, data, rows, right)
+                open_[rows] = False
+        return int(open_.sum())
+
+
+def learn(
+    path: Path, wanted: set[tuple[int, int, bool]], find: Find, names: Names, report: Report
+) -> dict[tuple[int, int, bool], Learned]:
+    """Of these messages only, from a part of their frames."""
+    file = pq.ParquetFile(path, memory_map=True)
+    messages = {key: _message(find(*key), key[1]) for key in wanted}
+    left = {key: SAMPLE_FRAMES for key, m in messages.items() if m.find}
+    order = _spread_first(file.metadata.num_row_groups)
+    for n, table in enumerate(batches(file, [*BASE, "data"], report, order)):
+        # After the parts that are spread over the recording, only messages that are rare
+        left = {key: x for key, x in left.items() if x > 0 and (n < SAMPLE_BATCHES or x > PIECE)}
+        if not left:
+            break
+        every = _Rows(table["t_ns"].to_numpy(), *binary(_data(table)))
+        for key in left:
+            rows = frames_of(key)(table, every)
+            if count := len(rows.t):
+                rows = rows.of(np.argsort(rows.t, kind="stable"))
+                most = max(PIECE, SAMPLE_FRAMES // min(len(order), SAMPLE_BATCHES))
+                _sample(messages[key], rows, most)
+                left[key] -= min(count, most)
+    for m in messages.values():
+        _learn(m, None, names)
+    return {key: Learned(m, names) for key, m in messages.items()}
+
+
+def _spread_first(total: int) -> list[int]:
+    """Parts of the file: some from everywhere, and then others for what is rare."""
+    spread = np.unique(np.linspace(0, total - 1, min(total, SAMPLE_BATCHES)).astype(int)).tolist()
+    return [*spread, *(i for i in range(total) if i not in set(spread))][:MOST_READ]
 
 
 def _data(table: pa.Table) -> pa.Array:
@@ -1510,16 +1617,15 @@ def try_formulas(path: Path, trials: list[Trial], most: int = TRIED) -> None:
     """Reads the file once for all of them, with up to `most` frames for each one."""
     file = pq.ParquetFile(path, memory_map=True)
     total = file.metadata.num_row_groups
-    spread = np.unique(np.linspace(0, total - 1, min(total, SAMPLE_BATCHES)).astype(int)).tolist()
-    order = [*spread, *(i for i in range(total) if i not in set(spread))][:MOST_READ]
+    order, spread = _spread_first(total), min(total, SAMPLE_BATCHES)
     for n, table in enumerate(batches(file, [*BASE, "data"], lambda _: None, order)):
-        rare = n >= len(spread)  # only read for messages that are sent rarely
+        rare = n >= spread  # only read for messages that are sent rarely
         trials = [x for x in trials if x.left < (min(most, LEAST_FRAMES) if rare else most)]
         if not trials:
             break
         every = _Rows(table["t_ns"].to_numpy(), *binary(_data(table)))
         for x in trials:
-            x.add(table, every, most if rare else max(1, most // len(spread)))
+            x.add(table, every, most if rare else max(1, most // spread))
 
 
 def _better(own: OwnChecksum, rows: list[tuple[int, bytes, int, int]]) -> str | None:

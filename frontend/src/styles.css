@@ -896,6 +896,34 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .display-menu input { flex: 1; min-width: 0; }
 .dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 4px; }
 .export-dialog { width: 480px; }
+button.tag.changed { height: auto; flex: none; background: var(--warning-soft); border: 0; color: var(--warning); }
+.appbar > h1:has(~ .changed) { min-width: 72px; }
+.changes-dialog { width: 700px; }
+.changes-dialog p + *, .changes-dialog .notice { margin-top: 10px; }
+.changes-dialog progress { width: 100%; }
+.changes-dialog footer { margin-top: 12px; }
+.changes-dialog .form-row { grid-template-columns: 76px minmax(0, 1fr); }
+.changes-dialog p.small { margin-top: 4px; }
+.changes-list { max-height: 34vh; margin: 10px 0 0; padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: 4px; list-style: none; }
+.changes-list li { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 12px; }
+.changes-list li + li { border-top: 1px solid var(--grid); }
+.changes-list li > div { display: grid; flex: 1; min-width: 0; }
+.changes-list b { font-weight: 600; overflow-wrap: anywhere; }
+.changes-list .buttons { display: flex; }
+.changes-tools, .changes-done { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
+.change-form { display: grid; gap: 11px; margin-top: 12px; padding: 12px 14px; background: var(--raised); border-radius: 6px; }
+.change-form select { max-width: 100%; }
+.change-form .inline { flex-wrap: wrap; white-space: normal; }
+.change-form .inline input:not([type='checkbox']) { width: 110px; }
+.change-form .inline input.short { width: 52px; }
+.change-form input.wide { width: 100%; }
+.change-form footer .buttons { display: flex; gap: 6px; flex: none; }
+.change-message { display: grid; gap: 6px; justify-items: start; }
+.change-message input[type='search'] { width: 100%; }
+.change-times { display: flex; gap: 14px; margin-top: 5px; }
+.changes-save { display: grid; gap: 11px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.changes-save .form-row input { width: 100%; }
+.changes-save .segmented { width: max-content; }
 .video-dialog { width: 520px; }
 .video-dialog form { display: grid; gap: 12px; }
 .filming { position: fixed; inset: 6px 0 auto; margin: 0 auto; padding: 8px 14px; background: var(--chrome); color: var(--text); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 25%); }
