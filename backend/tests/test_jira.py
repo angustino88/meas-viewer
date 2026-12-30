@@ -352,6 +352,9 @@ def test_several_tickets(signed_in, jira):
     assert a["text"] == ticket(signed_in)["text"], "there is room for both"
     assert "About the project: The brakes" in a["text"] and "About the project" not in b["text"]
     assert "Project: Brakes of Model A (Chassis)" in b["text"]
+    assert (a["stage"], b["stage"]) == ("doing", "done")
+    jira.issue["fields"]["status"] = {"name": "Open", "statusCategory": {"key": "undefined"}}
+    assert ticket(signed_in)["stage"] == ""
     detail = tickets(signed_in, "BRAKE-147", "BRAKE-5", status=502)["detail"]
     assert detail.startswith("BRAKE-5: There is no such ticket")
     tickets(signed_in, "A-1", "A-2", "A-3", "A-4", status=422)
@@ -380,7 +383,9 @@ def test_a_question_about_several(signed_in, blf, endpoint):
     client, mid = signed_in, blf["id"]
     a = ask(client, mid, tickets=["BRAKE-147", "BRAKE-98"])
     assert [(x["id"], x["detail"]) for x in a["steps"]] == [("E1", "BRAKE-147"), ("E2", "BRAKE-98")]
-    assert a["most_steps"] == 14
+    assert a["most_steps"] == 14 and [x["ticket"]["stage"] for x in a["steps"]] == ["doing", "done"]
+    row = next(x for x in client.get(url(mid)).json() if x["id"] == a["id"])
+    assert row["tickets"] == a["tickets"]
     endpoint.says(action("find_signals", text="brake"), FINISH, report())
     a = run(client, mid, a)
     assert a["state"] == "done" and a["steps"][2]["id"] == "E3"

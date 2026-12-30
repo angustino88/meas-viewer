@@ -1705,17 +1705,21 @@ You only see **Jira ticket** if your administrator has connected a Jira, and you
 1. Open the recording that belongs to the ticket, and click **AI Assistant**.
 2. The first time after a sign-in, click **Enter your token for Jira, to ask about a ticket**, see [below](#jira-token).
 3. Write the key of the ticket into **Jira ticket**, such as `BRAKE-147`, or paste its link.
-4. Click **Read the ticket**. You see its title and its state in Jira. If you have not written a question yet, Meadas proposes one. You can change it.
+4. Click **Read the ticket**. You see its number, its title, its status in Jira, and how many comments and changes the AI gets. If you have not written a question yet, Meadas proposes one. You can change it.
 5. Click **What the AI gets** to read the text of the ticket, as it goes to the AI.
 6. Click **Ask the assistant**.
 
 ![A question about a ticket](assistant-ticket.png)
 
-**Ask without this ticket**, the cross next to it, takes the ticket out of the question. You can also ask about [several tickets](#assistant-tickets).
+Click the number, such as `BRAKE-147`, to open the ticket in Jira. The color belongs to the status: teal when somebody works on it, green when it is done, and grey when nobody has begun. **Ask without this ticket**, the cross next to it, takes the ticket out of the question. You can also ask about [several tickets](#assistant-tickets).
 
 ![The text that the AI gets](ticket-text.png)
 
-The first step of the answer is **Read the ticket**. The line below the question has a link to the ticket in Jira. You can [ask more](#assistant-talk) as always: the assistant still knows the ticket.
+The first step of the answer is **Read the ticket**. Below the question are the number, the title and the status that the ticket had then. Click the number to open it in Jira. The number is also in the list of questions, so you find the answer for a ticket quickly.
+
+![An example: an answer that has begun with two tickets](ticket-answer.png)
+
+You can [ask more](#assistant-talk) as always: the assistant still knows the ticket.
 
 ::: note
 **Everybody who can open the workspace can read the text of the ticket**, also people who cannot open it in Jira. It stays with the answer, also in the [archive](#knowledge-archive) and in the [report](#assistant-report). So first check who can open your workspace. In **Examples**, where everybody can read the questions, you cannot use a ticket.

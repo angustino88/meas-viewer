@@ -2235,6 +2235,7 @@ A question to [the assistant](#the-assistant) can begin with up to 3 tickets of 
 - **Languages:** a ticket can be in every language that the model knows, and is not translated. The AI is told to search for the English words too, because signals mostly have English names, and to answer in the language of the question. How well this works depends on the model.
   A Chinese or Japanese text costs more tokens than an English one with the same number of characters.
 - **It is no evidence.** A cause that only the ticket names is never more than **Less likely**, and the ticket is not copied into a case.
+- **On the screen,** the key of a ticket is a badge with a link to Jira: in the question, the answer, its first steps and the archive. In the list of questions it has no link. The color of the status follows its category in Jira, so it also works for the own words of a project. An answer shows the status as it was when the question was asked.
 - **Follow-up questions** know the tickets as they were at the first question. They are not read again.
 - The server has to reach Jira, if needed through the [proxy](#company-proxy). For a server inside of the company, add it to `BACKEND_NO_PROXY`.
 

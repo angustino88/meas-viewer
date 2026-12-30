@@ -1,14 +1,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import { ApiError, api } from '../../api/client'
-import type { Ticket, TicketRow } from '../../api/types'
+import type { Ticket } from '../../api/types'
 import { Dialog, IconButton, Notice } from '../../shared/ui'
 import { openJiraToken, useJira } from '../account/JiraToken'
 import { useSpaces } from '../spaces/spaces'
 import { useAssistant } from './assistant'
+import { TicketBadge, TicketStatus } from './TicketBadge'
 import { countsOf, linkedWith, MOST_TICKETS, questionAfter } from './ticket'
-
-export const TicketLinks = ({ tickets }: { tickets: TicketRow[] }) => <>{tickets.length > 1 ? 'Tickets' : 'Ticket'} {tickets.map(({ key, title, url }, i) => <Fragment key={key}>{i > 0 && ', '}<a href={url} target="_blank" rel="noopener noreferrer" title="Open it in Jira">{key}</a> {title}</Fragment>)}</>
 
 /** Everybody can read the questions in the examples, so a ticket must not be there. */
 const useExamples = (workspace: string | null) => !!useSpaces().data?.find((w) => w.id === workspace)?.examples
@@ -66,11 +65,18 @@ export function TicketChoice({ workspace, disabled }: { workspace: string | null
               {keys.map((key) => {
                 const x = chosen.find((y) => y.key === key)
                 return (
-                  <span key={key} className="ticket">
-                    <span>{x ? <><a href={x.url} target="_blank" rel="noopener noreferrer" title="Open it in Jira">{key}</a> {x.title}{x.status && <span className="muted small"> · {x.status}</span>}</> : key}</span>
-                    {x && <button type="button" className="link small" title="Exactly the text that the AI gets" aria-label={keys.length > 1 ? `What the AI gets of ${key}` : undefined} disabled={texts.isPlaceholderData} onClick={() => setOpen(key)}>What the AI gets</button>}
+                  <div key={key} className="ticket">
+                    {x ? <TicketBadge ticket={x} link /> : <span className="ticket-key">{key}</span>}
+                    <span className="ticket-title" title={x?.title}>{x?.title}</span>
                     <IconButton icon="close" label={keys.length > 1 ? `Ask without ${key}` : 'Ask without this ticket'} disabled={blocked} onClick={() => { read.reset(); if (chosen.length === keys.length) choose(chosen.filter((y) => y.key !== key)); else useAssistant.setState({ tickets: keys.filter((y) => y !== key) }) }} />
-                  </span>
+                    {x && (
+                      <div className="ticket-about">
+                        <TicketStatus ticket={x} />
+                        <span className="muted small">{countsOf(x)}</span>
+                        <button type="button" className="link small" title="Exactly the text that the AI gets" aria-label={keys.length > 1 ? `What the AI gets of ${key}` : undefined} disabled={texts.isPlaceholderData} onClick={() => setOpen(key)}>What the AI gets</button>
+                      </div>
+                    )}
+                  </div>
                 )
               })}
               {keys.length < MOST_TICKETS && (
@@ -90,8 +96,8 @@ export function TicketChoice({ workspace, disabled }: { workspace: string | null
           )}
         {error && <Notice tone="error">{error.message}</Notice>}
       </div>
-      <Dialog title={shown ? `Ticket ${shown.key}` : 'Ticket'} className="ticket-dialog" open={!!shown} onClose={() => setOpen('')}>
-        {shown && <><p className="muted">The AI gets this text, with {countsOf(shown)}. It does not get pictures and other attachments.{keys.length > 1 && ' The tickets share the room that there is, so a long text can be shorter than with one ticket.'}</p><pre>{shown.text}</pre></>}
+      <Dialog title="What the AI gets" className="ticket-dialog" open={!!shown} onClose={() => setOpen('')}>
+        {shown && <><div className="ticket-links"><TicketBadge ticket={shown} link /><span className="ticket-title">{shown.title}</span><TicketStatus ticket={shown} /></div><p className="muted">The AI gets this text, with {countsOf(shown)}. It does not get pictures and other attachments.{keys.length > 1 && ' The tickets share the room that there is, so a long text can be shorter than with one ticket.'}</p><pre>{shown.text}</pre></>}
       </Dialog>
     </div>
   )

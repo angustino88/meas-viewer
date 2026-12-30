@@ -587,9 +587,10 @@ export interface MatchedSignal {
 export interface AiState { available: boolean; source_code: 'off' | 'server' | 'all'; model: string; host: string; own_allowed: boolean; hours: number; day: { used: number; limit: number } | null; own: { ending: string; model: string; used: boolean; used_at: string | null; outdated: boolean; until: string } | null }
 /** The Jira of the company, and the token of this person for it. cloud: it also needs the e-mail address of the account */
 export interface JiraState { available: boolean; host: string; cloud: boolean; allowed: boolean; hours: number; own: { ending: string; email: string; outdated: boolean; until: string } | null }
-export interface TicketRow { key: string; url: string; title: string; status: string }
+/** `stage`: what its status belongs to, whatever it is called there */
+export interface TicketRow { key: string; url: string; title: string; status: string; stage: 'new' | 'doing' | 'done' | '' }
 /** text: exactly what the AI gets, with so many comments and changes in it */
-export interface Ticket extends TicketRow { text: string; comments: number; changes: number; others: Omit<TicketRow, 'url'>[] }
+export interface Ticket extends TicketRow { text: string; comments: number; changes: number; others: Pick<TicketRow, 'key' | 'title' | 'status'>[] }
 export interface AiSuggestion extends MatchedSignal { why: string }
 /** `listed` of all signals were shown to the AI. */
 export interface AiSignals { suggestions: AiSuggestion[][]; listed: number; of: number }
@@ -703,8 +704,9 @@ export type AnalysisState = 'running' | 'done' | 'stopped' | 'failed'
 export type Outcome = 'open' | 'confirmed' | 'wrong' | 'settled'
 /** `thread`: of its conversation, the ID of the first question. `begins`: the first question, if it is not this one */
 /** `background`: the server works on it. Else the browser of who asked has to ask for each step, and it is `paused` while none does. */
-export interface AnalysisRow { id: string; question: string; thread: string; begins: string; state: AnalysisState; background: boolean; paused: boolean; by: string; mine: boolean; created_at: string; outcome: Outcome | null }
+export interface AnalysisRow { id: string; question: string; thread: string; begins: string; state: AnalysisState; background: boolean; paused: boolean; by: string; mine: boolean; created_at: string; outcome: Outcome | null; tickets?: TicketRow[] }
 export interface AnalysisStep {
+  ticket?: TicketRow | null // that it has read
   id: string // E1, as the evidence of the causes calls it
   title: string
   why: string
@@ -784,7 +786,7 @@ export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advi
 /** One version of the source code that a question has used. `folder`: with several of them, the paths of its files begin with it */
 export interface AnalysisCode { id: string; project: string; version: string; folder?: string }
 /** code.hidden: why this user cannot see it, or nothing */
-export interface Analysis extends AnalysisRow { beside?: { letter: string; filename: string | null }[]; tags: string[]; where: string; tickets?: TicketRow[]; code: (AnalysisCode & { others?: AnalysisCode[]; hidden: string }) | null; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }>; case: { id: string; title: string } | null; cause: number | null }
+export interface Analysis extends AnalysisRow { beside?: { letter: string; filename: string | null }[]; tags: string[]; where: string; code: (AnalysisCode & { others?: AnalysisCode[]; hidden: string }) | null; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }>; case: { id: string; title: string } | null; cause: number | null }
 
 /** Answers of the assistant whose recording was deleted. */
 export interface KeptRow { id: string; question: string; begins: string; filename: string; by: string; mine: boolean; created_at: string; outcome: Outcome; outdated: boolean; tags: string[]; summary: string }

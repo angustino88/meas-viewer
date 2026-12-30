@@ -65,6 +65,8 @@ _DULL = {
     "timespent", "timeestimate", "timeoriginalestimate", "remoteissuelink", "workflow",
     "story points", "epic child", "security",
 }  # fmt: skip
+# The categories of Jira for a status
+_STAGES = {"new": "new", "indeterminate": "doing", "done": "done"}
 _LONG = {"description", "environment"}  # a ticket shows how they are now
 
 
@@ -74,6 +76,7 @@ class Ticket:
     url: str
     title: str
     status: str
+    stage: str  # of the status: new, doing or done
     text: str  # exactly what the AI gets
     comments: int  # that are in it
     changes: int
@@ -82,7 +85,7 @@ class Ticket:
     @property
     def about(self) -> dict[str, str]:
         """What stays with the question"""
-        return {"key": self.key, "url": self.url, "title": self.title, "status": self.status}
+        return {k: getattr(self, k) for k in ("key", "url", "title", "status", "stage")}
 
 
 # ---------------------------------------------------------------- which ticket
@@ -363,9 +366,14 @@ def _written(found: _Found, room: int, names: Collection[str]) -> Ticket:
         parts.append("Nobody has written a comment that can be told here.")
     return Ticket(
         key=key, url=f"{jira_tokens.address()}/browse/{key}", title=title, status=status,
+        stage=_STAGES.get(_stage_of(f), ""),
         text=short("\n\n".join(parts), room), comments=len(said), changes=len(told),
         others=[{k: x[k] for k in ("key", "title", "status")} for x in others if x["key"]],
     )  # fmt: skip
+
+
+def _stage_of(f: dict) -> str:
+    return str(((f.get("status") or {}).get("statusCategory") or {}).get("key") or "")
 
 
 def _facts(f: dict, status: str) -> str:

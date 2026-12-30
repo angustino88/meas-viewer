@@ -366,13 +366,18 @@ class TicketsIn(BaseModel):
     tickets: TicketKeys = Field(min_length=1)
 
 
+# What each status of Jira belongs to, whatever it is called. Empty: Jira does not say it
+TicketStage = Literal["new", "doing", "done", ""]
+
+
 class TicketRow(BaseModel):
     """A ticket that a question is about, as it was then"""
 
     key: str
     url: str
     title: str
-    status: str
+    status: str  # in the words of this Jira
+    stage: TicketStage = ""
 
 
 class LinkedTicket(BaseModel):
@@ -1781,6 +1786,7 @@ class AnalysisRow(BaseModel):
     question: str
     thread: str = ""  # of its conversation: the ID of the first question
     begins: str = ""  # the first question, if it is not this one
+    tickets: list[TicketRow] = []  # of Jira, that the question is about
     state: AnalysisState
     background: bool = False  # the server works on it. False: the browser of who asked has to
     paused: bool = False  # it is running, but no browser asks for the next step
@@ -1809,6 +1815,7 @@ class AnalysisStep(BaseModel):
     setters: dict | None = None  # which places of it can have set something at a moment
     rule: dict | None = None  # when the whole recording did something else than the code says
     compared: dict | None = None  # the other version of the source code
+    ticket: TicketRow | None = None  # that this step has read
     earlier: bool = False  # from an earlier question of the conversation
 
 
@@ -1863,7 +1870,6 @@ class AnalysisOut(AnalysisRow):
     beside: list[BesideOut] = []  # files that were in the window with this one, and could be read
     tags: list[str]  # of the knowledge that was used, empty: all
     where: str  # the messages and channels that the AI was allowed to see, empty: all
-    tickets: list[TicketRow] = []  # that the question is about
     code: AnalysisCode | None  # the source code that the AI could read
     error: str | None
     steps: list[AnalysisStep]

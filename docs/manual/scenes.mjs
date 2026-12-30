@@ -58,10 +58,10 @@ async function changing(t) {
 }
 
 /** A new question about a ticket of tests/fake_jira.py */
-async function withTicket(t, height = 800) {
+async function withTicket(t, height = 800, panel = 360) {
   await t.size(1320, height)
   await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
-  await higher(t, 360)
+  await higher(t, panel)
   await t.button('New question').click()
   // Meadas remembers the choice of another picture.
   await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Do not use it' })
@@ -1014,9 +1014,31 @@ export const SCENES = {
     return t.around('.bottom', 0)
   },
   'assistant-tickets': async (t) => {
-    await withTicket(t)
+    await withTicket(t, 900, 440)
     await t.page.getByLabel('Add a linked ticket').selectOption('BRAKE-98')
     await t.button('What the AI gets of BRAKE-98').waitFor()
+    return t.around('.bottom', 0)
+  },
+  // The answer is that of the other pictures, as if it had begun with the tickets of tests/fake_jira.py.
+  'ticket-answer': async (t) => {
+    await t.size(1320, 900)
+    const tickets = [
+      { key: 'BRAKE-147', title: 'Front left wheel locks in a hard stop', status: 'In Progress', stage: 'doing' },
+      { key: 'BRAKE-98', title: 'Wheel speed sensor has gaps', status: 'Done', stage: 'done' },
+    ].map((x) => ({ ...x, url: `https://example.atlassian.net/browse/${x.key}` }))
+    const read = tickets.map((ticket, i) => ({ id: `E${i + 1}`, title: 'Read the ticket', detail: ticket.key, why: 'The question belongs to this ticket.', state: 'done', text: '', signals: [], ranges: [], sources: [], recordings: [], places: [], logic: [], ticket }))
+    const begun = (x) => {
+      const later = JSON.parse(JSON.stringify(x).replace(/\bE(\d+)\b/g, (_, n) => `E${Number(n) + tickets.length}`))
+      return { ...later, tickets, ...(x.steps && { steps: [...read, ...later.steps] }) }
+    }
+    await t.page.route(/\/ai\/analyses(\/[0-9a-f]+)?$/, async (route) => {
+      const response = await route.fetch(), said = await response.json()
+      await route.fulfill({ response, json: Array.isArray(said) ? said.map(begun) : begun(said) })
+    })
+    await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 440)
+    await analyzed(t)
+    await t.page.locator('.answer-head + .answer-tags .ticket-key').first().waitFor()
     return t.around('.bottom', 0)
   },
   'ticket-text': async (t) => {

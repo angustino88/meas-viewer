@@ -65,7 +65,7 @@ export const useAnalysis = (measurementId: string, id: string) => useQuery({
   refetchInterval: (q) => (isElsewhere(q.state.data) ? 2000 : false),
 })
 
-const rowOf = ({ id, question, thread, begins, state, background, paused, by, mine, created_at, outcome }: Analysis): AnalysisRow => ({ id, question, thread, begins, state, background, paused, by, mine, created_at, outcome })
+const rowOf = ({ id, question, thread, begins, state, background, paused, by, mine, created_at, outcome, tickets }: Analysis): AnalysisRow => ({ id, question, thread, begins, state, background, paused, by, mine, created_at, outcome, tickets })
 /** Takes over what the server says about one of them, and into the list. */
 export function keep(measurementId: string, now: Analysis) {
   queryClient.setQueryData(oneKey(measurementId, now.id), now)

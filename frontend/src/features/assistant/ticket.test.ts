@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../../api/client'
+import { queryClient } from '../../api/queryClient'
 import { whichJira } from '../account/tokens'
 import { useWorkspace } from '../workspace/store'
-import { askAssistant, resetAssistant, useAssistant } from './assistant'
+import { askAssistant, keep, resetAssistant, useAssistant } from './assistant'
 import { countsOf, linkedWith, questionAfter, questionFor } from './ticket'
 
 beforeEach(() => useWorkspace.getState().reset())
@@ -16,7 +17,7 @@ it('proposes a question for a ticket', () => {
   expect(questionFor([])).toBe('')
 })
 
-const made = (key: string, ...others: string[]) => ({ key, title: `Title of ${key}`, url: '', status: '', text: '', comments: 0, changes: 0, others: others.map((x) => ({ key: x, title: '', status: '' })) })
+const made = (key: string, ...others: string[]) => ({ key, title: `Title of ${key}`, url: '', status: '', stage: '' as const, text: '', comments: 0, changes: 0, others: others.map((x) => ({ key: x, title: '', status: '' })) })
 
 it('changes only a question that nobody has written', () => {
   const [a, b] = [made('ABC-1'), made('ABC-2')]
@@ -43,6 +44,13 @@ it('sends the tickets with one question only', async () => {
   expect(useAssistant.getState()).toMatchObject({ tickets: [], ticket: '' })
   await askAssistant('m', null, 'Why?')
   expect(start.mock.calls[1]![1]).not.toHaveProperty('tickets')
+})
+
+it('keeps the tickets of a question in the list', () => {
+  const tickets = [{ key: 'ABC-1', title: '', url: '', status: '', stage: '' }]
+  keep('m', { id: 'a', tickets } as never)
+  expect(queryClient.getQueriesData<{ tickets?: unknown }[]>({}).map(([, x]) => x).find(Array.isArray)).toMatchObject([{ id: 'a', tickets }])
+  queryClient.clear()
 })
 
 it('says in the account whether there is a token', () => {

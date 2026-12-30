@@ -8,6 +8,7 @@ import { Logic, PlaceLinks, RuleCheck, WhoSet } from '../code/Logic'
 import { draw, goTo, OUTCOMES, timeOf } from './assistant'
 import type { KnowledgeView } from './KnowledgeDialog'
 import { partsOf } from './results'
+import { TicketBadge } from './TicketBadge'
 
 export type OpenKnowledge = ((view: KnowledgeView) => void) | null
 
@@ -20,7 +21,7 @@ export function Step({ step: s, open, toggle, groups, know, code = null, read = 
   const few = s.signals.length > 0 && s.signals.length <= 10
   return (
     <details data-step={s.id} open={open} onToggle={(e) => { if (e.currentTarget.open !== open) toggle(e.currentTarget.open) }}>
-      <summary><span className="step-id">{s.id}</span> <span><b>{s.title}</b>{s.detail && ` ${s.detail}`}{s.earlier && <span className="muted small"> · from an earlier question</span>}{s.why && <span className="muted small why">{s.why}</span>}</span></summary>
+      <summary><span className="step-id">{s.id}</span> <span><b>{s.title}</b>{s.ticket ? <> <TicketBadge ticket={s.ticket} /></> : s.detail && ` ${s.detail}`}{s.earlier && <span className="muted small"> · from an earlier question</span>}{s.why && <span className="muted small why">{s.why}</span>}</span></summary>
       {s.state === 'waiting' ? <p className="muted small">The result is not there yet.</p> : open && (code && (s.places?.length || s.compared) ? <div title={EXACT}><CodeResult text={s.text} known={(s.places ?? []).map((p) => p.path)} code={code} read={read} /></div> : <Result text={s.text} />)}
       {open && !!s.logic?.length && <Logic checks={s.logic} code={code} read={read} groups={groups} gone={gone} />}
       {open && s.setters && <WhoSet setters={s.setters} code={code} read={read} groups={groups} gone={gone} />}

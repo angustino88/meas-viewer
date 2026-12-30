@@ -20,7 +20,8 @@ import { AskBackCard, ConfirmedCase, Lessons, SomethingElse, useConfirm } from '
 import { KnowledgeDialog, type KnowledgeView, TagChips } from './KnowledgeDialog'
 import { ReportButton } from './ReportButton'
 import { type OpenKnowledge, OutcomeTag, Step } from './Step'
-import { TicketChoice, TicketLinks, useTickets } from './TicketChoice'
+import { TicketBadge, TicketLinks } from './TicketBadge'
+import { TicketChoice, useTickets } from './TicketChoice'
 
 interface Place { measurementId: string; recording: Measurement; groups: Group[]; canLog: boolean; mine: boolean; workspace: string | null }
 
@@ -75,6 +76,7 @@ function Row({ all, shown, show, measurementId, mine }: { all: AnalysisRow[]; sh
     <li>
       <button type="button" aria-pressed={shown} title={title} onClick={show}>
         <span className="name">{title}</span>
+        {!!first.tickets?.length && <span className="ticket-keys">{first.tickets.map((x) => <TicketBadge key={x.key} ticket={x} />)}</span>}
         <span className="muted small">{about.filter(Boolean).join(' · ')}</span>
       </button>
       {gone > 0 && <IconButton icon="trash" label={all.length > 1 ? 'Delete this conversation' : 'Delete this question'} disabled={remove.isPending} onClick={() => { if (confirm(ask)) remove.mutate() }} />}
@@ -294,7 +296,7 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
       </div>
       {/* The others have the same. */}
       {!x.begins && <>
-      {!!x.tickets?.length && <p className="muted small answer-tags"><TicketLinks tickets={x.tickets} /></p>}
+      {!!x.tickets?.length && <div className="answer-tags"><TicketLinks tickets={x.tickets} /></div>}
       {x.tags.length > 0 && <p className="muted small answer-tags">Knowledge for {x.tags.join(', ')}</p>}
       {!!x.beside?.length && <p className="muted small answer-tags">It could read this recording, A, and {x.beside.map((b) => `${b.letter}: ${b.filename ?? 'a file that is not there any more'}`).join(', ')}</p>}
       {x.code && <p className="muted small answer-tags">Source code {namesOf(x.code)}{x.code.hidden && `. ${x.code.hidden}`}</p>}
