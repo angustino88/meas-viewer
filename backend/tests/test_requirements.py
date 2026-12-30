@@ -227,6 +227,18 @@ def test_people_say_which_column_is_the_status(client):
     assert status_of(client, x)["proposed"] is None
 
 
+def test_a_file_that_people_have_filtered_before(client):
+    """It needs no status, and nobody is asked"""
+    x = upload(client, content="ID,Text,Priority\nR-1,The horn shall sound.,High\nR-2,x,Low\n")
+    status = x["details"]["status"]
+    assert (status["columns"], status["column"], status["proposed"]) == (["Priority"], None, None)
+    assert for_ai(x, "horn") == ["R-1"]
+    like = upload(client, "B.csv", supplier("Agreed"))
+    assert like["details"]["status"]["proposed"] == "Supplier Status"
+    status_of(client, like, column=None)
+    assert again(client, like)["details"]["status"]["proposed"] is None
+
+
 def test_the_next_files_need_no_question(client):
     x = upload(client, "A.csv", supplier("Not agreed", "30"))
     other = upload(client, "B.csv", supplier("30", "30"))

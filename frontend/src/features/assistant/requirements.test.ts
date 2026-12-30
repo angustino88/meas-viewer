@@ -42,9 +42,9 @@ it('says when nobody knows what a status means', () => {
   const problem = (status: Partial<StatusColumn> | undefined, outdated = false) => statusProblem({ details: { status: status && { column: null, columns: ['Phase'], chosen: false, unknown: 0, ...status } }, outdated })
   expect(problem({ column: 'Phase', unknown: 1 })).toBe('Meadas does not know what one value of “Phase” means. The assistant uses these requirements like approved ones.')
   expect(problem({ column: 'Phase', unknown: 3 })).toContain('what 3 values of “Phase” mean.')
-  expect(problem({})).toContain('has not found the column')
-  for (const fine of [undefined, { chosen: true }, { columns: [] }, { column: 'Phase' }]) expect(problem(fine)).toBeNull()
-  expect(problem({}, true)).toBeNull()
+  expect(problem({ proposed: 'Phase' })).toContain('“Phase” could be the status')
+  for (const fine of [undefined, {}, { chosen: true }, { columns: [] }, { column: 'Phase' }]) expect(problem(fine)).toBeNull()
+  expect(problem({ proposed: 'Phase' }, true)).toBeNull()
 })
 
 it('says what the assistant leaves out', () => {

@@ -76,7 +76,8 @@ def begin(s: Session, x: Knowledge, columns: Sequence[str], header: str) -> None
 
 def _apply(s: Session, x: Knowledge, rules: Sequence[StatusRule]) -> None:
     """Gives each requirement its state. The details have the column, whether a person has `chosen`
-    it, and how many of its values nobody knows."""
+    it, and how many of its values nobody knows. `proposed`: when there is none, the column that
+    looks like one. Without that, people have probably left out before what does not count."""
     of = x.details[STATUS]
     rule = _rule_for(rules, of["columns"], of["header"])
     column = _column_of(rule, of["columns"])
@@ -84,6 +85,7 @@ def _apply(s: Session, x: Knowledge, rules: Sequence[StatusRule]) -> None:
     states: dict[str, list[int]] = {REJECTED: [], DRAFT: []}
     count: Counter[str] = Counter()
     unknown = set()
+    values: dict[str, Counter[str]] = {}
     p = KnowledgePart
     state = None
     rows = select(p.number, p.fields).where(p.knowledge_id == x.id).order_by(p.number)
@@ -94,6 +96,9 @@ def _apply(s: Session, x: Knowledge, rules: Sequence[StatusRule]) -> None:
             if state is None:
                 unknown.add(_key(value))
             count[state or USED] += 1
+            if column is None and rule is None:
+                for name, said_here in fields.items():
+                    values.setdefault(name, Counter())[said_here] += 1
         if state in states:
             states[state].append(number)
     here = update(p).where(p.knowledge_id == x.id).execution_options(synchronize_session=False)
@@ -104,7 +109,10 @@ def _apply(s: Session, x: Knowledge, rules: Sequence[StatusRule]) -> None:
     # Not "draft", which marks a skill that is not finished
     counts = {"rejected": count[REJECTED], "drafts": count[DRAFT]}
     left = {k: y for k, y in x.details.items() if k not in counts}
-    now = of | {"column": column, "chosen": rule is not None, "unknown": len(unknown)}
+    now = of | {
+        "column": column, "chosen": rule is not None, "unknown": len(unknown),
+        "proposed": like_status(values),
+    }  # fmt: skip
     x.details = left | {k: n for k, n in counts.items() if n} | {STATUS: now}
 
 
@@ -151,8 +159,7 @@ def choices(s: Session, x: Knowledge) -> tuple[str | None, list[Column]]:
             meaning = said.get(_key(value)) or meaning_of(value)
             rows.append((value, n, meaning or USED, meaning is not None))
         found.append(Column(name, rows, total - count.total()))
-    proposed = of["column"] if of["column"] or of["chosen"] else like_status(values)
-    return proposed, found
+    return of["column"] or of["proposed"], found
 
 
 def choose(s: Session, x: Knowledge, column: str | None, values: Mapping[str, str]) -> int:

@@ -28,7 +28,7 @@ export function leftOut({ rejected = 0, drafts = 0 }: { rejected?: number; draft
 export function statusProblem({ details: { status }, outdated }: Pick<KnowledgeEntry, 'details' | 'outdated'>): string | null {
   if (!status || outdated) return null
   if (status.unknown) return `Meadas does not know what ${status.unknown === 1 ? 'one value' : `${formatCount(status.unknown)} values`} of “${status.column}” ${status.unknown === 1 ? 'means' : 'mean'}. The assistant uses these requirements like approved ones.`
-  if (!status.column && !status.chosen && status.columns.length) return 'Meadas has not found the column with the status. The assistant uses all requirements, also rejected ones.'
+  if (status.proposed) return `“${status.proposed}” could be the status of these requirements. Until somebody has said it, the assistant uses all of them, also rejected ones.`
   return null
 }
 

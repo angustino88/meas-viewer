@@ -2660,7 +2660,9 @@ Some requirements of a project are rejected or not finished. The assistant shoul
 
 You still find all of them with the search. They are marked with **Rejected** or **Draft**.
 
-**Your project has other names?** Then the file has the mark **Status not clear** in the list. Until you have said what the status means, the assistant uses these requirements. You need the right to edit the workspace:
+**Is there no status in your file,** for example because you have only exported the agreed requirements? Then you have nothing to do: all of them count as agreed.
+
+**Your project has other names?** When a column looks like a status, the file has the mark **Status not clear** in the list. Until you have said what the status means, the assistant uses these requirements. You need the right to edit the workspace:
 
 1. Click the file in **Knowledge**.
 2. Click **Choose the column** or **Say what they mean** in the yellow box.
@@ -2673,7 +2675,8 @@ You still find all of them with the search. They are marked with **Rejected** or
 You only do this once. Meadas remembers it for the workspace, and uses it for all files with the same columns, also for those that are there already and for new versions. If a new value comes, the file has the mark again.
 
 - Meadas may propose a column, but it does not use it before you click **Save**. With a wrong one, it would leave out requirements that count.
-- **To change it later,** open the file and click **Change** at the end of the gray text.
+- If the column is something else, such as the status of a test, click **It has no status** in the yellow box.
+- **To change it later,** open the file and click **Change** or **Choose a column** at the end of the gray text. Do this too if your status has a name that Meadas does not notice.
 - A column can only be chosen if it has 50 different values or fewer. Columns with people and dates are not in the list.
 
 ## Add many documents {#knowledge-many}

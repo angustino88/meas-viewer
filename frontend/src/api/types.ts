@@ -674,8 +674,8 @@ export interface Lesson extends DraftEntry { answer: 'kept' | 'no' | null }
 /** An answer whose real cause nobody has said yet. `measurement_id` null: the recording was deleted. `said`: what the user has written about it in the conversation */
 export interface AskBack { id: string; workspace_id: string; measurement_id: string | null; filename: string; question: string; created_at: string; causes: { number: number; title: string }[]; said: string }
 export interface DraftInput extends CaseTexts { cause_number?: number; case: boolean; title?: string }
-/** Which column of a file with requirements is their status. `columns`: all that can be it. `chosen`: a person has said it. `unknown`: how many of its values have no known meaning */
-export interface StatusColumn { column: string | null; columns: string[]; chosen: boolean; unknown: number }
+/** Which column of a file with requirements is their status. `columns`: all that can be it. `chosen`: a person has said it. `unknown`: how many of its values have no known meaning. `proposed`: looks like the status, but nobody has said it */
+export interface StatusColumn { column: string | null; columns: string[]; chosen: boolean; unknown: number; proposed?: string | null }
 /** What a status means for the assistant */
 export type StatusMeaning = 'used' | 'draft' | 'rejected'
 /** `known`: false means that it is only used because nobody has said anything. `empty`: requirements without a value */

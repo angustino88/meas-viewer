@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { api } from '../../api/client'
 import type { KnowledgeEntry, StatusChoices, StatusMeaning } from '../../api/types'
@@ -10,15 +10,20 @@ import { leftOut, statusProblem } from './requirements'
 
 const MEANINGS: Record<StatusMeaning, string> = { used: 'Use it', draft: 'Draft: approved ones come first', rejected: 'Leave it out' }
 
+/** Also what is not open, else the old state is there for a moment */
+const refresh = (client: QueryClient) => Promise.all(['knowledge', 'knowledge-entry'].map((x) => client.invalidateQueries({ queryKey: [x], refetchType: 'all' })))
+
 /** In the entry: what the assistant does with the requirements, and why. `change`: for people who can edit */
 export function StatusNote({ of, change }: { of: KnowledgeEntry; change: (() => void) | null }) {
   const status = of.details.status, problem = statusProblem(of)
-  const from = status?.column ? `The status is in the column “${status.column}”.` : status?.chosen ? 'This file has no status: the assistant uses all requirements.' : ''
+  const from = status?.column ? `The status is in the column “${status.column}”.` : status && !problem ? 'This file has no status, so all its requirements count as agreed.' : ''
   const link = (name: string) => change && !!status?.columns.length && <button type="button" className="link" onClick={change}>{name}</button>
+  const client = useQueryClient()
+  const none = useMutation({ mutationFn: () => api.chooseStatus(of.id, { column: null, values: {} }), onSuccess: () => refresh(client) })
   return (
     <>
-      {(from || leftOut(of.details)) && <p className="muted small">{[from, leftOut(of.details)].filter(Boolean).join(' ')} {!problem && link('Change')}</p>}
-      {problem && <Notice tone="warning">{problem} {link(status!.column ? 'Say what they mean' : 'Choose the column')}</Notice>}
+      {(from || leftOut(of.details)) && <p className="muted small">{[from, leftOut(of.details)].filter(Boolean).join(' ')} {!problem && link(status?.column ? 'Change' : 'Choose a column')}</p>}
+      {problem && <Notice tone="warning">{problem} {link(status!.column ? 'Say what they mean' : 'Choose the column')}{change && !status!.column && <> · <button type="button" className="link" title="Only requirements that count are in this file" disabled={none.isPending} onClick={() => none.mutate()}>It has no status</button></>}{none.error && <> {none.error.message}</>}</Notice>}
     </>
   )
 }
@@ -39,7 +44,7 @@ function Form({ id, of, touched, leave, done }: { id: string; of: StatusChoices;
     mutationFn: () => api.chooseStatus(id, { column: name, values: Object.fromEntries((column?.values ?? []).map((x) => [x.value, mine[x.value] ?? x.meaning])) }),
     onSuccess: async ({ others }) => {
       touched(false)
-      await Promise.all(['knowledge', 'knowledge-entry'].map((x) => client.invalidateQueries({ queryKey: [x], refetchType: 'all' }))) // also what is not open, else the old state is there for a moment
+      await refresh(client)
       done(others)
     },
   })
