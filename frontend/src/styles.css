@@ -1066,7 +1066,7 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .entry-form textarea { width: 100%; max-height: 340px; padding: 7px 9px; line-height: 1.45; resize: vertical; field-sizing: content; }
 .long-text textarea { min-height: 54px; }
 .entry-form footer { position: sticky; z-index: 1; bottom: 0; margin: 4px -20px -20px; padding: 10px 20px; background: var(--chrome); border-top: 1px solid var(--line); }
-.entry-form footer p { flex: 1; min-width: 0; margin: 0; }
+:is(.entry-form, .requirement-status) footer p { flex: 1; min-width: 0; margin: 0; }
 .entry-form .pattern-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; margin: 0; }
 .knowledge-dialog .entry-form label.check { align-items: flex-start; white-space: normal; }
 .knowledge-dialog .entry-form label.check > span { min-width: 0; overflow-wrap: anywhere; }

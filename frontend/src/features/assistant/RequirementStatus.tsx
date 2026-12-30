@@ -39,7 +39,7 @@ function Form({ id, of, touched, leave, done }: { id: string; of: StatusChoices;
     mutationFn: () => api.chooseStatus(id, { column: name, values: Object.fromEntries((column?.values ?? []).map((x) => [x.value, mine[x.value] ?? x.meaning])) }),
     onSuccess: async ({ others }) => {
       touched(false)
-      await Promise.all(['knowledge', 'knowledge-entry'].map((x) => client.invalidateQueries({ queryKey: [x] })))
+      await Promise.all(['knowledge', 'knowledge-entry'].map((x) => client.invalidateQueries({ queryKey: [x], refetchType: 'all' }))) // also what is not open, else the old state is there for a moment
       done(others)
     },
   })
