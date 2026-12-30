@@ -27,7 +27,10 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.lock
       - run: pip install -r requirements.lock -e '.[dev]'
+      - run: pip install ./native
       - run: ruff check . && ruff format --check .
+      - run: cargo fmt --check && cargo clippy --locked -- -D warnings
+        working-directory: backend/native
       - run: pytest
       - name: Tests and migrations on PostgreSQL
         env:

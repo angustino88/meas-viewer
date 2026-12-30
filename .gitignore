@@ -27,6 +27,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 node_modules/
+/backend/native/target/
 dist/
 celerybeat-schedule*
 

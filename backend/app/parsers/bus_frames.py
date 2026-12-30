@@ -316,6 +316,14 @@ BLF_OBJECTS: dict[int, Callable[[bytes], list[BusFrame]]] = {
 }
 
 
+def blf_frames(kind: int, content: bytes) -> list[BusFrame]:
+    """What is in an object of one of these types. Nothing when it is damaged."""
+    try:
+        return BLF_OBJECTS[kind](content)
+    except struct.error, IndexError:
+        return []  # shorter than its kind
+
+
 # ASC
 
 
@@ -398,13 +406,9 @@ def blf_objects(data: bytes) -> Iterator[tuple[int, BusEvent]]:
         header, version, size, kind = struct.unpack_from("<HHLL", data, at + 4)
         if size < 16 or at + size > len(data):
             return
-        if (read := BLF_OBJECTS.get(kind)) and version in (1, 2):
+        if kind in BLF_OBJECTS and version in (1, 2):
             unit, t = struct.unpack_from("<L4xQ", data, at + 16)
-            try:
-                frames = read(data[at + header : at + size])
-            except struct.error, IndexError:
-                frames = []  # shorter than its kind: a damaged record
-            if frames:
+            if frames := blf_frames(kind, data[at + header : at + size]):
                 # 1: ten microseconds, otherwise nanoseconds
                 yield at, BusEvent(t / (1e5 if unit == 1 else 1e9), frames)
         at += size
