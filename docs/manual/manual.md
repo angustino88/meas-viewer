@@ -8,7 +8,7 @@ kind: User manual
 
 **Meadas** shows and checks recordings of vehicles in the browser: MF4 and ByteSoup measurements, and logs of CAN, LIN, FlexRay and Ethernet. You see the signals as curves and the frames as a trace. You can search for events in one recording or in hundreds of them, let the tool look for faults on the bus, and watch the car drive with everything that its sensors saw.
 
-You need a current browser, such as Edge, Chrome or Firefox, and your company account. Nothing has to be installed.
+You need a current browser, such as Edge, Chrome or Firefox, and your Microsoft work account. Nothing has to be installed.
 
 **How this manual is made up**
 
@@ -56,8 +56,8 @@ In a ByteSoup file, each interface is a group in the list of signals, and each n
 
 ## Sign in {#sign-in}
 
-1. Open the address of Meadas in your browser. You get it from the person who runs the tool in your company.
-2. Click **Sign in with Microsoft** and use your company account.
+1. Open the address of Meadas in your browser. You get it from the person who runs the tool.
+2. Click **Sign in with Microsoft** and use your work account.
 
 ![The start page](login.png)
 
@@ -1652,7 +1652,7 @@ You can only choose **My own token** when the AI of your server uses HTTPS. If n
 What you can do yourself:
 
 1. Create a separate token only for Meadas, and give it a spending limit and an end date, if your AI provider has this.
-2. Take a token of your company, not one of a private account.
+2. Take a token for work, not one of a private account.
 3. If you think that somebody else has it, revoke it at your AI provider. **Delete my token** only removes it from Meadas.
 
 ## Learned signals {#learned}
@@ -1816,9 +1816,9 @@ You only have this choice when your administrator has switched it on. Without it
 |---|---|
 | **GitHub** | In your settings, make a **fine-grained personal access token**. Choose your repositories, and only the permission **Contents: Read-only**. Meadas does not save a classic token. |
 | **Bitbucket** | In your Atlassian account, under **API tokens**, click **Create API token with scopes**. Choose Bitbucket, and only the scope `read:repository:bitbucket`. |
-| **Bitbucket Data Center**: a server of your company | Make an **HTTP access token** with **Repository read**. |
+| **Bitbucket Data Center**: an own server | Make an **HTTP access token** with **Repository read**. |
 | **Jira Cloud**: the address ends with `atlassian.net` | In your Atlassian account, under **API tokens**, click **Create API token with scopes**. Choose Jira, and only the scope `read:jira-work`. |
-| **Jira Data Center**: a server of your company | In Jira, click your picture, then **Profile**, **Personal Access Tokens** and **Create token**. |
+| **Jira Data Center**: an own server | In Jira, click your picture, then **Profile**, **Personal Access Tokens** and **Create token**. |
 
 - **GitHub and Bitbucket:** Meadas refuses a token that can also write into the repository that you have entered. It cannot check your other repositories, so choose only the right to read.
 - **Jira Cloud:** Meadas only keeps a token with scopes for all your browsers. It cannot see which scopes you have chosen, so check them yourself. Until you sign out, a token without scopes works too.
@@ -1939,7 +1939,7 @@ The report has everything on one page: for a ticket, an e-mail, a meeting or pap
 There are up to 4 pictures with up to 8 signals each. **Open the recording in Meadas** only works for people who can open the recording. An answer in the [archive](#knowledge-archive) has a report too, but without curves, because its recording is gone.
 
 ::: note
-The report has names of people, files and signals. Lines of the source code are left out, but the assistant can speak about them in its texts. Read it before you send it to somebody outside of your company.
+The report has names of people, files and signals. Lines of the source code are left out, but the assistant can speak about them in its texts. Read it before you send it to somebody outside of your team.
 :::
 
 ## Confirm the cause {#assistant-confirm}
@@ -2122,10 +2122,10 @@ As **Version**, Meadas suggests the tag, or else the day and the number of the c
 One token is often enough: Meadas also tries it for the other submodules on the same server. You can also import without the submodule. Its files are then missing in this version.
 
 ::: tip
-**How to get a token:** in GitHub, create a **fine-grained personal access token** in your settings, for this repository and its submodules only, with **Contents: Read-only**. In Bitbucket, create an **API token** with the scope `read:repository:bitbucket`, or an access token of the repository if it has no private submodules. App passwords do not work. In a Bitbucket on a server of your company, create an **HTTP access token** with **Repository read**. Meadas uses the token for this import only, and does not keep it. If you want it to, see [My tokens](#my-tokens).
+**How to get a token:** in GitHub, create a **fine-grained personal access token** in your settings, for this repository and its submodules only, with **Contents: Read-only**. In Bitbucket, create an **API token** with the scope `read:repository:bitbucket`, or an access token of the repository if it has no private submodules. App passwords do not work. In a Bitbucket on an own server, create an **HTTP access token** with **Repository read**. Meadas uses the token for this import only, and does not keep it. If you want it to, see [My tokens](#my-tokens).
 :::
 
-**A Bitbucket on a server of your company** (Bitbucket Data Center) works in the same way. Its addresses look like `https://bitbucket.example.com/scm/project/name.git`. An administrator has to allow this server once.
+**A Bitbucket on an own server** (Bitbucket Data Center) works in the same way. Its addresses look like `https://bitbucket.example.com/scm/project/name.git`. An administrator has to allow this server once.
 
 You do not see the button? Then your server does not allow it. If a message says **Only repositories on ... can be read**, ask your administrator to allow the other server. Until then, import a folder or a ZIP file instead.
 
@@ -3044,7 +3044,7 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 : Attach a DBC or ARXML file, see [Attach a DBC or ARXML file](#attach). A log does not have the names of signals.
 
 **My ByteSoup file cannot be read.**
-: If it ends with `.bytesoup_lz4`, unpack it first with `unlz4 name.bytesoup_lz4 name.bytesoup`. If Meadas says that ClassInfo is missing, the file was recorded without the description of its data: record it again with it. If the server cannot read ByteSoup files, ask the person who runs Meadas in your company.
+: If it ends with `.bytesoup_lz4`, unpack it first with `unlz4 name.bytesoup_lz4 name.bytesoup`. If Meadas says that ClassInfo is missing, the file was recorded without the description of its data: record it again with it. If the server cannot read ByteSoup files, ask the person who runs Meadas.
 
 **My ByteSoup recording is much too long, and I see no curves in it.**
 : Some of its samples have a wrong time, so the curves are very narrow, at the start or end of the graph. When it is only a few samples, Meadas moves them to the start or end of the recording, and a [note](#notes) names their interfaces. When there are many, the note says where nothing was recorded. Click **Go to the data at …** in the lane of a signal to see its curve.

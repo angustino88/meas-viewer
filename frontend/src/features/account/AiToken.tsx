@@ -95,7 +95,7 @@ function Content({ state }: { state: AiState }) {
                   <li><b>Kept until you sign out</b>, at most {state.hours} hours.</li>
                   <li><b>Encrypted:</b> the key is in the sign-in of your browser. Nobody can read it from the files or a backup of the server.</li>
                   <li><b>Only for your own questions,</b> and only sent to {state.host}.</li>
-                  <li><b>What you can do:</b> use a separate token of your company with a spending limit. You can revoke it at your AI provider at any time.</li>
+                  <li><b>What you can do:</b> use a separate token for work with a spending limit. You can revoke it at your AI provider at any time.</li>
                 </ul>
               </div>
             </div>

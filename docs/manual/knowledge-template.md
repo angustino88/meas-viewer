@@ -109,7 +109,7 @@ One row for each abbreviation or word that a new colleague does not know.
 - Every number has a unit and a condition: “below 11 V for more than 1 s”, not “voltage too low”.
 - The signals have the same names as in the recording. Everyday words are there too.
 - Each case is about one problem only.
-- There are no names of people or customers, and nothing that the AI of your company must not see.
+- There are no names of people or customers, and nothing that the AI must not see.
 - The examples are deleted.
 
 ## Add it in Meadas

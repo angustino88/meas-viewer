@@ -315,7 +315,7 @@ def explain(text: str, host: str, token: str) -> ServiceError:
         return problem(f"The certificate of {host} is not trusted. An administrator has to set "
                        "COMPANY_CA_FILE, see “Company proxy” in README.md.")  # fmt: skip
     if re.search(r"(?:response |code )(407|403) from proxy|CONNECT.*?(407|403)", text):
-        return problem(f"The proxy of the company does not allow {host}.")
+        return problem(f"The proxy does not allow {host}.")
     if re.search(r"too slow|timed out|timeout", text, re.IGNORECASE):
         return problem(f"{host} did not answer in time. Try again, or choose fewer folders.")
     if re.search(r"error: 429|rate limit", text, re.IGNORECASE):
