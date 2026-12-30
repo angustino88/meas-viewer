@@ -176,8 +176,8 @@ def run(endpoint, *given, **settings):
     return r.returncode, said
 
 
-def knows(endpoint):
-    """An AI that takes the right steps, and answers with the last result"""
+def knows(endpoint, *given):
+    """An AI that takes the right steps, checks its answer, and answers with the last result"""
 
     def answer():
         rules, told = (x["content"] for x in endpoint.now.body["messages"])
@@ -185,8 +185,13 @@ def knows(endpoint):
         name = next(q.name for q in QUESTIONS if q.text == text)
         steps = STEPS[name]
         done = len(re.findall(r"^E\d+: ", told, re.MULTILINE))
+        if "prove your own answer wrong" in rules:
+            return {"answer": PROOF[name][1], "against": "Another cause", "searches": []}
         if "Now write the report" not in rules:
-            return steps[done] if done < len(steps) else action("finish")
+            finish = action("finish", text="" if name in PROOF else "facts")
+            return steps[done] if done < len(steps) else finish
+        told, checked, _ = told.partition(": check_answer (")
+        assert bool(checked) == (name in PROOF and "--without-check" not in given)
         lines = told.split("Result:\n")[-1].splitlines()
         if name in PROOF:
             shown, title = PROOF[name]
@@ -231,6 +236,24 @@ def test_wrong_answers_and_no_answers(endpoint, tmp_path):
     endpoint.says(401, 401, 401)
     code, said = run(endpoint)
     assert code == 1 and "3 questions in a row had no answer" in said
+
+
+def test_an_ai_that_repeats_a_step(endpoint):
+    """It is not done again. This had stopped the whole run, and all answers before it were lost."""
+    same = action("find_signals", text="ACC")
+    facts = action("finish", text="facts")
+    endpoint.says(same, same, facts, {"summary": "It changes at 14 s.", "causes": []})
+    code, said = run(endpoint, "--only", "acc-active")
+    assert code == 0 and "Right: 0 of 1 (0%)" in said, said
+    assert re.search(r"^ +E1 Find signals: ACC\n +E2 Find signals$", said, re.M), said
+
+
+def test_with_and_without_the_check(endpoint):
+    for given, steps in (((), 3), (("--without-check",), 2)):
+        endpoint.answers.clear()
+        knows(endpoint, *given)
+        code, said = run(endpoint, "--only", "why-camera", *given)
+        assert code == 0 and re.search(rf"^why-camera +RIGHT .* {steps} steps", said, re.M), said
 
 
 def test_with_and_without_skills(endpoint):

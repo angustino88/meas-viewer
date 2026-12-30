@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 from conftest import API, wait_for
 from sqlalchemy import func, select, update
+from test_auth import entra  # noqa: F401
+from test_workspaces import create, person, share
 
 from app.core.db import session_scope
 from app.decoders import documents
@@ -181,6 +183,68 @@ def test_cases_and_rules_can_be_changed(client, mf4):
     assert text == "Symptom: a\n\nCause: Wheel bearing"
     other = client.put(f"{URL}/{x['id']}", json={"kind": "rule", "title": "x", "text": "y"})
     assert other.status_code == 400
+
+
+RULES = {
+    "Supply voltage": "BatteryVoltage must stay between 11.5 V and 15 V while the engine runs.",
+    "Sign of the yaw rate": "YawRate is positive to the left in all cars of this project.",
+    "Radar needs 7 V": "Below 7 V at the battery the radar restarts and needs 2 s until it sees "
+    "objects again.",
+}
+
+
+@pytest.mark.parametrize(
+    "title, text, wanted",
+    [
+        ("Voltage while driving", "BatteryVoltage is between 12 V and 15 V when the engine is on.",
+         "Supply voltage"),
+        ("Bordnetz", "Die Batteriespannung muss bei laufendem Motor zwischen 11,5 V und 15 V "
+         "liegen.", "Supply voltage"),
+        ("YawRate", "The yaw rate is negative in a left turn.", "Sign of the yaw rate"),
+        ("Coolant temperature", "WaterTemp must stay below 105 degC while the engine runs.", None),
+        ("Radar range", "The radar sees objects up to 200 m, in rain 120 m.", None),
+        ("", "", None), ("The", "It is what it is.", None),
+    ],
+)  # fmt: skip
+def test_rules_that_say_nearly_the_same_or_the_opposite(client, title, text, wanted):
+    for name, said in RULES.items():
+        write(client, kind="rule", title=name, text=said)
+    # A case or a document with these words is no rule.
+    write(client, kind="case", title=title or "x", symptom=text or "x", cause=text or "x")
+    body = {"title": title, "text": text}
+    r = client.post(f"{URL}/similar", json=body)
+    assert [x["title"] for x in r.json()] == ([wanted] if wanted else [])
+
+
+def test_similar_entries_have_an_order_and_a_limit(client):
+    said = "BatteryVoltage must stay above {} V while the engine runs."
+    ids = [write(client, kind="rule", title="Voltage", text=said.format(n))["id"] for n in "12345"]
+
+    def similar(**more):
+        body = {"title": "Voltage", "text": said.format(4), **more}
+        return [x["id"] for x in client.post(f"{URL}/similar", json=body).json()]
+
+    assert similar()[0] == ids[3] and len(similar()) == knowledge.MOST_ALIKE
+    assert ids[3] not in similar(without=ids[3]), "an entry that is changed is like itself"
+    # Somebody has decided against it, which people should know.
+    client.post(f"{URL}/marks", json={"ids": [ids[3]], "outdated": True})
+    assert similar()[0] == ids[3]
+
+
+def test_similar_entries_of_a_workspace_are_only_for_its_people(entra):  # noqa: F811
+    (ann, _), (vic, vic_name), (eve, _) = map(person, ("Ann", "Vic", "Eve"))
+    project = create(ann)
+    share(ann, project, vic_name)
+    rule = {"title": "Voltage", "text": "BatteryVoltage must stay above 11 V."}
+    where = {"params": {"workspace": project}}
+    assert ann.post(URL, json={"kind": "rule", **rule}, **where).status_code == 201
+
+    def similar(b, **params):
+        return b.post(f"{URL}/similar", json=rule, **params)
+
+    assert [x["title"] for x in similar(vic, **where).json()] == ["Voltage"]
+    assert similar(ann).json() == [], "another workspace"
+    assert similar(eve, **where).status_code == 404
 
 
 def test_a_document_is_there_once_and_can_be_renamed(client):

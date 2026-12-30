@@ -12,7 +12,8 @@ the tool, with the same steps and limits. There are three kinds of questions:
   line of the right file. With --without-code the AI does not get the code, which shows how much it
   helps.
 
-The AI has the skills that come with the tool. --without-skills shows how much they help.
+The AI has the skills that come with the tool. --without-skills shows how much they help, and
+--without-check how much it helps that the assistant checks its answer before the report.
 
 Another AI does not judge the answers.
 
@@ -411,7 +412,7 @@ def main(given: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="python -m app.benchmark_ai",
         description="Asks the AI questions about the sample recordings, and counts the right "
-        "answers. This costs tokens: up to 16 requests to the AI for each question, and 20 with "
+        "answers. This costs tokens: up to 18 requests to the AI for each question, and 22 with "
         "source code.",
     )
     p.add_argument("--list", action="store_true", help="show the questions and ask nothing")
@@ -423,6 +424,8 @@ def main(given: list[str] | None = None) -> int:
                    help="do not give the source code to the AI")  # fmt: skip
     p.add_argument("--without-skills", action="store_true",
                    help="do not give the skills that come with the tool to the AI")  # fmt: skip
+    p.add_argument("--without-check", action="store_true",
+                   help="write the report without the check of the answer")  # fmt: skip
     p.add_argument(
         "--repeat",
         type=int,
@@ -453,6 +456,7 @@ def main(given: list[str] | None = None) -> int:
                        "AI_SOURCE_CODE": "server"}  # fmt: skip
         if x.model:
             os.environ["AI_MODEL"] = x.model
+        agent.CHECKS = not x.without_check
         s = get_settings()
         if s.data_dir != folder:
             raise RuntimeError("The settings were read too early.")

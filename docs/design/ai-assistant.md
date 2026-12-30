@@ -36,6 +36,7 @@ To change one, open its file there, or in the draw.io desktop app. Then save it,
 |---|---|---|
 | The AI chooses, the server calculates | A model cannot read millions of samples, and is bad at counting. Every number comes from the original samples | `agent.py` `_run`, `agent_tools.py` |
 | Each cause names its evidence | An answer that nobody can check is worth nothing in a fault analysis | `agent.py` `_checked` |
+| It doubts its own answer | A model stops at the first cause that fits, and calls something missing that it has never looked for | `agent.py` `_DOUBT`, `_doubted` |
 | It can only read | None of its steps writes anything. A bookmark, a signal or a case is made when a person clicks | `agent.py` `ACTIONS` |
 | It learns only from what people have confirmed | It would take its own mistakes for facts, see [How it learns](#how-it-learns) | `kept_analyses.py`, `evidence.py` |
 | The tool collects, a person only says yes | Nobody fills in a form after the problem is solved, see [How it collects](#how-it-collects) | `collecting.py` |
@@ -122,6 +123,11 @@ sequenceDiagram
     T-->>R: Text, signals, times, sources
     R->>R: Save the step as E1, E2, …
   end
+  Note over R,M: Once, when it wants to write the report or 3 steps are left
+  R->>M: What would prove your answer wrong?
+  M-->>R: Its answer, what speaks against it, up to 4 searches
+  R->>T: Do these searches at once
+  R->>R: Save it as the step “Check the answer”, go on with the loop
   R->>M: Write the report from these steps
   M-->>R: Summary, causes, advice, offers, what is open
   R->>R: Check it, save it as done
@@ -149,6 +155,23 @@ The numbers go on in a conversation, so that an answer can rely on `E4` of the a
 
 **What the server checks in the report** (`_checked`): a step that does not exist is no evidence, and a cause without evidence is never more than *low*. A cause in the software
 needs lines that the AI has really read. A skill is no evidence. A proposed rule or term needs a step that shows it, and a title that the knowledge does not have. An offer with a signal, a formula or a time that does not work is left out. It **cannot** check whether a conclusion is right.
+
+### The check of the answer
+
+The rules have always said "look for what would prove it wrong". It was not enough. In the benchmark, a model said that a recording has no signal for the temperature of the battery, but it had never searched for one.
+In another question it stopped at the function that the question names, and did not look at the steering that had prevented it. So the check is a step of its own (`_DOUBT`):
+
+| Decision | Why |
+|---|---|
+| The server asks for it, the AI cannot choose it | Who is sure of an answer does not think of checking it |
+| The AI also names what it would call missing, and the server searches for it at once | It was the reason of one of the two wrong answers above, and the search costs no question to the AI |
+| It comes when 3 steps are left at the latest (`FOR_THE_CHECK`) | In the benchmark, each question for a cause took all 12 steps. A check after them could not look at anything |
+| It does not count as a step, but there are no more steps for it | Estimated from the tokens of the benchmark, three more steps would cost about 40% more for a question, and the check alone about 10% |
+| Not for questions that only ask for facts | There is no other cause to look for. The AI says so with `finish`, or with an empty `answer` |
+| The step is no evidence, and is in no case | It is what the AI has thought, not what the recording shows |
+| The same model, in the same loop | It has all results already. A second model would have to read everything again |
+
+The report may only say that something is not in the recording if a search for it has found nothing.
 
 ### The states of a question
 
@@ -191,10 +214,25 @@ Bold ones came last. They close these gaps:
 | The assistant could not | Now |
 |---|---|
 | Find what it did not think of when something happens several times. **What changed** looks at one moment only | **What goes with it** compares all events with the rest, for all signals |
-| Say whether a value is normal without a limit in the knowledge | **Usual values** compares it with up to 10 other recordings |
+| Say whether a value is normal without a limit in the knowledge | **Usual values** compares it with up to 10 other recordings, [those like this one](#which-other-recordings) first |
 | See that something vibrates | **Frequencies** uses the calculation of **Spectrum** |
 | See how a similar case was proved. It only found passages of its text | **Read a solved case** gives the steps and the signals, and says which this recording has |
 | Work as an experienced engineer does when nobody has solved such a case yet | **Use a skill** gives a method for this kind of problem, see [Skills](#skills) |
+
+### Which other recordings
+
+**Search other recordings** and **Usual values** look at 10 recordings at most. The newest ones can be of another vehicle, and then a normal value looks like a fault, or a fault looks normal.
+Nothing in a file says for sure which vehicle it is from, but people have put the recordings into folders with tags. `folders.alike` gives each folder a place:
+
+| Place | Recordings |
+|---|---|
+| 0 | Of the same folder |
+| 1 | Of folders that have all of its tags |
+| 1 more for each tag that is missing | Of folders that have some of them. They can be of another version, so the AI is not told that they are like this one |
+| Last | All others |
+
+Within a place, the newest come first. With 3 or more of the first two places, **Usual values** compares a signal only with these. With less, a range says too little, so all count, and the result says how many are of the first two.
+The AI gets the words "same folder" or "same tags", but not the names, which can say who a customer is.
 
 ### What goes with it
 
@@ -406,6 +444,19 @@ server stops, the simple case stays. The case is *not checked* in both.
 It gets back all texts, the steps that prove the case, and up to 5 rules and terms. The server removes `S1` and `E4` from the texts, replaces names of recordings, and drops steps
 that do not exist. **In the form, it saves nothing**: the proposal has an **Undo**, and rules and terms have to be ticked one by one.
 
+**Similar in the knowledge** (`knowledge.similar`) shows rules and terms that say nearly the same as a new one, or the opposite. A proposal is only left out by itself when its title is there already.
+Two that contradict each other would both be told to the AI, and nobody would notice. A person sees both texts and decides, because the server cannot know which one is right.
+
+It is the number of common words divided by the square root of the product of both numbers of words, with the word forms of the search. From 0.4 on, an entry is shown. This was measured with invented rules and terms, 25 that repeat or
+contradict one of 20 entries, and 22 about something else. The limit was chosen with the first set, and checked with the second:
+
+| | Repeated or contradicted, found | Something else, shown by mistake |
+|---|---|---|
+| First set | 12 of 15 | 1 of 12 |
+| Second set | 9 of 10 | 2 of 10 |
+
+Weights for rare words were not better, and would make the limit depend on how much a workspace has. What is missed says the same in other words, such as "under 6.5 V, the supply is too low" and "below 7 V at the battery".
+
 ## The data
 
 ```mermaid
@@ -474,6 +525,7 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | `PUT /knowledge/answers/{id}/lessons/{number}` | Keep a proposed rule or term, or not | Who can edit |
 | `GET /knowledge/ask-back` | The answer to ask about next, or nothing. In all workspaces | Everybody, for their own answers |
 | `POST /knowledge/answers/{id}/later` | Not known yet, or nothing to say | Who can edit |
+| `POST /knowledge/similar` | Rules and terms that say nearly the same as a new one, up to 3 | The workspace |
 | `POST /knowledge/marks` | Tags, domain, outdated, and **The text is right** (`read`) of many entries | Who can edit |
 | `GET /knowledge/answers/{id}/steps` | Steps of a conversation, to choose what proves a case, and searches for its pattern | Who can edit |
 | `POST /knowledge/answers/{id}/draft` | Proposal of the AI. Saves nothing | Who can edit, and is a member |
@@ -518,7 +570,8 @@ into the proposal of a case is an instruction to the model, and the server does 
 
 | Limit | Value | Why |
 |---|---|---|
-| Steps of a question | 12, with source code 16 | Time and costs. Code needs some more to follow it |
+| Steps of a question | 12, with source code 16. The last 3 are for [the check](#the-check-of-the-answer) | Time and costs. Code needs some more to follow it |
+| Searches of the check | 4 with 10 signals each | It has to stay short, because the steps after it look at only a few signals |
 | One result | `AI_LIST_CHARS` / 5 | One long result would push out all others |
 | Skills of a question | 3, together `AI_LIST_CHARS` / 2 | The AI reads them again in each turn |
 | Own skills of a workspace | 50 with 6,000 letters, 400 of them for when to use it | The titles of all of them are in each question. A long method is followed badly |
@@ -530,14 +583,14 @@ into the proposal of a case is an instruction to the model, and the server does 
 | Recordings that are searched after one click | The 100 newest | A click must not keep the workers busy for hours |
 | Knowledge of a workspace | 5,000 entries, 150 million letters | Measured with 1,000 documents |
 
-A question needs about 80,000 tokens, and a proposal, or a case with one click, one more question to the AI with up to three quarters of `AI_LIST_CHARS`.
+A question needs about 100,000 to 150,000 tokens, and a proposal, or a case with one click, one more question to the AI with up to three quarters of `AI_LIST_CHARS`.
 
 ## How we know that it is good
 
 | How | What it shows | Needs an AI |
 |---|---|---|
 | `backend/tests` with a stand-in AI | Each step, the checks, access, and what is sent | No |
-| `python -m app.benchmark_ai` | Right answers to questions about the sample recordings, also with `--without-code` and `--without-skills` | Yes |
+| `python -m app.benchmark_ai` | Right answers to questions about the sample recordings, also with `--without-code`, `--without-skills` and `--without-check` | Yes |
 | **Standard questions** in the tool | The same with the recordings and confirmed answers of the team | Yes |
 | **Overview**: how many answers were confirmed, and in how many the cause was named | How good it is in daily work | No |
 
@@ -589,6 +642,7 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 | Train or fine-tune a model | Needs far more confirmed cases than a team has, and nobody could take a wrong case out again |
 | Tool calls of the endpoint instead of a form | Not all servers for own models have them. A form with a schema works with all, and one step at a time is easy to show and to stop |
 | Several assistants that work together | More tokens and more places for mistakes. One loop with good steps is easier to check |
+| A second model that judges the report | It has not seen the recording, so it can only say whether the text sounds right. Or it does all steps again, for twice the price |
 | Keep curves with a case | Large, and the assistant cannot read them. The steps say what the curves have shown, and the pattern finds them again |
 | Let the AI run Python on the samples | Much more is possible, but the server would run code that nobody has read |
 
@@ -598,13 +652,14 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 |---|---|
 | How much the new steps, the evidence and the proposals improve the answers with a real model. So far they are only tested with a stand-in | Run `benchmark_ai.py` before and after with the `AI_MODEL` of the team, and add a question for each new step |
 | How much the skills improve the answers, and whether a small model chooses the right one. So far they are only tested with a stand-in | Run `benchmark_ai.py` with and without `--without-skills`, and look at how often each skill is used after some weeks |
+| How much the check of the answer helps with a real model. So far it is only tested with a stand-in | Run `benchmark_ai.py --kind why --repeat 3` with and without `--without-check` |
 | Nobody writes a skill from an empty form | Let the AI propose one from several confirmed cases of the same kind, as a draft |
 | A changed skill does not say what it was before | Keep the older versions, and show in the standard test which one was used |
 | A skill for all workspaces of a company | Today: a file in `app/skills`, or the import into each workspace |
 | How often the AI chooses the right domain with a real model, and whether 0.75 and 0.5 are good weights | Look at **Domains** after some weeks. Ask standard questions of two teams in one workspace, with and without domains |
 | Rules that are true for the whole company are copied into each workspace | Share entries of one workspace with others, as with the source code |
 | **What goes with it** still finds 2 to 3 of 300 signals by chance | Compare the result with a second recording of the same kind |
-| Two rules can say the opposite, and nobody notices | Show similar entries while somebody writes a new one |
+| Two rules that say the opposite in quite other words are not noticed | Let the AI compare a new rule with those of its domain, once when it is saved |
 | A rule is only a text | Offer to make an [automatic check](../../README.md#automatic-checks) of it |
 | Evidence has no link to a software version of the car | Read the DIDs `F189` and `F195`, and keep them with the case |
 | Whether people really click, and how many cases stay *not checked* | Look at the overview after some weeks: answers that are confirmed, and cases that are not checked |

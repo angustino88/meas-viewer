@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import test_assistant as assistant
 from conftest import API, upload_ready
-from test_assistant import action, report
+from test_assistant import FINISH, action, report
 
 from app.core.db import session_scope
 from app.domain.models import Measurement, Signal
@@ -41,7 +41,7 @@ def beside(m, offset=APART, letter="B"):
 
 
 def asked(client, m, endpoint, *actions, **more):
-    endpoint.says(*actions, action("finish"), report())
+    endpoint.says(*actions, FINISH, report())
     return assistant.run(client, m["id"], assistant.ask(client, m["id"], **more))
 
 
@@ -94,7 +94,7 @@ def test_what_it_proposes(client, city, endpoint):
     of_b = {"signal": "Aeb_DecelRequest_f32", "operator": "<", "value": "-8.9"}
     endpoint.says(
         action("find_signals", text="aeb decel request"),
-        action("finish"),
+        FINISH,
         report(offers=[
             {"kind": "signals", "title": "Look", "signals": ["Aeb_DecelRequest_f32"]},
             {"kind": "events", "title": "Search", "conditions": [of_b]},

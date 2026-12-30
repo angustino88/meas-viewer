@@ -637,6 +637,8 @@ def test_cleanup_removes_expired_files_but_not_kept_ones(client, samples):
     assert cleanup()["expired"] == 1
     assert client.get(f"{API}/measurements/{old}").status_code == 404
     assert client.get(f"{API}/measurements/{kept}").json()["expires_at"] is None
+    # Other tests count what was not opened for long.
+    assert client.delete(f"{API}/measurements/{kept}").status_code == 202
 
 
 def test_lost_jobs_run_again_but_only_once(client, samples, monkeypatch):

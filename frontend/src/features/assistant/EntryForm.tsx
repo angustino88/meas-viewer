@@ -12,6 +12,7 @@ import { DomainField, DomainSelect, useDomains } from './Domains'
 import { tagsIn } from './documents'
 import { count, TagInput } from './KnowledgeDialog'
 import { patternOfEvents } from './pattern'
+import { Similar } from './Similar'
 import { StepNames, useLetters } from './SkillPages'
 import { AREA_NAMES, AREAS, SKILL, withStep } from './skills'
 
@@ -112,6 +113,7 @@ export function Proposals({ space, list, set }: { space: string; list: Proposal[
             </div>
             <textarea aria-label={`Text of the ${x.kind}`} rows={linesOf(x.text, 1)} maxLength={10_000} value={x.text} onChange={(e) => change(x.id, { text: e.target.value })} />
             <p className="muted small"><DomainSelect label={`Domain of the ${x.kind}`} names={names} value={x.domain ?? null} none="Automatic" set={(domain) => change(x.id, { domain })} /> {x.evidence.length ? `Shown by ${x.evidence.join(', ')}` : 'No step shows it. Check it before you save it.'}</p>
+            <Similar workspace={space} title={x.title} text={x.text} open={null} />
           </div>
         </li>
       ))}
@@ -262,6 +264,7 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
             {isSkill ? <SkillFields space={space} now={now} change={change} />
               : now.kind === 'rule' ? text('text', 'Rule', 'What must be true and when, such as: BatteryVoltage stays above 9 V while EngineState is Cranking.', 4)
               : now.kind === 'term' && text('text', 'What it means', 'In words that a new colleague knows, such as: Battery management system. It watches the cells of the battery.', 3)}
+            {(now.kind === 'rule' || now.kind === 'term') && <Similar workspace={space} title={now.title} text={now.text ?? ''} open={null} without={old?.id} />}
             {rest}
           </>
         )}

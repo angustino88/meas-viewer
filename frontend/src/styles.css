@@ -1036,6 +1036,10 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .proposals p { margin: 0; }
 .proposals p select { margin-right: 6px; color: var(--text); }
 .proposal-head { display: flex; gap: 6px; }
+.similar-entries { display: grid; gap: 5px; margin: 6px 0 2px; padding: 7px 10px; background: var(--raised); border-radius: 4px; overflow-wrap: anywhere; }
+.similar-entries p { margin: 0; }
+.similar-entries .tag { background: var(--plot); }
+.similar-entries .lines { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .proposal-head input { flex: 1; min-width: 0; }
 @media (max-width: 900px) { .case-columns { grid-template-columns: minmax(0, 1fr); } }
 .knowledge-overview h4 { margin: 16px 0 0; font-weight: 600; }

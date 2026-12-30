@@ -328,6 +328,8 @@ export const api = {
   /** What the AI would choose for each of these entries. Nothing is saved */
   proposeDomains: (workspace: string, ids: string[]) => send<Record<string, string>>('POST', at('/knowledge/domains/propose', workspace), { ids }),
   readKnowledge: (entry: string) => request<KnowledgeText>(`/knowledge/${entry}`),
+  /** Rules and terms that say nearly the same as a new one, or the opposite. `without`: the entry that is changed */
+  similarEntries: (workspace: string, body: { title: string; text: string; without?: string }) => send<KnowledgeEntry[]>('POST', at('/knowledge/similar', workspace), body),
   /** Which of these files, by their SHA-256, are there already */
   knownDocuments: (workspace: string, checksums: string[]) => send<string[]>('POST', at('/knowledge/known', workspace), { checksums }),
   addDocument: (workspace: string, file: File, tags: string[], domain: string | null, signal: AbortSignal) => {

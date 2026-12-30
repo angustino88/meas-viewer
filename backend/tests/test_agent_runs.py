@@ -92,6 +92,8 @@ def test_who_sees_that_it_works(ann, root, endpoint):  # noqa: F811
     b.patch(f"{API}/measurements/{mid}", json={"shared": True})
     assert len(listed(bob, None, mid)) == len(listed(root, space, mid)) == 1
     assert listed(eve, None, mid) == [], "she can only open the recording"
+    # Else it is in the list of everybody in the next tests.
+    b.patch(f"{API}/measurements/{mid}", json={"shared": False})
 
 
 def test_stopping_and_going_on(ann, server):

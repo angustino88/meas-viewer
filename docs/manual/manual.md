@@ -288,6 +288,7 @@ Folders bring order into a workspace, for example one for each test, vehicle or 
 - The search always looks in all folders. It also finds the names and tags of folders. The row of a recording then says in which folder it is.
 - The pencil changes the name, the color and the tags. **Delete folder** is there too. The recordings of the folder stay in the workspace.
 - When a folder is open, the symbol with the two sheets copies a link to it for your colleagues.
+- Put the recordings of one vehicle into one folder, or give their folders the same tags. Then the [AI Assistant](#assistant-steps) compares a recording with these first, and not with other cars.
 
 Folders cannot be in other folders. People who can only view the workspace see the folders, but cannot change them.
 
@@ -1687,7 +1688,7 @@ An answer is often longer than the panel. Click **More room for this panel** at 
 Next to the question, you see whether people have checked the answer: **Not confirmed**, **Confirmed**, **All causes wrong** or **No case needed**.
 
 ::: note
-The assistant can be wrong and still sound sure. Check the steps before you change something on a vehicle.
+The assistant [checks its answer](#assistant-check), but it can still be wrong and sound sure. Check the steps before you change something on a vehicle.
 :::
 
 Everybody who can open the workspace can read the questions and answers of a recording. Every member can go on with a conversation. Only the person who asked can stop or continue a question.
@@ -2049,12 +2050,13 @@ It chooses from these steps, at most 12 for a question:
 - compare all the time in which something happens with the rest of the recording, for all signals: what goes with it, and what begins before it?
 - search events, and read the values of other signals during them
 - calculate with signals, and compare one with another: when is a wheel 8 km/h slower than the car?
-- search for the same in up to 10 other recordings of the workspace
-- compare the values of a signal with those in up to 10 other recordings: is this normal for your vehicles?
+- search for the same in up to 10 other recordings of the workspace, those of the same [folder](#folders) or with the same tags first
+- compare the values of a signal with those in up to 10 other recordings: is this normal for your vehicle? When 3 or more recordings of the same folder or tags have this signal, only these count
 - find out whether a signal vibrates, and how often in a second
 - with [several files in the window](#two-files): find signals in all of them, and compare whether two files say the same, also with other units and with a delay
 - read **Bus health** and the trouble codes of **Diagnostics**
 - with [source code](#assistant-code): search the code, read functions, check their conditions with the recording, find out which of several places has set a state, and compare it with an older version. A question can then have 16 steps
+- check its own answer before it writes the report, see [below](#assistant-check). This does not count as a step either
 
 ![The step “What goes with it” has found that the ACC brakes, and not the driver](assistant-together.png)
 
@@ -2062,9 +2064,25 @@ In this picture, the question was what else is different whenever the car brakes
 
 After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. **Never** curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of other recordings, the results are sent, how long each is, and whether it is in the same folder or has the same tags, but never the names of folders and their tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. **Never** curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
+
+## It checks its own answer {#assistant-check}
+
+When you ask for a reason, the assistant does not stop at the first answer that fits. It tries to prove this answer wrong, as a critical colleague would do.
+
+![The step “Check the answer” says what could be wrong, and has looked for the signals that this needs](assistant-check.png)
+
+1. The step **Check the answer** has the answer that it thought of first, and what would show that this is wrong.
+2. It looks for signals that nobody has looked at yet: other possible causes, and everything that seems to be missing in the recording. Click the step to see what it has found.
+3. It looks at these signals in the next steps. Then it writes the report. The cause in the report can be another one than in this step.
+
+In this picture, it first thought of a worn tire. A cold or wet road could be the reason too, so it has looked for both: the recording has no signal for the road, but it has the temperature outside.
+
+- It keeps the last 3 of its steps for this check.
+- When you only ask when something happens, or how often, there is no check.
+- The check can find a wrong answer, but not every one. So look at the steps yourself.
 
 # Knowledge {#knowledge}
 
@@ -2175,8 +2193,9 @@ An answer often shows more than one cause: a limit, a normal value, how signals 
 ![What the assistant proposes for the next time](assistant-learned.png)
 
 1. Look at **For the next time** in the answer.
-2. Click **Keep** when a proposal is right and helps others too. It is in the knowledge now, and the assistant uses it from the next question on. **Read it** opens it, for example to correct it.
-3. Click **No** when it is wrong, or does not help. **Undo** brings it back.
+2. If **Similar in the knowledge** is below a proposal, compare them. Is it there already? Then click **No**. Does it say something else, such as another limit? Find out which one is right, and correct or delete the other one. Click its title to open it.
+3. Click **Keep** when a proposal is right and helps others too. It is in the knowledge now, and the assistant uses it from the next question on. **Read it** opens it, for example to correct it.
+4. Click **No** when it is wrong, or does not help. **Undo** brings it back.
 
 You have no time for this now? The [overview](#knowledge-overview) of the knowledge collects the proposals of all answers under **Proposed by the assistant**.
 
@@ -2194,6 +2213,12 @@ You have no time for this now? The [overview](#knowledge-overview) of the knowle
 ::: note
 The AI can be wrong here too. What you keep is used in every next question of the workspace, so only take what you are sure of. Nothing is saved when you click **Cancel**.
 :::
+
+**When you write a rule or a term yourself,** Meadas also shows what is similar, while you type:
+
+![The new rule has another limit than the one that is there](knowledge-similar.png)
+
+Two rules that say different things are both used by the assistant, so keep only the right one. Meadas compares the words and numbers of the texts. When something says the same in quite other words, it does not find it.
 
 ## Skills: how to look for the reason {#knowledge-skills}
 

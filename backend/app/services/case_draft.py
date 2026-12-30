@@ -112,10 +112,12 @@ def write(
 
 
 def _steps(s: Session, user: User, talk: list[Analysis | KeptAnalysis]) -> list[dict]:
-    """Each once. Of those that have read source code only what may be sent to the AI now."""
+    """Each once, without the check of an answer, which shows nothing itself. Of those that have
+    read source code only what may be sent to the AI now."""
     found: dict[str, dict] = {}
     for x in talk:
-        steps = [y for y in x.steps if y["state"] == "done" and not y.get("repeated")]
+        done = [y for y in x.steps if y["state"] == "done"]
+        steps = [y for y in done if not y.get("repeated") and not y.get("check")]
         if not _may_read_code(s, user, x):
             steps = source_code.without_code(steps, "The source code cannot be read here.")
         for y in steps:

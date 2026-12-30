@@ -6,7 +6,8 @@ from test_auth import entra  # noqa: F401
 from test_workspaces import WS, add, create, person, share
 
 from app.core.db import session_scope
-from app.domain.models import Folder
+from app.domain.models import Folder, Measurement
+from app.services import folders
 
 pytestmark = pytest.mark.usefixtures("entra")
 
@@ -163,3 +164,21 @@ def test_they_go_with_the_workspace(team):
     assert ann.delete(f"{WS}/{project}").status_code == 202
     assert ann.delete(f"{API}/trash/workspaces/{project}").status_code < 300
     wait_for(lambda: left() == 0)
+
+
+def test_folders_that_are_like_another_one(team):
+    ann, *_, project = team
+    own = folder(ann, project, "Own", tags=["Model A", "2.4", "Winter"])["id"]
+    whole = folder(ann, project, "All tags", tags=["winter", "2.4", "MODEL A", "Snow"])["id"]
+    some = folder(ann, project, "One tag", tags=["Model A", "2.3"])["id"]
+    folder(ann, project, "Others", tags=["Model B"])
+    plain = folder(ann, project, "No tag")["id"]
+    folder(ann, create(ann, "Elsewhere"), "Own", tags=["Model A", "2.4", "Winter"])
+
+    def alike(folder_id):
+        with session_scope() as s:
+            return folders.alike(s, Measurement(folder_id=folder_id))
+
+    assert alike(own) == {own: folders.SAME, whole: folders.ALL_TAGS, some: folders.ALL_TAGS + 2}
+    assert alike(plain) == {plain: folders.SAME}, "no tag is not the same as all tags"
+    assert alike(None) == alike("gone") == {}
