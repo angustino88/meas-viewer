@@ -22,6 +22,7 @@ from app.services import (
     archives,
     auto_checks,
     bus_health,
+    changes,
     databases,
     diagnostics,
     examples,
@@ -38,6 +39,8 @@ from app.storage.local import get_storage
 
 log = logging.getLogger(__name__)
 
+# All that make a file usable. When they fail, the recording has failed.
+FIRST = {"ingest", "change", "unpack", "video"}
 CONVERSIONS = {"convert", "decode", "compute", "uds"}
 
 
@@ -75,7 +78,7 @@ def run_job(job_id: str) -> None:
 
 def mark_failed(s: Session, job: Job, error: str) -> None:
     job.state, job.error, job.finished_at = JobState.FAILED, error[:2000], utcnow()
-    if job.kind in ("ingest", "unpack", "video"):
+    if job.kind in FIRST:
         m = s.get(Measurement, job.measurement_id)
         if m and m.status in (Status.QUEUED, Status.INDEXING):
             m.status, m.error = Status.FAILED, error[:2000]
@@ -97,14 +100,18 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         if m is None or m.status in (Status.CANCELED, Status.DELETING):
             raise jobs.JobCanceled
         fmt = m.format
-        if kind in ("ingest", "unpack", "video"):
+        if kind in FIRST:
             m.status, m.progress = Status.INDEXING, 0.0
     report, added = jobs.progress_reporter(measurement_id, job_id), False
 
-    if kind == "ingest":
-        ingest(measurement_id, fmt, storage, report)
+    if kind in ("ingest", "change"):
+        if kind == "change":
+            changes.run(measurement_id, storage, report)
+        else:
+            ingest(measurement_id, fmt, storage, report)
         with session_scope() as s:
             m = s.get_one(Measurement, measurement_id)
+            changes.take_files(s, m, storage)
             databases.attach_known(s, m, storage)
             if m.workspace_id == EXAMPLES:
                 examples.attach_names(s, m)
@@ -141,11 +148,12 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         job.state, job.finished_at = JobState.DONE, utcnow()
         m = s.get_one(Measurement, measurement_id)
         m.processed_bytes = storage.processed_bytes(measurement_id)
-        if kind == "ingest":
+        if kind in ("ingest", "change"):
             m.status, m.progress, m.error = Status.READY, 1.0, None
             if m.workspace:
                 m.workspace.last_used_at = utcnow()
-                usage.count_upload(s, m.workspace_id)
+                if kind == "ingest":
+                    usage.count_upload(s, m.workspace_id)
             following = [auto_checks.request(s, m), uds_signals.prepare(s, m, storage)]
             following += videos.give_to(s, m)
         elif kind == "unpack":

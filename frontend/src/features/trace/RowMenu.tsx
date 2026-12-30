@@ -1,9 +1,10 @@
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef } from 'react'
 import type { Frame, Group, MessageChoice } from '../../api/types'
 import { copyText } from '../../shared/clipboard'
-import { channelName, idText } from '../../shared/buses'
+import { busOf, CAN, channelName, idText } from '../../shared/buses'
 import { formatCount } from '../../shared/format'
 import { windowOf } from '../../shared/windows'
+import { changeMessage } from '../changes/open'
 import { usable } from '../workspace/compare'
 import { useLayout } from '../workspace/shortcuts'
 import { MOST_SIGNALS, useWorkspace } from '../workspace/store'
@@ -72,6 +73,7 @@ export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, o
         () => useWorkspace.getState().addMany(missing),
         { off: !missing.length || missing.length > MOST_SIGNALS - Object.keys(plotted).length })}
       {item('Compare with the selected frame', () => onCompare(other!, row), { off: !other })}
+      {item('Change this message', () => changeMessage(row), { off: !key || row.error || row.remote || busOf(row.channel) !== CAN })}
       {item('Write a comment here', () => newComment(row))}
       {item('Copy row', () => { void copyText(rowText(row, split(useColumns.getState().shown, fixed).flat(), start)).then((done) => useLayout.setState({ toast: done ? 'Row copied' : 'The browser did not allow to copy' })) })}
     </div>

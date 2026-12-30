@@ -249,6 +249,7 @@ class Tools:
             Measurement.workspace_id == self.workspace_id,
             Measurement.status == Status.READY,
             Measurement.id.not_in(self.ids),
+            ~Measurement.changed.has(),  # nobody has recorded it like this
         ]
 
     def _like_this(self, m: Measurement) -> str:

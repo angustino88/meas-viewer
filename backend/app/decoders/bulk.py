@@ -106,6 +106,29 @@ def raw_values(signal: DbcSignal, data: np.ndarray, sizes: np.ndarray) -> Decode
     return Decoded(value if n == 64 else value.view("int64"), valid)
 
 
+def raw_range(signal: DbcSignal) -> tuple[int, int]:
+    """The lowest and the highest value of a whole number, before scaling."""
+    n = signal.length
+    return (-(1 << (n - 1)), (1 << (n - 1)) - 1) if signal.is_signed else (0, (1 << n) - 1)
+
+
+def write_raw(signal: DbcSignal, data: np.ndarray, rows: np.ndarray, raw: np.ndarray) -> None:
+    """The other way round of `raw_values`: puts a value into each of these rows of `data`, which
+    must be long enough for the signal. The type of `raw` is as in `raw_values`."""
+    if signal.is_float:
+        kind = {16: "2", 32: "4", 64: "8"}[signal.length]
+        with np.errstate(over="ignore"):
+            bits = raw.astype(f"float{8 * int(kind)}").view(f"uint{8 * int(kind)}")
+        raw = bits.astype("uint64")
+    else:
+        raw = raw.astype("uint64")  # of a negative number: its two's complement
+    for byte, right, count in segments(signal):
+        mask = (1 << count) - 1
+        part = ((raw & np.uint64(mask)).astype("uint8") << np.uint8(right)).astype("uint8")
+        data[rows, byte] = data[rows, byte] & np.uint8(0xFF ^ mask << right) | part
+        raw = raw >> np.uint64(count)
+
+
 def decode_message(message: Message, payloads: list[bytes]) -> dict[str, Decoded]:
     """Physical values of every signal. Frames that are too short, or that carry
     another multiplexer value, are marked invalid instead of getting a made-up value."""

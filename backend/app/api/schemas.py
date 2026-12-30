@@ -16,6 +16,7 @@ from pydantic import (
 from app.domain import buses
 from app.domain.models import (
     AnalysisState,
+    ChangedRecording,
     CheckState,
     FeedbackKind,
     FeedbackPriority,
@@ -29,6 +30,7 @@ from app.domain.models import (
     SystemRole,
     Verdict,
 )
+from app.processing.changes import Kind as ChangeKind
 from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
 from app.query.events import Operator
@@ -109,6 +111,57 @@ class WorkingOut(BaseModel):
     paused: bool
 
 
+class ChangedOut(BaseModel):
+    """The recording was made from another one"""
+
+    source_id: str  # which can be deleted by now
+    source_name: str
+    count: int  # changes
+    notes: list[str]
+
+    @classmethod
+    def of(cls, x: ChangedRecording) -> ChangedOut:
+        about = {name: getattr(x, name) for name in ("source_id", "source_name", "notes")}
+        return cls(count=len(x.changes), **about)
+
+
+Time = Annotated[int, Field(ge=0, le=2**53)]
+
+
+class ChangeIn(BaseModel):
+    """See processing/changes.py. What belongs to its kind is checked by services/changes.py."""
+
+    kind: ChangeKind
+    channel: int
+    can_id: int = Field(ge=0, le=0x1FFFFFFF)
+    extended: bool
+    message: str = Field("", max_length=200)
+    signal: str | None = Field(None, max_length=200)
+    start_ns: Time | None = None
+    end_ns: Time | None = None
+    value: FiniteFloat | None = None
+    end_value: FiniteFloat | None = None
+    delay_ns: Time | None = None
+    data: str | None = Field(None, max_length=400)
+    cycle_ns: Time | None = None
+
+
+class ChangesIn(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    format: Literal["blf", "asc"]
+    repair: bool = True  # the checksums
+    changes: list[ChangeIn] = Field(max_length=1000)
+
+
+class ChangesOut(BaseModel):
+    source_id: str | None  # None: the user cannot open the original, or it was deleted
+    source_name: str
+    repair: bool
+    changes: list[ChangeIn]
+    counts: list[int] | None  # frames of each change. None: not written yet
+    notes: list[str]
+
+
 class MeasurementOut(BaseModel):
     id: str
     filename: str
@@ -132,6 +185,7 @@ class MeasurementOut(BaseModel):
     uploaded_by: str | None  # None: the user cannot open the workspace
     checks: CheckResultOut | None  # None: nothing is checked
     video: VideoOut | None
+    changed: ChangedOut | None  # None: it was recorded like this
     archive_id: str | None  # of the ZIP it came in
     archive_path: str | None
     created_at: datetime
@@ -168,6 +222,7 @@ class MeasurementOut(BaseModel):
                 if inside and m.check
                 else None,
                 "video": m.video and VideoOut.model_validate(m.video, from_attributes=True),
+                "changed": m.changed and ChangedOut.of(m.changed),
                 "live": (live or {}).get(m.id, []),
                 "unconfirmed": (unconfirmed or {}).get(m.id, 0),
                 "working": (working or {}).get(m.id, []),
