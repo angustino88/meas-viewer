@@ -1932,10 +1932,10 @@ The report has everything on one page: for a ticket, an e-mail, a meeting or pap
 | Part | What it says |
 |---|---|
 | At the top | The recording, who asked, and whether people have confirmed the cause |
-| **Answer** and **Possible causes** | What was the real cause is first, what was ruled out is last |
+| The colored field and **Possible causes** | The answer and its causes, with the same labels and colors as in the tool. What was the real cause is first, what was ruled out is last |
 | **Curves** | The signals that the assistant wants to show, and the events that its causes rely on. Found events are shaded. The table below has the lowest and highest values of this part |
 | **Fixes**, **Further tests**, **What is still open** | The same as in the answer |
-| **What the assistant did** | Every step with its result. A click on `E4` goes to this step |
+| **What the assistant did** | Where the assistant has looked, then every step with its result. A click on `E4` next to a cause goes to this step |
 
 There are up to 4 pictures with up to 8 signals each. **Open the recording in Meadas** only works for people who can open the recording. An answer in the [archive](#knowledge-archive) has a report too, but without curves, because its recording is gone.
 

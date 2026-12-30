@@ -158,6 +158,8 @@ export async function askNext(measurementId: string, after: AnalysisRow, questio
 }
 
 export const LIKELIHOOD: Record<'high' | 'medium' | 'low', string> = { high: 'Likely', medium: 'Possible', low: 'Less likely' }
+/** The bars before the word */
+export const LEVELS = { high: 3, medium: 2, low: 1 }
 export const STATES: Record<AnalysisRow['state'], string> = { running: 'Working', done: 'Done', stopped: 'Stopped', failed: 'Not finished' }
 
 export const timeOf = ({ start, end }: Range) => (end > start ? `${formatSeconds(start, 3)} to ${formatSeconds(end, 3)} s` : `${formatSeconds(start, 3)} s`)

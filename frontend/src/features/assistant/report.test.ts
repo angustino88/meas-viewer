@@ -28,8 +28,8 @@ const data = (id: string, values: (number | null)[], more: Partial<SeriesData> =
 
 it('makes a page in which no text is code', () => {
   const page = reportPage(analysis, about, groups)
-  expect(page).not.toMatch(/<script|<b>slow|<i>/)
-  for (const text of ['&lt;script&gt;', 'a&lt;i&gt;.blf', 'R1 b&amp;b.blf (9 s long)', '<li>R2: c.blf</li>', '<a href="#E1">E1 Statistics</a>', 'Nothing in this recording shows it.', 'Search events: State = Running', '<dd>100.0 s</dd>', 'ID.4, &lt;b&gt;', 'ESP*, &lt;b&gt;', 'Not it, says Bob: The &lt;i&gt;pump&lt;/i&gt; is new']) expect(page).toContain(text)
+  expect(page).not.toMatch(/<script|<b>slow|<i>pump|a<i>/)
+  for (const text of ['&lt;script&gt;', 'a&lt;i&gt;.blf', 'R1 b&amp;b.blf (9 s long)', '<li>R2: c.blf</li>', 'href="#E1" title="This recording · Statistics"', 'Nothing in this recording shows it.', 'Search events: State = Running', '<dd>100.0 s</dd>', 'ID.4, &lt;b&gt;', 'ESP*, &lt;b&gt;', 'Not it, says Bob: The &lt;i&gt;pump&lt;/i&gt; is new']) expect(page).toContain(text)
   expect(page.indexOf('Replace the hose')).toBeLessThan(page.indexOf('Further tests'))
   for (const text of ['What is still open', '<h2>Curves', 'Open the recording', 'Measured']) expect(page).not.toContain(text)
   expect(reportPage({ ...analysis, where: '' }, about, groups)).not.toContain('Look only in')
@@ -40,15 +40,27 @@ it('makes a page in which no text is code', () => {
 
 it('says first what people have found out, and puts the real cause on top', () => {
   const page = (x: Partial<Analysis>) => reportPage({ ...analysis, ...x }, about, groups)
-  expect(page({})).toContain('<b>Not confirmed.</b> Nobody has said yet')
+  expect(page({})).toContain('Not confirmed</span> Nobody has said yet')
   expect(page({}).indexOf('<h3>Air leak')).toBeLessThan(page({}).indexOf('<h3>Fuel')) // which is ruled out
   const found = page({ outcome: 'confirmed', cause: 0, case: { id: 'k', title: 'Old <hose>' } })
-  expect(found).toContain('<b>Confirmed.</b> The cause was: Fuel. See the case “Old &lt;hose&gt;” in the knowledge.')
+  expect(found).toContain('Confirmed</span> The cause was: Fuel. See the case “Old &lt;hose&gt;” in the knowledge.')
   expect(found.indexOf('<h3>Fuel')).toBeLessThan(found.indexOf('<h3>Air leak'))
   expect(found).not.toContain('Not it, says Bob') // a case counts more than what was said before
   expect(page({ outcome: 'confirmed' })).toContain('It was something else than the causes below.')
   expect(page({ outcome: 'wrong' })).toContain('none of them was it')
   expect(page({ outcome: 'settled', result: { ...analysis.result!, causes: [] } })).not.toContain('No case needed')
+})
+
+it('looks like the answer in the tool', () => {
+  const page = reportPage(analysis, about, groups)
+  expect(page.match(/<i class="on">/g)).toHaveLength(3) // Likely. The other cause is ruled out.
+  expect(page).toMatch(/likelihood high">.*Likely<\/span> <h3>Air leak<\/h3> <a class="chip from-recording" href="#E1"/)
+  expect(page).toMatch(/likelihood no">.*Ruled out<\/span> <h3>Fuel/)
+  expect(page).toContain('This recording <b>2</b>')
+  expect(page).not.toContain('chip from-recording unused') // the cause relies on both steps
+  expect(page).not.toMatch(/NaN|undefined/)
+  const idle = reportPage({ ...analysis, result: { ...analysis.result!, causes: [] } }, about, groups)
+  expect(idle).toContain('chip from-recording unused')
 })
 
 it('tells that the recording of an answer is gone', () => {

@@ -1,6 +1,6 @@
 import type { AnalysisStep, Cause } from '../../api/types'
 import { Icon } from '../../shared/ui'
-import { goTo, LIKELIHOOD, timeOf } from './assistant'
+import { goTo, LEVELS, LIKELIHOOD, timeOf } from './assistant'
 import { axisOf, counted, type Source, SOURCES, sourceOf, withTimes } from './sources'
 
 /** The icon in the color of where it comes from */
@@ -23,7 +23,6 @@ export const SourceCounts = ({ steps }: { steps: AnalysisStep[] }) => (
   </ul>
 )
 
-const LEVELS = { high: 3, medium: 2, low: 1 }
 /** Before the title of a cause, with 1 to 3 bars as its level. `was`: people have confirmed it. `out`: they have ruled it out */
 export function Likelihood({ of, was, out }: { of: Cause['likelihood']; was: boolean; out: boolean }) {
   if (was) return <span className="likelihood was"><Icon name="check" size={15} />This was it</span>

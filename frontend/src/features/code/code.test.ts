@@ -71,7 +71,7 @@ it('leaves the code out of a saved report', () => {
   } as unknown as Analysis
   const page = reportPage(x, { id: 'm', filename: 'a.blf', format: 'blf', start_time_ns: null, duration_ns: 1e9 }, [])
   expect(page).not.toContain('SECRET')
-  for (const text of ['Assist 1 &lt;b&gt;', 'Works as designed: Aeb/Aeb.c:14', 'AES_Status != 2', 'AES_Status: 2 (Active)', 'The recording does not have Inhibit_b.', 'Places: Aeb/Aeb.c:14']) expect(page).toContain(text)
+  for (const text of ['Assist 1 &lt;b&gt;', 'Works as designed</span> Aeb/Aeb.c:14', 'AES_Status != 2', 'AES_Status: 2 (Active)', 'The recording does not have Inhibit_b.', 'Places: Aeb/Aeb.c:14']) expect(page).toContain(text)
 })
 
 const setters = (states: SetterState[], more = 0): Setters => ({ name: 'Fcw_State', value: 'ACTIVE', at_ns: 65.1e9, more, places: states.map((state, i) => ({ path: 'Fcw/Fcw.c', line: 10 + i, end: 10 + i, function: 'Fcw_<Side>', code: 'Fcw_State = SECRET;', sets: 'SECRET', state, why: '', checks: state === 'out' ? [check({})] : [] })) })

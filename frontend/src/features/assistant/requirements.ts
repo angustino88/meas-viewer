@@ -1,8 +1,10 @@
 import type { KnowledgeEntry, RequirementCheck } from '../../api/types'
 import { formatCount, formatSeconds } from '../../shared/format'
+import type { IconName } from '../../shared/ui'
 
 /** What the check of a requirement means, always with the word */
 export const STATES: Record<RequirementCheck['state'], string> = { met: 'Met', not_met: 'Not met', untested: 'Not tested', unknown: 'Cannot be checked' }
+export const STATE_ICONS: Record<RequirementCheck['state'], IconName> = { met: 'check', not_met: 'close', untested: 'question', unknown: 'question' }
 
 const times = (n: number) => (n === 1 ? 'once' : `${n} times`)
 

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { COLORS } from './features/assistant/reportLook'
 import css from './styles.css?raw'
 
 const colorsOf = (selector: string) => {
@@ -56,4 +57,8 @@ it.each(Object.entries(themes))('has colors that can be read in the %s theme', (
     .map((x) => `${x.pair}: ${x.value.toFixed(2)}`)
   expect(weak(TEXT, 4.5)).toEqual([])
   expect(weak(SHAPES, 3)).toEqual([])
+})
+
+it('has the same colors in the report of the assistant, which is a file of its own', () => {
+  expect(light).toMatchObject(COLORS)
 })
