@@ -1245,6 +1245,7 @@ export const SCENES = {
     await higher(t, 560)
     await analyzed(t)
     await t.page.locator('[data-step=E7] summary').click()
+    await t.page.locator('[data-step=E7] table').first().waitFor()
     await t.page.locator('[data-step=E7]').evaluate((x) => x.scrollIntoView())
     return t.around('.bottom', 0)
   },

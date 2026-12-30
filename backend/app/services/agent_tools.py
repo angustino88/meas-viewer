@@ -47,6 +47,7 @@ from app.processing.names import same_state
 from app.processing.passages import words_of
 from app.processing.spectrum import SpectrumError, spectrum
 from app.query import before_during, contrast, hits, series
+from app.query import course as courses
 from app.services import (
     ai,
     ai_signals,
@@ -79,6 +80,10 @@ MOST_TO_CHECK = 10  # of each search for the check of an answer
 MOST_CONDITIONS = 5
 MOST_EVENTS = 20
 MOST_MEASURED = 10  # events for which the values of other signals are told
+MOST_COURSES = 4  # events for which it is also told how the values go
+SHORT = 30_000_000_000  # ns. Of a longer time, how a value goes says little about a moment
+LEAST_MOVE = 0.05  # of its whole range a value has to move, else it is only noise
+AROUND_IT = 300_000_000, 1_000_000_000  # ns before and after an event: at least and at most
 MOST_LINES = 40  # findings or trouble codes
 MOST_PASSAGES = 6
 MOST_RECORDINGS = 10
@@ -170,6 +175,12 @@ def _number(x: float | None) -> str:
 
 def _span(start: int, end: int) -> str:
     return f"{seconds(start)} to {seconds(end)}" if end > start else f"at {seconds(start)}"
+
+
+def _around(start: int, end: int) -> tuple[int, int]:
+    """An event with a bit of the time before and after it, where a cause can be"""
+    more = min(max(end - start, AROUND_IT[0]), AROUND_IT[1])
+    return max(start - more, 0), end + more
 
 
 def to_ns(value: float | None, usual: int) -> int:
@@ -524,6 +535,8 @@ class Tools:
                 f"max {_number(row['max'])} at {seconds(high)}, mean {_number(row['mean'])}, "
                 f"standard deviation {_number(row['deviation'])}, {row['count']} samples{invalid}"
             )
+            if way := self._course(x, start, end):
+                lines[-1] += f"; {way}"
         last = min(end, self.m.duration_ns or end)
         ranges = [{"start_ns": start, "end_ns": last}] if (start, end) != (0, END) else []
         return Result("\n".join(lines), [x.id for x in self._real(signals)], ranges)
@@ -599,6 +612,9 @@ class Tools:
                     text = f"before {old}; {new} from {seconds(c.new_at)}"
                 else:
                     text = f"before {c.told(0)}; then {c.told(1)}"
+                    # Only if it turns. Else both ranges already say whether it rises or falls.
+                    way = self._course(x, before, end, parts=2) if rows is values else ""
+                    text += f"; {way}" if way else ""
                 lines.append(f"{self.named(x)} ({x.group.name}): {text}{alike}")
                 listed.append(x)
             if len(best) > most:
@@ -1048,6 +1064,7 @@ class Tools:
             f"{i}. {_span(e['start_ns'], e['end_ns'])}" for i, e in enumerate(rows["events"], 1)
         ]
         first = slice(MOST_MEASURED)
+        ways = False
         for x in others:
             if x.id in problems:
                 lines.insert(1, f"{self.named(x)}: {problems[x.id]}")
@@ -1058,6 +1075,14 @@ class Tools:
             for i, (low, high) in enumerate(zip(v.lows, v.highs, strict=True)):
                 a, b = _state(x, float(low)), _state(x, float(high))
                 events[i] += f"; {self.label(x)} " + (a if a == b else f"{a} to {b}")
+                if i < MOST_COURSES:
+                    e = rows["events"][i]
+                    least = LEAST_MOVE * (v.high - v.low)
+                    way = self._course(x, *_around(e["start_ns"], e["end_ns"]), least=least)
+                    events[i] += f" ({way})" if way else ""
+                    ways = ways or bool(way)
+        if ways:
+            lines.append("In brackets: how the value goes, from shortly before to shortly after.")
         # Only what others can search for too can become the pattern of a case.
         searched = [c.signal for c in conditions if c.signal]
         only_here = any(x.id in self.formulas or self.mark(x) for x in searched)
@@ -1075,6 +1100,17 @@ class Tools:
             rows["events"],
             search,
         )
+
+    def _course(self, x: Signal, start: int, end: int, least: float = 0, parts: int = 1) -> str:
+        """How a value rises and falls in a short time. Nothing if it moves less than `least`, or
+        in less parts. When a state changes is told by `state_changes`."""
+        if x.value_table or not x.file or min(end, self.m.duration_ns or end) - start > SHORT:
+            return ""
+        points = courses.course(self.folder / x.file, x.column, start, end)
+        values = [v for _, v in points]
+        if len(points) <= parts or max(values) - min(values) < least:
+            return ""
+        return courses.told(points, seconds)
 
     def other_recordings(self, given: list[Condition], match: str, least_ns: int) -> Result:
         """The same search in other recordings of the workspace that have signals with the same name
@@ -1259,6 +1295,13 @@ class Tools:
                   "page": None, "part": 0, "builtin": x.entry is None}  # fmt: skip
         return Result(told, sources=[source])
 
+    def knows_nothing(self) -> bool:
+        """Whether a search in the knowledge can find nothing at all"""
+        return not self.workspace_id or (
+            knowledge.is_empty(self.s, self.workspace_id, self.tags)
+            and not auto_checks.searches(self.s, self.workspace_id)
+        )
+
     def search_knowledge(self, text: str, domain: str = "") -> Result:
         """`domain`: whose passages come first"""
         if not self.workspace_id:
@@ -1286,6 +1329,9 @@ class Tools:
         if checks:
             lines.append("Event searches that people have saved as automatic checks:")
             lines += [f"“{x.name}”: {auto_checks.described(x.content)}" for x in checks]
+        if not lines and self.knows_nothing():
+            return Result("The knowledge of the team is still empty, so other words do not help. "
+                          "Go on with the signals.")  # fmt: skip
         if not lines:
             return Result("Nothing in the knowledge has these words. Try other ones.")
         return Result("\n\n".join(lines), sources=sources)

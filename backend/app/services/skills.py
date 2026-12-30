@@ -13,7 +13,7 @@ writes anything. And it is no evidence, because it says nothing about the record
 import json
 import re
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from functools import cache
@@ -169,11 +169,15 @@ def switch(w: Workspace, name: str, on: bool) -> None:
 # ---------------------------------------------------------------- what the AI is told
 
 
-def told(there: Iterable[Skill], used: Iterable[str]) -> list[str]:
-    """`used`: these are in the question completely"""
+def told(there: Iterable[Skill], used: Collection[str]) -> list[str]:
+    """`used`: these are in the question completely. Of the others, their titles are enough then:
+    the list is in every question, and few analyses need a second one."""
     left = [x for x in there if x.id not in used]
     if not left:
         return []
+    if used:
+        titles = ", ".join(f"“{x.title}”{_for(x)}" for x in left)
+        return [f"Other skills, of which use_skill gives all: {titles}"]
     lines = [f"- “{x.title}”{_for(x)}: {x.texts['when']}" for x in left]
     return ["Skills, each with when to use it. use_skill gives all of one:", *lines]
 

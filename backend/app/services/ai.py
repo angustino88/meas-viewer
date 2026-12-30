@@ -49,6 +49,10 @@ class Unreadable(ServiceError):
     """The AI has answered, but not what it was asked for. Another try can help."""
 
 
+class Slow(ServiceError):
+    """There was no answer in time. Mostly the next one comes as fast as always."""
+
+
 class Answer(BaseModel):
     """Without an enforced schema, a model can forget a field that has a default, or add one."""
 
@@ -187,11 +191,11 @@ def _asked(body: dict, access: _Access) -> bytes:
         reasons = _REASONS | _REASONS_OWN if access.own else _REASONS
         raise ServiceError(502, reasons.get(e.code, f"The AI reported an error ({e.code}).")) from e
     except TimeoutError as e:
-        raise ServiceError(504, "The AI took too long to answer.") from e
+        raise Slow(504, "The AI took too long to answer.") from e
     except (OSError, http.client.HTTPException) as e:  # also URLError
         log.warning("The AI endpoint cannot be reached: %s", e)
         if isinstance(getattr(e, "reason", None), TimeoutError):
-            raise ServiceError(504, "The AI took too long to answer.") from e
+            raise Slow(504, "The AI took too long to answer.") from e
         raise ServiceError(502, "The AI cannot be reached.") from e
 
 

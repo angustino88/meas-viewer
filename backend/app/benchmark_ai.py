@@ -33,6 +33,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+import can
+import cantools
 from sqlalchemy import func, select, update
 
 from app.core.config import get_settings
@@ -61,6 +63,8 @@ SOON = 0.3  # seconds until a step that waits for signals is looked at again
 AT_ONCE = 4  # questions. ai.py sends 8 requests at the same time at most
 READING = 300  # seconds for all recordings. Usually it is about 10
 WORKSPACE = "b" * 32
+SENSOR = "wheel_sensor.blf"  # is made of another sample recording, see `_broken_sensor`
+BROKEN = ((41, 41.2), (41.5, 41.6), (66.2, 66.35), (98.4, 98.7), (99.1, 99.2))  # s
 MOST_FAILED = 3  # questions without an answer, one after the other. Then the AI is not there
 
 
@@ -139,6 +143,13 @@ QUESTIONS = (
              "At 66.5 s, the speed of the front left wheel falls for a moment, but not the speed "
              "of the other wheels. Is its sensor broken, or is there another cause?",
              cause="lock|slip|ABS|anti-lock|antilock|grip|slid|skid"),
+    # The opposite: nobody brakes, and it comes back at other times without any reason. Without this
+    # question, an AI that calls everything real would look better than it is.
+    Question("why-wheel-stops", SENSOR,
+             "At 41 s, the speed of the rear right wheel falls to zero for a moment, but not the "
+             "speed of the other wheels. Does this wheel really stop, or is there another cause?",
+             cause="sensor|signal|wiring|wire|contact|connector|cable|intermittent|dropout|"
+             "measurement|electrical"),
     Question("why-no-aeb", "roadworks.blf",
              "At 57.4 s, the FCW warns of a crash, but the AEB does not brake after that. Is the "
              "AEB broken?", cause="AES|steer|evasi|evad|overrid|overrul|driver"),
@@ -306,6 +317,7 @@ def prepare(folder: Path, with_skills: bool = True) -> None:
     for x in examples.FOLDER.iterdir():
         if x.suffix in (".blf", ".dbc", *examples.NAMES):  # the videos would only take time
             (files / x.name).symlink_to(x.resolve())
+    _broken_sensor(files)
     examples.FOLDER = files
     examples.fill()
     names, until = {x.name for x in files.glob("*.blf")}, time.monotonic() + READING
@@ -322,6 +334,19 @@ def prepare(folder: Path, with_skills: bool = True) -> None:
             raise RuntimeError("The sample recordings could not be read.")
         time.sleep(SOON)
     _own_workspace(software, with_skills)
+
+
+def _broken_sensor(files: Path) -> None:
+    """The country road, where the sensor of one wheel says zero for a moment now and then"""
+    wheels = cantools.database.load_file(files / "vehicle.dbc").get_message_by_name("WheelSpeeds")
+    with can.Logger(files / SENSOR) as log, can.LogReader(files / "country_road.blf") as frames:
+        start = None
+        for x in frames:
+            start = x.timestamp if start is None else start
+            at = x.timestamp - start
+            if x.arbitration_id == wheels.frame_id and any(a <= at < b for a, b in BROKEN):
+                x.data = wheels.encode(wheels.decode(x.data) | {"WheelSpeedRR": 0})
+            log.on_message_received(x)
 
 
 def _own_workspace(software: Path, with_skills: bool) -> None:

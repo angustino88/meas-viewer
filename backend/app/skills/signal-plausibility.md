@@ -14,17 +14,20 @@ The signal in question, and at least one other that measures the same or must fi
 3. **Search events** with "invalid" for the signal, and with its status.
 4. Check for the usual faults:
    - frozen: it does not change while others that must move with it do
-   - jump: its derivative is larger than the thing itself can be, such as a car that changes its speed by 30 km/h in 0.1 s
+   - jump: it changes faster than the thing itself can, such as a car that changes its speed by 30 km/h in 0.1 s. Ask how heavy the thing is: a wheel is much lighter than the car. When it locks or slips, it can change its speed by 100 km/h per second and more, and it is back just as fast
    - offset: the difference to a second signal is always the same
    - wrong factor: the ratio to a second signal is always the same
    - drift: the difference grows slowly, often with the temperature
    - noise: **Frequencies**, or a large deviation while the thing is at rest
 5. Compare it with a second source, with a formula such as "S1 - S2". Good pairs are the four wheel speeds, wheel speed and acceleration, two channels of a pedal, a temperature and its neighbor after a cold start.
-6. **Usual values** to see whether it looks the same in other recordings.
-7. **What goes with it** during the wrong times, for example a low voltage, a high temperature or a bad road.
+6. When only one of several equal parts is different, such as one wheel, ask what could do this to it for real. Look at what works on this part at this moment, for example the pressure of its brake, a torque, a load or the road. **Statistics** for a short time around the moment, or **Search events** with these signals, say whether they rise or fall there.
+7. **Search events** for the same thing in the whole recording. A loose contact or a broken sensor does not wait for hard braking. So look whether it also happens when nothing works on this part.
+8. **Usual values** to see whether it looks the same in other recordings.
+9. **What goes with it** during the wrong times, for example a low voltage, a high temperature or a bad road.
 
 ## How to decide
-- Only this signal is wrong, and all others that must fit to it agree: the sensor, its wiring or its calculation.
+- Only this signal is different, and this happens only while something works hard on this one part: it was most likely real, also when the equal parts do not show it. It is clearer when a controller answers at the same moment, such as an ABS that lets out the pressure of the brake while the driver still presses the pedal.
+- Only this signal is different, and it also happens when nothing works on this part, or the value is impossible: the sensor, its wiring or its calculation.
 - All signals of the same control unit or message are wrong at the same time: the control unit, its supply or the bus.
 - The others show it too, each in its own way: it was real. Then ask what has caused it.
 - It is wrong by a fixed factor or offset: a wrong unit, factor or offset in the DBC file, or a calibration. The sensor is usually fine.
@@ -33,4 +36,5 @@ The signal in question, and at least one other that measures the same or must fi
 ## What to watch out for
 - Two signals can have the same source. Then they agree although both are wrong.
 - Differences while the car turns, brakes hard or the wheels slip are real.
+- A recording often has no signal for "sensor OK" or "ABS works now". That it is missing speaks neither for nor against a cause.
 - A filtered signal is later than the one that it comes from. Compare them in a steady time.

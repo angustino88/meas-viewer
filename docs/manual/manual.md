@@ -2045,6 +2045,7 @@ It chooses from these steps, at most 12 for a question:
 - find signals by their names, messages and comments
 - read a solved case with the steps that have proved it, and do the same steps in your recording
 - minimum, maximum, mean and states of signals, also for a part of the time
+- see how a value goes at a moment: does the pressure in the brakes rise or fall while the wheel locks?
 - list when a state changes, for example when the ACC goes from standby to active
 - compare a moment with the time right before it, for all signals of the recording. So it also finds a cause that nobody has asked for, such as a blind radar. In a recording with more than 2,000 signals, it first chooses which ones to compare
 - compare all the time in which something happens with the rest of the recording, for all signals: what goes with it, and what begins before it?
@@ -2064,7 +2065,7 @@ In this picture, the question was what else is different whenever the car brakes
 
 After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of other recordings, the results are sent, how long each is, and whether it is in the same folder or has the same tags, but never the names of folders and their tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. **Never** curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, how a value goes there in a few words, such as “rises to 52 at 66.31 s, falls to 39.8 at 66.51 s”, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of other recordings, the results are sent, how long each is, and whether it is in the same folder or has the same tags, but never the names of folders and their tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. Such a text has at most 8 points of a curve, from a time of up to 30 s. **Never** whole curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
 
@@ -2074,11 +2075,11 @@ When you ask for a reason, the assistant does not stop at the first answer that 
 
 ![The step “Check the answer” says what could be wrong, and has looked for the signals that this needs](assistant-check.png)
 
-1. The step **Check the answer** has the answer that it thought of first, and what would show that this is wrong.
-2. It looks for signals that nobody has looked at yet: other possible causes, and everything that seems to be missing in the recording. Click the step to see what it has found.
-3. It looks at these signals in the next steps. Then it writes the report. The cause in the report can be another one than in this step.
+1. The step **Check the answer** has two causes: the one that it thought of first, and the one that is most likely if this is wrong. It also says what must be different in the recording then.
+2. It looks for the signals that it needs to decide between both, and for everything that seems to be missing in the recording. Click the step to see what it has found.
+3. It looks at these signals in the next steps. Then it writes the report. The first cause there is the one that explains more of the results, so it can be another one than it thought at first.
 
-In this picture, it first thought of a worn tire. A cold or wet road could be the reason too, so it has looked for both: the recording has no signal for the road, but it has the temperature outside.
+In this picture, it first thought of a worn tire. An icy or wet road could be the reason too, so it has looked for both: the recording has no signal for the road, but it has the temperature outside.
 
 - It keeps the last 3 of its steps for this check.
 - When you only ask when something happens, or how often, there is no check.
