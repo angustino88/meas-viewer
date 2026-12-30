@@ -1,4 +1,4 @@
-"""Asks the AI endpoint of the company, if there is one.
+"""Asks the AI endpoint, if there is one.
 
 It is addressed in the format of the chat completions of OpenAI, which most servers for own models
 understand. What it answers is never trusted: it has to fit a schema here, and whoever asks checks

@@ -282,6 +282,6 @@ questions are asked with and without the code. If 2 and 3 do not give clearly mo
 
 ## Decided
 
-1. **The AI:** the endpoint of the company that is already set up, used as in VS Code. An administrator still has to switch it on for code with `AI_SOURCE_CODE`.
+1. **The AI:** the endpoint that is already set up, used as in VS Code. An administrator still has to switch it on for code with `AI_SOURCE_CODE`.
 2. **The code:** mostly C and C++. So the invented project is written in C, and A2L and Simulink stay in step 5.
 3. **Who may see it:** only people who can edit the workspace.

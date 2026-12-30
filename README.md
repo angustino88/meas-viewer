@@ -1973,7 +1973,7 @@ an endpoint that wants a key then refuses everybody without an own one.
 - **Which tokens:** they should belong to the company. With a token of a private account, names of signals and passages of the knowledge go to the AI under a private contract. A separate token for this
   tool with a spending limit keeps the damage small if it is stolen.
 
-**A model router of the company** works too. If it is only reached through the proxy, and needs the certificate of the company:
+**A model router** works too. If it is only reached through the proxy, and needs the certificate of the company:
 
 ```
 BACKEND_HTTPS_PROXY=http://proxy.example.com:8080

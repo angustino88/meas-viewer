@@ -1,4 +1,4 @@
-"""Suggestions of the AI endpoint of the company. Without one, the browser does not offer them."""
+"""Suggestions of the AI endpoint. Without one, the browser does not offer them."""
 
 from fastapi import APIRouter, Response
 

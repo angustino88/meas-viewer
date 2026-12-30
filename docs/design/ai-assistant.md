@@ -67,7 +67,7 @@ flowchart LR
   end
   db[("Database")]
   files[("Samples and<br/>source code")]
-  model["AI endpoint<br/>of the company"]
+  model["AI endpoint"]
   jira["Jira"]
   panel --> api
   dialog --> api
@@ -759,7 +759,7 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 | Guess from what people do, for example that a recording was deleted or a signal was shown | It does not say what the cause was. A wrong guess would look like a confirmed one |
 | Let the assistant search only in one domain | It would miss the cause in another part of the vehicle, and nobody would notice it |
 | Ask people for the domain | They would click anything to go on. The AI has just read the case, and a person sees it in the list and can correct it |
-| Guess the domain with a list of words, without an AI | The same word means different things in each team, and each company has its own names of signals |
+| Guess the domain with a list of words, without an AI | The same word means different things in each team, and each has its own names of signals |
 | One workspace for each domain | It is still possible, and right when others may not read it. But then a case about the battery cannot help with the radar |
 | Search with embeddings | Needs another model and another store. Names of signals and codes must be found exactly. The search knows common words in English and German |
 | Train or fine-tune a model | Needs far more confirmed cases than a team has, and nobody could take a wrong case out again |
@@ -779,9 +779,9 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 | A question costs much, because each step sends the rules and all results again | Endpoints that keep the beginning of a question for the next one (prompt caching) charge much less for it. It depends on the endpoint |
 | Nobody writes a skill from an empty form | Let the AI propose one from several confirmed cases of the same kind, as a draft |
 | A changed skill does not say what it was before | Keep the older versions, and show in the standard test which one was used |
-| A skill for all workspaces of a company | Today: a file in `app/skills`, or the import into each workspace |
+| A skill for all workspaces | Today: a file in `app/skills`, or the import into each workspace |
 | How often the AI chooses the right domain with a real model, and whether 0.75 and 0.5 are good weights | Look at **Domains** after some weeks. Ask standard questions of two teams in one workspace, with and without domains |
-| Rules that are true for the whole company are copied into each workspace | Share entries of one workspace with others, as with the source code |
+| Rules that are true everywhere are copied into each workspace | Share entries of one workspace with others, as with the source code |
 | **What goes with it** still finds 2 to 3 of 300 signals by chance | Compare the result with a second recording of the same kind |
 | Two rules that say the opposite in quite other words are not noticed | Let the AI compare a new rule with those of its domain, once when it is saved |
 | A rule is only a text | Offer to make an [automatic check](../../README.md#automatic-checks) of it |
