@@ -209,7 +209,14 @@ def rename(s: Session, m: Measurement, name: str) -> list[Job]:
     videos that have waited for a recording with this name."""
     if m.status != Status.READY:
         raise ServiceError(409, "This recording can be renamed when it is ready.")
-    end = "." + m.filename.rsplit(".", 1)[-1]
+    m.filename = name_with(name, m.filename.rsplit(".", 1)[-1])
+    s.flush()
+    return [] if m.video else videos.give_to(s, m)
+
+
+def name_with(name: str, extension: str) -> str:
+    """The name of a file that the user has typed, with or without its extension"""
+    end = f".{extension}"
     name = " ".join(name.split())
     if name.casefold().endswith(end.casefold()):
         name = name[: -len(end)].rstrip()
@@ -219,9 +226,7 @@ def rename(s: Session, m: Measurement, name: str) -> list[Job]:
         raise ServiceError(400, f"A name cannot have these characters: {' '.join(NOT_IN_NAMES)}")
     if len(name + end) > 255:
         raise ServiceError(400, "This name is too long.")
-    m.filename = name + end
-    s.flush()
-    return [] if m.video else videos.give_to(s, m)
+    return name + end
 
 
 def check_quota(s: Session, w: Workspace, size: int, user: User, what: str = "This file") -> None:

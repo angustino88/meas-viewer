@@ -10,10 +10,12 @@ import { useProbeValues, useSettledView } from '../workspace/data'
 import { hint, run } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
 import { AroundList, FunctionChips, FunctionList } from './AroundList'
+import { type PartRow, PART_IDS, partRows } from './carParts'
 import { ObjectTip, pick, useMarked, usePointed } from './ObjectTip'
 import { objectsAt, seenId, type SourcesOf, sourcesOf } from './sources'
 import { clockAt, clusterOf, measured } from './cluster'
 import { Dashboard } from './Dashboard'
+import { PartsList } from './PartsList'
 import { autoStep, STEPS, stepPlay, usePlay } from './play'
 import { PlayButton, PlaySpeed } from './PlayControls'
 import { type Scene as Around, sceneAt, WALKER } from './surroundings'
@@ -27,6 +29,9 @@ import { FUNCTION_NAMES } from './vehicleInputs'
 import { VehicleSetup } from './VehicleSetup'
 
 const Vehicle3D = lazy(() => import('./Vehicle3D'))
+const CarPicture = lazy(() => import('./CarPicture'))
+const ALL_PARTS: ReadonlySet<string> = new Set(PART_IDS)
+const NO_ROWS: PartRow[] = []
 
 const ALL: Range = { start: 0, end: Number.MAX_SAFE_INTEGER } // while the length of the recording is not known
 const CHUNK = 60e9 // ns around P1 are read in full detail
@@ -36,6 +41,7 @@ const VIEWS: Record<View, { label: string; title: string }> = {
   path: { label: 'Path', title: 'The whole path' }, follow: { label: 'Follow the car', title: 'The car stays in the middle' },
   around: { label: 'Around the car', title: 'The car from close by, with the road ahead to the right' },
   '3d': { label: '3D', title: 'The car and the others in 3D. Drag to look from another side, right-click and drag to move, wheel to zoom' },
+  parts: { label: 'Car parts', title: 'The car in parts. Choose a signal, and the picture points at the part that it is about' },
 }
 
 /** The car from above at P1, on the path it drives. */
@@ -100,6 +106,9 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
   }, [dashboard, close, current, pose, signals, scene, others, second, start, canLog])
   const names = useMemo(() => Object.values(namesOf(current ?? { signals: {}, adjust: {} }, groups)).map((x) => x.name), [current, groups])
   const mode: View = chosenView ?? (sensors.length ? 'around' : 'path')
+  const inParts = mode === 'parts'
+  const [there, setThere] = useState(ALL_PARTS) // the parts that the shown car has
+  const rows = useMemo(() => (inParts && current ? partRows(current, groups, there) : NO_ROWS), [inParts, current, groups, there])
 
   if (setup.error) return <Notice tone="error">{setup.error.message}</Notice>
   if (!setup.data || !current) return <div className="empty"><Spinner label="Looking for the signals of the car" /></div>
@@ -108,28 +117,32 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
     <div className="vehicle">
       <div className="xy-tools">
         <PlayButtons />
-        <div className="segmented" role="group" aria-label="Path">
-          <button type="button" aria-pressed={!whole} onClick={() => useVehicle.setState({ whole: false, camera: null })}>Visible time</button>
-          <button type="button" aria-pressed={whole} onClick={() => useVehicle.setState({ whole: true, camera: null })}>Whole recording</button>
-        </div>
+        {!inParts && (
+          <div className="segmented" role="group" aria-label="Path">
+            <button type="button" aria-pressed={!whole} onClick={() => useVehicle.setState({ whole: false, camera: null })}>Visible time</button>
+            <button type="button" aria-pressed={whole} onClick={() => useVehicle.setState({ whole: true, camera: null })}>Whole recording</button>
+          </div>
+        )}
         <div className="segmented" role="group" aria-label="View">
           {(Object.keys(VIEWS) as View[]).map((v) => <button key={v} type="button" aria-pressed={mode === v} title={VIEWS[v].title} onClick={() => useVehicle.setState({ view: v, camera: null })}>{VIEWS[v].label}</button>)}
         </div>
-        <button type="button" title="Undo zooming and moving" disabled={mode === '3d' ? !camera3d : !camera} onClick={() => useVehicle.setState(mode === '3d' ? { camera3d: null } : { camera: null })}>Fit</button>
+        {!inParts && <button type="button" title="Undo zooming and moving" disabled={mode === '3d' ? !camera3d : !camera} onClick={() => useVehicle.setState(mode === '3d' ? { camera3d: null } : { camera: null })}>Fit</button>}
         <span className="spacer" />
-        {data && data.methods.length > 1 && (
+        {!inParts && data && data.methods.length > 1 && (
           <label>Path from <select value={data.method} onChange={(e) => useVehicle.setState({ path: e.target.value as VehicleMethod, camera: null })}>
             {data.methods.map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}
           </select></label>
         )}
-        <button type="button" className="toggle" aria-pressed={dashboard} title={dashboard ? 'Switch the dashboard off' : 'Switch the dashboard on: speed, ACC, gear, lamps and what the driver assistance does'} onClick={() => showDashboard(!dashboard)}>Dashboard</button>
+        {!inParts && <button type="button" className="toggle" aria-pressed={dashboard} title={dashboard ? 'Switch the dashboard off' : 'Switch the dashboard on: speed, ACC, gear, lamps and what the driver assistance does'} onClick={() => showDashboard(!dashboard)}>Dashboard</button>}
         <IconButton icon="video" label={hint('video')} disabled={!drawn} onClick={() => run('video')} />
         {document.fullscreenEnabled && <IconButton icon="full" label="Full screen" onClick={(e) => { const all = e.currentTarget.closest('.vehicle')!; if (document.fullscreenElement) void document.exitFullscreen(); else void all.requestFullscreen() }} />}
         <button type="button" className="toggle" aria-pressed={open} disabled={open && !setup.data.known} onClick={() => useVehicle.setState({ editing: !editing, draft: null, offered: null, problems: [] })}>Signals</button>
       </div>
       <div className="vehicle-body">
         <div className="vehicle-main">
-          {!wanted ? <p className="empty">Choose a signal for the speed, or the two GPS signals.</p>
+          {inParts ? (
+            <Suspense fallback={<div className="empty"><Spinner label="Loading 3D" /></div>}><CarPicture measurementId={measurementId} rows={rows} there={there} onCar={setThere} /></Suspense>
+          ) : !wanted ? <p className="empty">Choose a signal for the speed, or the two GPS signals.</p>
             : query.error ? (
               <>
                 <Messages tone="error" texts={[query.error.message]} names={names} closed={closed} />
@@ -140,20 +153,21 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
             : mode === '3d' ? (
               <Suspense fallback={<div className="empty"><Spinner label="Loading 3D" /></div>}><Vehicle3D data={data} pose={pose} t={p1} scene={scene} sensors={sensors} sourcesFor={sourcesFor} /></Suspense>
             ) : <Scene data={data} pose={pose} scene={scene} sensors={sensors} mode={mode} sourcesFor={sourcesFor} />}
-          {cluster && data && wanted && !query.error && <Dashboard cluster={cluster} large={large} onSize={() => enlargeDashboard(!large)} onClose={() => showDashboard(false)} />}
-          {data && wanted && !query.error && (
+          {!inParts && cluster && data && wanted && !query.error && <Dashboard cluster={cluster} large={large} onSize={() => enlargeDashboard(!large)} onClose={() => showDashboard(false)} />}
+          {!inParts && data && wanted && !query.error && (
             <p className="vehicle-trust small muted">
               {[trustOf(data), ...data.notes, data.gaps > 0 && `The signals are missing in ${data.gaps === 1 ? 'one place' : `${data.gaps} places`}. After it, the path goes on where it stopped.`].filter(Boolean).join(' ')}
             </p>
           )}
-          {seen.error ? <Messages tone="error" texts={[seen.error.message]} names={names} closed={closed} />
+          {inParts ? null : seen.error ? <Messages tone="error" texts={[seen.error.message]} names={names} closed={closed} />
             : <Messages tone="warning" texts={surroundings?.notes ?? []} names={names} closed={closed} />}
         </div>
         <aside>
           {open && <VehicleSetup measurementId={measurementId} groups={groups} setup={setup.data} current={current} />}
-          {signals.size > 0 && <Readouts dashboard={dashboard} measurementId={measurementId} signals={signals} adjust={current.adjust} data={close} pose={pose} />}
-          {hasFunctions && scene && <FunctionList functions={scene.functions} sourcesFor={sourcesFor} />}
-          {others && sensors.length > 0 && <AroundList scene={scene} sensors={sensors} sourcesFor={sourcesFor} />}
+          {inParts && <PartsList rows={rows} />}
+          {!inParts && signals.size > 0 && <Readouts dashboard={dashboard} measurementId={measurementId} signals={signals} adjust={current.adjust} data={close} pose={pose} />}
+          {!inParts && hasFunctions && scene && <FunctionList functions={scene.functions} sourcesFor={sourcesFor} />}
+          {!inParts && others && sensors.length > 0 && <AroundList scene={scene} sensors={sensors} sourcesFor={sourcesFor} />}
         </aside>
       </div>
     </div>

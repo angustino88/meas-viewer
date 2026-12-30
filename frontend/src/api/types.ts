@@ -25,6 +25,7 @@ export interface Measurement {
   uploaded_by: string | null
   checks: CheckResult | null // null: nothing is checked
   video: RecordingVideo | null
+  changed: { source_id: string; source_name: string; count: number; notes: string[] } | null // it was made from another recording. null: it was recorded like this
   archive_id: string | null // of the ZIP it came in
   archive_path: string | null // 'drives.zip/monday/a.mf4'
   created_at: string
@@ -34,6 +35,47 @@ export interface Measurement {
   unconfirmed: number // answers of the assistant that nobody has confirmed. Only in the list, for people who can edit
   working: { id: string; question: string; by: string; step: number; most_steps: number; paused: boolean }[] // questions that the assistant works on. Only in the list
 }
+
+export type ChangeKind = 'set' | 'ramp' | 'add' | 'multiply' | 'freeze' | 'invert' | 'remove' | 'delay' | 'insert'
+
+/** One change of a recording, see backend/app/processing/changes.py. All times are those of the original. */
+export interface Change {
+  kind: ChangeKind
+  channel: number
+  can_id: number
+  extended: boolean
+  message: string // only to be read by people
+  signal?: string | null
+  start_ns?: number | null // missing: from the start
+  end_ns?: number | null // missing: until the end
+  value?: number | null
+  end_value?: number | null // of a ramp
+  delay_ns?: number | null
+  data?: string | null // of a message that is added, in hex
+  cycle_ns?: number | null // missing: one frame
+}
+
+/** How a recording was made from another one. */
+export interface Changes {
+  source_id: string | null // null: it was deleted, or the user cannot open it
+  source_name: string
+  repair: boolean
+  changes: Change[]
+  counts: number[] | null // frames that each change has reached
+  notes: string[]
+}
+
+export interface ChangeableSignal {
+  name: string
+  unit: string
+  min: number | null // what its bits can say. null: any number
+  max: number | null
+  values: { value: number; text: string }[] // its states
+  role: 'counter' | 'checksum' | null
+  known: boolean // a checksum that can be calculated
+  whole: boolean
+}
+export interface ChangeableMessage { name: string | null; frames: number; cycle_ns: number | null; signals: ChangeableSignal[] }
 
 /** A place in the graph, said by what is there, because every window has other sizes. */
 export interface LivePointer {

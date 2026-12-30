@@ -368,6 +368,7 @@ function FileRow({ m, partner, space, home, open: openHome, folders, targets, ch
           {renaming ? <Rename m={m} done={() => setRenaming(false)} /> : m.status === 'READY'
             ? <a className="link" href={`#/m/${m.id}`} draggable={false} title="Open it in a tab. With Ctrl, in a new tab of the browser" onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); openFile(m) }}>{m.filename}</a>
             : <span>{m.filename}</span>}
+          {m.changed && <span className="tag" title={`Nobody has recorded this. It was made from ${m.changed.source_name} with ${m.changed.count} change${m.changed.count === 1 ? '' : 's'}`}><Icon name="edit" size={13} /> Changed</span>}
           {m.video && <span className="tag" title={`${m.video.filename}. It is in the Video tab of the recording`}><Icon name="video" size={13} /> Video</span>}
           {partner && <button type="button" className="tag partner" title={`Open it together with ${partner.filename}, in one window with one time axis`} onClick={() => openInOneWindow([m, partner])}><Icon name="compare" size={13} /> Open with {partner.filename}</button>}
           {home && openHome && <FolderTag of={home} open={openHome} />}

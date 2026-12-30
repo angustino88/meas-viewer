@@ -40,6 +40,23 @@ const pattern = (pattern, operator, value) => ({ signal: null, pattern, operator
 const events = (conditions, least = '0', match = 'all') => ({ events: { conditions, match, least, searched: true } })
 const layout = ({ inside }, state) => inside('features/workspace/shortcuts', ({ useLayout }, state) => useLayout.setState(state), state)
 
+/** The dialog that makes a new recording, with some changes in it. */
+async function changing(t) {
+  await t.open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure'], p1: 60, p2: 75 })
+  await t.page.evaluate(async () => {
+    const { setList } = await import('/src/features/changes/state.ts')
+    const { useLayout } = await import('/src/features/workspace/shortcuts.ts')
+    const change = (kind, can_id, message, more) => ({ kind, channel: 1, can_id, extended: false, message, ...more })
+    setList(useLayout.getState().measurementId, [
+      change('set', 432, 'VehicleStatus', { signal: 'VehicleSpeed', value: 0, start_ns: 60e9, end_ns: 62e9 }),
+      change('delay', 416, 'VehicleDynamics', { delay_ns: 50e6 }),
+      change('remove', 464, 'WheelSpeeds', { start_ns: 90e9, end_ns: 91.5e9 }),
+    ])
+    useLayout.setState({ changing: 'edit' })
+  })
+  await t.page.waitForSelector('dialog[open] .changes-list')
+}
+
 /** Shows the answer of the assistant, which is there since setup.mjs. */
 async function analyzed({ page }) {
   await page.waitForSelector('.assistant-list')
@@ -552,6 +569,19 @@ export const SCENES = {
     await layout(t, { exporting: true })
     return t.dialog()
   },
+  changes: async (t) => {
+    await t.size(1240, 900)
+    await changing(t)
+    return t.dialog()
+  },
+  'change-form': async (t) => {
+    await t.size(1240, 900)
+    await changing(t)
+    const { page } = t
+    await page.getByRole('button', { name: 'Edit VehicleSpeed = 0' }).click()
+    await page.waitForSelector('.change-form [aria-label=Value]')
+    return t.dialog()
+  },
   video: async (t) => {
     await t.size(1240, 900)
     await t.open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure'], p1: 60, p2: 75, bottom: 'vehicle' })
@@ -842,6 +872,20 @@ export const SCENES = {
     return t.around('.vehicle', 0)
   },
   'vehicle-3d': (t) => vehicle(t, 'motorway', 37, { view: '3d' }),
+  'vehicle-parts': async (t) => {
+    await vehicle(t, 'vehicle', 66.4, { view: 'parts', lanes: ['WheelSpeedFL'] })
+    await t.page.waitForSelector('.car-picture canvas')
+    await t.page.locator('.car-parts button', { hasText: 'WheelSpeedFL' }).click() // not by its role: the browser leaves out what is not in sight
+    await t.page.waitForTimeout(1500) // the camera flies there
+    return t.around('.vehicle', 0)
+  },
+  'vehicle-parts-apart': async (t) => {
+    await vehicle(t, 'vehicle', 40, { view: 'parts' })
+    await t.page.waitForSelector('.car-picture canvas')
+    await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ part: { kind: 'part', id: 'engine' }, apart: 0.7, through: false }))
+    await t.page.waitForTimeout(1500)
+    return t.around('.vehicle', 0)
+  },
   'vehicle-functions': (t) => vehicle(t, 'city', 60.4, { view: 'around' }),
   'vehicle-dashboard': (t) => vehicle(t, 'motorway', 34, { view: '3d', dashboard: true }),
   'vehicle-dashboard-large': (t) => vehicle(t, 'city', 60.4, { view: '3d', dashboard: true, large: true, height: 1050 }),

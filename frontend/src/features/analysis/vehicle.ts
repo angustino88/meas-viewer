@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { Adjust, By, CarLamp, Door, Group, SignalInfo, VehicleData, VehicleMethod, VehicleOptions, VehicleRole, VehicleSetup, Wheel } from '../../api/types'
 import { formatValue } from '../../shared/format'
 import { signalsOf } from '../workspace/compare'
+import type { Chosen } from './carParts'
 
 export const ROLES: { role: VehicleRole; label: string }[] = [
   { role: 'speed', label: 'Speed' },
@@ -33,8 +34,8 @@ export type Signals = Record<string, string>
 export interface Draft { signals: Signals; adjust: Record<string, Adjust>; options: VehicleOptions }
 /** The middle of the picture in metres, pixels per metre, and the direction that points to the right. */
 export interface Camera { x: number; y: number; scale: number; angle?: number }
-/** The whole path, or the car in the middle, the car from close by with the road ahead to the right, or from behind it. */
-export type View = 'path' | 'follow' | 'around' | '3d'
+/** The whole path, or the car in the middle, the car from close by with the road ahead to the right, from behind it, or its parts. */
+export type View = 'path' | 'follow' | 'around' | '3d' | 'parts'
 /** Where one looks from and to in 3D, in metres from the own car: ahead, to the left, up. */
 export interface Camera3D { from: [number, number, number]; to: [number, number, number] }
 
@@ -55,10 +56,13 @@ interface VehicleState {
   pointed: string[] // objects under the mouse, in the picture or in the list, see seenId
   picked: string[] // objects that were clicked in the picture. Their rows in the list are open
   closed: string[] // messages that somebody has closed. Another one is shown again
+  part: Chosen | null // in the view of the parts
+  apart: number // how far the car is taken apart there, 0 to 1
+  through: boolean // the parts that are not chosen are pale there
   dashboard: boolean
   large: boolean // the dashboard: with its road and its large dials
 }
-const initial: VehicleState = { draft: null, offered: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [], pointed: [], picked: [], closed: [], dashboard: true, large: false }
+const initial: VehicleState = { draft: null, offered: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [], pointed: [], picked: [], closed: [], part: null, apart: 0.35, through: true, dashboard: true, large: false }
 
 const DASHBOARD = 'vehicle-dashboard'
 const LARGE = 'vehicle-dashboard-large'

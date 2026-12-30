@@ -24,13 +24,13 @@ export const look = (paint: string): Look => ({
   dark: new MeshStandardMaterial({ color: '#1d2126', roughness: 0.75 }),
 })
 
-function solid(geometry: BufferGeometry, material: Material, x = 0, y = 0, z = 0) {
+export function solid(geometry: BufferGeometry, material: Material, x = 0, y = 0, z = 0) {
   const mesh = new Mesh(geometry, material)
   mesh.position.set(x, y, z)
   mesh.castShadow = true
   return mesh
 }
-const box = (length: number, width: number, height: number, material: Material, x: number, y: number, z: number, round = 0) =>
+export const box = (length: number, width: number, height: number, material: Material, x: number, y: number, z: number, round = 0) =>
   solid(round ? new RoundedBoxGeometry(length, width, height, 3, round) : new BoxGeometry(length, width, height), material, x, y, z)
 
 /** A smooth curve through [x, value] that never swings beyond them (Fritsch and Carlson). */
@@ -49,7 +49,7 @@ export function smooth(points: [number, number][]): (x: number) => number {
 }
 
 /** The body of the car from its cross sections: up the side, along the window, over the roof, and down again. */
-const [BACK, NOSE, BASE] = [-0.9, 3.65, 2.7]
+export const [BACK, NOSE, BASE] = [-0.9, 3.65, 2.7]
 const TOP = smooth([[BACK, 0.94], [-0.78, 1.0], [-0.55, 1.07], [0.2, 1.36], [0.8, 1.45], [1.35, 1.43], [1.62, 1.385], [2.5, 0.985], [2.65, 0.95], [3.2, 0.85], [3.5, 0.755], [NOSE, 0.66]])
 const BELT = smooth([[BACK, 0.86], [0, 0.93], [1.5, 0.905], [2.5, 0.86], [3.2, 0.755], [NOSE, 0.58]])
 const WIDE = smooth([[BACK, 0.77], [-0.65, 0.865], [0, 0.9], [BASE, 0.9], [3.15, 0.875], [3.45, 0.79], [NOSE, 0.64]])
@@ -61,11 +61,13 @@ const SEAMS = [0.13, 1.0, 2.1] // of the doors
 
 type Skin = 'body' | 'glass' | 'lamp' | 'light' | 'dark'
 /** What can be opened, with its edge that stays in its place, and how far it turns. */
-const HINGES: Record<Door, { at: [number, number, number]; around: 'y' | 'z'; angle: number }> = {
+export const HINGES: Record<Door, { at: [number, number, number]; around: 'y' | 'z'; angle: number }> = {
   door_fl: { at: [2.1, 0.88, 0], around: 'z', angle: -1.05 }, door_fr: { at: [2.1, -0.88, 0], around: 'z', angle: 1.05 },
   door_rl: { at: [1.0, 0.88, 0], around: 'z', angle: -1.05 }, door_rr: { at: [1.0, -0.88, 0], around: 'z', angle: 1.05 },
   trunk: { at: [0.12, 0, 1.33], around: 'y', angle: 1.05 }, hood: { at: [2.55, 0, 0.96], around: 'y', angle: -0.85 },
 }
+/** The body of the car: the whole one for the others, and the parts of the own one. The same for all cars. */
+export const shellOf = () => (made ??= shell())
 /** Of which part of the car a place in the shell is. k: how far up from the sill. */
 function doorAt(x: number, k: number, left: boolean): Door | null {
   if (k > 0 && k < SIDE + WINDOW) {
@@ -148,7 +150,7 @@ function shell(): { whole: Skins; fixed: Skins; doors: Record<Door, Skins> } {
 let made: ReturnType<typeof shell> | null = null // the same for all cars
 
 /** A tyre with round shoulders, and a rim with ten spokes. Its axis is y. */
-function wheel(m: Look, x: number, y: number, radius = AXLE, width = 0.22) {
+export function wheel(m: Look, x: number, y: number, radius = AXLE, width = 0.22) {
   const [w, r] = [width / 2, radius * 0.68]
   const tyre = new LatheGeometry([[r, -w], [radius * 0.93, -w], [radius * 0.985, -w * 0.86], [radius, -w * 0.6], [radius, w * 0.6], [radius * 0.985, w * 0.86], [radius * 0.93, w], [r, w]].map(([a, b]) => new Vector2(a, b)), 36)
   const outside = Math.sign(y || 1)
@@ -160,10 +162,10 @@ function wheel(m: Look, x: number, y: number, radius = AXLE, width = 0.22) {
   return group
 }
 
-export interface CarModel { group: Group; front: Group[]; wheels: { place: 'fl' | 'fr' | 'rl' | 'rr'; tyre: Mesh }[]; lamps: Mesh[]; heads: Mesh[]; doors: Partial<Record<Door, Group>>; inside: Group }
+export interface CarModel { group: Group; front: Group[]; wheels: { place: 'fl' | 'fr' | 'rl' | 'rr'; tyre: Mesh[] }[]; lamps: Mesh[]; heads: Mesh[]; turns?: Record<'left' | 'right', Mesh[]>; doors: Partial<Record<Door, Group>>; inside: Group }
 /** A car with the middle of its rear axle at 0. opens: with doors that can be opened, which only the own one needs. */
 export function car(m: Look, opens = false): CarModel {
-  const all = (made ??= shell())
+  const all = shellOf()
   const skins = opens ? all.fixed : all.whole
   const lamp = solid(skins.lamp, m.lamp)
   const head = solid(skins.light, m.light)
@@ -202,7 +204,7 @@ export function car(m: Look, opens = false): CarModel {
   for (const [name, sign] of [['l', 1], ['r', -1]] as const) {
     for (const [axle, x] of [['f', BASE], ['r', 0]] as const) {
       const one = wheel(m, x, sign * 0.775)
-      model.wheels.push({ place: `${axle}${name}`, tyre: one.children[0] as Mesh })
+      model.wheels.push({ place: `${axle}${name}`, tyre: [one.children[0] as Mesh] })
       if (x) model.front.push(one)
       group.add(one)
     }

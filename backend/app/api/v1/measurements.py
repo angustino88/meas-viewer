@@ -70,6 +70,7 @@ def list_measurements(s: Db, access: Listed) -> list[MeasurementOut]:
             joinedload(Measurement.uploaded_by),
             joinedload(Measurement.check),
             joinedload(Measurement.video),
+            joinedload(Measurement.changed),
         )
         .order_by(Measurement.created_at.desc())
     )
@@ -256,7 +257,9 @@ def retry(measurement_id: str, s: Db, user: CurrentUser, storage: Storage) -> Me
     m = editable_measurement(s, measurement_id, user)
     if m.status not in (Status.FAILED, Status.CANCELED):
         raise HTTPException(409, "Only failed or canceled files can be processed again.")
-    if not storage.original_path(m.id, m.format).exists():
+    # A changed recording is written again. That of others has to be there.
+    written = storage.original_path(m.id, m.format).exists()
+    if not written and not m.changed:
         raise HTTPException(409, "The file is not on the server. Upload it again.")
     running = s.scalar(
         select(Job.id).where(Job.measurement_id == m.id, Job.state == JobState.RUNNING)
@@ -264,7 +267,7 @@ def retry(measurement_id: str, s: Db, user: CurrentUser, storage: Storage) -> Me
     if running:
         raise HTTPException(409, "The canceled job is still stopping. Try again in a moment.")
     m.status, m.error, m.progress = Status.QUEUED, None, 0.0
-    job = jobs.add_job(s, m.id, jobs.first_job(m.format))
+    job = jobs.add_job(s, m.id, jobs.first_job(m.format) if written else "change")
     s.commit()
     jobs.dispatch(job)
     return MeasurementOut.of(m, Access(s, user))

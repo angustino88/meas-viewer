@@ -40,6 +40,7 @@ from app.domain.models import (
     User,
     utcnow,
 )
+from app.processing import changes as engine
 from app.processing.formula import FormulaError
 from app.services import (
     agent_tools,
@@ -1300,6 +1301,7 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
         if others := code_changes.before(s, x):
             some = ", ".join(f"{folder} {y.version}".strip() for y in others[:10])
             lines.append(f"Other versions of it, the one right before first: {some}.")
+    lines += _changes_of(m, names=not a.context["where"])
     view = a.context["start_ns"], a.context["end_ns"]
     if None not in view:
         lines.append(f"The user looks at the time from {seconds(view[0])} to {seconds(view[1])}.")
@@ -1339,6 +1341,18 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
         named = _signals(s, tools.ids, a.signals.values())
         lines.append(f"Signals so far: {', '.join(map(tools.named, named))[:8000] or 'none'}")
     return "\n".join(lines)
+
+
+def _changes_of(m: Measurement, names: bool) -> list[str]:
+    """What people have changed on purpose is no fault of a vehicle."""
+    if not m.changed:
+        return []
+    about = "This recording is not real: people have made it from another one, with changes"
+    if not names:
+        return [f"{about}. What looks like a fault can be one of them."]
+    every = [f"- {engine.describe(engine.Change(**x))}" for x in m.changed.changes]
+    more = [f"- and {len(every) - MOST_SHOWN} more"] if len(every) > MOST_SHOWN else []
+    return [f"{about}. These are no faults of the vehicle:", *every[:MOST_SHOWN], *more]
 
 
 def _about_file(x: Beside, tools: Tools) -> str:

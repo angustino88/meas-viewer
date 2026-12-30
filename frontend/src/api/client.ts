@@ -1,6 +1,6 @@
 import type {
   Aligned, CodeChange, CodeDifferenceLine, CodeFile, CodeFound, CodeLink, CodeName, CodeRepository, CodeVersion,
-  AccessRequest, AiFoundList, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, KnownProblems, OpenQuestion, Skills, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
+  AccessRequest, AiFoundList, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, KnownProblems, OpenQuestion, Skills, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, Change, ChangeableMessage, Changes, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, VideoState,
 } from './types'
@@ -229,6 +229,20 @@ export const api = {
   table: (id: string, body: TableRows & { signal_ids: string[]; offset: number; limit: number }, abort?: AbortSignal) =>
     send<TablePage | { status: 'pending' }>('POST', `${m(id)}/signals/table`, body, abort),
   tableSeek: (id: string, body: TableRows & { t_ns: number }) => send<{ status: 'ready'; offset: number } | { status: 'pending' }>('POST', `${m(id)}/signals/table/seek`, body),
+  /** The car in 3D, if an administrator has put a file with one on the server. */
+  carModel: async (progress?: (part: number) => void): Promise<ArrayBuffer | null> => {
+    const response = await answer('/car-model')
+    if (response.status === 204) return null
+    const total = Number(response.headers.get('Content-Length'))
+    const [reader, pieces] = [response.body!.getReader(), [] as Uint8Array<ArrayBuffer>[]]
+    for (let got = 0; ;) {
+      const { done, value } = await reader.read()
+      if (done) return new Blob(pieces).arrayBuffer()
+      pieces.push(value)
+      got += value.length
+      if (total) progress?.(Math.min(got / total, 1))
+    }
+  },
   vehicle: (id: string, body: VehicleQuery, signal?: AbortSignal) => send<VehicleData | { status: 'pending' }>('POST', `${m(id)}/vehicle`, body, signal),
   surroundings: (id: string, body: VehicleQuery, signal?: AbortSignal) => send<SurroundingsData | { status: 'pending' }>('POST', `${m(id)}/surroundings`, body, signal),
   meanings: (id: string, body: { input: string; ids: string[]; values: Record<string, string>; unit: string; signals: Record<string, string>; adjust: Record<string, Adjust> }, signal?: AbortSignal) =>
@@ -244,6 +258,12 @@ export const api = {
     await answer(`${m(id)}/original`, { headers: { Range: 'bytes=0-0' } })
     return `${BASE}${m(id)}/original`
   },
+  measurement: (id: string) => request<Measurement>(m(id)),
+  /** A new recording with changes. This one stays as it is. */
+  makeChanged: (id: string, body: { name: string; format: 'blf' | 'asc'; repair: boolean; changes: Change[] }) => send<Measurement>('POST', `${m(id)}/changes`, body),
+  changes: (id: string) => request<Changes>(`${m(id)}/changes`),
+  changeable: (id: string, { channel, can_id, extended }: Pick<Identifier, 'channel' | 'can_id' | 'extended'>) =>
+    request<ChangeableMessage>(`${m(id)}/changes/message?${new URLSearchParams({ channel: String(channel), can_id: String(can_id), extended: String(extended) })}`),
   exportSignals: async (id: string, body: ExportRequest) => {
     const response = await answer(`${m(id)}/export`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? `export.${body.format}`

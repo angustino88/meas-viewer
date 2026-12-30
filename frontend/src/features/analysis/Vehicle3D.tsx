@@ -4,6 +4,7 @@ import { cssVar, useTheme } from '../../shared/theme'
 import { Notice } from '../../shared/ui'
 import { FunctionChips } from './AroundList'
 import { ObjectTip, pick, useMarked, usePointed } from './ObjectTip'
+import { carFile } from './carModel'
 import { CAMERAS, View3D } from './scene3d'
 import { seenId, type SourcesOf } from './sources'
 import type { Scene } from './surroundings'
@@ -36,9 +37,11 @@ export default function Vehicle3D({ data, pose, t, scene, sensors, sourcesFor }:
       return
     }
     setView(made)
+    let gone = false
+    void carFile().then((file) => { if (file && !gone) made.drive(file) }).catch(() => undefined) // the simple car stays
     const observer = new ResizeObserver(([entry]) => made.resize(Math.floor(entry!.contentRect.width), Math.floor(entry!.contentRect.height)))
     observer.observe(box.current!)
-    return () => { observer.disconnect(); made.dispose(); setView(null) }
+    return () => { gone = true; observer.disconnect(); made.dispose(); setView(null) }
   }, [theme])
   useEffect(() => { view?.look(camera) }, [view, camera])
   useEffect(() => {

@@ -40,7 +40,7 @@ All recordings, people and numbers in the pictures are invented. You can try eve
 
 ## What you can open {#formats}
 
-A recording can have up to 10 GB, and a **ZIP** file can hold several of these files. Meadas never changes the recording that you upload, and you can download it again as it was.
+A recording can have up to 10 GB, and a **ZIP** file can hold several of these files. Meadas never changes the recording that you upload: [a changed log](#change) is always a new one. And you can download it again as it was.
 
 | File | What it is | Signals |
 |---|---|---|
@@ -888,9 +888,45 @@ Close the window, or click the symbol at its upper right, and the trace is back 
 
 ![Every message of the recording can be ticked](messages.png)
 
-A right-click on a row offers more: draw all signals of the message, compare the frame with the selected one, or write a comment there.
+A right-click on a row offers more: draw all signals of the message, compare the frame with the selected one, [change the message](#change), or write a comment there.
 
 ![The menu of a row](trace-menu.png)
+
+## Change a CAN log {#change}
+
+Do you want to know how a test or a tool reacts to another speed, a missing message or a wrong checksum? Make a new log with this change. The original stays as it is.
+
+1. Open a BLF or ASC file with its DBC or ARXML file. To change only a part of the time, put P1 and P2 at its start and end.
+2. Click the pencil next to **Import**, or press `Shift` `E`. In the trace, you can also right-click a row and click **Change this message**.
+3. Click **Add a change**. Choose what to change, the message, the signal, the value and the time. Then click **Add to the list**.
+4. Add more changes if you need them. Meadas makes them one after the other, from the top to the bottom. The arrow moves a change up.
+5. Enter a **Name**, choose **BLF** or **ASC**, and click **Make the new recording**.
+6. When it is ready, click **Open it**, **Compare with this one** or **Download**.
+
+![A list with three changes. The new recording gets all of them](changes.png)
+
+| Change | What happens |
+|---|---|
+| **Set to a value** | The signal has this value in every frame |
+| **Ramp from one value to another** | The signal goes evenly from the first to the last value |
+| **Add an offset**, **Multiply by a factor** | Each value is changed by the same amount or factor |
+| **Hold the last value** | The signal stands still. With a live counter, it looks as if the ECU hangs |
+| **Remove the message** | Its frames are missing, for example to test a timeout |
+| **Delay the message** | Its frames come later, in the same order. When the time ends, the next frames wait until the late ones are sent |
+| **Add a message** | More frames with the data that you enter, once or again and again. The ID can be new |
+| **Make the checksum wrong** | A fault on purpose, to see if a receiver finds it |
+
+![One change: the speed is 0 for two seconds](change-form.png)
+
+**Correct the checksums of changed frames** is on from the start, so a receiver accepts the new values. Meadas must know the algorithm for it. When it does not, it says so. Then choose the algorithm in **Bus health** first, see [Counters and CRCs](#counters).
+
+**Save list** saves the changes as a file. **Open list** takes them for another recording with the same messages.
+
+Everybody can see that such a recording is not real: it has the mark **Changed** in the list of files and next to its name. Click the mark next to the name to see each change, and how many frames it has reached. **Edit and make again** opens the original with the same changes.
+
+::: note
+Only frames of CAN and CAN FD are in the new recording. LIN, FlexRay and Ethernet are left out. Messages that are protected with SecOC cannot be signed again, so a receiver rejects them after a change. Do not send a changed log to a vehicle on the road.
+:::
 
 ## LIN, FlexRay, Ethernet and container PDUs {#buses}
 
@@ -1444,7 +1480,7 @@ See what the sensors have sent, and next to it what the camera has filmed.
 - Drag the border between them to make one of them larger. When the car has enough room, the list with its values comes back.
 - Click **Side by side** again to see only one of them. A [display](#displays) remembers the choice.
 
-## Four views {#views}
+## Five views {#views}
 
 **Path** shows the whole way that the car drove, and **Follow the car** the way close to it.
 
@@ -1455,6 +1491,8 @@ The best path comes from GPS, the four wheel speeds and the yaw rate together. W
 **Around the car** shows the car from above with the road to the right. Turn the wheel to zoom. Point at an object to see [which signals it comes from](#object-signals).
 
 **3D** shows the same from **Behind**, **Driver**, **Side** or **Above**. Drag to look from another side.
+
+**Car parts** shows the car alone, and [which part a signal belongs to](#car-parts).
 
 ![The same kind of scene in 3D: another car cuts in](vehicle-3d.png)
 
@@ -1467,6 +1505,37 @@ The best path comes from GPS, the four wheel speeds and the yaw rate together. W
 | Dashed and solid lines | The lane lines, as the camera says |
 
 Boxes, lines and the path are measured. The shape of a car or a person inside of a box is only a picture for its type.
+
+## Which part of the car is it? {#car-parts}
+
+See where a signal belongs in the car: a wheel, a radar, the engine.
+
+1. Open **Vehicle** and click **Car parts**.
+2. Click a signal in the list **Signals and car parts**. A line points at its part, and the picture turns to it. All other parts are pale.
+3. Click the name of a message above its signals to see all parts of this message.
+
+![The signal of a wheel speed, and a line to its wheel](vehicle-parts.png)
+
+It works from the other side too: click a part in the picture, and the list shows only its signals. **Show all signals** brings the others back.
+
+![The car is taken apart, and a click on the engine shows its signals](vehicle-parts-apart.png)
+
+| Button | What it does |
+|---|---|
+| **Take apart** | Moves the parts away from each other. Drag it to the left to put the car together |
+| **See through the rest** | Switch it off to see the other parts in their colors too |
+| **Whole car** | Puts the car together, and chooses nothing |
+| **Show it in the graph** | Below the chosen signal: adds its curve |
+
+- The list has the signals that are chosen under **Signals**, see [Choose the signals of the car](#vehicle-signals). If one is missing, choose it there.
+- Behind each signal you see its part. **Whole car** is for signals such as the speed. **Not in this car** means that the car in the picture does not have this part.
+- Below the name of the part you see the value of the signal at P1.
+- Is a part hidden? Take the car apart first, then click it.
+- Drag to look from another side, and turn the wheel to zoom.
+
+::: note
+The car is a picture and not your vehicle. For driver assistance, the lines point at the sensors that such a function usually uses. No recording says which ones your car really uses.
+:::
 
 ## Which signals does an object come from? {#object-signals}
 
@@ -2657,6 +2726,7 @@ The installation, the login and all settings of the server are described in the 
 | `Shift` `K` | AI Assistant |
 | `W` / `Shift` `W` | Export / import a signal list |
 | `Shift` `S`, `Shift` `C`, `Shift` `R` | Save a picture, copy it, save a video |
+| `Shift` `E` | Change this log |
 | `Shift` `A` / `Shift` `O` | Compare / open more files as tabs |
 | `Shift` `J` | Collaborate: work on the recording together |
 | `Alt` and a click in the graph | When you work together: show the others a place |
@@ -2682,6 +2752,7 @@ The installation, the login and all settings of the server are described in the 
 | Signals of one pattern in **Events** | 5,000 |
 | Windows that work together | 50 |
 | Values in one export | 10 million |
+| Changes of a CAN log | 200 at once. They can add 1 million frames, and delay a message by up to 60 seconds |
 | Questions to the assistant | 100 for each recording |
 | Source code of a workspace | 50 versions, each with up to 50,000 files and 500 MB. A ZIP file can have 50 MB, and a source file 2 MB. From a repository, up to 500 MB are loaded |
 | Answers in the [archive](#knowledge-archive) | No limit |

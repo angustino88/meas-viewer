@@ -114,6 +114,11 @@ class LocalStorage:
         return self.root / "code" / version_id
 
     @property
+    def car_model(self) -> Path:
+        """The car of the vehicle view in 3D. An administrator puts it there, see README.md."""
+        return self.root / "car.glb"
+
+    @property
     def tmp(self) -> Path:
         return self.root / "tmp"
 

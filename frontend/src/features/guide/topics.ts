@@ -72,7 +72,7 @@ export const TOPICS: Topic[] = [
       'Click a signal to see its place: a box marks its digits in the data, in every frame of this message. **Draw** adds it to the graph.',
     ],
     tips: [
-      'Right-click a row to show only this message, hide it, draw all its signals, or compare it with the selected frame. `Alt` `↓` goes to the next frame of the same message.',
+      'Right-click a row to show only this message, hide it, draw all its signals, or compare it with the selected frame. **Change this message** makes a new log with other values, or without the message. `Alt` `↓` goes to the next frame of the same message.',
       'Bold bytes changed since the frame before with the same ID. Gray ones are the same.',
       'Double-click left of a row to write a comment. Later, the symbol there shows the text.',
       'To see less, choose **Changed only** in the list with **All frames**, or **Changed, except counters and CRCs**.',
@@ -201,6 +201,7 @@ export const TOPICS: Topic[] = [
       '**Around the car** shows other road users, lanes, traffic signs and lights. **3D** shows the same from behind, from the seat of the driver, from the side or from above: drag to turn it. **Path** shows the whole way: click it to put P1 there. Turn the mouse wheel to zoom.',
     ],
     tips: [
+      '**Car parts** shows which part of the car a signal belongs to. Click a signal in the list, and a line points at its part. Click a part, and the list shows its signals. **Take apart** moves the parts away from each other.',
       '**Side by side**, or `Shift` `P`, shows the video of the recording next to the car. Both play together.',
       'Point at an object to see which signals it comes from. A click opens them in the list, and from there they go into the graph.',
       'Click the name of an input, such as **Speed**, for its specification: definition, unit, range and values. Choose the signal that fits to it.',

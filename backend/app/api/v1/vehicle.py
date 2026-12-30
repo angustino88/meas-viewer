@@ -4,9 +4,11 @@ import math
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 
 import numpy as np
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, Header, HTTPException, Response
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
@@ -45,6 +47,23 @@ UNITS = {  # what is calculated with, and what a signal without a unit is taken 
 }
 EXTRA = {*vocabulary.INSTRUMENTS, *vocabulary.TELLTALES}  # the car drives without them too
 PRESSED = 2  # bar. A pressure sensor never says exactly 0
+
+
+@router.get("/car-model", response_class=FileResponse)
+def car_model(
+    user: CurrentUser, storage: Storage, if_none_match: Annotated[str | None, Header()] = None
+) -> Response:
+    """The car in 3D as a glTF file. 204: there is none, so the browser draws a simple one."""
+    path = storage.car_model
+    if not path.is_file():
+        return Response(status_code=204, headers={"Cache-Control": "no-store"})
+    stat = path.stat()
+    etag = f'"{stat.st_mtime_ns:x}-{stat.st_size:x}"'
+    # The browser keeps the large file, but asks each time whether there is another one.
+    headers = {"Cache-Control": "private, no-cache", "ETag": etag, "X-Accel-Buffering": "no"}
+    if if_none_match and etag in if_none_match:
+        return Response(status_code=304, headers=headers)
+    return FileResponse(path, media_type="model/gltf-binary", headers=headers)
 
 
 @router.get("/measurements/{measurement_id}/vehicle-setup")

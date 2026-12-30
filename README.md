@@ -1,6 +1,6 @@
 # Meadas
 
-**Meadas** is the **Mea**surement **D**ata **A**nalysis **S**ystem: a browser-based viewer for automotive measurement files and logs of CAN, LIN, FlexRay and Ethernet. Read-only: recordings are never changed.
+**Meadas** is the **Mea**surement **D**ata **A**nalysis **S**ystem: a browser-based viewer for automotive measurement files and logs of CAN, LIN, FlexRay and Ethernet. Recordings are never changed: a CAN log with your changes is always a new recording.
 
 ![CAN log with DBC decoding, charts and trace](docs/can-trace.png)
 
@@ -35,6 +35,7 @@
 - **Displays:** save lanes, colors, scaling, filters and searches under a name and open them with any other recording. Every recording opens as you left it, on every PC
 - **Automatic checks:** every new recording is checked for bus faults and for your own searches, and the list of files shows how much was found
 - **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
+- **Change a CAN log:** a new BLF or ASC file with other values, ramps, frozen signals, missing, late or added messages, and right or wrong checksums, for tests, see [Changing a CAN log](#changing-a-can-log)
 - **Download:** the original file, as it was uploaded
 - **Signal lists:** export which signals are selected as a small file, and import it with any other recording
 - **Guide:** the most common tasks step by step, with pictures, in the viewer itself
@@ -782,6 +783,7 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Look at the same signals in several files, one at a time | Tick the files in the list and **Open with same signals**, or `Shift` `O`, see [Several files in one window](#several-files-in-one-window) |
 | Change to the next or previous open file | `Alt` `PageDown` and `Alt` `PageUp`, or click its tab |
 | Compare recordings | `Shift` `A` or **Compare** |
+| Change a CAN log | `Shift` `E` or the pencil, see [Changing a CAN log](#changing-a-can-log) |
 | Watch the video of the recording | `Shift` `M` opens **Video**. It follows the probe that was moved last, and plays along with P1 |
 | See the car and the video together | `Shift` `P`, or **Side by side** next to the tabs of **Vehicle** and **Video**. Both follow P1 then. Displays and sessions remember it |
 | Write a comment | `Shift` `B` for P1 or P1 to P2. The **Bookmarks** tab lists all of them; click one to go there |
@@ -1201,6 +1203,39 @@ probe moves, so you can watch the signals of a message. Without **Link to probe*
 The data of CAN is never cut off: scroll sideways to see all 64 bytes of a CAN FD frame, while time, ID and message stay in place. There is a
 gap after every 8 bytes. Expand a frame with more than 8 bytes to see them numbered, also without a DBC or ARXML file. **DLC** is the code in the frame, **Len** the
 number of bytes: DLC 15 stands for 64 bytes.
+
+## Changing a CAN log
+
+The pencil in the header of a BLF or ASC file, `Shift` `E`, or **Change this message** in the menu of the trace, makes a **new**
+recording from a list of changes. The original is never changed. The new recording is an ordinary one: it is checked, compared, exported and
+downloaded like all others, and counts for the storage of the workspace.
+
+| Change | Details |
+|---|---|
+| Set, ramp, offset, factor | Any signal of a DBC or ARXML file, also in one page of a multiplexer. The limits are those of its bits, not the minimum and maximum in the file. With an offset or factor, values beyond them get the nearest possible one, and a note says how many |
+| Hold the last value | The value before the start of the time range, or the first one in it |
+| Remove, delay | All frames of a message in the time range. A delay is up to 60 s. Frames after the range wait until the delayed ones are sent, with 0.25 ms between them, so the order stays |
+| Add a message | Once, or with a cycle of at least 0.1 ms. More than 8 bytes are sent as CAN FD. When a file describes the message, its live counter counts |
+| Make the checksum wrong | All bits of the checksum are inverted |
+
+- The changes are made in the order of the list. All times are those of the original, both ends included.
+- **Checksums** are calculated again in frames whose data has changed, with the algorithm that the bus health knows: from the ARXML file, chosen by hand, or
+  found with the frames of the recording, see [Algorithms for checksums](#algorithms-for-checksums). When it is not known, the form warns, and a note in the new
+  recording says how many frames can be wrong. Without the tick, the frames keep their old checksum.
+- Live counters stay as they were recorded. After **Remove**, they jump, as after a real loss.
+- **SecOC** cannot be signed again, because the keys are not in the log. Signals in container PDUs cannot be changed.
+- Only frames of CAN and CAN FD are written, with error frames, remote frames and the states of the controller. A note says how many frames of other buses are missing. MF4 and
+  ByteSoup files cannot be changed.
+- **BLF** keeps whole nanoseconds, **ASC** microseconds. A state such as bus off, for which the BLF format has no public code, is only in ASC.
+- Up to 200 changes, which can add 1,000,000 frames together.
+- The new recording is in the workspace and folder of the original, or in your own workspace when you can only view that one. It gets the same DBC and
+  ARXML files.
+- **Changed** marks it in the list of files and in its header, also when somebody renames it. Its changes, the frames that each has reached and the name of the
+  original are saved in the database, but not in the BLF or ASC file: give a downloaded file a name that says it. The assistant is told that the recording is not
+  real, and does not compare other recordings with it.
+- **Save list** writes the changes as JSON. In another recording, a message on another channel is found when only one channel has its identifier.
+
+Sending a log to a real bus from a PC is not part of Meadas.
 
 ## Computed signals, displays and export
 
@@ -1626,6 +1661,53 @@ own signals. Add them with **New sensor** under **Signals**, or in the mapping f
 - **Signs and lights** without a height hang at a usual one: 2.2 m and 2.9 m.
 - The road is flat. Hills and buildings are not drawn, because no signal describes them.
 - It needs a browser with WebGL. On a computer without a graphics card it is slow: use **Around the car** there.
+
+#### Car parts
+
+![The signal of a wheel speed, and a line to its wheel](docs/vehicle-parts.png)
+
+**Car parts** shows the car alone, in parts. A click on a signal draws a line to the part that it is about, and a click on a part lists its signals.
+**Take apart** moves the parts away from each other.
+
+- **Which signals.** Those that are chosen under **Signals**: of the own car, of its functions, and of its sensors. The list is by message:
+  first those of the own car, then of its functions, then of its sensors. It shows up to 400 signals at once. The search finds names of signals, messages and parts.
+- **Which part.** A fixed table in `frontend/src/features/analysis/carParts.ts`, by the input for which a signal is chosen. A sensor is found by its
+  name in the mapping, such as `rear_left_radar`, then by its place, or without a name by that of its message, such as `CrRL_Obj1`.
+- **Functions** point at the driver assistance unit and at the sensors that such a function usually uses, for example FCW at the front radar and the
+  front camera. No recording says it, so this is an assumption. Where the parts sit in the picture is not measured in your vehicle either.
+- **Not in this car** is for parts that the shown car does not have, such as the high voltage battery in a car with an engine only, or a rear camera.
+
+##### The car as a file
+
+Without a file, Meadas draws a simple car that has all parts. An administrator can put another one on the server, as a binary glTF file with the name `car.glb`
+in the data folder (`DATA_DIR`). It can be packed with gzip, and keeps its name then:
+
+```bash
+docker compose cp car.glb backend:/data/car.glb
+```
+
+**Car parts** and **3D** use it when the page is loaded again, without a restart. Everybody who is signed in gets this file, so **check that its license allows this, and
+name its authors if it asks for it**. No such file is in this repository. Browsers keep it and only ask whether it has changed. A file that cannot be read is
+not used: **Car parts** says so, and the simple car is shown.
+
+- **Place.** In metres, x ahead, y to the left and z up, with the middle of the rear axle above 0 and the road at z = 0. This is not the usual y up of glTF.
+- **Parts** are nodes with these names. All of them are optional, and everything that belongs to none of them is a part of `body`.
+
+| Nodes | Parts |
+|---|---|
+| `body`, `structure`, `cabin`, `windshield`, `hood`, `trunk`, `bumper_front`, `bumper_rear`, `door_fl`, `door_fr`, `door_rl`, `door_rr`, `mirror_l`, `mirror_r` | Body |
+| `headlight_l`, `headlight_r`, `taillight_l`, `taillight_r` | Lights |
+| `wheel_fl` … `wheel_rr`, `brake_fl` … `brake_rr`, `susp_fl` … `susp_rr`, `subframe` | Wheels, brakes, suspension |
+| `engine`, `alternator`, `gearbox`, `mounts`, `cooling`, `exhaust`, `tank`, `battery12`, `motor`, `hv_battery` | Drive |
+| `brake_unit`, `pedals`, `accelerator`, `parkbrake`, `steering`, `cluster`, `dash`, `seat_fl`, `seat_fr`, `seat_rear` | Brake booster and inside |
+| `radar`, `corner_fl`, `corner_fr`, `corner_rl`, `corner_rr`, `camera`, `uss_front`, `uss_rear`, `gps`, `adas`, `esp` | Sensors and control units |
+
+- In **3D**, the front wheels turn, doors, hood and trunk open, a wheel that slips is red, and the lamps are lit. For the lamps, only the meshes with
+  `bulb` (low and high beam) and `amber` (turn signal) in the name of their material are colored. Without them, the whole light is.
+- **More light and shadow**, optional: the attribute `_SHADE` with four values from 0 to 1 says how dark each point is, on the front in the whole car and in the
+  part alone, then the same for the back. `extras` of a material can have `shine` (strength of the reflections), `above` (paint that covers what lies in the same place) and
+  `rim` (a black edge of a window, where the first shade is above 0.5).
+- Larger files take longer to load. 1.5 million triangles, 23 MB with gzip, were tried, but not yet on many computers.
 
 #### The mapping file
 
