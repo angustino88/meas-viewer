@@ -1,4 +1,9 @@
-"""BLF and ASC reading. Yields batches of frames with exact int64 nanosecond times."""
+"""BLF and ASC reading. Yields batches of frames with exact int64 nanosecond times.
+
+BLF files are read by `meadas_native`, which is written in Rust: see backend/native/README.md.
+Where it is not installed, `_BlfReader` gives the same rows, but an import takes about
+7 times as long.
+"""
 
 import itertools
 import logging
@@ -16,7 +21,19 @@ from can.io import blf
 from can.io.asc import ASC_TRIGGER_REGEX, ASCReader
 
 from app.domain import can_errors
-from app.parsers.bus_frames import BLF_OBJECTS, BusEvent, BusFrame, asc_frames, blf_objects
+from app.parsers.bus_frames import (
+    BLF_OBJECTS,
+    BusEvent,
+    BusFrame,
+    asc_frames,
+    blf_frames,
+    blf_objects,
+)
+
+try:
+    import meadas_native
+except ImportError:
+    meadas_native = None
 
 log = logging.getLogger(__name__)
 
@@ -332,8 +349,14 @@ class CanLogReader:
         self.size = max(path.stat().st_size, 1)
         self.info = CanLogInfo()
         self.fmt = fmt
+        self._native = None
         if fmt == "blf":
-            self._reader = _BlfReader(path)
+            self._reader = _BlfReader(path)  # also reads the header of the file
+            if meadas_native:
+                behind_header = self._reader.file.tell()
+                self._native = meadas_native.BlfReader(
+                    path, behind_header, list(BLF_OBJECTS), blf_frames
+                )
             start = self._reader.start_timestamp or 0.0
             if start > 0:
                 # The BLF header stores the start time with millisecond resolution.
@@ -352,6 +375,8 @@ class CanLogReader:
             raise ValueError(f"Not a bus log format: {fmt}")
 
     def progress(self) -> float:
+        if self._native:
+            return min(self._native.position / self.size, 1.0)
         f = self._reader.file
         f = getattr(f, "buffer", f)  # text files wrap a byte buffer
         try:
@@ -363,6 +388,9 @@ class CanLogReader:
         self._reader.stop()
 
     def batches(self, size: int) -> Iterator[pa.Table]:
+        if self._native:
+            yield from self._native_batches(size)
+            return
         first = 0
         times: list[float] = []
         rows: list[tuple] = []
@@ -378,11 +406,7 @@ class CanLogReader:
                 # A truncated recording is common after a power loss. Keep what was read.
                 if not first and not rows:
                     raise
-                log.warning("CAN log ended early: %s", exc)
-                self.info.warnings.append(
-                    f"The file is damaged or cut off after frame {first + len(rows):,}: "
-                    f"{exc or type(exc).__name__}. Earlier frames are shown."
-                )
+                self._ended_early(first + len(rows), str(exc) or type(exc).__name__)
                 break
             t = msg.timestamp
             if self.fmt == "asc" and self._reader.timestamps_format == "relative":
@@ -427,9 +451,33 @@ class CanLogReader:
                 self._add_up_states(states, elapsed)
             self._check_asc_header()
 
+    def _native_batches(self, size: int) -> Iterator[pa.Table]:
+        first = 0
+        while found := self._native.read(size):
+            count, columns = found
+            yield _native_table(first, count, columns)
+            first += count
+        if why := self._native.failure:
+            if not first:
+                raise ValueError(why)
+            self._ended_early(first, why)
+
+    def _ended_early(self, frames: int, why: str) -> None:
+        log.warning("CAN log ended early: %s", why)
+        self.info.warnings.append(
+            f"The file is damaged or cut off after frame {frames:,}: {why}. "
+            "Earlier frames are shown."
+        )
+
     def states(self) -> pa.Table:
         """States of the CAN controllers. Complete after all batches were read."""
-        rows = sorted(self._reader.states, key=lambda row: row[0])
+        rows = self._reader.states
+        if self._native:
+            rows = [
+                (t, channel, can_errors.state_from_counters(tx, rx), tx, rx, *codes)
+                for t, channel, tx, rx, *codes in self._native.states
+            ]
+        rows = sorted(rows, key=lambda row: row[0])
         columns = list(zip(*rows, strict=True)) or [[]] * len(STATE_SCHEMA)
         return pa.table(
             [pa.array(c, f.type) for c, f in zip(columns, STATE_SCHEMA, strict=True)], STATE_SCHEMA
@@ -459,6 +507,22 @@ class CanLogReader:
                 "This ASC file stores times relative to the previous event. Times can drift "
                 "if it also contains events other than frames."
             )
+
+
+def _native_table(first: int, count: int, columns: list[bytes]) -> pa.Table:
+    """The content of the columns, as `meadas_native` returns it. That of `data` is two parts."""
+    buffers = iter(columns)
+    arrays = [pa.array(np.arange(first, first + count))]
+    for column in FRAME_SCHEMA:
+        if column.name == "frame":
+            continue
+        if pa.types.is_boolean(column.type):  # one bit each in Arrow
+            arrays.append(pa.array(np.frombuffer(next(buffers), "?")))
+            continue
+        parts = 2 if pa.types.is_binary(column.type) else 1
+        content = [None, *map(pa.py_buffer, itertools.islice(buffers, parts))]
+        arrays.append(pa.Array.from_buffers(column.type, count, content))
+    return pa.Table.from_arrays(arrays, schema=FRAME_SCHEMA)
 
 
 def _asc_start(path: Path) -> int | None:

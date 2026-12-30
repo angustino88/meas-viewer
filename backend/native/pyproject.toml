@@ -1,0 +1,12 @@
+[project]
+name = "meadas-native"
+version = "0.1.0"
+description = "The parts of Meadas that are too slow in Python"
+requires-python = ">=3.14"
+
+[build-system]
+requires = ["maturin>=1.10,<2"]
+build-backend = "maturin"
+
+[tool.maturin]
+locked = true  # the versions in Cargo.lock

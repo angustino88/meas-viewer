@@ -451,6 +451,7 @@ runs jobs in its own process.
 cd backend
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.lock -e '.[dev]'
+pip install ./native            # optional, needs Rust 1.88 or newer: BLF files are read much faster
 mkdir -p data && alembic upgrade head
 python -m tests.fake_entra &    # stands in for Microsoft, so no app registration is needed
 export AAD_AUTHORITY=http://localhost:8765 AAD_CLIENT_ID=dev-client COOKIE_SECURE=false
@@ -2684,7 +2685,8 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 
 | Folder | Content |
 |---|---|
-| `backend/app/parsers` | MF4/MDF, ByteSoup and BLF/ASC reading. python-can reads CAN, and `bus_frames.py` the other buses |
+| `backend/app/parsers` | MF4/MDF, ByteSoup and BLF/ASC reading. python-can reads CAN in ASC files, and `bus_frames.py` the other buses |
+| `backend/native` | the BLF reader in [Rust](backend/native/README.md) |
 | `backend/app/decoders` | DBC, ARXML, KCD and SYM files, matching and comparing them, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, tables of samples, trace and export from Parquet |
@@ -2728,6 +2730,8 @@ Rules worth knowing before changing code:
 - **Unpacked samples** (`query/unpacked.py`) are only a copy for the charts. `series.view` has to give the same with and without them, which `test_unpacked.py` compares.
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
+- **There are two BLF readers** with the same result: the one in Rust (`backend/native`), and the one in `parsers/can_log.py` for where that is not
+  installed. Change both together. `test_native.py` compares them, also with damaged files.
 - What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.
 - Skills are in `services/skills.py`: those that come with Meadas (`app/skills`), those of a workspace (entries of the knowledge with the kind `skill`), which of them a question can use, and their files. The [design](docs/design/ai-assistant.md#skills) says why they work like this.
 - The assistant is in `services/agent.py` (questions, steps and the answer), `services/agent_runs.py` (doing the steps without a browser) and `services/agent_tools.py` (what a step can find). `query/contrast.py` compares the time of events with the rest, `services/evidence.py` keeps what proves a case, `services/case_draft.py` proposes a case, rules and terms, `services/domains.py` has the domains of a workspace, and `services/sorting.py` lets the AI choose one. The [design](docs/design/ai-assistant.md) shows how they fit together. A new tool returns text for the AI, and must
@@ -2769,4 +2773,4 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 - Diagnostics on LIN and FlexRay, encrypted DoIP, and extended and mixed addressing on CAN
 - Raw Ethernet recordings (PCAP), and the parts of Ethernet that are listed [above](#lin-flexray-and-ethernet)
 - MOST and K-Line, and the events of LIN and FlexRay that are no frames, such as wake-up and sleep
-- A faster BLF reader: python-can needs roughly half an hour for an 8 GB BLF file
+- A faster ASC reader: 1 GB takes about one and a half minutes

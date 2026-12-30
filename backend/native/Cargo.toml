@@ -1,0 +1,22 @@
+[package]
+name = "meadas-native"
+version = "0.1.0"
+description = "The parts of Meadas that are too slow in Python"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[lib]
+name = "meadas_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+# abi3: one wheel for Python 3.14 and all later versions
+pyo3 = { version = "0.30.1", features = ["abi3-py314"] }
+# zlib-rs is written in Rust, so no C library has to be there
+flate2 = { version = "1.2", default-features = false, features = ["zlib-rs"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
