@@ -74,7 +74,7 @@ export function reportPage(x: Analysis, about: About, groups: Group[], curves: s
     ['Recording', about.filename],
     ['Measured', about.start_time_ns && formatStart(about.start_time_ns, about.format !== 'blf' && about.format !== 'asc')],
     ['Length', about.duration_ns !== null && `${formatSeconds(about.duration_ns, 1)} s`],
-    ['Ticket', !!x.ticket && `${x.ticket.key}: ${x.ticket.title}`],
+    [`Ticket${x.tickets && x.tickets.length > 1 ? 's' : ''}`, (x.tickets ?? []).map((t) => `${t.key}: ${t.title}`).join('; ')],
     ['Goes on with', x.begins],
     ['Asked by', x.by],
     ['Asked on', day(x.created_at)],

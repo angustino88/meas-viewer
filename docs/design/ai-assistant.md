@@ -101,7 +101,8 @@ flowchart LR
 | `services/open_questions.py` | Causes that people have ruled out, and questions that the knowledge could not answer |
 | `services/auto_checks.py` | Searches new recordings for the patterns of solved cases, without an AI |
 | `services/standard.py`, `benchmark_ai.py` | Measure how good the answers are |
-| `services/jira.py`, `jira_tokens.py` | Reads a ticket for a question, with the token of the person who asks |
+| `services/jira.py`, `jira_tokens.py` | Reads the tickets for a question, with the token of the person who asks |
+| `services/ticket_text.py` | Makes their texts clear: without marks, long logs and repeats |
 | `services/source_code.py`, `code_links.py`, `code_changes.py` | Source code: search, which variable is which signal, and what has changed between versions |
 
 ## One question from start to end
@@ -139,7 +140,7 @@ sequenceDiagram
 2. What is known from the start (`_about`): format, length and number of signals, the time and the signals that the person looks at, hits of the automatic checks, bookmarks,
    solved cases whose pattern is in this recording, and causes that were ruled out.
 3. In a conversation: the earlier questions, answers and steps, each up to a fifth of `AI_LIST_CHARS`.
-4. The [ticket](#a-ticket-of-jira), if the question has one, never shortened.
+4. The [tickets](#tickets-of-jira), if the question has some, never shortened.
 5. The skills that can be used, each with its title and when to use it. Then the whole text of those in use, which is never shortened.
 6. The steps so far (`_told`). The newest are complete. When there is no room, older ones are cut to 600 letters. One result can have a fifth of `AI_LIST_CHARS`.
 7. Its own notes from the last step: what speaks for and against each cause.
@@ -155,14 +156,17 @@ needs lines that the AI has really read. A skill is no evidence. A proposed rule
 
 The report may only say that something is not in the recording if a search for it has found nothing.
 
-### A ticket of Jira
+### Tickets of Jira
 
-The request with the question reads the ticket and saves it as the first step, `E1`, which is done already. Everything after that is as without a ticket.
+The request with the question reads the tickets, at most 3, and saves each as a step, from `E1` on, which is done already. Everything after that is as without a ticket.
 
 | Decision | Why |
 |---|---|
 | Read once, with the question, and not as a step that the AI chooses | Only a request of this browser can open the token. So the answer still comes when the browser is closed, and the AI cannot open other tickets |
 | Each person has an own token, and the server none | Else everybody could read what the account of the server can read |
+| Fixed rules make the text clear (`ticket_text.py`), and no AI writes a summary | A summary can lose the one detail that matters, such as a speed or a version, and can be wrong. It would cost one more request, and the person could not see where a sentence comes from |
+| Several tickets share the room, and a short one leaves more for the others (`_all_written`) | A question costs the same with one or three. The form reads all of them again when one is added, so **What the AI gets** always shows the real text |
+| Linked tickets are offered, and not read | Everybody in the workspace could read them. A person has to decide this |
 | It is never shortened in later steps | It says what the problem is, and the first step is the oldest, which would be shortened first |
 | It is no evidence (`_NO_PROOF`), and not copied into a case | It has what people think, and often about another drive |
 | Names of people are replaced | The AI needs to know that two comments are of the same person, but not who it is |
@@ -592,7 +596,7 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | `GET /skills/{id}/file` | A skill as a file | The workspace |
 | `POST /knowledge/skills` | Import a file as a draft. Writing, changing and deleting are those of `/knowledge`, and `marks` has `draft` | Who can edit |
 | `GET /jira`, `PUT` and `DELETE /jira/token` | Whether there is a Jira, and the own token for it | Members |
-| `POST /jira/ticket` | The text of a ticket that the AI would get, before the question is asked | Members, with the own token |
+| `POST /jira/tickets` | The texts of up to 3 tickets that the AI would get, before the question is asked | Members, with the own token |
 | `/kept-analyses` | The archive | Read: the workspace |
 | `/ai/standard` | Standard questions and tests | Read: the workspace. Change: who can edit. Test: also a member |
 

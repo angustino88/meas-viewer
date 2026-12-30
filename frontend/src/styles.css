@@ -1564,7 +1564,7 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .ask-setting select { flex: 0 1 320px; min-width: 0; }
 .ask-setting input:not([type]) { flex: 0 1 200px; min-width: 0; }
 .ask-setting .notice { flex-basis: 100%; }
-.ask-setting .ticket { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.ask-setting .ticket { display: flex; flex-basis: 100%; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
 .ask-setting .ticket > button { flex: none; }
 .ticket-dialog { width: 760px; }
 .ticket-dialog p { margin-bottom: 10px; }

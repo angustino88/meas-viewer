@@ -1,46 +1,59 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Fragment, useState } from 'react'
 import { ApiError, api } from '../../api/client'
 import type { Ticket, TicketRow } from '../../api/types'
 import { Dialog, IconButton, Notice } from '../../shared/ui'
 import { openJiraToken, useJira } from '../account/JiraToken'
 import { useSpaces } from '../spaces/spaces'
 import { useAssistant } from './assistant'
-import { countsOf, questionFor } from './ticket'
+import { countsOf, linkedWith, MOST_TICKETS, questionAfter } from './ticket'
 
-export const TicketLink = ({ ticket: { key, title, url } }: { ticket: TicketRow }) => <>Ticket <a href={url} target="_blank" rel="noopener noreferrer" title="Open it in Jira">{key}</a> {title}</>
+export const TicketLinks = ({ tickets }: { tickets: TicketRow[] }) => <>{tickets.length > 1 ? 'Tickets' : 'Ticket'} {tickets.map(({ key, title, url }, i) => <Fragment key={key}>{i > 0 && ', '}<a href={url} target="_blank" rel="noopener noreferrer" title="Open it in Jira">{key}</a> {title}</Fragment>)}</>
 
 /** Everybody can read the questions in the examples, so a ticket must not be there. */
 const useExamples = (workspace: string | null) => !!useSpaces().data?.find((w) => w.id === workspace)?.examples
 
-/** The ticket that the next question has, as typed, if it can have one */
-export function useTicket(workspace: string | null): string {
+/** The tickets that the next question has, if it can have some. One that was typed and not read yet counts too. */
+export function useTickets(workspace: string | null): string[] {
+  const read = useAssistant((s) => s.tickets)
   const typed = useAssistant((s) => s.ticket).trim()
   const jira = useJira()
   const examples = useExamples(workspace)
-  return jira?.available && jira.own && !jira.own.outdated && !examples ? typed : ''
+  if (!jira?.available || !jira.own || jira.own.outdated || examples) return []
+  return typed && read.length < MOST_TICKETS ? [...read, typed] : read
 }
 
-/** The ticket of Jira that the next question is about. A person can read it here before it goes to the AI. */
+const queryKey = (keys: string[]) => ['tickets', ...keys]
+
+/** The tickets of Jira that the next question is about. A person can read them here before they go to the AI. */
 export function TicketChoice({ workspace, disabled }: { workspace: string | null; disabled: boolean }) {
   const jira = useJira()
   const examples = useExamples(workspace)
   const client = useQueryClient()
   const typed = useAssistant((s) => s.ticket)
-  const [open, setOpen] = useState(false)
+  const keys = useAssistant((s) => s.tickets)
+  const [open, setOpen] = useState('')
+  // The tickets share the room that there is for them, so the texts can change with each one more or less.
+  const texts = useQuery({ queryKey: queryKey(keys), queryFn: () => api.tickets(keys), enabled: keys.length > 0, staleTime: Infinity, placeholderData: keepPreviousData })
+  const chosen = keys.length ? (texts.data ?? []).filter((x) => keys.includes(x.key)) : []
+  const choose = (now: Ticket[]) => useAssistant.setState(({ question }) => ({ tickets: now.map((x) => x.key), question: questionAfter(question, chosen, now) }))
   const read = useMutation({
-    mutationFn: (text: string) => api.ticket(text),
-    onSuccess: (x, text) => {
-      if (useAssistant.getState().ticket !== text) return // somebody has typed on
-      useAssistant.setState(({ question }) => ({ ticket: x.key, question: question.trim() ? question : questionFor(x) }))
+    mutationFn: ({ text }: { text: string; typed: boolean }) => api.tickets([...keys, text]),
+    onSuccess: (found, { text, typed }) => {
+      if (typed && useAssistant.getState().ticket !== text) return // somebody has typed on
+      client.setQueryData(queryKey(found.map((x) => x.key)), found)
+      choose(found)
+      if (typed) useAssistant.setState({ ticket: '' })
     },
     // The token is gone or not right any more, so the field for it is shown again.
     onError: (e) => { if (e instanceof ApiError && e.status === 409) void client.invalidateQueries({ queryKey: ['jira'] }) },
   })
   if (!jira?.available) return null
-  const x: Ticket | undefined = read.data?.key === typed ? read.data : undefined
-  const set = (ticket: string) => { useAssistant.setState({ ticket }); read.reset() }
-  const start = () => { if (typed.trim() && !read.isPending) read.mutate(typed) }
+  const blocked = disabled || read.isPending
+  const start = () => { if (typed.trim() && !blocked) read.mutate({ text: typed, typed: true }) }
+  const linked = linkedWith(chosen)
+  const shown = chosen.find((x) => x.key === open)
+  const error = read.error ?? texts.error
   return (
     <div className="ask-setting">
       <span className="muted small">Jira ticket</span>
@@ -48,23 +61,37 @@ export function TicketChoice({ workspace, disabled }: { workspace: string | null
         {examples ? <span className="muted small">Not in the examples, because everybody can read the questions here.</span>
           : !jira.allowed ? <span className="muted small">Not possible here: the Jira of this server does not use HTTPS.</span>
           : !jira.own || jira.own.outdated ? <button type="button" className="link small" onClick={openJiraToken}>Enter your token for Jira, to ask about a ticket</button>
-          : x ? (
-            <span className="ticket">
-              <span><a href={x.url} target="_blank" rel="noopener noreferrer" title="Open it in Jira">{x.key}</a> {x.title}{x.status && <span className="muted small"> · {x.status}</span>}</span>
-              <button type="button" className="link small" title="Exactly the text that the AI gets" onClick={() => setOpen(true)}>What the AI gets</button>
-              <IconButton icon="close" label="Ask without this ticket" disabled={disabled} onClick={() => set('')} />
-            </span>
-          ) : (
+          : (
             <>
-              <input aria-label="Jira ticket" title="The assistant begins with this ticket: its description, history and comments" autoComplete="off" spellCheck={false} maxLength={2000} placeholder="ABC-123, or its link" value={typed} disabled={disabled}
-                onChange={(e) => set(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); start() } }} />
-              <button type="button" disabled={disabled || !typed.trim() || read.isPending} onClick={start}>{read.isPending ? 'Reading it…' : 'Read the ticket'}</button>
+              {keys.map((key) => {
+                const x = chosen.find((y) => y.key === key)
+                return (
+                  <span key={key} className="ticket">
+                    <span>{x ? <><a href={x.url} target="_blank" rel="noopener noreferrer" title="Open it in Jira">{key}</a> {x.title}{x.status && <span className="muted small"> · {x.status}</span>}</> : key}</span>
+                    {x && <button type="button" className="link small" title="Exactly the text that the AI gets" aria-label={keys.length > 1 ? `What the AI gets of ${key}` : undefined} disabled={texts.isPlaceholderData} onClick={() => setOpen(key)}>What the AI gets</button>}
+                    <IconButton icon="close" label={keys.length > 1 ? `Ask without ${key}` : 'Ask without this ticket'} disabled={blocked} onClick={() => { read.reset(); if (chosen.length === keys.length) choose(chosen.filter((y) => y.key !== key)); else useAssistant.setState({ tickets: keys.filter((y) => y !== key) }) }} />
+                  </span>
+                )
+              })}
+              {keys.length < MOST_TICKETS && (
+                <>
+                  <input aria-label={keys.length ? 'Another Jira ticket' : 'Jira ticket'} title="The assistant begins with this ticket: its description, history and comments" autoComplete="off" spellCheck={false} maxLength={2000} placeholder={keys.length ? 'Another ticket' : 'ABC-123, or its link'} value={typed} disabled={disabled}
+                    onChange={(e) => { useAssistant.setState({ ticket: e.target.value }); read.reset() }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); start() } }} />
+                  <button type="button" disabled={blocked || !typed.trim()} onClick={start}>{read.isPending ? 'Reading it…' : 'Read the ticket'}</button>
+                  {linked.length > 0 && (
+                    <select aria-label="Add a linked ticket" title="Tickets that Jira links with this one. The assistant only reads those that you add." value="" disabled={blocked} onChange={(e) => read.mutate({ text: e.target.value, typed: false })}>
+                      <option value="">Add a linked ticket</option>
+                      {linked.map((x) => <option key={x.key} value={x.key}>{x.key} {x.title}{x.status && ` (${x.status})`}</option>)}
+                    </select>
+                  )}
+                </>
+              )}
             </>
           )}
-        {read.error && <Notice tone="error">{read.error.message}</Notice>}
+        {error && <Notice tone="error">{error.message}</Notice>}
       </div>
-      <Dialog title={x ? `Ticket ${x.key}` : 'Ticket'} className="ticket-dialog" open={open && !!x} onClose={() => setOpen(false)}>
-        {x && <><p className="muted">The AI gets this text, with {countsOf(x)}. It does not get pictures and other attachments.</p><pre>{x.text}</pre></>}
+      <Dialog title={shown ? `Ticket ${shown.key}` : 'Ticket'} className="ticket-dialog" open={!!shown} onClose={() => setOpen('')}>
+        {shown && <><p className="muted">The AI gets this text, with {countsOf(shown)}. It does not get pictures and other attachments.{keys.length > 1 && ' The tickets share the room that there is, so a long text can be shorter than with one ticket.'}</p><pre>{shown.text}</pre></>}
       </Dialog>
     </div>
   )

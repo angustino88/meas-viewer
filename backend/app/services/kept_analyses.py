@@ -252,7 +252,7 @@ def _of_search(x: dict | None) -> set[str]:
 def _text(m: Measurement, a: Analysis, signals: list[dict]) -> str:
     said = [
         m.filename, asked(a), a.user.display_name, *a.context.get("tags", ()),
-        *a.context.get("ticket", {}).values(), a.result["summary"],
+        *(t for x in a.context.get("tickets", ()) for t in x.values()), a.result["summary"],
         *(t for x in a.result["causes"] for t in (x["title"], x["why"])),
         *(t for x in a.result["advice"] for t in (x["text"], x["why"])),
         *(x["note"] for x in a.ruled_out.values()),

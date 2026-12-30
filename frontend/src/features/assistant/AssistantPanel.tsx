@@ -20,7 +20,7 @@ import { AskBackCard, ConfirmedCase, Lessons, SomethingElse, useConfirm } from '
 import { KnowledgeDialog, type KnowledgeView, TagChips } from './KnowledgeDialog'
 import { ReportButton } from './ReportButton'
 import { type OpenKnowledge, OutcomeTag, Step } from './Step'
-import { TicketChoice, TicketLink, useTicket } from './TicketChoice'
+import { TicketChoice, TicketLinks, useTickets } from './TicketChoice'
 
 interface Place { measurementId: string; recording: Measurement; groups: Group[]; canLog: boolean; mine: boolean; workspace: string | null }
 
@@ -96,9 +96,9 @@ function Question({ measurementId, canLog, workspace, mine, reads, read, know }:
   const older = code.map((x) => versionsBefore(x, versions)[0]).find(Boolean)
   const ofCode = [...OF_CODE, ...(older ? [`What has changed since version ${older.version}${code.length > 1 ? ` of ${older.project}` : ''}, and is one of the changes the reason for a problem here?`] : [])]
   const skill = useChosenSkill(workspace, code.length > 0)
-  const ticket = useTicket(workspace)
+  const tickets = useTickets(workspace)
   const limited = !!useAiWhere((s) => s.where).trim()
-  const ask = useMutation({ mutationFn: () => askAssistant(measurementId, workspace, question, code.map((x) => x.id), skill, ticket) })
+  const ask = useMutation({ mutationFn: () => askAssistant(measurementId, workspace, question, code.map((x) => x.id), skill, tickets) })
   useWorkspace((s) => s.view) // the text below follows the graph
   const { signals, beside, start_ns, end_ns } = lookingAt()
   const files = useWorkspace((s) => s.compared)
@@ -119,10 +119,10 @@ function Question({ measurementId, canLog, workspace, mine, reads, read, know }:
       </div>
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
       <div className="ask-row">
-        <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.{beside && ` It can read all files in this window: A and ${files.map((x) => x.letter).join(', ')}, as long as they are in the same workspace.`}{code.length > 0 && <b> Parts of the source code go to the AI of this server.</b>}{ticket && <b> The ticket goes to the AI of this server, and everybody in this workspace can read it with the answer.</b>}</p>
+        <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.{beside && ` It can read all files in this window: A and ${files.map((x) => x.letter).join(', ')}, as long as they are in the same workspace.`}{code.length > 0 && <b> Parts of the source code go to the AI of this server.</b>}{tickets.length > 0 && <b> {tickets.length > 1 ? 'The tickets go' : 'The ticket goes'} to the AI of this server, and everybody in this workspace can read {tickets.length > 1 ? 'them' : 'it'} with the answer.</b>}</p>
         <button type="submit" className="primary" disabled={blocked}>Ask the assistant</button>
       </div>
-      <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge with their titles and tags, skills, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.{code.length > 0 && <> <b>It also gets parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}{ticket && <> <b>It also gets the text of the ticket</b> with its history and comments. The people in it are only called Reporter, Assignee or Person 1.</>}</p>
+      <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge with their titles and tags, skills, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.{code.length > 0 && <> <b>It also gets parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}{tickets.length > 0 && <> <b>It also gets the text of the ticket{tickets.length > 1 && 's'}</b> with the history and comments. The people in it are only called Reporter, Assignee or Person 1.</>}</p>
     </form>
   )
 }
@@ -294,7 +294,7 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
       </div>
       {/* The others have the same. */}
       {!x.begins && <>
-      {x.ticket && <p className="muted small answer-tags"><TicketLink ticket={x.ticket} /></p>}
+      {!!x.tickets?.length && <p className="muted small answer-tags"><TicketLinks tickets={x.tickets} /></p>}
       {x.tags.length > 0 && <p className="muted small answer-tags">Knowledge for {x.tags.join(', ')}</p>}
       {!!x.beside?.length && <p className="muted small answer-tags">It could read this recording, A, and {x.beside.map((b) => `${b.letter}: ${b.filename ?? 'a file that is not there any more'}`).join(', ')}</p>}
       {x.code && <p className="muted small answer-tags">Source code {namesOf(x.code)}{x.code.hidden && `. ${x.code.hidden}`}</p>}

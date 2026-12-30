@@ -1,4 +1,4 @@
-"""Stands in for Jira, with one invented ticket: python -m tests.fake_jira. It is for the tests and
+"""Stands in for Jira, with two invented tickets: python -m tests.fake_jira. It is for the tests and
 for the pictures of the manual. The paths for changes are those of Jira Cloud and of Data Center."""
 
 import copy
@@ -93,11 +93,49 @@ COMMENTS = [
 ]  # fmt: skip
 
 
+OTHER = {
+    "key": "BRAKE-98",
+    "names": {},
+    "schema": {},
+    "fields": {
+        "summary": "Wheel speed sensor has gaps",
+        "issuetype": {"name": "Bug"},
+        "status": {"name": "Done"},
+        "priority": {"name": "Medium"},
+        "created": "2026-01-12T09:00:00.000+0000",
+        "updated": "2026-01-20T14:10:00.000+0000",
+        "reporter": CARLA,
+        "assignee": BOB,
+        "components": [{"name": "Brake control"}],
+        "labels": ["ABS"],
+        "description": "The speed of the front left wheel is 0 km/h for a moment, although the car"
+        " drives. It happens on wet roads.",
+        "issuelinks": [
+            {
+                "type": {"inward": "is blocked by", "outward": "relates to"},
+                "inwardIssue": {
+                    "key": "BRAKE-147",
+                    "fields": {
+                        "summary": "Front left wheel locks in a hard stop",
+                        "status": {"name": "In Progress"},
+                    },
+                },
+            }
+        ],
+    },
+}
+OTHER_COMMENTS = [
+    comment("01T14:10", BOB, "The plug of the sensor had water in it. With a new one it is good.")
+]
+
+
 class Jira:
-    """`issue`, `history` and `comments` can be changed by a test. `status`: what it answers."""
+    """`issue`, `history` and `comments` can be changed by a test. `status`: what it answers.
+    `others`: more tickets, with their history and comments"""
 
     def __init__(self):
         self.issue, self.history, self.comments = copy.deepcopy((ISSUE, HISTORY, COMMENTS))
+        self.others = {"BRAKE-98": copy.deepcopy((OTHER, [], OTHER_COMMENTS))}
         self.status, self.said = 200, None
         self.asked, self.headers = [], []
 
@@ -111,16 +149,16 @@ class Jira:
         if path.endswith("/myself"):
             return 200, ANN
         found = re.fullmatch(r".*/rest/api/2/issue/([^/]+)(/comment|/changelog)?", path)
-        if not found or found[1] != self.issue["key"]:
+        there = self.others | {self.issue["key"]: (self.issue, self.history, self.comments)}
+        if not found or found[1] not in there:
             return 404, {"errorMessages": ["Issue Does Not Exist"]}
+        issue, history, comments = there[found[1]]
         if not found[2]:
             more = {}
             if "changelog" in query["expand"][0]:
-                more = {"changelog": {"total": len(self.history), "histories": self.history}}
-            return 200, self.issue | more
-        rows, name = (
-            (self.comments, "comments") if found[2] == "/comment" else (self.history, "values")
-        )
+                more = {"changelog": {"total": len(history), "histories": history}}
+            return 200, issue | more
+        rows, name = (comments, "comments") if found[2] == "/comment" else (history, "values")
         start, most = int(query["startAt"][0]), int(query["maxResults"][0])
         return 200, {"startAt": start, "total": len(rows), name: rows[start : start + most]}
 

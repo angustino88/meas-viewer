@@ -57,7 +57,7 @@ async function changing(t) {
   await t.page.waitForSelector('dialog[open] .changes-list')
 }
 
-/** A new question about the ticket of tests/fake_jira.py */
+/** A new question about a ticket of tests/fake_jira.py */
 async function withTicket(t, height = 800) {
   await t.size(1320, height)
   await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
@@ -1011,6 +1011,12 @@ export const SCENES = {
   },
   'assistant-ticket': async (t) => {
     await withTicket(t)
+    return t.around('.bottom', 0)
+  },
+  'assistant-tickets': async (t) => {
+    await withTicket(t)
+    await t.page.getByLabel('Add a linked ticket').selectOption('BRAKE-98')
+    await t.button('What the AI gets of BRAKE-98').waitFor()
     return t.around('.bottom', 0)
   },
   'ticket-text': async (t) => {

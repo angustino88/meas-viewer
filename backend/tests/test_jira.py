@@ -16,6 +16,7 @@ from app.core.db import session_scope
 from app.domain.models import Base, JiraToken
 from app.services import agent, evidence, jira_tokens, kept_analyses
 from app.services.jira import key_of
+from app.services.ticket_text import plain
 
 URL = f"{API}/jira"
 
@@ -26,10 +27,15 @@ def enter(b, status=200, **body):
     return r.json()
 
 
-def ticket(b, text="BRAKE-147", status=200):
-    r = b.post(f"{URL}/ticket", json={"ticket": text})
+def tickets(b, *texts, status=200):
+    r = b.post(f"{URL}/tickets", json={"tickets": texts})
     assert r.status_code == status, r.text
     return r.json()
+
+
+def ticket(b, text="BRAKE-147", status=200):
+    found = tickets(b, text, status=status)
+    return found[0] if status == 200 else found
 
 
 @pytest.fixture
@@ -69,7 +75,7 @@ def test_without_jira_or_an_ai_there_are_no_tickets(client, blf, endpoint, monke
     assert client.get(URL).json()["available"] is False
     ticket(client, status=404)
     enter(client, 404)
-    ask(client, blf["id"], 404, ticket="BRAKE-147")
+    ask(client, blf["id"], 404, tickets=["BRAKE-147"])
     monkeypatch.setattr(get_settings(), "jira_url", "http://jira.example.com")
     assert client.get(URL).json()["allowed"] is False
     enter(client, 403)
@@ -233,13 +239,118 @@ def test_answers_that_cannot_be_read(signed_in, jira, said):
     assert "cannot be read" in ticket(signed_in, status=502)["detail"]
 
 
+# ---------------------------------------------------------------- what makes a text clear
+
+
+@pytest.mark.parametrize(
+    "written, clear",
+    [
+        ("h2. What *happens*\n----\n{color:#ff0000}It locks{color}", "What *happens*\n\nIt locks"),
+        ("See !customer.png|thumbnail! and [^customer_x.blf]", "See (picture) and (attached file)"),
+        ("[the test|https://example.com/a] [https://example.com/b|https://example.com/b|smart-link]",
+         "the test https://example.com/b"),
+        ("bq. It locks\nNo", "> It locks\nNo"), ("{quote}a\nb{quote}No", "\n> a\n> b\nNo"),
+        ("{panel:title=x}Text{panel} {*}bold{*}", "Text bold"),
+        # What looks similar and matters
+        ("Speed [0|255] != 3.50! and x[1]", "Speed [0|255] != 3.50! and x[1]"),
+        ("{code:c}if (a != b.c!) x[0|1] = {color};{code}", "\nif (a != b.c!) x[0|1] = {color};\n"),
+        ("{noformat} never ends", "{noformat} never ends"),
+    ],
+)  # fmt: skip
+def test_marks_of_jira_are_left_out(written, clear):
+    assert plain(written) == clear
+
+
+def test_of_a_long_log_the_important_lines_stay():
+    log = [f"{n} speed 50" for n in range(500)]
+    log[200] = "200 ABS fault: sensor FL lost"
+    text = plain("Before\n{noformat}\n" + "\n".join(log) + "\n{noformat}\nAfter")
+    assert "200 ABS fault: sensor FL lost\n… (293 lines left out)\n494 speed" in text
+    assert text.startswith("Before\n\n0 speed") and text.endswith("499 speed 50\n\nAfter")
+    assert len(text.split("\n")) < 25
+
+
+def test_nothing_is_told_twice(signed_in, jira):
+    long = "The left wheel locks at 70 km/h, and the driver feels it. " * 6
+    robot = {"accountId": "bot", "displayName": "Build Robot", "accountType": "app"}
+    jira.comments = [
+        comment("06T08:00", ANN, long),
+        comment("06T09:00", BOB, f"{{quote}}{long}{{quote}}\nNot with my car."),
+        comment("06T10:00", robot, "Build 4711 of a1b2c3 is good"),
+        comment("06T11:00", robot, "Build 4712 of d4e5f6 is good"),
+        comment("06T12:00", ANN, "Good at 50 km/h"), comment("06T13:00", ANN, "Good at 70 km/h"),
+        comment("06T14:00", BOB, "Any news?"), comment("06T15:00", ANN, "any  news?"),
+    ]  # fmt: skip
+    t = ticket(signed_in)
+    text = t["text"]
+    assert text.count("and the driver feels it") < 9 and "Not with my car." in text
+    assert "4711" not in text and "Build 4712" in text
+    assert "Good at 50 km/h" in text and "Good at 70 km/h" in text
+    assert "Any news?" not in text and "any news?" in text.replace("  ", " ")
+    assert t["comments"] == 6 and "left out" not in text
+
+
+# ---------------------------------------------------------------- several tickets
+
+
+def test_several_tickets(signed_in, jira):
+    a, b = tickets(signed_in, "BRAKE-147", "brake-98", "BRAKE-147")
+    assert (a["key"], b["key"]) == ("BRAKE-147", "BRAKE-98")
+    assert a["others"] == [
+        {"key": "BRAKE-98", "title": "Wheel speed sensor has gaps", "status": "Done"}
+    ]
+    assert b["others"][0]["key"] == "BRAKE-147"
+    assert a["text"] == ticket(signed_in)["text"], "there is room for both"
+    detail = tickets(signed_in, "BRAKE-147", "BRAKE-5", status=502)["detail"]
+    assert detail.startswith("BRAKE-5: There is no such ticket")
+    tickets(signed_in, "A-1", "A-2", "A-3", "A-4", status=422)
+    tickets(signed_in, status=422)
+
+
+def test_they_share_the_room(signed_in, jira):
+    alone = tickets(signed_in, "BRAKE-98")[0]["text"]
+    jira.issue["fields"]["description"] = "word " * 20_000
+    jira.comments = [comment("06T08:00", BOB, f"Comment {i} {'x' * 50}") for i in range(200)]
+    long, short = tickets(signed_in, "BRAKE-147", "BRAKE-98")
+    most = get_settings().ai_list_chars // 4
+    assert short["text"] == alone, "a short one stays complete"
+    assert most * 0.8 < len(long["text"]) + len(short["text"]) < most + 40
+
+
+def test_a_name_from_another_ticket(signed_in, jira):
+    issue = jira.others["BRAKE-98"][0]
+    issue["fields"]["description"] = "Dora Example knows more."
+    jira.issue["fields"]["reporter"] = {"name": "dora", "displayName": "Dora Example"}
+    assert "somebody knows more." in tickets(signed_in, "BRAKE-147", "BRAKE-98")[1]["text"]
+
+
+def test_a_question_about_several(signed_in, blf, endpoint):
+    client, mid = signed_in, blf["id"]
+    a = ask(client, mid, tickets=["BRAKE-147", "BRAKE-98"])
+    assert [(x["id"], x["detail"]) for x in a["steps"]] == [("E1", "BRAKE-147"), ("E2", "BRAKE-98")]
+    assert a["most_steps"] == 14
+    endpoint.says(action("find_signals", text="brake"), FINISH, report())
+    a = run(client, mid, a)
+    assert a["state"] == "done" and a["steps"][2]["id"] == "E3"
+    b = ask(client, mid, after=a["id"], question="Are you sure?")
+    assert b["tickets"] == a["tickets"] and b["steps"] == []
+    endpoint.says(FINISH, report())
+    run(client, mid, b)
+    for x in endpoint.asked:
+        said = x["messages"][1]["content"]
+        assert said.count("The wheel speed sensor was replaced") == 1
+        assert said.count("The plug of the sensor had water in it") == 1
+        assert "several tickets" in x["messages"][0]["content"]
+
+
 # ---------------------------------------------------------------- the assistant
 
 
 def test_the_assistant_begins_with_the_ticket(signed_in, blf, endpoint, jira):
     client, mid = signed_in, blf["id"]
-    a = ask(client, mid, ticket="BRAKE-147")
-    assert a["ticket"]["key"] == "BRAKE-147" and a["ticket"]["title"].startswith("Front left")
+    a = ask(client, mid, tickets=["BRAKE-147"])
+    assert [x["key"] for x in a["tickets"]] == ["BRAKE-147"]
+    assert a["tickets"][0]["title"].startswith("Front left")
     first = a["steps"][0]
     assert (first["id"], first["title"], first["detail"]) == (
         "E1", "Read the ticket", "BRAKE-147",
@@ -271,13 +382,13 @@ def test_the_assistant_begins_with_the_ticket(signed_in, blf, endpoint, jira):
 
     # The next question still knows it, and one without a ticket gets no rules for it.
     b = ask(client, mid, after=a["id"], question="Are you sure?")
-    assert b["ticket"]["key"] == "BRAKE-147" and b["steps"] == []
+    assert b["tickets"] == a["tickets"] and b["steps"] == []
     endpoint.says(FINISH, report())
     run(client, mid, b)
     assert endpoint.question().count("The wheel speed sensor was replaced") == 1
     assert "belongs to a ticket" in endpoint.asked[-1]["messages"][0]["content"]
     c = ask(client, mid)
-    assert c["ticket"] is None
+    assert c["tickets"] == []
     endpoint.says(FINISH, report())
     run(client, mid, c)
     assert "ticket" not in endpoint.asked[-1]["messages"][0]["content"].lower()
@@ -286,7 +397,7 @@ def test_the_assistant_begins_with_the_ticket(signed_in, blf, endpoint, jira):
 def test_a_long_ticket_is_never_shortened_for_the_ai(signed_in, blf, endpoint, jira, monkeypatch):
     monkeypatch.setattr(get_settings(), "ai_list_chars", 8000)
     jira.issue["fields"]["description"] = "The end of it is important. " * 200
-    a = ask(signed_in, blf["id"], ticket="BRAKE-147")
+    a = ask(signed_in, blf["id"], tickets=["BRAKE-147"])
     endpoint.says(*(action("find_signals", text=x) for x in ("a", "e", "i", "o")), FINISH, report())
     a = run(signed_in, blf["id"], a)
     assert a["steps"][0]["text"] in endpoint.question()
@@ -294,7 +405,7 @@ def test_a_long_ticket_is_never_shortened_for_the_ai(signed_in, blf, endpoint, j
 
 def test_with_a_skill(signed_in, blf, endpoint):
     skill = signed_in.get(f"{API}/skills").json()["skills"][0]["id"]
-    a = ask(signed_in, blf["id"], ticket="BRAKE-147", skill=skill)
+    a = ask(signed_in, blf["id"], tickets=["BRAKE-147"], skill=skill)
     endpoint.says(FINISH, report())
     a = run(signed_in, blf["id"], a)
     assert [x["title"] for x in a["steps"]] == ["Read the ticket", "Use a skill"]
@@ -304,7 +415,7 @@ def test_with_a_skill(signed_in, blf, endpoint):
 def test_no_question_without_the_ticket(signed_in, blf, jira):
     before = signed_in.get(url(blf["id"])).json()
     jira.status = 404
-    assert "no such ticket" in ask(signed_in, blf["id"], 502, ticket="BRAKE-1")["detail"]
+    assert "no such ticket" in ask(signed_in, blf["id"], 502, tickets=["BRAKE-1"])["detail"]
     assert signed_in.get(url(blf["id"])).json() == before
 
 
@@ -312,7 +423,7 @@ def test_not_where_everybody_could_read_it(signed_in, blf, jira, monkeypatch):
     workspace = signed_in.get(f"{API}/measurements/{blf['id']}").json()["workspace_id"]
     monkeypatch.setattr(agent, "EXAMPLES", workspace)
     asked = len(jira.asked)
-    detail = ask(signed_in, blf["id"], 403, ticket="BRAKE-147")["detail"]
+    detail = ask(signed_in, blf["id"], 403, tickets=["BRAKE-147"])["detail"]
     assert "Everybody on this server" in detail and len(jira.asked) == asked
 
 

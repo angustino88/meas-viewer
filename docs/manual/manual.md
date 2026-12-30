@@ -1711,7 +1711,7 @@ You only see **Jira ticket** if your administrator has connected a Jira, and you
 
 ![A question about a ticket](assistant-ticket.png)
 
-**Ask without this ticket**, the cross next to it, takes the ticket out of the question.
+**Ask without this ticket**, the cross next to it, takes the ticket out of the question. You can also ask about [several tickets](#assistant-tickets).
 
 ![The text that the AI gets](ticket-text.png)
 
@@ -1726,8 +1726,36 @@ Good to know:
 - **What people write is no proof.** The assistant checks it with the recording. When the recording does not show the problem of the ticket, the assistant should say so.
 - **The ticket as it is now:** the assistant reads it when you ask. When somebody writes a new comment later, click **New question** and ask again.
 - **Names:** the people in the ticket are only called Reporter, Assignee, Person 1 and so on. A nickname or the name of a customer inside a text can still be there, so read the text before you ask.
-- **What is left out:** pictures and other attached files, and comments that only some people in Jira may read. Of a very long ticket, the AI gets the newest comments and changes.
+- **What is left out:** pictures and other attached files, and comments that only some people in Jira may read. See also [what Meadas does with the text](#ticket-filter).
 - **Meadas changes nothing in Jira.** To put the answer into the ticket, click **Report**, then **Save report**, and attach the file in Jira.
+
+## Several tickets {#assistant-tickets}
+
+A question can have up to 3 tickets, for example when you think that they have the same cause.
+
+1. Read the first ticket, as above.
+2. Under **Add a linked ticket**, choose a ticket that Jira links with it. For any other one, write its key into **Another ticket**, and click **Read the ticket**.
+3. Click **What the AI gets** next to each ticket, and read the texts. To remove a ticket, click the cross next to it.
+4. Click **Ask the assistant**.
+
+![A question about two tickets](assistant-tickets.png)
+
+The assistant reads all of them first. It should say which of the problems this recording shows, and whether the tickets seem to belong together. Meadas never adds a linked ticket by itself.
+
+## What Meadas does with the text {#ticket-filter}
+
+A ticket is often long and full of things that do not help. So Meadas makes the text clear before the AI gets it. It uses fixed rules for this, and no AI: it only leaves something out, and never writes a summary. The assistant writes the first summary in its answer, after it has looked at the recording.
+
+| In the ticket | What the AI gets |
+|---|---|
+| Colors, headings, pictures and names of files in a text | Only the words, with “(picture)” or “(attached file)” |
+| A log or code in a frame, with more than 30 lines | The first and the last lines, and lines between them with words such as “error”, “fault” or “timeout” |
+| The same comment again, or a long quote of an earlier text | The newest one, and only the beginning of the quote |
+| Many messages of a program that only differ in numbers, in Jira Cloud | The newest one |
+| Changes that say nothing about the problem, such as the sprint or the person | Nothing |
+| A very long ticket | The newest comments and changes. Several tickets share the room, and a short one leaves more for the others |
+
+When something important is missing, write it into your question.
 
 ## Your token for Jira {#jira-token}
 
@@ -2181,7 +2209,7 @@ The bin deletes a version. The answers stay, but without the code in them.
 
 It chooses from these steps, at most 12 for a question:
 
-- read a [Jira ticket](#assistant-ticket), if you have chosen one. It is always the first step, and does not count as one of the 12
+- read your [Jira tickets](#assistant-ticket), if you have chosen some. These are always the first steps, and do not count as one of the 12
 - use a [skill](#knowledge-skills): the method for this kind of problem. This does not count as one of the 12 steps, and a question can use up to 3 skills
 - search the knowledge of the workspace
 - find signals by their names, messages and comments
@@ -2206,7 +2234,7 @@ In this picture, the question was what else is different whenever the car brakes
 
 After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the text of the [ticket](#assistant-ticket) if you have chosen one, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, how a value goes there in a few words, such as “rises to 52 at 66.31 s, falls to 39.8 at 66.51 s”, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of other recordings, the results are sent, how long each is, and whether it is in the same folder or has the same tags, but never the names of folders and their tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. Such a text has at most 8 points of a curve, from a time of up to 30 s. **Never** whole curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the text of the [tickets](#assistant-ticket) if you have chosen some, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, how a value goes there in a few words, such as “rises to 52 at 66.31 s, falls to 39.8 at 66.51 s”, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of other recordings, the results are sent, how long each is, and whether it is in the same folder or has the same tags, but never the names of folders and their tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. Such a text has at most 8 points of a curve, from a time of up to 30 s. **Never** whole curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
 

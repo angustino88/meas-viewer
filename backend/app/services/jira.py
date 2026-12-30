@@ -1,12 +1,13 @@
-"""Reads a ticket of Jira, for a question to the assistant: what the problem is, what has changed,
+"""Reads tickets of Jira, for a question to the assistant: what the problem is, what has changed,
 and what people have written about it.
 
 It only reads, with the token of the person who asks, so Jira decides what this person may see. Jira
 Cloud and Data Center both have version 2 of the API, which gives texts as people have typed them.
 
-The AI gets one text of a limited length. It has no names of people: the reporter is “Reporter”, and
-others are “Person 1”. Comments that only some people in Jira may read are left out, because
-everybody in the workspace can read the question.
+The AI gets one text of each, and together they have a limited length. No AI makes this text: fixed
+rules choose what is in it, see also ticket_text.py. It has no names of people: the reporter is
+“Reporter”, and others are “Person 1”. Comments that only some people in Jira may read are left out,
+because everybody in the workspace can read the question.
 """
 
 import http.client
@@ -17,7 +18,8 @@ import threading
 import urllib.error
 import urllib.request
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -28,14 +30,16 @@ from app.core.tls import tls_context
 from app.services import jira_tokens
 from app.services.errors import ServiceError
 from app.services.jira_tokens import Login
+from app.services.ticket_text import plain, same_words, short, without_repeats
 
 log = logging.getLogger(__name__)
 
 SECONDS = 20  # for one request
-AT_ONCE = 4  # tickets that one process of the API reads at the same time
+MOST = 3  # tickets of one question
+AT_ONCE = 4  # people for whom one process of the API reads tickets at the same time
 MOST_BYTES = 20_000_000  # of an answer
 PAGE = 100  # comments or changes. Of more, only the first and the last ones are read
-PART = 4  # so much of a question to the AI is for the ticket
+PART = 4  # so much of a question to the AI is for the tickets
 
 MOST_VALUE = 1500  # letters of an own field
 MOST_COMMENT = 3000
@@ -72,6 +76,7 @@ class Ticket:
     text: str  # exactly what the AI gets
     comments: int  # that are in it
     changes: int
+    others: list[dict]  # tickets that are linked in it: key, title and status
 
     @property
     def about(self) -> dict[str, str]:
@@ -186,29 +191,79 @@ def check(login: Login) -> None:
         raise ServiceError(502, _REFUSED)
 
 
-def read(login: Login, text: str) -> Ticket:
-    key = key_of(text)
+@dataclass
+class _Found:
+    """What Jira has answered about a ticket. Of long lists, not everything is in it."""
+
+    issue: dict
+    comments: list[dict]
+    of_comments: int
+    history: list[dict]
+    of_history: int
+
+    def people(self) -> Iterable[str]:
+        """The names of those who have something to do with it"""
+        f = self.issue["fields"]
+        for x in (f.get("reporter"), f.get("assignee"),
+                  *(x.get("author") for x in (*self.comments, *self.history))):  # fmt: skip
+            if x and x.get("displayName"):
+                yield str(x["displayName"])
+
+
+def _find(login: Login, key: str) -> _Found:
     cloud = jira_tokens.in_cloud()
-    with _place():
-        issue = _get(
-            login, f"issue/{key}", fields="*all,-comment,-worklog",
-            # In the cloud, this would only have the newest changes.
-            expand="names,schema" if cloud else "names,schema,changelog",
-        )  # fmt: skip
-        comments, of_comments = _page(login, f"issue/{key}/comment", "comments")
-        if cloud:
-            history, of_history = _page(login, f"issue/{key}/changelog", "values")
-        else:
-            log_ = issue.get("changelog") or {}
-            history = log_.get("histories") or []
-            of_history = max(int(log_.get("total") or 0), len(history))
+    issue = _get(
+        login, f"issue/{key}", fields="*all,-comment,-worklog",
+        # In the cloud, this would only have the newest changes.
+        expand="names,schema" if cloud else "names,schema,changelog",
+    )  # fmt: skip
+    comments, of_comments = _page(login, f"issue/{key}/comment", "comments")
+    if cloud:
+        history, of_history = _page(login, f"issue/{key}/changelog", "values")
+    else:
+        log_ = issue.get("changelog") or {}
+        history = log_.get("histories") or []
+        of_history = max(int(log_.get("total") or 0), len(history))
+    return _Found(issue, comments, of_comments, history, of_history)
+
+
+def read(login: Login, texts: list[str]) -> list[Ticket]:
+    """What the AI gets of these tickets, when a question has exactly these."""
+    keys = list(dict.fromkeys(map(key_of, texts)))
+    if len(keys) > MOST:
+        raise ServiceError(400, f"A question can have {MOST} tickets.")
+
+    def find(key: str) -> _Found:
+        try:
+            return _find(login, key)
+        except ServiceError as e:
+            if len(keys) == 1:
+                raise
+            raise ServiceError(e.status, f"{key}: {e}") from e
+
+    with _place(), ThreadPoolExecutor(MOST) as pool:
+        found = list(pool.map(find, keys))
     try:
-        room = max(get_settings().ai_list_chars // PART, 2000)
-        return _written(issue, comments, of_comments, history, of_history, room)
+        # A ticket that was moved is found with its old key too.
+        found = list({x.issue["key"]: x for x in found}.values())
+        return _all_written(found, max(get_settings().ai_list_chars // PART, 2000))
     except (LookupError, TypeError, ValueError, AttributeError) as e:
         log.exception("A ticket of Jira cannot be read")
         raise ServiceError(502, "This ticket cannot be read, because Jira gave an answer that "
                                 "Meadas does not know.") from e  # fmt: skip
+
+
+def _all_written(found: list[_Found], room: int) -> list[Ticket]:
+    """Each gets the same part of the room, and what short ones do not need is for the others."""
+    names = {name for x in found for name in x.people()}
+    tickets = {x.issue["key"]: _written(x, room, names) for x in found}
+    by_length = sorted(found, key=lambda x: len(tickets[x.issue["key"]].text))
+    for n, x in enumerate(by_length):
+        share = room // (len(found) - n)
+        if len(tickets[x.issue["key"]].text) > share:
+            tickets[x.issue["key"]] = _written(x, share, names)
+        room = max(room - len(tickets[x.issue["key"]].text), 0)
+    return list(tickets.values())
 
 
 # ---------------------------------------------------------------- what the AI gets
@@ -238,16 +293,12 @@ class _People:
         return known
 
     def without(self, text: object) -> str:
-        text = str(text).replace("\r\n", "\n").replace("\r", "\n")
+        text = plain(str(text))
         text = _MENTION.sub(lambda m: self.called.get(m[1], "somebody"), text)
         for name in sorted(self.names, key=len, reverse=True):
             text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", self.names[name], text)
         text = _EMAIL.sub("(e-mail address)", text)
         return re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+\n", "\n", text)).strip()
-
-
-def _short(text: str, most: int) -> str:
-    return text if len(text) <= most else f"{text[:most].rstrip()} … (shortened)"
 
 
 def _time(x: object) -> str:
@@ -274,17 +325,20 @@ def _line(name: str, value: str) -> str:
     return f"{name}:\n{value}" if "\n" in value else f"{name}: {value}"
 
 
-def _written(
-    issue: dict, comments: list[dict], of_comments: int, history: list[dict], of_history: int,
-    room: int,
-) -> Ticket:  # fmt: skip
+def _written(found: _Found, room: int, names: Collection[str]) -> Ticket:
+    """`names`: of people, also from the other tickets of the question"""
+    issue, comments, history = found.issue, found.comments, found.history
     f, people = issue["fields"], _People()
     people.add(f.get("reporter"), "Reporter")
     people.add(f.get("assignee"), "Assignee")
     for x in (*comments, *history):
         people.add(x.get("author"))
+    for x in names:
+        if len(x.split()) > 1:
+            people.names.setdefault(x, "somebody")
     key, title = issue["key"], people.without(f.get("summary") or "")
     status = _name(f.get("status"))
+    others = list(_links(f, people))
 
     head = [f"Ticket {key}: {title}", _facts(f, status)]
     for name, value in (
@@ -293,32 +347,33 @@ def _written(
         ("Environment", f.get("environment")),
     ):  # fmt: skip
         if text := people.without(_value(value)):
-            head.append(_line(name, _short(text, MOST_VALUE)))
-    after = [*_own_fields(issue, people), *_links(f, people), *_attachments(f)]
+            head.append(_line(name, short(text, MOST_VALUE)))
+    after = [*_own_fields(issue, people), *_told_links(others), *_attachments(f)]
     parts = ["\n".join(head)]
-    if text := people.without(f.get("description") or ""):
-        parts.append(f"Description:\n{_short(text, room * 2 // 5)}")
+    if problem := people.without(f.get("description") or ""):
+        parts.append(f"Description:\n{short(problem, room * 2 // 5)}")
     if after:
-        parts.append(_short("\n".join(after), room // 5))
+        parts.append(short("\n".join(after), room // 5))
 
     changes = _changes(issue, history, people)
     told = _newest(changes, room // 6)
     if told:
-        first = "" if len(told) == len(changes) and of_history <= len(history) else (
+        first = "" if len(told) == len(changes) and found.of_history <= len(history) else (
             " (only the newest)")  # fmt: skip
         parts.append("\n".join([f"History{first}:", *told]))
     left = max(room - sum(map(len, parts)) - 200, room // 10)
-    open_, hidden = _comments(comments, people)
+    open_, hidden = _comments(comments, people, problem)
     said = _newest(open_, left)
     if said:
-        missing = of_comments - hidden - len(said)
+        missing = found.of_comments - hidden - len(said)
         first = f" ({missing} are left out)" if missing > 0 else ""
         parts.append("\n".join([f"Comments, the oldest first{first}:", *said]))
     else:
         parts.append("Nobody has written a comment that can be told here.")
     return Ticket(
         key=key, url=f"{jira_tokens.address()}/browse/{key}", title=title, status=status,
-        text=_short("\n\n".join(parts), room), comments=len(said), changes=len(told),
+        text=short("\n\n".join(parts), room), comments=len(said), changes=len(told),
+        others=[{k: x[k] for k in ("key", "title", "status")} for x in others if x["key"]],
     )  # fmt: skip
 
 
@@ -339,26 +394,33 @@ def _own_fields(issue: dict, people: _People) -> Iterable[str]:
         if not kind.startswith(_PLAIN) or kind.removeprefix(_PLAIN) not in _KINDS:
             continue
         if text := people.without(_value(x)):
-            yield _line(str(names.get(field_id) or field_id), _short(text, MOST_VALUE))
+            yield _line(str(names.get(field_id) or field_id), short(text, MOST_VALUE))
 
 
-def _links(f: dict, people: _People) -> Iterable[str]:
-    def told(how: str, x: dict) -> str:
+def _links(f: dict, people: _People) -> Iterable[dict]:
+    def other(how: str, x: dict) -> dict:
         of = x.get("fields") or {}
-        status = _name(of.get("status"))
         title = people.without(of.get("summary") or "")
-        return f"- {how} {x.get('key', '')}{f' ({status})' * bool(status)}: {title}"
+        return {"how": how, "key": str(x.get("key") or ""), "status": _name(of.get("status")),
+                "title": title}  # fmt: skip
 
-    lines = []
     if f.get("parent"):
-        lines.append(told("is part of", f["parent"]))
+        yield other("is part of", f["parent"])
     for x in f.get("issuelinks") or ():
         kind = x.get("type") or {}
         for side in ("outward", "inward"):
-            if other := x.get(f"{side}Issue"):
-                lines.append(told(str(kind.get(side) or "belongs to"), other))
-    lines += [told("has the part", x) for x in f.get("subtasks") or ()]
-    return ["Other tickets:", *lines] if lines else []
+            if there := x.get(f"{side}Issue"):
+                yield other(str(kind.get(side) or "belongs to"), there)
+    for x in f.get("subtasks") or ():
+        yield other("has the part", x)
+
+
+def _told_links(others: list[dict]) -> Iterable[str]:
+    if others:
+        yield "Other tickets:"
+    for x in others:
+        status = f" ({x['status']})" if x["status"] else ""
+        yield f"- {x['how']} {x['key']}{status}: {x['title']}"
 
 
 def _attachments(f: dict) -> Iterable[str]:
@@ -391,7 +453,7 @@ def _changes(issue: dict, history: list[dict], people: _People) -> list[str]:
             if name.casefold() in _LONG:
                 said.append(f"{name} was changed")
                 continue
-            old, new = (_short(" ".join(people.without(y.get(k) or "").split()), MOST_CHANGE)
+            old, new = (short(" ".join(people.without(y.get(k) or "").split()), MOST_CHANGE)
                         or "nothing" for k in ("fromString", "toString"))  # fmt: skip
             said.append(f"{name}: {old} → {new}")
         if said:
@@ -400,15 +462,29 @@ def _changes(issue: dict, history: list[dict], people: _People) -> list[str]:
     return lines
 
 
-def _comments(given: list[dict], people: _People) -> tuple[list[str], int]:
-    """Those that everybody may read who can open the ticket, and how many others there are"""
-    lines, hidden = [], 0
+def _comments(given: list[dict], people: _People, problem: str) -> tuple[list[str], int]:
+    """Those that everybody may read who can open the ticket, and how many are left out on purpose:
+    those for some people, and those that say again what a newer one says. `problem`: the
+    description, which people like to quote"""
+    rows, hidden = [], 0
     for x in sorted(given, key=lambda x: str(x.get("created") or "")):
         if x.get("visibility") or x.get("jsdPublic") is False:
             hidden += 1
         elif text := people.without(x.get("body") or ""):
-            who = people.add(x.get("author"))
-            lines.append(f"- {_time(x.get('created'))}, {who}:\n{_short(text, MOST_COMMENT)}")
+            rows.append((x, text))
+    texts = without_repeats([text for _, text in rows], problem)
+    last = {}
+    for n, (x, text) in enumerate(rows):
+        machine = (x.get("author") or {}).get("accountType") == "app"
+        last[same_words(text, machine)] = n
+    lines = []
+    for n, (x, text) in enumerate(rows):
+        machine = (x.get("author") or {}).get("accountType") == "app"
+        if last[same_words(text, machine)] != n:
+            hidden += 1
+            continue
+        who = people.add(x.get("author"))
+        lines.append(f"- {_time(x.get('created'))}, {who}:\n{short(texts[n], MOST_COMMENT)}")
     return lines, hidden
 
 
@@ -418,7 +494,7 @@ def _newest(lines: list[str], room: int) -> list[str]:
     for x in reversed(lines):
         if (room := room - len(x) - 1) < 0:
             if not found:
-                found.append(_short(x, max(room + len(x), 200)))
+                found.append(short(x, max(room + len(x), 200)))
             break
         found.append(x)
     return found[::-1]

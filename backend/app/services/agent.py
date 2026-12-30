@@ -574,6 +574,18 @@ The question belongs to a ticket in Jira, which is above.
 show that it has to be done again.
 - `learned` never comes from the ticket alone."""
 
+_TICKETS = """
+
+The question belongs to several tickets, and the first steps have read them. What is said about a \
+ticket is true for each of them.
+- Do not believe that they have the same problem, or different ones. Compare what people have \
+noticed, the conditions, the vehicles and versions, and the times.
+- Reporter, Assignee, Person 1 and so on are only the same person inside of one ticket."""
+
+_WRITE_TICKETS = """
+- There are several tickets. `summary` says for each, with its key, whether this recording shows \
+its problem, and whether they seem to have the same cause, or that this cannot be said."""
+
 
 # ---------------------------------------------------------------- questions
 
@@ -593,13 +605,13 @@ def start(
     after: Analysis | None = None,
     background: bool = False,
     skill: str | None = None,
-    ticket: jira.Ticket | None = None,
+    tickets: Sequence[jira.Ticket] = (),
 ) -> Analysis:
     """`after`: goes on with the conversation of this question, with its settings. What the AI has
     seen before is told to it again, so it may not see more than before. `background`: the caller
     gives it to agent_runs.py after the commit. Else somebody has to call `advance`. `skill`: that
-    the user has chosen. The AI gets it at once, and no other one. `ticket`: that the question is
-    about. Everybody who can read the question can read it."""
+    the user has chosen. The AI gets it at once, and no other one. `tickets`: that the question
+    is about. Everybody who can read the question can read them."""
     if not ai.available():
         raise ServiceError(404, "No AI is set up on this server.")
     if not (question := question.strip()):
@@ -624,11 +636,11 @@ def start(
         context["code"] = source_code.for_question(s, user, code, m.workspace_id)
     if background:
         context["background"] = True
-    if ticket:
+    if tickets:
         may_have_ticket(m)
-        context["ticket"] = ticket.about
-    elif talk and (before := talk[-1].context.get("ticket")):
-        context["ticket"] = before
+        context["tickets"] = [x.about for x in tickets]
+    elif talk and (before := talk[-1].context.get("tickets")):
+        context["tickets"] = before
     method = None
     if skill:
         method = skills.choose(s, Access(s, user).memory(m), skill, bool(code))
@@ -664,8 +676,8 @@ def start(
             "shown": chosen,
             "steps_before": max((int(x["id"][1:]) for y in talk for x in y.steps), default=0),
         }
-    if ticket:
-        a.steps = [_ticket_step(ticket, a.context.get("steps_before", 0))]
+    first_number = a.context.get("steps_before", 0) + 1
+    a.steps = [_ticket_step(x, n) for n, x in enumerate(tickets, first_number)]
     if method:
         first_step = _Action(why="The user has chosen this skill.", action="use_skill",
                              text=method.id)  # fmt: skip
@@ -964,11 +976,10 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         # Only to choose the next step. For the report, nobody needs them.
         offer = "".join(f"\n{x}" for x in skills.told(offered, skills.used(steps)))
         room = get_settings().ai_list_chars
-        ticket = _tickets([*earlier, *steps])[-1:]
-        if ticket and ticket[0] not in steps:
-            about = f"{about}\n\n{_told_ticket(ticket[0])}"
+        tickets = _tickets_of(a, [*earlier, *steps])
+        about += "".join(f"\n\n{_told_ticket(x)}" for x in tickets if x not in steps)
         if talk:
-            before = _told_before(talk, [x for x in earlier if x not in ticket])
+            before = _told_before(talk, [x for x in earlier if x not in tickets])
             about, room = f"{about}\n\n{before}", room - len(before)
         s.commit()  # gives the connection to the database back while the AI thinks
         left = most_steps(a) - len(steps)
@@ -977,12 +988,14 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
             told = f"{_told(steps, room)}\n\nActions left before the report: {left}"
             question = f"{about}{offer}\n\n{told}"
             rules, answer = _to_choose(bool(code), bool(others), bool(offered), empty)
-            rules += _TICKET * bool(ticket) + _TALK * bool(talk)
+            rules += _TICKET * bool(tickets) + _TICKETS * (len(tickets) > 1)
+            rules += _TALK * bool(talk)
             action = ask_twice(rules, question, answer, asker)
         if action is None or action.action == "finish":
             question = f"{about}\n\n{_told(steps, room)}"
             rules, form = (_WRITE_CODE, _CodeReport) if code else (_WRITE, _Report)
-            rules += _WRITE_TICKET * bool(ticket) + _WRITE_TALK * bool(talk)
+            rules += _WRITE_TICKET * bool(tickets) + _WRITE_TICKETS * (len(tickets) > 1)
+            rules += _WRITE_TALK * bool(talk)
             _save(s, analysis_id, busy_until=_until(FOR_THE_REPORT))
             report = ask_twice(rules, question, form, asker, FOR_THE_REPORT)
             result = _checked(report, steps, tools({}), m, earlier)
@@ -1018,6 +1031,12 @@ def most_steps(a: Analysis) -> int:
 def _tickets(steps: list[dict]) -> list[dict]:
     """The steps that have read one. Those of the archive have no action."""
     return [x for x in steps if x.get("ticket")]
+
+
+def _tickets_of(a: Analysis, steps: list[dict]) -> list[dict]:
+    """Those that this question has, also from an earlier question of the conversation"""
+    last = {x["ticket"]["key"]: x for x in _tickets(steps)}
+    return [last[x["key"]] for x in a.context.get("tickets", ()) if x["key"] in last]
 
 
 def _told_ticket(step: dict) -> str:
@@ -1069,11 +1088,11 @@ def _new_step(x: _Action, steps: list[dict], before: int) -> dict:
     return step
 
 
-def _ticket_step(x: jira.Ticket, before: int) -> dict:
+def _ticket_step(x: jira.Ticket, number: int) -> dict:
     """It is done already: only the request with the question can open the token for Jira."""
     asked = _Action(action=READ_TICKET, text=x.key).model_dump(exclude={"notes", "why"})
     return {
-        "id": f"E{before + 1}", "action": READ_TICKET, "asked": asked, "notes": "", "memo": {},
+        "id": f"E{number}", "action": READ_TICKET, "asked": asked, "notes": "", "memo": {},
         "why": "The question belongs to this ticket.", "title": "Read the ticket", "detail": x.key,
         "state": "done", "since": utcnow().isoformat(), **asdict(Result(x.text)),
         "ticket": x.about,
