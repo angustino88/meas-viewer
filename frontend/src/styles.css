@@ -1682,16 +1682,13 @@ summary .ticket-key { margin-left: 2px; vertical-align: middle; }
 /* The archive has the answer in a frame that scrolls. Lines above and below are enough, so that all texts begin at the same edge. */
 .archived > header { gap: 8px; }
 .knowledge-entry.archived .text { padding: 12px 0; border-width: 1px 0; border-radius: 0; }
-/* Right behind the title of the cause that it belongs to */
-.likelihood { display: inline-flex; align-items: baseline; gap: 5px; margin: 0 4px 0 6px; color: var(--text-2); font-size: 13px; line-height: 20px; white-space: nowrap; }
-.likelihood .bars { display: inline-flex; align-items: flex-end; gap: 2px; }
-.likelihood .bars i { width: 4px; height: 5px; background: var(--line); border-radius: 1px; }
-.likelihood .bars i:nth-child(2) { height: 8px; }
-.likelihood .bars i:nth-child(3) { height: 11px; }
-.likelihood .bars i.on { background: var(--on-text); }
-.likelihood.high { color: var(--text); font-weight: 600; }
-.likelihood.was { align-items: center; gap: 3px; padding: 0 7px 0 5px; background: var(--good-soft); border-radius: 4px; color: var(--good); font-weight: 600; }
-.likelihood.out { padding: 0 6px; border: 1px dashed var(--edge); border-radius: 3px; }
+/* Before the title of a cause, always at the same place and as wide. The stronger the color, the more likely it is. */
+.likelihood { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 90px; height: 22px; margin-right: 5px; padding: 0 8px; border: 1px solid transparent; border-radius: 4px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.likelihood.high { background: var(--on); color: var(--on-on); }
+.likelihood.medium { background: var(--on-soft); color: var(--on-text); }
+.likelihood.low { background: var(--raised); color: var(--text-2); }
+.likelihood.was { background: var(--good); color: var(--on-good); }
+.likelihood.out { border: 1px dashed var(--edge); color: var(--text-2); }
 .evidence { display: inline-flex; align-items: center; gap: 3px; height: 20px; margin-left: 2px; padding: 0 6px 0 4px; background: var(--from-soft); border: 1px solid transparent; border-radius: 4px; font-size: 13px; font-weight: 400; vertical-align: baseline; }
 .evidence svg { color: var(--from); }
 button.evidence:hover:not(:disabled) { border-color: var(--from); }

@@ -1882,7 +1882,7 @@ An answer is often longer than the panel. Click **More room for this panel** at 
 |---|---|
 | At the top, in color | The answer in short |
 | **When it happened** | When the steps have found what the causes rely on, on one time axis. Click a bar to see this time in the graph |
-| **Possible causes** | The most likely one first: **Likely** (3 bars), **Possible** (2 bars) or **Less likely** (1 bar). This is what the AI believes, not a calculated number |
+| **Possible causes** | The most likely one first: **Likely**, **Possible** or **Less likely**. The label is before each cause, and the stronger its color, the more likely the cause is. This is what the AI believes, not a calculated number |
 | **Next steps** | What you can do in Meadas with one click: **Show in graph**, **Search events**, **Add bookmark** or **Create signal** |
 | **Logic in the code** | Only with [source code](#assistant-code): which of its conditions were true |
 | **Who has set it** | Only with source code: which of all places in the software can have set a state |

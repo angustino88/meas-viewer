@@ -440,7 +440,7 @@ function CauseRow({ cause: c, words, number, x, measurementId, evidence, was, bu
   return (
     <li className={out && !was ? 'ruled-out' : ''}>
       <div>
-        <b>{words(c.title)}</b> <Likelihood of={c.likelihood} was={!!was} out={!!out} /> {evidence}
+        <Likelihood of={c.likelihood} was={!!was} out={!!out} /> <b>{words(c.title)}</b> {evidence}
         {out && <p className="lines">{ruledOut(out)}</p>}
         {c.why && <p className="lines">{words(c.why)}</p>}
         {!c.evidence.length && <p className="muted small">Nothing in this recording shows it.</p>}

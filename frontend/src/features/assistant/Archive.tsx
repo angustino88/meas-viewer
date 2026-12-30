@@ -118,7 +118,7 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
                 return (
                   <li key={i} className={out && !was ? 'ruled-out' : ''}>
                     <div>
-                      <b>{say(c.title)}</b> <Likelihood of={c.likelihood} was={was} out={!!out} /> {evidence(c.evidence)}<CausePlaces cause={c} code={x.code} read={null} />
+                      <Likelihood of={c.likelihood} was={was} out={!!out} /> <b>{say(c.title)}</b> {evidence(c.evidence)}<CausePlaces cause={c} code={x.code} read={null} />
                       {out && <p className="lines">{ruledOut(out)}</p>}
                       {c.why && <p className="lines">{say(c.why)}</p>}
                       {was && seeCase && <p className="see-case">{seeCase}</p>}

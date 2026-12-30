@@ -23,17 +23,11 @@ export const SourceCounts = ({ steps }: { steps: AnalysisStep[] }) => (
   </ul>
 )
 
-const BARS = { high: 3, medium: 2, low: 1 }
-/** `was`: people have confirmed it. `out`: they have ruled it out */
+/** Before the title of a cause. `was`: people have confirmed it. `out`: they have ruled it out */
 export function Likelihood({ of, was, out }: { of: Cause['likelihood']; was: boolean; out: boolean }) {
   if (was) return <span className="likelihood was"><Icon name="check" size={13} /> This was it</span>
   if (out) return <span className="likelihood out">Ruled out</span>
-  return (
-    <span className={`likelihood ${of}`} title="How sure the AI is. It is no calculated number">
-      <span className="bars" aria-hidden="true">{[0, 1, 2].map((n) => <i key={n} className={n < BARS[of] ? 'on' : ''} />)}</span>
-      {LIKELIHOOD[of]}
-    </span>
-  )
+  return <span className={`likelihood ${of}`} title="How sure the AI is. It is no calculated number">{LIKELIHOOD[of]}</span>
 }
 
 /** The heading of a part of the answer. Its color tells it from the titles below, which begin at the same edge. */
