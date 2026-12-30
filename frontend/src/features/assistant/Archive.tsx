@@ -9,11 +9,13 @@ import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useAi } from '../analysis/ai'
 import { groupsOf } from './archived'
-import { LIKELIHOOD, offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
+import { offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
 import { ConfirmedCase, Lessons, SomethingElse, useConfirm } from './Collect'
+import { EvidenceChip, Head, Likelihood, SourceCounts, WhenChart } from './Evidence'
 import { date, type KnowledgeView } from './KnowledgeDialog'
 import { ReportButton } from './ReportButton'
 import { Requirements } from './Requirements'
+import { reliedOn } from './sources'
 import { OutcomeTag, Step } from './Step'
 import { TicketLinks } from './TicketBadge'
 
@@ -78,18 +80,22 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
   const known = filesOf(x)
   const say = (text: string) => <Said text={text} known={known} code={x.code} read={null} />
   const toggle = (step: string, on: boolean) => setOpen((now) => { const next = new Set(now); if (on) next.add(step); else next.delete(step); return next })
-  const evidence = (ids: string[]) => ids.map((step) => <button key={step} type="button" className="evidence" title={`${x.steps.find((s) => s.id === step)?.title ?? 'Step'}: show what the assistant found`} onClick={() => {
+  const showStep = (step: string) => {
     toggle(step, true)
     requestAnimationFrame(() => document.querySelector(`.archived [data-step="${CSS.escape(step)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
-  }}>{step}</button>)
+  }
+  const evidence = (ids: string[]) => ids.map((step) => <EvidenceChip key={step} id={step} step={x.steps.find((s) => s.id === step)} show={() => showStep(step)} />)
+  const used = reliedOn(causes, advice)
   const readEntry = (entry: string) => go({ show: 'entry', id: entry })
   const seeCase = x.case && <ConfirmedCase entry={x.case} open={() => readEntry(x.case!.id)} undone={solve.data?.id === x.case.id ? solve.reset : null} />
-  const list = (title: string, items: typeof advice) => !!items.length && <section><h4>{title}</h4><ul>{items.map((a, i) => <li key={i}><b>{say(a.text)}</b> {evidence(a.evidence)}{a.why && <p className="lines">{say(a.why)}</p>}</li>)}</ul></section>
+  const list = (title: string, items: typeof advice) => !!items.length && <section><Head>{title}</Head><ul>{items.map((a, i) => <li key={i}><b>{say(a.text)}</b> {evidence(a.evidence)}{a.why && <p className="lines">{say(a.why)}</p>}</li>)}</ul></section>
   const failed = change.error ?? remove.error ?? solve.error
   return (
     <article className="knowledge-entry archived">
       <header>
         <h3 className="lines">{x.question}</h3>
+        {x.outdated && <span className="tag outdated">Outdated</span>}
+        <OutcomeTag outcome={outcome} />
         <ReportButton x={x} about={r} groups={groups} gone />
         {(edit || x.mine) && <IconButton icon="trash" label="Delete this answer" disabled={remove.isPending} onClick={() => { if (confirm('Delete this answer from the archive for everyone? It cannot be restored.')) remove.mutate() }} />}
       </header>
@@ -97,22 +103,22 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
       {x.begins && <p className="muted small">Goes on with the question: {x.begins}</p>}
       {!!x.tickets?.length && <TicketLinks tickets={x.tickets} />}
       {x.code && <p className="muted small">Source code {namesOf(x.code)}</p>}
-      <p className="knowledge-marks"><OutcomeTag outcome={outcome} />{x.outdated && <span className="tag outdated">Outdated</span>}{x.tags.map((t) => <span key={t} className="tag">{t}</span>)}</p>
+      {x.tags.length > 0 && <p className="knowledge-marks">{x.tags.map((t) => <span key={t} className="tag">{t}</span>)}</p>}
       {failed && <Notice tone="error">{failed.message}</Notice>}
       {x.again && <p className="small">The same file is here again: <a href={`#/m/${x.again.id}`}>{x.again.filename}</a></p>}
       <div className="text answer-report">
         <p className="lines summary">{say(summary)}</p>
+        <WhenChart steps={x.steps} causes={causes} gone open={showStep} />
         {!!causes.length && (
           <section>
-            <h4>Possible causes</h4>
+            <Head>Possible causes</Head>
             <ul className="causes">
               {causes.map((c, i) => {
                 const out = x.ruled_out[i], was = outcome === 'confirmed' && x.cause === i
                 return (
                   <li key={i} className={out && !was ? 'ruled-out' : ''}>
-                    <span className={`likelihood ${was ? 'was' : out ? 'low' : c.likelihood}`}>{was ? 'This was it' : out ? 'Ruled out' : LIKELIHOOD[c.likelihood]}</span>
                     <div>
-                      <b>{say(c.title)}</b> {evidence(c.evidence)}<CausePlaces cause={c} code={x.code} read={null} />
+                      <b>{say(c.title)}</b> <Likelihood of={c.likelihood} was={was} out={!!out} /> {evidence(c.evidence)}<CausePlaces cause={c} code={x.code} read={null} />
                       {out && <p className="lines">{ruledOut(out)}</p>}
                       {c.why && <p className="lines">{say(c.why)}</p>}
                       {was && seeCase && <p className="see-case">{seeCase}</p>}
@@ -126,18 +132,19 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
             {edit && (outcome === 'open' || outcome === 'wrong') && <SomethingElse label="It was something else" said={said} busy={solve.isPending} save={(text) => solve.mutate({ cause: null, said: text })} />}
           </section>
         )}
-        {!!requirements?.length && <section><h4>Requirements</h4><Requirements checks={requirements} groups={groups} know={go} evidence={evidence} gone /></section>}
-        {rule && <section><h4>Rule and recording</h4><RuleCheck rule={rule} code={x.code} read={null} groups={groups} gone /></section>}
-        {setters && <section><h4>Who has set it</h4><WhoSet setters={setters} code={x.code} read={null} groups={groups} gone /></section>}
-        {!!logic?.length && <section><h4>Logic in the code</h4><Logic checks={logic} code={x.code} read={null} groups={groups} gone /></section>}
+        {!!requirements?.length && <section><Head>Requirements</Head><Requirements checks={requirements} groups={groups} know={go} evidence={evidence} gone /></section>}
+        {rule && <section><Head>Rule and recording</Head><RuleCheck rule={rule} code={x.code} read={null} groups={groups} gone /></section>}
+        {setters && <section><Head>Who has set it</Head><WhoSet setters={setters} code={x.code} read={null} groups={groups} gone /></section>}
+        {!!logic?.length && <section><Head>Logic in the code</Head><Logic checks={logic} code={x.code} read={null} groups={groups} gone /></section>}
         {list('Fixes', advice.filter((a) => a.kind === 'fix'))}
         {list('Further tests', advice.filter((a) => a.kind === 'test'))}
-        {!!offers.length && <section><h4>What it wanted to show</h4><ul>{offers.map((o, i) => <li key={i}><b>{o.title}</b> <span className="muted small">{offerText(o, groups)}</span></li>)}</ul></section>}
-        {!!left.length && <section><h4>What is still open</h4><ul>{left.map((o, i) => <li key={i}>{say(o)}</li>)}</ul></section>}
-        {learned.length > 0 && <section><h4>For the next time</h4><Lessons workspace={space} x={x} edit={edit} open={readEntry} /></section>}
+        {!!offers.length && <section><Head>What it wanted to show</Head><ul>{offers.map((o, i) => <li key={i}><b>{o.title}</b> <span className="muted small">{offerText(o, groups)}</span></li>)}</ul></section>}
+        {!!left.length && <section><Head>What is still open</Head><ul>{left.map((o, i) => <li key={i}>{say(o)}</li>)}</ul></section>}
+        {learned.length > 0 && <section><Head>For the next time</Head><Lessons workspace={space} x={x} edit={edit} open={readEntry} /></section>}
         <section className="answer-steps">
-          <h4>What the assistant did</h4>
-          {x.steps.map((s) => <Step key={s.id} step={s} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={go} code={x.code} gone />)}
+          <Head>What the assistant did</Head>
+          {x.steps.length > 0 && <SourceCounts steps={x.steps} />}
+          <div className="steps">{x.steps.map((s) => <Step key={s.id} step={s} used={used.has(s.id)} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={go} code={x.code} gone />)}</div>
         </section>
         {!!x.signals.length && (
           <details>

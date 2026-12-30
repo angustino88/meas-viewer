@@ -724,6 +724,7 @@ export interface TicketIssue { ticket: string; title: string; solved: boolean }
 export interface AnalysisStep {
   ticket?: TicketRow | null // that it has read
   id: string // E1, as the evidence of the causes calls it
+  action?: string // the tool of the server that it has used
   title: string
   why: string
   detail: string

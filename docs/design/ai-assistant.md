@@ -694,6 +694,7 @@ In a test, the assistant does not get what would tell the answer: cases from the
 | File | What it shows |
 |---|---|
 | `AssistantPanel.tsx`, `Step.tsx` | Questions, the answer, its steps, **For the next time** |
+| `sources.ts`, `Evidence.tsx` | Where a step has something from (this recording, knowledge, other recordings, source code) with its color, the bars of the likelihood, and **When it happened** |
 | `Collect.tsx`, `asking.ts` | **This was it** and its **Undo**, **It was something else**, **Keep** and **No**, and the card **What was it?** |
 | `EntryForm.tsx` | The form of a case, rule or term, **What proves it**, the proposals of the AI |
 | `KnowledgeDialog.tsx`, `Overview.tsx`, `Archive.tsx`, `Standard.tsx` | The parts of **Knowledge** |
@@ -701,6 +702,8 @@ In a test, the assistant does not get what would tell the answer: cases from the
 | `Domains.tsx` | The list of domains, **Sort with AI**, and the field **Domain** |
 | `KnownProblems.tsx` | Solved cases whose pattern is in the open recording |
 | `assistant.ts` | Asks for the state, and does the steps with an own token |
+
+The color of a step comes from its tool (`action`), in `sources.ts`. A new tool belongs into this list, unless it looks into the open recording. **When it happened** shows the first 60 times of up to 6 steps that a cause names.
 
 The form of a case has two columns: what a person writes, and what Meadas adds (proof, pattern, domain, tags). Fields grow with their text, **Save** is always visible, and
 it says what is missing. The title, the symptom and the cause are needed. Text that is not saved is never lost without a question.

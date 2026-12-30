@@ -1863,6 +1863,7 @@ class AnalysisStep(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: str  # E1, as the evidence of the causes calls it
+    action: str = ""  # the tool, see ACTIONS in services/agent.py
     title: str
     why: str
     detail: str = ""

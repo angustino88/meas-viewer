@@ -1676,7 +1676,9 @@ Ask a question about a recording, such as “Why does the front left wheel lock?
 
 ![A new question](assistant-ask.png)
 
-You see each step as it happens. This can take some minutes, and you can go on working. You can also close the recording or the browser: the assistant goes on, and the answer is there when you open the recording again. **Stop** ends the work, and **Continue** goes on.
+At the top, **It can look into** shows where the assistant can search for the answer. **Source code** is only there when you have chosen some. The questions below the field are examples: click one to write it into the field.
+
+You see each step as it happens, and how many there can be at most. This can take some minutes, and you can go on working. You can also close the recording or the browser: the assistant goes on, and the answer is there when you open the recording again. **Stop** ends the work, and **Continue** goes on.
 
 ::: note
 With [your own token](#ai-token), leave the recording open. Only your browser can open this token, so the assistant waits when you close the recording. It goes on when you open it again.
@@ -1878,7 +1880,9 @@ An answer is often longer than the panel. Click **More room for this panel** at 
 
 | Part | What it says |
 |---|---|
-| **Possible causes** | The most likely one first: **Likely**, **Possible** or **Less likely** |
+| At the top, in color | The answer in short |
+| **When it happened** | When the steps have found what the causes rely on, on one time axis. Click a bar to see this time in the graph |
+| **Possible causes** | The most likely one first: **Likely** (3 bars), **Possible** (2 bars) or **Less likely** (1 bar). This is what the AI believes, not a calculated number |
 | **Next steps** | What you can do in Meadas with one click: **Show in graph**, **Search events**, **Add bookmark** or **Create signal** |
 | **Logic in the code** | Only with [source code](#assistant-code): which of its conditions were true |
 | **Who has set it** | Only with source code: which of all places in the software can have set a state |
@@ -1890,10 +1894,22 @@ An answer is often longer than the panel. Click **More room for this panel** at 
 | **For the next time** | Rules and terms that the assistant proposes: what others should know from this answer, see [Keep what you have learned](#knowledge-learn) |
 | **What the assistant did** | Every step with its result |
 
+**The colors say where something comes from.** They are the same for the steps, for numbers such as `E4`, and for the bars:
+
+| Color | Source |
+|---|---|
+| Teal | **This recording**: measured or calculated in the open files |
+| Violet | **Knowledge**: documents, solved cases, rules, skills and tickets |
+| Dark pink | **Other recordings** of the workspace |
+| Olive | **Source code** |
+
+So you see at once what a cause stands on. A cause with only a violet number comes from the knowledge of the team, and no step in this recording is named for it. In the list of steps, the numbers with a colored background are those that the answer relies on.
+
 1. Click a number such as `E4` next to a cause. The step opens that the cause relies on.
 2. Click a time in this step to see it in the graph, or a source such as a document to read the passage.
-3. When you know what it really was, say so, see [Confirm the cause](#assistant-confirm).
-4. When a cause is wrong, tell the assistant, see [When a cause is wrong](#assistant-wrong).
+3. Below the answer there are questions that you can ask next, such as **What else can be the cause?**. Click one to write it into the field. You can change it before you click **Ask**.
+4. When you know what it really was, say so, see [Confirm the cause](#assistant-confirm).
+5. When a cause is wrong, tell the assistant, see [When a cause is wrong](#assistant-wrong).
 
 Next to the question, you see whether people have checked the answer: **Not confirmed**, **Confirmed**, **All causes wrong** or **No case needed**.
 

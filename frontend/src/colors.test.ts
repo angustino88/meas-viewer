@@ -26,6 +26,7 @@ const SERIES = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `series-${n}`)
 const PEOPLE = [1, 2, 3, 4, 5, 6].map((n) => `person-${n}`)
 const FOLDERS = ['grey', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'].map((x) => `folder-${x}`)
 const TYPES = ['grey', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'].map((x) => `type-${x}`)
+const SOURCES = ['recording', 'team', 'others', 'code'].map((x) => `from-${x}`)
 /** [color, on what] */
 const TEXT: [string, string][] = [
   ...['text', 'text-2'].flatMap((x) => ['plot', 'chrome', 'raised', 'page', 'select'].map((on): [string, string] => [x, on])),
@@ -36,10 +37,12 @@ const TEXT: [string, string][] = [
   ...PEOPLE.map((x): [string, string] => ['on-person', x]),
   ...['state-new', 'state-planned', 'state-declined', 'on-text'].map((x): [string, string] => ['on-state', x]),
   ...['feature', 'improvement', 'support'].map((x): [string, string] => [`kind-${x}`, `kind-${x}-soft`]),
+  ...SOURCES.map((x): [string, string] => ['text', `${x}-soft`]),
   ...SERIES.map((x): [string, string] => [`${x}-text`, 'plot']),
   ...[1, 2, 3, 4, 6, 7].map((n): [string, string] => [`series-${n}-text`, 'marked']), ['text-2', 'marked'], ['text', 'warning-soft'], ['plot', 'warning'], ...TYPES.map((x): [string, string] => ['on-type', x]), // the source code
 ]
 const SHAPES: [string, string][] = [
+  ...SOURCES.flatMap((x) => ['plot', 'raised', `${x}-soft`].map((on): [string, string] => [x, on])), ...SOURCES.map((x): [string, string] => ['plot', x]), // the assistant
   ...['on', 'edge', 'focus'].flatMap((x) => ['plot', 'chrome'].map((on): [string, string] => [x, on])),
   ...['state-new', 'state-planned', 'state-declined', 'on-text', 'good'].map((x): [string, string] => [x, 'raised']), // the columns of the board
   ['live', 'page'], ['live', 'chrome'], ...[...PEOPLE, ...SERIES, ...FOLDERS].map((x): [string, string] => [x, 'plot']), ...FOLDERS.map((x): [string, string] => [x, 'chrome']),

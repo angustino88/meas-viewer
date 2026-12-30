@@ -15,11 +15,13 @@ import { useReadsCode, useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { SkillChoice, useChosenSkill } from './SkillPages'
-import { accept, askAssistant, askNext, canForget, conversations, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, ruledOut, setAssistantTags, stateOf, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
+import { accept, askAssistant, askNext, canForget, conversations, forget, goTo, keep, lookingAt, OFFERS, offerText, ruledOut, setAssistantTags, stateOf, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
 import { AskBackCard, ConfirmedCase, Lessons, SomethingElse, useConfirm } from './Collect'
+import { EvidenceChip, Head, Likelihood, SourceCounts, SourceIcon, WhenChart } from './Evidence'
 import { KnowledgeDialog, type KnowledgeView, TagChips } from './KnowledgeDialog'
 import { ReportButton } from './ReportButton'
 import { Requirements } from './Requirements'
+import { reliedOn, type Source, SOURCES } from './sources'
 import { type OpenKnowledge, OutcomeTag, Step } from './Step'
 import { TicketBadge, TicketLinks } from './TicketBadge'
 import { TicketChoice, useTickets } from './TicketChoice'
@@ -64,12 +66,19 @@ export function AssistantPanel(place: Place) {
   )
 }
 
+/** Beside the words, which say the same: a confirmed cause, a question that goes on, or one that has ended without an answer */
+function StateMark({ all }: { all: AnalysisRow[] }) {
+  const last = all.at(-1)!
+  const [state, icon]: [string, IconName | null] = last.state === 'running' ? ['running', last.paused ? 'pause' : 'spark'] : last.state !== 'done' ? ['failed', 'warning'] : all.some((x) => x.outcome === 'confirmed') ? ['confirmed', 'check'] : ['', null]
+  return icon && <span className={`state-mark ${state}`}><Icon name={icon} size={13} /></span>
+}
+
 /** A conversation, by its first question */
 function Row({ all, shown, show, measurementId, mine }: { all: AnalysisRow[]; shown: boolean; show: () => void; measurementId: string; mine: boolean }) {
   const first = all[0]!, last = all.at(-1)!
   const title = first.begins || first.question
   const others = [...new Set(all.filter((x) => !x.mine).map((x) => x.by))].join(', ')
-  const about = [all.length > 1 && `${all.length} questions`, stateOf(all), others, new Date(last.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })]
+  const about = [stateOf(all), all.length > 1 && `${all.length} questions`, others, new Date(last.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })]
   const gone = canForget(all, mine).length
   const remove = useMutation({ mutationFn: () => forget(measurementId, last, true, mine) })
   const ask = gone < 2 ? `Delete “${title}” and its answer?` : `Delete “${title}” with ${gone === all.length ? 'its' : 'your'} ${gone} questions and answers?`
@@ -78,7 +87,7 @@ function Row({ all, shown, show, measurementId, mine }: { all: AnalysisRow[]; sh
       <button type="button" aria-pressed={shown} title={title} onClick={show}>
         <span className="name">{title}</span>
         {!!first.tickets?.length && <span className="ticket-keys">{first.tickets.map((x) => <TicketBadge key={x.key} ticket={x} />)}</span>}
-        <span className="muted small">{about.filter(Boolean).join(' · ')}</span>
+        <span className="muted small"><StateMark all={all} />{about.filter(Boolean).join(' · ')}</span>
       </button>
       {gone > 0 && <IconButton icon="trash" label={all.length > 1 ? 'Delete this conversation' : 'Delete this question'} disabled={remove.isPending} onClick={() => { if (confirm(ask)) remove.mutate() }} />}
       {remove.error && <Notice tone="error">{remove.error.message}</Notice>}
@@ -86,7 +95,7 @@ function Row({ all, shown, show, measurementId, mine }: { all: AnalysisRow[]; sh
   )
 }
 
-const EXAMPLES = ['What is unusual in this recording?', 'Did this happen in other recordings too?']
+const EXAMPLES: [Source, string][] = [['recording', 'What is unusual in this recording?'], ['others', 'Did this happen in other recordings too?']]
 const OF_LOGS = 'Are there problems on the bus, and what can cause them?'
 const OF_FILES = 'Do both files say the same, and what is the reason for a difference?'
 const OF_CODE = ['Does the software always do what it should in this recording?', 'Is this a fault in the software, and in which lines?', 'Which condition in the code has decided this?']
@@ -107,12 +116,21 @@ function Question({ measurementId, canLog, workspace, mine, reads, read, know }:
   const files = useWorkspace((s) => s.compared)
   const blocked = !question.trim() || ask.isPending
   const submit = (e?: FormEvent) => { e?.preventDefault(); if (!blocked) ask.mutate() }
+  const sources: Source[] = ['recording', ...(workspace ? ['team', 'others'] as const : []), ...(code.length ? ['code'] as const : [])]
+  const examples: [Source, string][] = [
+    ...(code.length ? ofCode.map((x): [Source, string] => ['code', x]) : canLog ? [['recording', OF_LOGS] as [Source, string]] : []),
+    ...(beside ? [['recording', OF_FILES] as [Source, string]] : []), ...EXAMPLES,
+  ]
   return (
     <form className="assistant-ask" onSubmit={submit}>
-      <label htmlFor="assistant-question"><b>What do you want to know about this recording?</b></label>
+      <div className="ask-title">
+        <span className="ask-mark"><Icon name="spark" size={20} /></span>
+        <label htmlFor="assistant-question">What do you want to know about this recording?</label>
+        <p className="ask-sources"><span className="muted">It can look into</span>{sources.map((x) => <span key={x} title={SOURCES[x].about}><SourceIcon source={x} /> {SOURCES[x].label}</span>)}</p>
+      </div>
       <textarea id="assistant-question" rows={3} maxLength={2000} value={question} placeholder="Why does the engine stall after 12 s?" onChange={(e) => set(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
-      <div className="examples" role="group" aria-label="Examples">{[...(code.length ? ofCode : canLog ? [OF_LOGS] : []), ...(beside ? [OF_FILES] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
+      <div className="examples" role="group" aria-label="Examples">{examples.map(([source, x]) => <button key={x} type="button" onClick={() => set(x)}><SourceIcon source={source} /> {x}</button>)}</div>
       <div className="ask-settings">
         <TicketChoice workspace={workspace} disabled={ask.isPending} />
         {workspace && <KnowledgeTags workspace={workspace} />}
@@ -275,14 +293,17 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
   if (error && (!x || (error instanceof ApiError && error.status >= 400 && error.status < 500))) return <div className="assistant-answer" data-answer={id}><Notice tone="error">{error.message}</Notice></div>
   if (!x) return <div className="assistant-answer" data-answer={id}><Spinner label="Loading" /></div>
   const toggle = (step: string, on: boolean) => setOpen((now) => { const next = new Set(now); if (on) next.add(step); else next.delete(step); return next })
+  const showStep = (step: string) => {
+    toggle(step, true)
+    requestAnimationFrame(() => list.current?.querySelector(`[data-step="${CSS.escape(step)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+  }
+  const used = reliedOn(x.result?.causes ?? [], x.result?.advice)
   /** The step that a cause relies on */
   const evidence = (ids: string[]) => ids.map((step) => (
-    <button key={step} type="button" className="evidence" title={`${x.steps.find((s) => s.id === step)?.title ?? 'Step'}: show what the assistant found`} onClick={() => {
-      toggle(step, true)
-      requestAnimationFrame(() => list.current?.querySelector(`[data-step="${CSS.escape(step)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
-    }}>{step}</button>
+    <EvidenceChip key={step} id={step} step={x.steps.find((s) => s.id === step)} show={() => showStep(step)} />
   ))
   const waiting = x.steps.at(-1)?.state === 'waiting'
+  const own = x.steps.filter((s) => !s.earlier).length
   const trouble = problem ?? error?.message
   const failed = stop.error ?? goOn.error ?? remove.error
   return (
@@ -307,13 +328,14 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
       {x.state === 'failed' && <Notice tone="error">{x.error}</Notice>}
       {running && trouble && <Notice tone="warning">{trouble} It is tried again.</Notice>}
       {!whole ? <p className="answer-short"><span className="lines">{x.result?.summary ?? 'No answer.'}</span> <button type="button" className="link" onClick={unfold}>Show the whole answer</button></p> : <div className={`answer-body ${x.result ? '' : 'alone'}`}>
-        {x.result && <Report x={x} place={place} evidence={evidence} know={know} read={x.code?.hidden ? null : read} />}
+        {x.result && <Report x={x} place={place} evidence={evidence} showStep={showStep} more={last && available && !running} know={know} read={x.code?.hidden ? null : read} />}
         <section className="answer-steps" aria-label="What the assistant did">
-          <h4>What the assistant did</h4>
-          <div ref={list}>
-            {x.steps.map((s) => <Step key={s.id} step={s} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={know} code={x.code} read={x.code?.hidden ? null : read} />)}
+          <Head>What the assistant did</Head>
+          {x.steps.length > 0 && <SourceCounts steps={x.steps} />}
+          <div ref={list} className="steps">
+            {x.steps.map((s) => <Step key={s.id} step={s} used={used.has(s.id)} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={know} code={x.code} read={x.code?.hidden ? null : read} />)}
             {x.paused && !x.mine && <p className="muted">Paused. It goes on when {x.by} opens this recording.</p>}
-            {running && (x.mine || !x.paused) && <div className="next-step"><AiWaiting timed={false}>{waiting ? 'Reading the recording' : x.steps.length >= x.most_steps ? 'Writing the report' : 'The AI thinks about the next step'}</AiWaiting></div>}
+            {running && (x.mine || !x.paused) && <div className="next-step"><AiWaiting timed={false}>{waiting ? `Step ${own} of ${x.most_steps} at most: reading the recording` : own >= x.most_steps ? 'Writing the report' : `Step ${own + 1} of ${x.most_steps} at most: the AI thinks about it`}</AiWaiting></div>}
             {running && x.mine && <p className="muted small">{x.background ? 'You can close Meadas meanwhile. The answer will be here.' : 'Leave this recording open until the answer is there. When you close it, the assistant waits for you.'}</p>}
             {!running && !x.steps.length && <p className="muted">Nothing yet.</p>}
           </div>
@@ -325,7 +347,8 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
 
 const OFFER_ICONS: Record<Offer['kind'], IconName> = { signals: 'wave', events: 'search', bookmark: 'bookmark', formula: 'formula' }
 
-function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place; evidence: (ids: string[]) => ReactNode; know: OpenKnowledge; read: OpenCode }) {
+/** `more`: the next question can be asked */
+function Report({ x, place, evidence, showStep, more, know, read }: { x: Analysis; place: Place; evidence: (ids: string[]) => ReactNode; showStep: (id: string) => void; more: boolean; know: OpenKnowledge; read: OpenCode }) {
   const { groups, mine, measurementId, workspace } = place
   const { summary, causes, advice, offers, open, logic, setters, rule, requirements, said = '', learned = [] } = x.result!
   const edit = mine && know && workspace
@@ -344,16 +367,17 @@ function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place;
   const texts = (kind: 'fix' | 'test') => advice.filter((a) => a.kind === kind)
   const list = (title: string, items: typeof advice) => !!items.length && (
     <section>
-      <h4>{title}</h4>
+      <Head>{title}</Head>
       <ul>{items.map((a, i) => <li key={i}><b>{say(a.text)}</b> {evidence(a.evidence)}{a.why && <p className="lines">{say(a.why)}</p>}</li>)}</ul>
     </section>
   )
   return (
     <div className="answer-report">
       <p className="lines summary">{say(summary)}</p>
+      <WhenChart steps={x.steps} causes={causes} open={showStep} />
       {!!causes.length && (
         <section>
-          <h4>Possible causes</h4>
+          <Head>Possible causes</Head>
           {edit && x.outcome === 'open' && <p className="answer-outcome">Do you know which one it was? One click is enough, and everybody learns from it. <button type="button" className="link" title="For an answer that is not about a problem. It is not shown as “Not confirmed” any more" disabled={settle.isPending || solve.isPending} onClick={() => settle.mutate(true)}>No case needed</button></p>}
           {x.outcome === 'settled' && <p className="answer-outcome muted">No case is needed for this answer. {mine && <button type="button" className="link" disabled={settle.isPending} onClick={() => settle.mutate(false)}>Undo</button>}</p>}
           {(settle.error ?? solve.error) && <Notice tone="error">{(settle.error ?? solve.error)!.message}</Notice>}
@@ -368,23 +392,38 @@ function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place;
           {edit && (x.outcome === 'open' || x.outcome === 'wrong') && <SomethingElse label="It was something else" said={said} busy={solve.isPending} save={(text) => solve.mutate({ cause: null, said: text })} />}
         </section>
       )}
-      {!!requirements?.length && <section><h4>Requirements</h4><Requirements checks={requirements} groups={groups} know={know} evidence={evidence} /></section>}
-      {rule && <section><h4>Rule and recording</h4><RuleCheck rule={rule} code={x.code} read={read} groups={groups} /></section>}
-      {setters && <section><h4>Who has set it</h4><WhoSet setters={setters} code={x.code} read={read} groups={groups} /></section>}
-      {!!logic?.length && <section><h4>Logic in the code</h4><Logic checks={logic} code={x.code} read={read} groups={groups} /></section>}
-      {!!offers.length && <section><h4>Next steps</h4><ul className="offers">{offers.map((o, i) => <OfferRow key={i} offer={o} groups={groups} mine={mine} measurementId={measurementId} />)}</ul></section>}
+      {!!requirements?.length && <section><Head>Requirements</Head><Requirements checks={requirements} groups={groups} know={know} evidence={evidence} /></section>}
+      {rule && <section><Head>Rule and recording</Head><RuleCheck rule={rule} code={x.code} read={read} groups={groups} /></section>}
+      {setters && <section><Head>Who has set it</Head><WhoSet setters={setters} code={x.code} read={read} groups={groups} /></section>}
+      {!!logic?.length && <section><Head>Logic in the code</Head><Logic checks={logic} code={x.code} read={read} groups={groups} /></section>}
+      {!!offers.length && <section><Head>Next steps</Head><ul className="offers">{offers.map((o, i) => <OfferRow key={i} offer={o} groups={groups} mine={mine} measurementId={measurementId} />)}</ul></section>}
       {list('Fixes', texts('fix'))}
       {list('Further tests', texts('test'))}
-      {!!open.length && <section><h4>What is still open</h4><ul>{open.map((o, i) => <li key={i}>{say(o)}</li>)}</ul></section>}
+      {!!open.length && <section><Head>What is still open</Head><ul>{open.map((o, i) => <li key={i}>{say(o)}</li>)}</ul></section>}
       {(learned.length > 0 || (edit && ai && x.steps.length > 0)) && workspace && (
         <section>
-          <h4>For the next time</h4>
+          <Head>For the next time</Head>
           {learned.length > 0 && <p>The assistant proposes this for the knowledge. It only uses what somebody keeps.</p>}
           <Lessons workspace={workspace} x={x} edit={!!edit} open={know && readEntry} />
           {edit && ai && <p>{learned.length > 0 ? 'Is there more in this conversation?' : 'Has this shown a limit, a normal value or a name that others should know?'} <button type="button" className="link" title="The AI proposes them from the whole conversation. You choose what is saved in the knowledge" onClick={() => know({ show: 'learn', from: { analysis_id: x.id, measurement_id: measurementId }, tags: x.tags })}>Find rules and terms</button></p>}
         </section>
       )}
+      {more && <Suggestions thread={x.thread} code={!!x.code} causes={causes.length > 0} />}
       <p className="muted small">The AI can be wrong. Please check the steps that it relies on.</p>
+    </div>
+  )
+}
+
+/** What people often ask next. A click only writes it into the field, so that they can change it. */
+function Suggestions({ thread, code, causes }: { thread: string; code: boolean; causes: boolean }) {
+  const ask = ['How do you know that?', causes ? 'What else can be the cause?' : 'Is there anything else that is unusual?', code ? 'Which lines of the code decide this?' : 'What should I measure next?']
+  return (
+    <div className="suggestions" role="group" aria-label="Ask more">
+      {ask.map((q) => <button key={q} type="button" onClick={(e) => {
+        const field = e.currentTarget.closest('.conversation')?.querySelector<HTMLTextAreaElement>('.ask-next textarea')
+        useAssistant.setState(({ next }) => ({ next: { ...next, [thread]: q } }))
+        field?.focus()
+      }}><Icon name="comment" size={14} /> {q}</button>)}
     </div>
   )
 }
@@ -400,9 +439,8 @@ function CauseRow({ cause: c, words, number, x, measurementId, evidence, was, bu
   })
   return (
     <li className={out && !was ? 'ruled-out' : ''}>
-      <span className={`likelihood ${was ? 'was' : out ? 'low' : c.likelihood}`}>{was ? 'This was it' : out ? 'Ruled out' : LIKELIHOOD[c.likelihood]}</span>
       <div>
-        <b>{words(c.title)}</b> {evidence}
+        <b>{words(c.title)}</b> <Likelihood of={c.likelihood} was={!!was} out={!!out} /> {evidence}
         {out && <p className="lines">{ruledOut(out)}</p>}
         {c.why && <p className="lines">{words(c.why)}</p>}
         {!c.evidence.length && <p className="muted small">Nothing in this recording shows it.</p>}

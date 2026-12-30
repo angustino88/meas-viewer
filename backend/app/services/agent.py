@@ -1106,7 +1106,7 @@ def most_steps(a: Analysis) -> int:
 
 
 def _tickets(steps: list[dict]) -> list[dict]:
-    """The steps that have read one. Those of the archive have no action."""
+    """The steps that have read one. Older ones of the archive have no action."""
     return [x for x in steps if x.get("ticket")]
 
 
