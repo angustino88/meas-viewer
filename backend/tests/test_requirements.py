@@ -7,7 +7,7 @@ from xml.sax.saxutils import escape
 import numpy as np
 import pytest
 from conftest import API, wait_for
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from test_assistant import FINISH, action, ask, clean, one_step, report, run  # noqa: F401
 from test_auth import entra  # noqa: F401
 from test_knowledge import URL, add
@@ -16,7 +16,7 @@ from test_workspaces import create, person, share
 from app.core.db import session_scope
 from app.decoders import documents, requirements
 from app.decoders.documents import InvalidDocument
-from app.domain.models import Knowledge
+from app.domain.models import Knowledge, StatusRule
 from app.processing import requirement
 from app.processing.code_rule import Steps
 from app.services import agent, knowledge
@@ -175,6 +175,14 @@ def test_which_columns_can_be_the_status():
 
 
 # ---------------------------------------------------------------- what a status means, by people
+
+
+@pytest.fixture(autouse=True)
+def nothing_said(client):
+    """A workspace remembers it, also after its files were deleted"""
+    yield
+    with session_scope() as s:
+        s.execute(delete(StatusRule))
 
 
 def supplier(*values, more=""):
