@@ -1,3 +1,4 @@
+import json
 from email.utils import parseaddr
 from functools import lru_cache
 from pathlib import Path
@@ -127,9 +128,11 @@ class Settings(BaseSettings):
     # has a port. Empty: none. The name is that of doc-parse.
     github_hosts: list[str] = ["github.com", "bitbucket.org"]
 
-    # The Jira of the company, from which the assistant can read a ticket: Jira Cloud, such as
-    # "https://example.atlassian.net", or Jira Data Center, such as "https://jira.example.com". Each
-    # person enters an own token. Several with spaces between them. Empty: there are no tickets.
+    # Every Jira of the company, from which the assistant can read a ticket: Jira Cloud, such as
+    # "example.atlassian.net", or Jira Data Center, such as "jira.example.com", also with a path
+    # behind it. A list, as github_hosts, or only one. https:// is added. http:// has to be written,
+    # and only works for a Jira on this computer. Each person enters an own token. Empty: there are
+    # no tickets.
     jira_url: str = ""
 
     # A secret of at least 32 characters. With it, people can keep their tokens for Jira Cloud,
@@ -143,7 +146,10 @@ class Settings(BaseSettings):
 
     @property
     def jira_urls(self) -> list[str]:
-        return [x.rstrip("/") for x in self.jira_url.replace(",", " ").split()]
+        text = self.jira_url.strip()
+        found = json.loads(text) if text.startswith("[") else text.replace(",", " ").split()
+        found = [x.strip().rstrip("/") for x in found]
+        return [x if "://" in x else f"https://{x}" for x in found]
 
     def check_tokens(self) -> None:
         if 0 < len(self.token_key.get_secret_value()) < 32:
@@ -163,14 +169,20 @@ class Settings(BaseSettings):
             )
 
     def check_jira(self) -> None:
-        for address in map(urlsplit, self.jira_urls):
+        def fits(text: str) -> bool:
+            address = urlsplit(text)
             plain = not (address.query or address.fragment or address.username)
-            if address.scheme not in ("http", "https") or not address.hostname or not plain:
-                raise RuntimeError(
-                    "Set JIRA_URL to the address of your Jira, such as "
-                    "https://example.atlassian.net, or leave it empty. Write spaces between "
-                    "several. See “Jira tickets” in README.md."
-                )
+            return address.scheme in ("http", "https") and bool(address.hostname) and plain
+
+        try:
+            good = all(map(fits, self.jira_urls))
+        except ValueError, AttributeError:  # no list, or something else than texts in it
+            good = False
+        if not good:
+            raise RuntimeError(
+                'Set JIRA_URL to the names of your Jira servers, such as ["example.atlassian.net", '
+                '"jira.example.com"], or leave it empty. See “Jira tickets” in README.md.'
+            )
 
     def check_mail(self) -> None:
         if not self.email_host:

@@ -74,10 +74,12 @@ def signed_in(client, endpoint, jira):
     [
         ("", True), ("https://example.atlassian.net", True),
         ("https://jira.example.com/jira", True),
-        ("jira.example.com", False), ("ftp://jira.example.com", False),
+        ("jira.example.com", True), ("ftp://jira.example.com", False),
         ("https://a.example.com, https://b.example.com", True),
-        ("https://a.example.com b.example.com", False), ("https://ann@jira.example.com", False),
-        ("https://jira.example.com/?a=b", False),
+        ("https://a.example.com b.example.com", True), ("https://ann@jira.example.com", False),
+        ("https://jira.example.com/?a=b", False), ('["https://a.example.com"]', True),
+        ('["a.example.com", "ann@b.example.com"]', False), ("[https://a.example.com]", False),
+        ('["https://a.example.com"', False), ("[1]", False),
     ],
 )  # fmt: skip
 def test_settings(address, good):
@@ -87,6 +89,30 @@ def test_settings(address, good):
     else:
         with pytest.raises(RuntimeError, match="JIRA_URL"):
             s.check_jira()
+
+
+@pytest.mark.parametrize("text", [
+    '["https://a.example.com", "https://b.example.com/jira/"]',
+    ' [ "https://a.example.com/" , "https://b.example.com/jira" ] ',
+    "https://a.example.com https://b.example.com/jira/",
+    "https://a.example.com,https://b.example.com/jira",
+    '["a.example.com", "b.example.com/jira"]', "a.example.com b.example.com/jira/",
+])  # fmt: skip
+def test_several_addresses(text):
+    s = Settings(jira_url=text, _env_file=None)
+    s.check_jira()
+    assert s.jira_urls == ["https://a.example.com", "https://b.example.com/jira"]
+
+
+def test_a_port_and_a_jira_on_this_computer():
+    s = Settings(jira_url='["jira.example.com:8443/jira", "http://localhost:8080"]', _env_file=None)
+    s.check_jira()
+    assert s.jira_urls == ["https://jira.example.com:8443/jira", "http://localhost:8080"]
+
+
+def test_the_list_comes_from_the_environment(monkeypatch):
+    monkeypatch.setenv("JIRA_URL", '["https://a.example.com", "https://b.example.com"]')
+    assert len(Settings(_env_file=None).jira_urls) == 2
 
 
 def test_without_jira_or_an_ai_there_are_no_tickets(client, blf, endpoint, monkeypatch):

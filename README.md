@@ -1946,7 +1946,7 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `AI_TIMEOUT` | Seconds that one answer may take, 90 if not set, 10 to 270. More for a slow model. The report of the assistant is much longer than all other answers, so it always has 270 |
 | `AI_DAY_TOKENS` | Tokens that each member can use in a day with `AI_API_KEY`, questions and answers together. 0, if not set: no limit |
 | `AI_BACKGROUND` | Questions to [the assistant](#the-assistant) that each of the `API_PROCESSES` works on at once, also when the browser is closed: 4 if not set, 8 at most. 0: only while the person who asked has the recording open, so a closed browser costs no tokens |
-| `JIRA_URL` | The address of Jira, if people can ask the assistant [about a ticket](#jira-tickets). Several with spaces between them. Its text goes to `AI_BASE_URL`. Empty, if not set: no tickets |
+| `JIRA_URL` | The names of the Jira servers, such as `["example.atlassian.net", "jira.example.com"]`, if people can ask the assistant [about a ticket](#jira-tickets). Its text goes to `AI_BASE_URL`. Empty, if not set: no tickets |
 | `AI_SOURCE_CODE` | Whether [the assistant may read source code](#source-code) and send parts of it to `AI_BASE_URL`: `off` (if not set), `server` only with `AI_API_KEY`, or `all` also with the own token of a member |
 | `BACKEND_NO_PROXY` | Host of the endpoint, if it is reached without the [proxy](#company-proxy) but `BACKEND_HTTPS_PROXY` is set |
 
@@ -2214,12 +2214,13 @@ A question to [the assistant](#the-assistant) can begin with up to 3 tickets of 
 
 | Jira | `JIRA_URL` | What people enter |
 |---|---|---|
-| Jira Cloud | `https://example.atlassian.net` | The e-mail address of their Atlassian account, and an API token with the scope `read:jira-work`, or until the sign-out also one without scopes |
-| Jira Data Center 8.14 or newer | `https://jira.example.com`, or with a path such as `https://example.com/jira` | A personal access token |
+| Jira Cloud | `["example.atlassian.net"]` | The e-mail address of their Atlassian account, and an API token with the scope `read:jira-work`, or until the sign-out also one without scopes |
+| Jira Data Center 8.14 or newer | `["jira.example.com"]`, or with a path such as `["example.com/jira"]` | A personal access token |
 
 - **Each person enters an own token.** So Jira decides which tickets somebody can read. There is no token of the server, because with it everybody could read all tickets that it can read. Meadas only sends requests that read.
 - **The token** is one of the [tokens of people](#tokens-of-people). It is only used when somebody reads a ticket, looks for its issues or asks a question. The steps do not need it, so a question about a ticket goes on without the browser like others.
-- **Several Jira:** `JIRA_URL=https://one.atlassian.net https://jira.example.com`. The link of a ticket says which one is asked. A key alone is enough for somebody with a token for only one of them. Two tickets with the same key cannot be in one question.
+- **The address** is written like those in `GITHUB_HOSTS`, and Meadas adds `https://`. A full address with `https://`, and one without brackets, work too. Only a Jira on the same computer can be `http://`, which has to be written.
+- **Several Jira:** `JIRA_URL=["example.atlassian.net", "jira.example.com"]`. The link of a ticket says which one is asked. A key alone is enough for somebody with a token for only one of them. Two tickets with the same key cannot be in one question.
 - **Only these Jira:** of a link, only the server and the key are used. A link to another server is refused.
 - **What is read:** the project with its category and its description (at most 800 characters, and once for several tickets of a project), type, status, priority, resolution, dates, components, labels, versions, environment, description, own fields with texts, numbers, dates or choices, other tickets that are linked (only key, status and title), the kinds and number of the attachments,
   the history, and the comments. Of more than 200 comments, or changes in Jira Cloud, only the first 100 and the last 100 are looked at.
