@@ -1525,7 +1525,7 @@ It works from the other side too: click a part in the picture, and the list show
 | **Take apart** | Moves the parts away from each other. Drag it to the left to put the car together |
 | **See through the rest** | Switch it off to see the other parts in their colors too |
 | **Whole car** | Puts the car together, and chooses nothing |
-| **Show it in the graph** | Below the chosen signal: adds its curve |
+| **Show it in the graph** | At the bottom of the list: adds the curve of the chosen signal |
 
 - The list has the signals that are chosen under **Signals**, see [Choose the signals of the car](#vehicle-signals). If one is missing, choose it there.
 - Behind each signal you see its part. **Whole car** is for signals such as the speed. **Not in this car** means that the car in the picture does not have this part.
