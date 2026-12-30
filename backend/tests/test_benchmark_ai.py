@@ -233,6 +233,15 @@ def test_wrong_answers_and_no_answers(endpoint, tmp_path):
     assert code == 1 and "3 questions in a row had no answer" in said
 
 
+def test_an_ai_that_repeats_a_step(endpoint):
+    """It is not done again. This had stopped the whole run, and all answers before it were lost."""
+    same = action("find_signals", text="ACC")
+    endpoint.says(same, same, action("finish"), {"summary": "It changes at 14 s.", "causes": []})
+    code, said = run(endpoint, "--only", "acc-active")
+    assert code == 0 and "Right: 0 of 1 (0%)" in said, said
+    assert re.search(r"^ +E1 Find signals: ACC\n +E2 Find signals$", said, re.M), said
+
+
 def test_with_and_without_skills(endpoint):
     for given, there in (((), True), (("--without-skills",), False)):
         endpoint.asked.clear()

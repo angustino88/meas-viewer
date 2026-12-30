@@ -927,7 +927,8 @@ def _new_step(x: _Action, steps: list[dict], before: int) -> dict:
     step = {
         "id": f"E{before + len(steps) + 1}", "action": x.action, "why": x.why.strip()[:500],
         "notes": x.notes.strip()[:MOST_NOTES],
-        "asked": asked, "title": ACTIONS.get(x.action, x.action[:40]), "state": "waiting",
+        "asked": asked, "title": ACTIONS.get(x.action, x.action[:40]), "detail": "",
+        "state": "waiting",
         "since": utcnow().isoformat(), "memo": {}, **asdict(Result("")),
     }  # fmt: skip
     same = next((e for e in steps if e["asked"] == asked), None)
