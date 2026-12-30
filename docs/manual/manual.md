@@ -1735,12 +1735,18 @@ Good to know:
 - **What is left out:** pictures and other attached files, and comments that only some people in Jira may read. See also [what Meadas does with the text](#ticket-filter).
 - **Meadas changes nothing in Jira.** To put the answer into the ticket, click **Report**, then **Save report**, and attach the file in Jira.
 
+## Several problems in one ticket {#ticket-problems}
+
+Sometimes a ticket has more than one problem, or people add another one in a comment. You do not have to do anything: the assistant should collect all of them, check them one after the other, and say for each whether this recording shows it, does not show it, or that it was not checked.
+
+The number of steps is limited, so an answer is better when you ask for less. When you only need some of the problems, say it in your question, for example “What is the cause of problem 2 in BRAKE-147, the noise in the brake pedal?”. For the others, [ask more](#assistant-talk) afterwards. The assistant still knows the ticket.
+
 ## Several tickets {#assistant-tickets}
 
 A question can have up to 3 tickets, for example when you think that they have the same cause.
 
 1. Read the first ticket, as above.
-2. Under **Add a linked ticket**, choose a ticket that Jira links with it. For any other one, write its key into **Another ticket**, and click **Read the ticket**.
+2. Under **Add a linked ticket**, choose a ticket that Jira links with it, or that is named in its text. For any other one, write its key into **Another ticket**, and click **Read the ticket**.
 3. Click **What the AI gets** next to each ticket, and read the texts. To remove a ticket, click the cross next to it.
 4. Click **Ask the assistant**.
 

@@ -14,9 +14,10 @@ export function questionFor(tickets: Pick<TicketRow, 'key' | 'title'>[]): string
 /** The question after other tickets were chosen: what somebody has written stays. */
 export const questionAfter = (question: string, before: Ticket[], now: Ticket[]) => (!question.trim() || question === questionFor(before) ? questionFor(now) : question)
 
-/** Those that Jira links with the chosen ones */
+/** Those that Jira links with the chosen ones, or that their texts name */
 export function linkedWith(tickets: Ticket[]): Ticket['others'] {
-  const found = new Map(tickets.flatMap((x) => x.others).map((x) => [x.key, x]))
+  const found = new Map<string, Ticket['others'][number]>()
+  for (const x of tickets.flatMap((x) => x.others)) if (!found.get(x.key)?.title) found.set(x.key, x)
   for (const x of tickets) found.delete(x.key)
   return [...found.values()].slice(0, 30)
 }

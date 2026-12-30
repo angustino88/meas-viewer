@@ -29,6 +29,8 @@ it('changes only a question that nobody has written', () => {
 
 it('offers the linked tickets that are not chosen yet', () => {
   expect(linkedWith([made('A-1', 'A-2', 'A-3'), made('A-2', 'A-1', 'A-3')]).map((x) => x.key)).toEqual(['A-3'])
+  const linked = { key: 'A-3', title: 'Linked', status: 'Open' }
+  expect(linkedWith([{ ...made('A-1'), others: [linked] }, made('A-2', 'A-3')])).toEqual([linked])
 })
 
 it('says how much of the ticket there is', () => {

@@ -361,6 +361,17 @@ def test_several_tickets(signed_in, jira):
     tickets(signed_in, status=422)
 
 
+def test_tickets_that_are_only_named(signed_in, jira):
+    jira.issue["fields"]["description"] = (
+        "Like BRAKE-12和BRAKE-98, see ISO-26262, BRAKE-147, BRAKE-0"
+    )
+    jira.comments = [
+        comment("06T08:00", BOB, "Now BRAKE-13. And BRAKE-12 again, not XBRAKE-14 or BRAKE-15-a"),
+        comment("06T09:00", BOB, "BRAKE-16", visibility={"type": "role", "value": "x"}),
+    ]
+    assert [x["key"] for x in ticket(signed_in)["others"]] == ["BRAKE-98", "BRAKE-12", "BRAKE-13"]
+
+
 def test_they_share_the_room(signed_in, jira):
     jira.about = 200, ""
     alone = tickets(signed_in, "BRAKE-98")[0]["text"]
@@ -431,6 +442,7 @@ def test_the_assistant_begins_with_the_ticket(signed_in, blf, endpoint, jira):
         assert "The ticket, from E1:\nTicket BRAKE-147" in said
         assert "Actions left before the report: 13" not in said
         assert "belongs to a ticket in Jira" in x["messages"][0]["content"]
+        assert "several problems" in x["messages"][0]["content"]
         assert "read_ticket" not in x["messages"][0]["content"]
     assert "Actions left before the report: 12" in endpoint.question(0)
     tire, brake = a["result"]["causes"]

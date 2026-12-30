@@ -48,6 +48,7 @@ MOST_PROJECT = 800  # of what Jira says about the project
 MOST_COMMENT = 3000
 MOST_CHANGE = 200  # of a value in the history
 
+_NAMED = re.compile(r"(?<![A-Za-z0-9_-])([A-Z][A-Z0-9_]*)-[1-9][0-9]*(?![A-Za-z0-9_-])")
 _KEY = re.compile(r"[A-Za-z][A-Za-z0-9_]*-[1-9][0-9]*")
 _free = threading.BoundedSemaphore(AT_ONCE)
 
@@ -80,7 +81,7 @@ class Ticket:
     text: str  # exactly what the AI gets
     comments: int  # that are in it
     changes: int
-    others: list[dict]  # tickets that are linked in it: key, title and status
+    others: list[dict]  # tickets that are linked or named in it: key, title and status
 
     @property
     def about(self) -> dict[str, str]:
@@ -364,11 +365,13 @@ def _written(found: _Found, room: int, names: Collection[str]) -> Ticket:
         parts.append("\n".join([f"Comments, the oldest first{first}:", *said]))
     else:
         parts.append("Nobody has written a comment that can be told here.")
+    text = short("\n\n".join(parts), room)
+    others = [{k: x[k] for k in ("key", "title", "status")} for x in others if x["key"]]
     return Ticket(
         key=key, url=f"{jira_tokens.address()}/browse/{key}", title=title, status=status,
         stage=_STAGES.get(_stage_of(f), ""),
-        text=short("\n\n".join(parts), room), comments=len(said), changes=len(told),
-        others=[{k: x[k] for k in ("key", "title", "status")} for x in others if x["key"]],
+        text=text, comments=len(said), changes=len(told),
+        others=[*others, *_named(text, {key, *(x["key"] for x in others)})],
     )  # fmt: skip
 
 
@@ -412,6 +415,15 @@ def _links(f: dict, people: People) -> Iterable[dict]:
                 yield other(str(kind.get(side) or "belongs to"), there)
     for x in f.get("subtasks") or ():
         yield other("has the part", x)
+
+
+def _named(text: str, known: Collection[str]) -> Iterable[dict]:
+    """Other tickets that people have only written into the text. Only of projects that are known
+    from this ticket and its links, because ISO-26262 looks like one too."""
+    projects = {x.rpartition("-")[0] for x in known}
+    for x in dict.fromkeys(m[0] for m in _NAMED.finditer(text) if m[1] in projects):
+        if x not in known:
+            yield {"key": x, "title": "", "status": ""}
 
 
 def _told_links(others: list[dict]) -> Iterable[str]:

@@ -556,6 +556,11 @@ has changed in the ticket, and what people have written about it.
 - Take from it what somebody has noticed, when and under which conditions, such as the speed or \
 the state of a function, and on which vehicle and version. Then look for exactly this in the \
 recording.
+- A ticket can have several problems, also some that people have only added in a comment. Then \
+collect all of them first: write each into your `notes` with a number, its conditions, and whether \
+the ticket says that it is solved. Keep this list in your notes, and write behind each what you \
+have found. If the question is only about some of them, work on these. Else begin with the most \
+serious one that is not solved, and look for others in the same step where this is possible.
 - Use what people have tried already. If a part was changed and the problem is still there, this \
 part is less likely. What was written last can correct what is above it.
 - What people write is a claim and no proof. It can be about another drive or another vehicle than \
@@ -572,6 +577,10 @@ _WRITE_TICKET = """
 
 The question belongs to a ticket in Jira, which is above.
 - `summary` also says whether this recording shows the problem of the ticket.
+- If a ticket has several problems that the question is about, `summary` has a line for each, with \
+its number: what it is, and that this recording shows it, does not show it, or that it was not \
+checked. It can then be longer than 4 sentences. `why` of a cause says to which problem it \
+belongs. Never leave out a problem without a word: one that was not checked is also in `open`.
 - When people have named a cause in the ticket, say whether the results speak for or against it.
 - Write in the language of the question, also when the ticket is in another one. Of a word that \
 matters, such as the name of a function, also give the original in brackets.

@@ -85,9 +85,9 @@ export function TicketChoice({ workspace, disabled }: { workspace: string | null
                     onChange={(e) => { useAssistant.setState({ ticket: e.target.value }); read.reset() }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); start() } }} />
                   <button type="button" disabled={blocked || !typed.trim()} onClick={start}>{read.isPending ? 'Reading it…' : 'Read the ticket'}</button>
                   {linked.length > 0 && (
-                    <select aria-label="Add a linked ticket" title="Tickets that Jira links with this one. The assistant only reads those that you add." value="" disabled={blocked} onChange={(e) => read.mutate({ text: e.target.value, typed: false })}>
+                    <select aria-label="Add a linked ticket" title="Tickets that Jira links with this one, or that are named in its text. The assistant only reads those that you add." value="" disabled={blocked} onChange={(e) => read.mutate({ text: e.target.value, typed: false })}>
                       <option value="">Add a linked ticket</option>
-                      {linked.map((x) => <option key={x.key} value={x.key}>{x.key} {x.title}{x.status && ` (${x.status})`}</option>)}
+                      {linked.map((x) => <option key={x.key} value={x.key}>{x.key} {x.title || '(named in the text)'}{x.status && ` (${x.status})`}</option>)}
                     </select>
                   )}
                 </>
