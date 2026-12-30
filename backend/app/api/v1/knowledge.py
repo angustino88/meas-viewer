@@ -44,6 +44,11 @@ from app.api.schemas import (
     Overview,
     PassageOut,
     Sighting,
+    StatusColumn,
+    StatusIn,
+    StatusOut,
+    StatusSaved,
+    StatusValue,
     Steps,
     WaitingAnswer,
 )
@@ -56,6 +61,7 @@ from app.domain.models import (
     KnowledgeKind,
     KnowledgePart,
     User,
+    Workspace,
 )
 from app.services import (
     ai,
@@ -69,6 +75,7 @@ from app.services import (
     knowledge,
     open_questions,
     overview,
+    requirement_status,
     roles,
     skills,
     sorting,
@@ -439,6 +446,33 @@ def change(
 ) -> KnowledgeOut:
     x = _find(s, user, entry_id, Role.EDIT)
     return _sort(afterwards, user, _save(s, user, x.workspace_id, body, x))
+
+
+@router.get("/{entry_id}/status")
+def status(entry_id: str, s: Db, user: CurrentUser) -> StatusOut:
+    proposed, columns = requirement_status.choices(s, _find(s, user, entry_id))
+    names = ("value", "count", "meaning", "known")
+    return StatusOut(
+        proposed=proposed,
+        columns=[
+            StatusColumn(
+                name=x.name, empty=x.empty,
+                values=[StatusValue(**dict(zip(names, v, strict=True))) for v in x.values],
+            )
+            for x in columns
+        ],
+    )  # fmt: skip
+
+
+@router.put("/{entry_id}/status")
+def choose_status(entry_id: str, body: StatusIn, s: Db, user: CurrentUser) -> StatusSaved:
+    x = _find(s, user, entry_id, Role.EDIT)
+    # Two people can do it at the same time.
+    s.get_one(Workspace, x.workspace_id, with_for_update=True)
+    s.refresh(x)
+    others = requirement_status.choose(s, x, body.column, body.values)
+    s.commit()
+    return StatusSaved(others=others)
 
 
 @router.put("/{entry_id}/about")

@@ -3,7 +3,8 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { Evidence, Group, KnowledgeEntry, KnowledgeKind, NamedSearch, OpenQuestion, Passage, PatternChoice, StandardInput, StandardQuestion } from '../../api/types'
 import { StandingTag } from './Requirements'
-import { leftOut } from './requirements'
+import { RequirementStatus, StatusNote } from './RequirementStatus'
+import { statusProblem } from './requirements'
 import { formatBytes, formatCount } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { describeSearch, searchPanels } from '../checks/checks'
@@ -30,7 +31,8 @@ export type KnowledgeView =
   | { show: 'overview' }
   | { show: 'archive' }
   | { show: 'archived'; id: string }
-  | { show: 'entry'; id: string; part?: number; skill?: boolean } // skill: from the list of the skills
+  | { show: 'entry'; id: string; part?: number; skill?: boolean; others?: number } // skill: from the list of the skills. others: files that a new meaning of the status counts for too
+  | { show: 'status'; id: string; title: string } // of requirements
   | { show: 'skills' }
   | { show: 'skill'; id: string }
   | { show: 'add'; files: File[] }
@@ -89,7 +91,7 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
   const back = () => { if (mayLeave()) setView(LIST) }
   const skills = () => { if (mayLeave()) setView({ show: 'skills' }) }
   const ofSkill = view.show === 'form' && view.fill.kind === 'skill'
-  const cancel = () => { if (mayLeave()) { if (view === start) close(); else setView(view.show === 'form' && view.old ? { show: 'entry', id: view.old.id, skill: ofSkill } : ofSkill ? { show: 'skills' } : LIST) } }
+  const cancel = () => { if (mayLeave()) { if (view === start) close(); else setView(view.show === 'status' ? { show: 'entry', id: view.id } : view.show === 'form' && view.old ? { show: 'entry', id: view.old.id, skill: ofSkill } : ofSkill ? { show: 'skills' } : LIST) } }
   const standard = () => setView({ show: 'standard' })
   const test = useTry(recording, close)
   return (
@@ -97,15 +99,17 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
       {view.show === 'test' || view.show === 'standard-form' ? <button type="button" className="link small" onClick={standard}><Icon name="back" size={13} /> Standard questions</button>
         : view.show === 'archived' ? <button type="button" className="link small" onClick={() => setView({ show: 'archive' })}><Icon name="back" size={13} /> Archive</button>
           : view.show === 'skill' || ofSkill || (view.show === 'entry' && view.skill) ? <button type="button" className="link small" onClick={skills}><Icon name="back" size={13} /> Skills</button>
+          : view.show === 'status' ? <button type="button" className="link small" onClick={cancel}><Icon name="back" size={13} /> {view.title}</button>
           : view.show !== 'list' && <button type="button" className="link small" onClick={back}><Icon name="back" size={13} /> All entries</button>}
       {view.show === 'list' ? <List space={space} edit={edit} kind={view.kind} domain={view.domain} text={text} setText={setText} go={setView} />
         : view.show === 'domains' ? <Domains space={space} edit={edit} sort={view.sort} touched={touched} go={(to) => { if (mayLeave()) setView(to) }} />
+        : view.show === 'status' ? <RequirementStatus id={view.id} touched={touched} leave={cancel} done={(others) => setView({ show: 'entry', id: view.id, others })} />
         : view.show === 'overview' ? <Overview space={space} edit={edit} recording={recording} go={setView} close={close} />
         : view.show === 'skills' ? <SkillList space={space} edit={edit} go={setView} />
         : view.show === 'skill' ? <BuiltIn key={view.id} space={space} id={view.id} edit={edit} go={setView} test={test} />
         : view.show === 'archive' ? <Archive space={space} search={searched} setSearch={setSearched} go={setView} />
         : view.show === 'archived' ? <Archived key={view.id} space={space} id={view.id} edit={edit} go={setView} />
-        : view.show === 'entry' ? <Entry key={view.id} space={space} id={view.id} part={view.part} edit={edit} go={setView} groups={groups} close={close} test={test} search={recording ? (pattern) => { close(); showPattern(pattern, groups) } : null} />
+        : view.show === 'entry' ? <Entry key={view.id} space={space} id={view.id} part={view.part} others={view.others} edit={edit} go={setView} groups={groups} close={close} test={test} search={recording ? (pattern) => { close(); showPattern(pattern, groups) } : null} />
           : view.show === 'add' ? <Add space={space} files={view.files} done={back} />
             : view.show === 'questions' ? <Questions space={space} edit={edit} go={setView} />
               : view.show === 'standard' ? <Standard space={space} edit={edit} recording={recording} go={setView} />
@@ -241,6 +245,7 @@ export const Marks = ({ of }: { of: KnowledgeEntry }) => (
   <>
     {of.state === 'waiting' && <span className="tag">Not read yet</span>}
     {of.unread && <span className="tag" title="Somebody has said what the cause was. Nobody has checked the text yet">Not checked</span>}
+    {statusProblem(of) && <span className="tag" title={statusProblem(of)!}>Status not clear</span>}
     {of.start_here && <span className="tag">Start here</span>}
     {of.details.draft && !of.outdated && <span className="tag" title="The assistant only uses it when somebody chooses it for a question">Draft</span>}
     {of.outdated && <span className="tag outdated">Outdated</span>}
@@ -405,7 +410,7 @@ function Proof({ of, groups, close }: { of: Evidence; groups: Group[]; close: ()
 }
 
 /** `search`: looks for the pattern in the open recording */
-function Entry({ space, id, part, edit, go, search, groups, close, test }: { space: string; id: string; part?: number; edit: boolean; go: (view: KnowledgeView) => void; search: ((pattern: NamedSearch) => void) | null; groups: Group[]; close: () => void; test: ((id: string) => void) | null }) {
+function Entry({ space, id, part, others = 0, edit, go, search, groups, close, test }: { space: string; id: string; part?: number; others?: number; edit: boolean; go: (view: KnowledgeView) => void; search: ((pattern: NamedSearch) => void) | null; groups: Group[]; close: () => void; test: ((id: string) => void) | null }) {
   const client = useQueryClient()
   const wanted = useRef<HTMLElement>(null)
   const ai = useAi()
@@ -441,7 +446,8 @@ function Entry({ space, id, part, edit, go, search, groups, close, test }: { spa
       {x.kind === 'skill' && <OwnSkill space={space} id={id} edit={edit} go={go} test={test} />}
       <div className="text">
         {x.details.replaces && <p className="muted small">Compared with the version before, which is outdated now: {changesOf(x.details.replaces)}.</p>}
-        {!!x.details.requirements && leftOut(x.details) && <p className="muted small">{leftOut(x.details)}</p>}
+        {others > 0 && <p className="small" role="status">Saved. It also counts for {count(others, 'other file', 'other files')} with the same column.</p>}
+        {!!x.details.requirements && <StatusNote of={x} change={edit ? () => go({ show: 'status', id, title: x.title }) : null} />}
         {x.kind === 'document' ? shownParts(x.parts, part).map((p) => (
           <section key={p.number} ref={p.number === part ? wanted : undefined} className={p.number === part ? 'wanted' : ''}>
             {placeOf(p) && <h4 className="muted small">{placeOf(p)} <StandingTag of={p.state} /></h4>}

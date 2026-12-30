@@ -33,14 +33,16 @@ class Piece:
     text: str
     page: int | None = None
     heading: bool = False
-    state: str | None = None  # of the requirement below this heading
+    # Of the requirement below this heading: its columns that can be a status
+    fields: dict[str, str] | None = None
 
 
 @dataclass
 class Document:
     pieces: list[Piece]
     pages: int | None = None
-    requirements: int = 0  # in a table. The heading of each piece is its ID
+    # With requirements. The heading of each piece is its ID
+    table: requirements.Table | None = None
 
 
 def read(filename: str, content: bytes) -> Document:
@@ -136,9 +138,9 @@ def _table(name: str, content: bytes) -> Document:
     except requirements.InvalidTable as e:
         raise InvalidDocument(str(e)) from e
     pieces = []
-    for x in found:
-        pieces += [Piece(x.id, heading=True, state=x.state), Piece(x.told())]
-    return Document(pieces, requirements=len(found))
+    for x in found.requirements:
+        pieces += [Piece(x.id, heading=True, fields=x.fields), Piece(x.told())]
+    return Document(pieces, table=found)
 
 
 def _decoded(content: bytes) -> str:

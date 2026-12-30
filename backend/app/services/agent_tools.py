@@ -66,6 +66,7 @@ from app.services import (
     knowledge,
     learned,
     names,
+    requirement_status,
     skills,
     source_code,
 )
@@ -1306,7 +1307,7 @@ class Tools:
             place += f", page {p.page}" if p.page else ""
             chapter = "requirement" if x.details.get(knowledge.REQUIREMENTS) else "chapter"
             place += f", {chapter} “{p.heading}”" if p.heading else ""
-            place += _STANDING.get(p.state, "")
+            place += _standing(p.state, requirement_status.said_valid(x, p))
             place += knowledge.trust(x)
             lines.append(f"K{len(lines) + 1} {x.kind} “{x.title}”{place}:\n{p.text}")
             sources.append(
@@ -1674,8 +1675,8 @@ class Tools:
         of = wanted[0]
         row: dict = {
             "id": of.id, "text": of.text, "entry": of.entry.id, "title": of.entry.title,
-            "part": of.part, "standing": of.state, "when": "", "must": "", "state": "unknown",
-            "why": "", "signals": [],
+            "part": of.part, "standing": of.state, "valid": of.valid, "when": "",
+            "must": "", "state": "unknown", "why": "", "signals": [],
             "delay_ns": delay, "applied": 0, "short": 0, "total": 0, "different_ns": 0,
             "unknown_ns": 0, "start_ns": start, "end_ns": self._end(start, end), "times": [],
         }  # fmt: skip
@@ -2073,6 +2074,13 @@ _STANDING = {
     "rejected": ", REJECTED: it does not count any more",
     "draft": ", only a draft that nobody has approved",
 }
+
+
+def _standing(state: str | None, valid: bool) -> str:
+    said = ", valid: the team has said so for its status" if valid else ""
+    return _STANDING.get(state or "", said)
+
+
 _MET = {
     "met": "MET in this recording: whenever it applied, it was true.",
     "not_met": "NOT MET.",
@@ -2091,7 +2099,7 @@ def _met(x: requirement.Checked) -> str:
 
 
 def _requirement_told(x: dict) -> str:
-    lines = [f"Requirement {x['id']} from “{x['title']}”{_STANDING.get(x['standing'], '')}:"]
+    lines = [f"Requirement {x['id']} from “{x['title']}”{_standing(x['standing'], x['valid'])}:"]
     lines += [x["text"], ""]
     if x["must"]:
         lines.append(f"When: {x['when'] or 'always'}. Then must be true: {x['must']}")

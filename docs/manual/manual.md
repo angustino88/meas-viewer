@@ -2633,7 +2633,7 @@ Add the requirements of your project as a table. Then everybody finds each one b
 - **The ID:** its column can be named for example `ID`, `Req ID`, `Requirement ID`, `Object Identifier`, `Key` or `Number`, also in German, Chinese or Japanese.
 - **The text:** `Description`, `Text`, `Requirement` or `Object Text`. A `Title`, `Name` or `Summary` is added to it.
 - **All other columns** are kept as lines below the text, such as `Status: Approved`. Columns with people and dates, such as `Author` or `Created on`, are left out.
-- **The status:** the assistant leaves out requirements that do not count any more, see below.
+- **The status:** the assistant leaves out requirements that do not count any more, see [Status of requirements](#requirement-status).
 - A row with a text and no ID is a chapter for the rows below it.
 - An Excel file can have several sheets. Sheets without such columns are left out.
 - An old Excel file (.xls) cannot be read. Save it as .xlsx first.
@@ -2642,21 +2642,39 @@ Add the requirements of your project as a table. Then everybody finds each one b
 
 **To find one,** type its ID into the search, such as `BRK-14`. It is always the first result. You can also type words, also in Chinese or Japanese: `制动灯` finds the sentences with this word.
 
-**The status decides what the assistant uses.** The column can be named for example `Status`, `State`, `状态` or `ステータス`:
-
-| Status in your file | What the assistant does |
-|---|---|
-| `Rejected`, `Obsolete`, `Deleted`, `Cancelled`, `废弃`, `廃止` | It leaves the requirement out. Only when you ask with its ID, it reads it, and knows that it does not count any more |
-| `Draft`, `In review`, `New`, `Proposed`, `评审中`, `未承認` | It uses the requirement, but approved ones come first |
-| All others, such as `Approved` or `Implemented`, or no status | It uses the requirement |
-
-You still find all of them with the search. They are marked with **Rejected** or **Draft**. The entry says how many there are.
-
 **When there is a new version,** export the file again with the same name, and add it with the same tags. Meadas marks the older one as **Outdated** by itself, so the assistant only uses the new one. The new entry says how many requirements are new, changed and removed. If the file has another name now, mark the older one yourself, see [Tags and old versions](#knowledge-tags).
 
 ::: note
 What the assistant reads for a question is sent to the AI of your server, also the texts of these requirements. Ask first if your customer allows this.
 :::
+
+## Status of requirements {#requirement-status}
+
+Some requirements of a project are rejected or not finished. The assistant should not check a recording with them. Meadas looks for the column with the status by itself, for example `Status`, `State`, `状态` or `ステータス`, and knows many usual words:
+
+| Status in your file | What the assistant does |
+|---|---|
+| `Rejected`, `Obsolete`, `Deleted`, `Cancelled`, `废弃`, `廃止` | It leaves the requirement out. Only when you ask with its ID, it reads it, and knows that it does not count any more |
+| `Draft`, `In review`, `New`, `Proposed`, `评审中`, `未承認` | It uses the requirement, but approved ones come first |
+| `Approved`, `Agreed`, `Released`, `Implemented`, or no status | It uses the requirement |
+
+You still find all of them with the search. They are marked with **Rejected** or **Draft**.
+
+**Your project has other names?** Then the file has the mark **Status not clear** in the list. Until you have said what the status means, the assistant uses these requirements. You need the right to edit the workspace:
+
+1. Click the file in **Knowledge**.
+2. Click **Choose the column** or **Say what they mean** in the yellow box.
+3. Choose the **Column with the status**. If there is none, choose **None: use all requirements**.
+4. For each value, choose **Use it**, **Draft: approved ones come first** or **Leave it out**. Look at those with the mark **Not known** first.
+5. Click **Save**.
+
+![Meadas does not know three of the values yet. One of them was just chosen](requirement-status.png)
+
+You only do this once. Meadas remembers it for the workspace, and uses it for all files with the same columns, also for those that are there already and for new versions. If a new value comes, the file has the mark again.
+
+- Meadas may propose a column, but it does not use it before you click **Save**. With a wrong one, it would leave out requirements that count.
+- **To change it later,** open the file and click **Change** at the end of the gray text.
+- A column can only be chosen if it has 50 different values or fewer. Columns with people and dates are not in the list.
 
 ## Add many documents {#knowledge-many}
 

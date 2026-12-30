@@ -1134,6 +1134,13 @@ export const SCENES = {
     await t.page.waitForSelector('.knowledge-entry .text h4')
     return t.around('.knowledge-dialog[open]', 0)
   },
+  'requirement-status': async (t) => {
+    await knowledge(t, 900, 'supplier')
+    await t.page.locator('.knowledge-dialog .entry', { hasText: 'Sensor requirements' }).click()
+    await t.button('Choose the column').click()
+    await t.page.getByLabel('What the assistant does with Not agreed').selectOption({ label: 'Leave it out' })
+    return t.around('.knowledge-dialog[open]', 0)
+  },
   'examples-code': async (t) => {
     await t.size(1240, 880)
     await t.open('sample', { lanes: ['FCW_Status', 'AEB_TTC'], view: [48, 60], p1: 53.71, bottom: 'assistant', list: false })

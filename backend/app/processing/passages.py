@@ -48,16 +48,17 @@ class Passage:
     text: str
     page: int | None = None
     heading: str = ""
-    state: str | None = None  # of a requirement, see decoders/requirements.py
+    # Of a requirement, at its first passage: what can be its status, see decoders/requirements.py
+    fields: dict[str, str] | None = None
 
 
 def cut(pieces: Iterable[Piece]) -> list[Passage]:
     """Paragraphs of the same page and chapter together, up to the length of a passage."""
     found: list[Passage] = []
-    heading, state, joins = "", None, False
+    heading, fields, joins = "", None, False
     for x in pieces:
         if x.heading:
-            heading, state, joins = " ".join(x.text.split())[:200], x.state, False
+            heading, fields, joins = " ".join(x.text.split())[:200], x.fields, False
             continue
         for text in _short_ones(x.text):
             last = found[-1] if found else None
@@ -66,7 +67,8 @@ def cut(pieces: Iterable[Piece]) -> list[Passage]:
             ):  # fmt: skip
                 last.text += f"\n\n{text}"
             else:
-                found.append(Passage(text, x.page, heading, state))
+                found.append(Passage(text, x.page, heading, fields))
+                fields = None
             joins = True
     return found
 

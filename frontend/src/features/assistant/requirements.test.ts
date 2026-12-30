@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import type { Analysis, RequirementCheck } from '../../api/types'
+import type { Analysis, RequirementCheck, StatusColumn } from '../../api/types'
 import { reportPage } from './report'
-import { allowed, inOrder, leftOut, requirementSays } from './requirements'
+import { allowed, inOrder, leftOut, requirementSays, statusProblem } from './requirements'
 
 const check = (more: Partial<RequirementCheck> = {}): RequirementCheck => ({
   id: 'AEB-REQ-12', text: 'The brake light <b>shall</b> be on.', entry: 'e', title: 'Brake', part: 0, when: 'Brake == 1', must: 'Light == 1', state: 'not_met', why: '', signals: ['a', 'b'],
@@ -36,6 +36,15 @@ it('has the requirements in the report, in the answer and in the step', () => {
   for (const text of ['<h2>Requirements</h2>', 'Not met', 'When: Brake == 1', 'Must be true: Light == 1', 'Light: 0 (Off)', '&lt;b&gt;shall']) expect(page).toContain(text)
   expect(page.split('AEB-REQ-12</b>')).toHaveLength(3)
   expect(page).not.toContain('RAW')
+})
+
+it('says when nobody knows what a status means', () => {
+  const problem = (status: Partial<StatusColumn> | undefined, outdated = false) => statusProblem({ details: { status: status && { column: null, columns: ['Phase'], chosen: false, unknown: 0, ...status } }, outdated })
+  expect(problem({ column: 'Phase', unknown: 1 })).toBe('Meadas does not know what one value of “Phase” means. The assistant uses these requirements like approved ones.')
+  expect(problem({ column: 'Phase', unknown: 3 })).toContain('what 3 values of “Phase” mean.')
+  expect(problem({})).toContain('has not found the column')
+  for (const fine of [undefined, { chosen: true }, { columns: [] }, { column: 'Phase' }]) expect(problem(fine)).toBeNull()
+  expect(problem({}, true)).toBeNull()
 })
 
 it('says what the assistant leaves out', () => {

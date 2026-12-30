@@ -207,6 +207,8 @@ export async function setup(folder, ann, bob, page) {
   await until(async () => (await ask(ann, 'GET', `/knowledge/${older}`)).state === 'ready', 'the older requirements')
   const newer = await document(ann, supplier, 'Brake requirements.csv', REQUIREMENTS, 'Model A')
   await until(async () => (await ask(ann, 'GET', `/knowledge/${newer}`)).state === 'ready', 'the requirements')
+  const theirs = await document(ann, supplier, 'Sensor requirements.csv', SUPPLIER_REQUIREMENTS, 'Model A')
+  await until(async () => (await ask(ann, 'GET', `/knowledge/${theirs}`)).state === 'ready', 'the requirements of the supplier')
   const about = `/measurements/${ids.required}/ai/analyses`
   const { id: requirements } = await ask(ann, 'POST', about, { question: REQUIRED_QUESTION })
   await answered(ann, `${about}/${requirements}`)
@@ -252,6 +254,11 @@ BRK-14;No locked front wheel;While the vehicle drives faster than 15 km/h, no fr
 BRK-17;Temperature;The brake discs shall never be hotter than 550 °C.;Approved
 BRK-19;Pedal travel;The driver shall not press the pedal further than 60 mm.;Rejected
 BRK-21;Emergency stop;When the vehicle brakes with more than 7 m/s² from above 60 km/h, the hazard lights shall be on after 0.5 s at the latest.;In review
+`
+
+/** The same with a status that Meadas cannot know */
+const SUPPLIER_REQUIREMENTS = `ID;Description;Priority;Supplier Status
+${['Agreed', 'Agreed', 'Not agreed', 'Agreed', '30', 'Partly agreed', 'Agreed', '30', 'Agreed', ''].map((x, i) => `SEN-${i + 1};The sensor shall send its message every ${10 * (i + 1)} ms.;${i % 3 ? 'High' : 'Low'};${x}`).join('\n')}
 `
 
 /** How this team works, which the assistant follows. The second one is not finished. */

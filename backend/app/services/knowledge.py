@@ -28,7 +28,7 @@ from app.core.config import get_settings
 from app.core.db import session_scope
 from app.decoders import documents
 from app.decoders.documents import InvalidDocument, Piece
-from app.decoders.requirements import DRAFT, REJECTED
+from app.decoders.requirements import REJECTED
 from app.domain.models import (
     Knowledge,
     KnowledgeKind,
@@ -40,7 +40,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing import passages
-from app.services import auto_checks, domains, evidence, kept_analyses
+from app.services import auto_checks, domains, evidence, kept_analyses, requirement_status
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
 from app.storage.local import LocalStorage, get_storage
@@ -196,7 +196,7 @@ def _put(s: Session, x: Knowledge, pieces: Iterable[Piece]) -> None:
     if found:
         rows = [
             {"knowledge_id": x.id, "number": i, "page": p.page, "heading": p.heading,
-             "text": p.text, "state": p.state}
+             "text": p.text, "fields": p.fields}
             for i, p in enumerate(found)
         ]  # fmt: skip
         s.execute(insert(KnowledgePart), rows)
@@ -339,13 +339,10 @@ def read_next() -> str | None:
                 _check_size(s, x.workspace_id, size)
                 _put(s, x, found.pieces)
                 x.size, x.pages = size, found.pages
-                if found.requirements:
-                    # Not "draft", which marks a skill that is not finished
-                    states = Counter(p.state for p in found.pieces)
-                    counts = {"rejected": states[REJECTED], "drafts": states[DRAFT]}
-                    x.details = {
-                        REQUIREMENTS: found.requirements, **{k: n for k, n in counts.items() if n}
-                    } | _newer(s, x)  # fmt: skip
+                if t := found.table:
+                    x.details = {REQUIREMENTS: len(t.requirements)}
+                    requirement_status.begin(s, x, t.columns, t.header)
+                    x.details = x.details | _newer(s, x)
                 x.state, x.busy_until = KnowledgeState.READY, None
     except (InvalidDocument, ServiceError) as e:
         _fail(entry_id, str(e))
@@ -794,6 +791,7 @@ class Requirement:
     id: str
     text: str
     state: str | None  # rejected, draft or None
+    valid: bool  # its status does not sound so, but people have said it
 
 
 def requirements(
@@ -810,7 +808,8 @@ def requirements(
             found[x.entry.id].text += f"\n{x.part.text}"
         else:
             p = x.part
-            found[x.entry.id] = Requirement(x.entry, p.number, p.heading, p.text, p.state)
+            valid = requirement_status.said_valid(x.entry, p)
+            found[x.entry.id] = Requirement(x.entry, p.number, p.heading, p.text, p.state, valid)
     return sorted(found.values(), key=lambda x: order.index(x.entry.id))
 
 

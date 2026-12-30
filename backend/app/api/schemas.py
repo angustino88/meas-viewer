@@ -1472,6 +1472,37 @@ class DomainsIn(BaseModel):
     domains: list[DomainIn] = Field(max_length=50)  # without “General”, which is always there
 
 
+class StatusValue(BaseModel):
+    value: str
+    count: int
+    meaning: Literal["used", "draft", "rejected"]
+    known: bool  # else it is only used because nobody has said anything
+
+
+class StatusColumn(BaseModel):
+    name: str
+    values: list[StatusValue]  # the most frequent one first
+    empty: int  # requirements without a value
+
+
+class StatusOut(BaseModel):
+    """What can be the status of the requirements in a file"""
+
+    proposed: str | None
+    columns: list[StatusColumn]
+
+
+class StatusIn(BaseModel):
+    column: str | None = Field(max_length=1000)  # None: no column is the status
+    values: dict[Annotated[str, Field(max_length=100)], Literal["used", "draft", "rejected"]] = (
+        Field(default={}, max_length=1000)
+    )
+
+
+class StatusSaved(BaseModel):
+    others: int  # files with the same columns, for which it counts too
+
+
 class KnowledgeSummary(BaseModel):
     waiting: int  # documents that are not read yet
     sets: list[KnowledgeSet]

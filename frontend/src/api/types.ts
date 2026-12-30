@@ -643,7 +643,7 @@ export interface KnowledgeEntry {
   filename: string | null // of a document
   pages: number | null
   size: number // letters
-  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string }; requirements?: number; rejected?: number; drafts?: number; replaces?: { new: number; changed: number; removed: number } } // what was typed. `requirements`: how many a document has, and how many of them are rejected or a draft. `replaces`: what is different from its version before
+  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string }; requirements?: number; rejected?: number; drafts?: number; status?: StatusColumn; replaces?: { new: number; changed: number; removed: number } } // what was typed. `requirements`: how many a document has, and how many of them are rejected or a draft. `replaces`: what is different from its version before
   pattern: NamedSearch | null // of a case, to find it in new recordings
   tags: string[]
   domain: string | null // the part of the vehicle. null: nobody has sorted it yet
@@ -674,6 +674,12 @@ export interface Lesson extends DraftEntry { answer: 'kept' | 'no' | null }
 /** An answer whose real cause nobody has said yet. `measurement_id` null: the recording was deleted. `said`: what the user has written about it in the conversation */
 export interface AskBack { id: string; workspace_id: string; measurement_id: string | null; filename: string; question: string; created_at: string; causes: { number: number; title: string }[]; said: string }
 export interface DraftInput extends CaseTexts { cause_number?: number; case: boolean; title?: string }
+/** Which column of a file with requirements is their status. `columns`: all that can be it. `chosen`: a person has said it. `unknown`: how many of its values have no known meaning */
+export interface StatusColumn { column: string | null; columns: string[]; chosen: boolean; unknown: number }
+/** What a status means for the assistant */
+export type StatusMeaning = 'used' | 'draft' | 'rejected'
+/** `known`: false means that it is only used because nobody has said anything. `empty`: requirements without a value */
+export interface StatusChoices { proposed: string | null; columns: { name: string; empty: number; values: { value: string; count: number; meaning: StatusMeaning; known: boolean }[] }[] }
 /** Of a requirement, from the column with its status */
 export type Standing = 'rejected' | 'draft' | null
 export interface Passage { number: number; page: number | null; heading: string; text: string; state: Standing }

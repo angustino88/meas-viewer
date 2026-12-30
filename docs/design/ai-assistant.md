@@ -360,6 +360,7 @@ It has its own rule in `processing/requirement.py` and does not use the comparis
 So the time that is allowed only counts from the beginning of a situation. In `vehicle.blf`, a front wheel locks for 0.09 s: with the comparison, this was “met”.
 
 **What the AI gets of many requirements.** Never the file, only the best passages of a search. Its status decides in the search and not in the prompt, because a rejected requirement that is left out by the AI has still taken the place of a good one. A draft only counts half and is not left out: during development, most requirements are drafts, and an unknown word for a status changes nothing.
+**The meaning of a status is never guessed.** Each project has other names for it. The AI could propose what "30" means, but a wrong guess hides a valid requirement, and nobody notices what is missing. So unknown words count, the file says so, and a person decides once for the workspace (`services/requirement_status.py`). When this person says that "Not agreed" counts, the AI is told so, because it reads the words too.
 A search with the ID finds a rejected one too, with a remark. Otherwise the AI would say that it does not exist, although the ticket names it.
 
 **Chinese and Japanese.** Pairs of letters as words need no dictionary and no other library, and work for both. They also find some wrong texts, which share a pair by chance, but these are ranked lower. The index has the single letters too, only for a search with one letter.

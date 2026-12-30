@@ -1046,6 +1046,10 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .knowledge-dialog .knowledge-form label { display: grid; gap: 3px; }
 .knowledge-dialog .knowledge-form label.check { display: flex; align-items: flex-start; gap: 8px; }
 .knowledge-dialog .knowledge-form label.check input { flex: none; margin-top: 3px; }
+.requirement-status table { width: 100%; border-collapse: collapse; }
+.requirement-status :is(th, td) { padding: 5px 12px 5px 0; border-bottom: 1px solid var(--grid); text-align: left; overflow-wrap: anywhere; }
+.requirement-status th { color: var(--text-2); font-size: 13px; font-weight: 600; }
+.requirement-status .right { text-align: right; padding-right: 24px; white-space: nowrap; }
 .knowledge-dialog:has(.case-form) { width: 1160px; }
 .entry-form h4 { margin: 0; padding-bottom: 3px; border-bottom: 1px solid var(--line); color: var(--text-2); font-weight: 600; }
 .entry-form header { margin: 0; }

@@ -6,10 +6,12 @@ and dates are left out.
 """
 
 import csv
+import hashlib
 import io
 import re
 import zipfile
-from collections.abc import Iterator
+from collections import Counter
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from xml.etree import ElementTree
 
@@ -18,6 +20,9 @@ MOST_ROWS = 50_000
 MOST_COLUMNS = 200
 HEAD = 20  # the names of the columns are in one of the first rows
 LONG_ID = 100
+LONG_VALUE = 100  # letters of a status
+MOST_VALUES = 50  # different ones, else a column is no status
+MOST_STATES = 30  # columns that can be a status
 LONG_CHAPTER = 200
 _MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 _LINK = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
@@ -47,22 +52,36 @@ _STATES = (
     "状态", "需求状态", "评审状态", "审批状态",
     "ステータス", "状態", "承認状態",
 )  # fmt: skip
-# What the words of a status mean. All others, such as "Implemented", count as usual.
-REJECTED, DRAFT = "rejected", "draft"
+# What a status can mean for the assistant: it uses the requirement, it prefers others, or it leaves
+# it out. What is not in these lists is for a person to say, see services/requirement_status.py.
+USED, DRAFT, REJECTED = "used", "draft", "rejected"
 _REJECTED = re.compile(
-    r"\b(rejected|declined|obsolete|deprecated|superseded|deleted|removed|withdrawn|cancell?ed|"
-    r"discarded|invalid|not applicable|out of scope|won.?t do|abgelehnt|verworfen|gelöscht|"
-    r"ungültig|veraltet|obsolet|entfallen|entfällt|zurückgezogen|storniert)\b|"
-    r"拒绝|废弃|作废|废止|删除|取消|无效|驳回|不适用|却下|廃止|削除|取り消し|取消|無効|不採用|破棄|撤回|否決",
+    r"(?<!\bnot )(?<!\bnicht )(?<!\bnon.)\b(rejected|declined|obsolete|deprecated|superseded|"
+    r"deleted|removed|withdrawn|cancell?ed|discarded|invalid|abgelehnt|verworfen|gelöscht|ungültig|"
+    r"veraltet|obsolet|entfallen|entfällt|zurückgezogen|storniert)\b|"
+    r"\b(not applicable|not valid|out of scope|won.?t do|nicht gültig)\b|"
+    r"(?<![未不非])(拒绝|废弃|作废|废止|删除|取消|驳回|却下|廃止|削除|取り消し|不採用|破棄|撤回|否決)|"
+    r"无效|無効|不适用",
     re.IGNORECASE,
 )
 _DRAFT = re.compile(
     r"^(new|neu|open|offen|新建|新規)$|\b(draft|proposed|proposal|in review|under review|to review|"
     r"in work|in progress|not approved|unapproved|not released|entwurf|vorschlag|vorgeschlagen|"
-    r"in bearbeitung|in prüfung|in review|nicht freigegeben)\b|"
+    r"in bearbeitung|in prüfung|nicht freigegeben)\b|"
     r"草稿|草案|编写中|评审中|审核中|待审|待评审|未批准|未审|未评审|ドラフト|下書き|作成中|検討中|"
     r"レビュー中|審査中|未承認|承認待ち",
     re.IGNORECASE,
+)
+_USED = re.compile(
+    r"(?<!\bnot )(?<!\bnicht )(?<!\bnon.)(?<!\byet )(?<!\bbe )"
+    r"(?<!\bpartly )(?<!\bpartially )(?<!\bteilweise )"
+    r"\b(approved|accepted|agreed|released|valid|active|implemented|verified|confirmed|baselined|final|freigegeben|genehmigt|"
+    r"akzeptiert|angenommen|gültig|aktiv|umgesetzt|bestätigt)\b|"
+    r"(?<![未不非])(批准|已发布|有效|已确认|已实现|承認|有効|確定|リリース済|実装済)",
+    re.IGNORECASE,
+)
+_LIKE_STATE = re.compile(
+    r"stat(us|e)\b|zustand|maturity|reifegrad|lifecycle|状态|状態|ステータス", re.IGNORECASE
 )
 _LEFT_OUT = re.compile(
     r"author|owner|creat|modified|updated|assign|responsib|reviewer|approver|email|\bdate\b|"
@@ -80,51 +99,113 @@ class Requirement:
     id: str
     text: str
     more: list[str] = field(default_factory=list)  # its other columns
-    state: str | None = None  # REJECTED, DRAFT, or None
+    fields: dict[str, str] = field(default_factory=dict)  # of the columns that can be a status
 
     def told(self) -> str:
         return "\n".join(x for x in (self.text, *self.more) if x)
 
 
-def read(filename: str, content: bytes, text: str = "") -> list[Requirement]:
+@dataclass
+class Table:
+    requirements: list[Requirement]
+    columns: list[str]  # that can be a status
+    header: str  # the same for files with the same names of columns
+
+
+def read(filename: str, content: bytes, text: str = "") -> Table:
     """`text`: of a CSV file"""
+    names: dict[str, None] = {}
     tables = _csv(text) if filename.lower().endswith(".csv") else _xlsx(content)
-    found = [x for table in tables for x in _of_table(table)]
+    found = [x for table in tables for x in _of_table(table, names)]
     if not found:
         raise InvalidTable(
             "No requirements were found in this table. The first row needs the names of the "
             "columns, with one for the ID, such as “ID”, and one for the text, such as "
             "“Description”."
         )
-    return found
+    header = "\n".join(sorted(names)).encode()
+    return Table(found, _only_states(found), hashlib.sha256(header).hexdigest())
 
 
 # ---------------------------------------------------------------- which column is what
 
 
-def _plain(name: str) -> str:
+def plain(name: str) -> str:
     return re.sub(r"[\W_]+", "", name).casefold()
 
 
 def _column(names: list[str], wanted: tuple[str, ...]) -> int | None:
-    there = {x: i for i, x in reversed(list(enumerate(map(_plain, names)))) if x}
+    there = {x: i for i, x in reversed(list(enumerate(map(plain, names)))) if x}
     return next((there[x] for x in wanted if x in there), None)
 
 
-def state_of(status: str) -> str | None:
-    """What a status means: the assistant leaves out what is rejected, and a draft counts less."""
-    status = " ".join(status.replace("_", " ").split())
-    if _REJECTED.search(status):
-        return REJECTED
-    return DRAFT if _DRAFT.search(status) else None
+def tidy(value: str) -> str:
+    return " ".join(value.split())
 
 
-def _of_table(rows: list[list[str]]) -> list[Requirement]:
+def meaning_of(status: str) -> str | None:
+    """USED, DRAFT or REJECTED. None: it is in no list, such as “30” or “Not agreed”, whose meaning
+    is different in each project."""
+    status = tidy(status.replace("_", " "))
+    of = ((REJECTED, _REJECTED), (DRAFT, _DRAFT), (USED, _USED))
+    return next((meaning for meaning, words in of if words.search(status)), None)
+
+
+def named_status(columns: Iterable[str]) -> str | None:
+    """The column whose name says that it is the status"""
+    there = {plain(x): x for x in reversed(list(columns))}
+    return next((there[x] for x in _STATES if x in there), None)
+
+
+def like_status(columns: Mapping[str, Counter[str]]) -> str | None:
+    """The column that a person probably wants, when no name is one of the usual ones. It is only
+    proposed, because it can also be the status of a test or of a supplier."""
+
+    def points(name: str) -> float:
+        values = columns[name]
+        known = sum(n for x, n in values.items() if meaning_of(x))
+        return known / max(values.total(), 1) + (0.5 if _LIKE_STATE.search(name) else 0)
+
+    best = max(columns, key=points, default=None)
+    return best if best is not None and points(best) >= 0.5 else None
+
+
+def _first_of(told: list[tuple[str, str]]) -> dict[str, str]:
+    """A table can have two columns of the same name"""
+    fields: dict[str, str] = {}
+    for name, value in told:
+        fields.setdefault(name, value)
+    return fields
+
+
+def _only_states(found: list[Requirement]) -> list[str]:
+    """Of the columns, those with the same few short values again and again. The others are removed
+    from the requirements."""
+    values: dict[str, set[str]] = {}
+    names: dict[str, str] = {}  # “Status” and “status” of two sheets are the same
+    for x in found:
+        x.fields = {names.setdefault(plain(k), k): tidy(v) for k, v in x.fields.items()}
+        for name, value in x.fields.items():
+            values.setdefault(name, set()).add(value)
+    named = named_status(values)
+    kept = [
+        name for name, of in values.items()
+        if name == named or (len(of) <= MOST_VALUES and max(map(len, of)) <= LONG_VALUE)
+    ][:MOST_STATES]  # fmt: skip
+    if named and named not in kept:
+        kept[-1] = named
+    for x in found:
+        x.fields = {k: x.fields[k][:LONG_VALUE] for k in kept if k in x.fields}
+    return kept
+
+
+def _of_table(rows: list[list[str]], seen: dict[str, None]) -> list[Requirement]:
     """Nothing if this is no table of requirements, such as a sheet with the history"""
     for i, row in enumerate(rows[:HEAD]):
         number = _column(row, _IDS)
         said, title = _column(row, _TEXTS), _column(row, _TITLES)
         if number is not None and (said is not None or title is not None):
+            seen |= dict.fromkeys(filter(None, map(plain, row)))
             return _requirements(rows[i + 1 :], row, number, said, title)
     return []
 
@@ -133,7 +214,7 @@ def _requirements(
     rows: list[list[str]], names: list[str], number: int, said: int | None, title: int | None
 ) -> list[Requirement]:
     found: list[Requirement] = []
-    chapter, status = "", _column(names, _STATES)
+    chapter = ""
     others = [
         (i, " ".join(x.split())) for i, x in enumerate(names)
         if x.strip() and i not in (number, said, title) and not _LEFT_OUT.search(x)
@@ -152,10 +233,11 @@ def _requirements(
             continue
         if not text:
             continue
-        more = [f"{column}: {x}" for i, column in others if (x := cell(row, i))]
+        told = [(column, x) for i, column in others if (x := cell(row, i))]
+        more = [f"{column}: {x}" for column, x in told]
         if chapter:
             more.insert(0, f"Chapter: {chapter}")
-        found.append(Requirement(name, text, more, state_of(cell(row, status))))
+        found.append(Requirement(name, text, more, _first_of(told)))
     return found
 
 

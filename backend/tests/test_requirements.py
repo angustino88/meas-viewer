@@ -6,10 +6,12 @@ from xml.sax.saxutils import escape
 
 import numpy as np
 import pytest
-from conftest import API
+from conftest import API, wait_for
 from sqlalchemy import select
 from test_assistant import FINISH, action, ask, clean, one_step, report, run  # noqa: F401
+from test_auth import entra  # noqa: F401
 from test_knowledge import URL, add
+from test_workspaces import create, person, share
 
 from app.core.db import session_scope
 from app.decoders import documents, requirements
@@ -86,7 +88,7 @@ def test_an_excel_file_with_several_sheets():
             ["AEB-3", ""],
         ],
     )
-    found = requirements.read("a.xlsx", content)
+    found = requirements.read("a.xlsx", content).requirements
     assert [x.id for x in found] == ["AEB-1", "AEB-2"], "one without a text says nothing"
     first, second = (x.told() for x in found)
     assert first.startswith("It shall brake.\nAt once.\nThis goes on.")
@@ -105,7 +107,7 @@ def test_an_excel_file_with_several_sheets():
 def test_the_names_of_the_columns(names, wanted):
     rows = f"sep=;\n{names}\n" + ("7;R-1;It shall stop." if names[:2] == "No" else
                                   "R-1;Stop;It shall stop.")  # fmt: skip
-    (x,) = requirements.read("a.csv", b"", rows)
+    (x,) = requirements.read("a.csv", b"", rows).requirements
     assert x.id == "R-1" and "It shall stop." in x.text
 
 
@@ -113,7 +115,7 @@ def test_csv_files_of_other_programs():
     text = 'ID\tText\tStatus\r\nR-1\t"Ä ""quoted""\nsecond line"\tNew\r\n'
     for code in ("utf-8", "utf-8-sig", "utf-16", "cp1252"):
         found = documents.read("A.CSV", text.encode(code))
-        assert found.requirements == 1
+        assert len(found.table.requirements) == 1
         assert [x.text for x in found.pieces] == ["R-1", 'Ä "quoted"\nsecond line\nStatus: New']
 
 
@@ -140,23 +142,129 @@ def test_large_files_are_refused(monkeypatch):
         documents.read("a.xlsx", content)
 
 
-@pytest.mark.parametrize("status, state", [
+@pytest.mark.parametrize("status, meaning", [
     ("Rejected", "rejected"), ("OBSOLETE", "rejected"), ("Won't Do", "rejected"),
     ("Verworfen", "rejected"), ("已废弃", "rejected"), ("廃止", "rejected"),
-    ("cancelled", "rejected"),
+    ("cancelled", "rejected"), ("not applicable", "rejected"),
     ("Draft", "draft"), ("In_Review", "draft"), ("not approved", "draft"), ("New", "draft"),
-    ("In Bearbeitung", "draft"), ("评审中", "draft"), ("未承認", "draft"),
-    ("Approved", None), ("Released", None), ("Implemented", None), ("freigegeben", None),
-    ("已批准", None), ("承認済み", None), ("", None), ("Renewed", None),
+    ("In Bearbeitung", "draft"), ("评审中", "draft"), ("未承認", "draft"), ("未批准", "draft"),
+    ("Approved", "used"), ("Implemented", "used"), ("freigegeben", "used"),
+    ("已批准", "used"), ("承認済み", "used"),
+    # Not known, so a person has to say it
+    ("Not rejected", None), ("Not accepted", None), ("not yet agreed", None), ("Disagreed", None),
+    ("to be confirmed", None), ("nicht akzeptiert", None), ("未删除", None), ("On hold", None),
+    ("Partly agreed", None),
+    ("30", None), ("R", None), ("Renewed", None),
 ])  # fmt: skip
-def test_what_a_status_means(status, state):
-    (x,) = requirements.read("a.csv", b"", f"ID;Text;Status\nR-1;x;{status}\n")
-    assert x.state == state
+def test_what_a_status_means(status, meaning):
+    assert requirements.meaning_of(status) == meaning
 
 
-def test_only_the_column_with_the_status_counts():
-    (x,) = requirements.read("a.csv", b"", "ID;Text;Note\nR-1;deleted;rejected\n")
-    assert x.state is None
+def test_which_columns_can_be_the_status():
+    rows = "ID;Text;Supplier Status;Note;Owner;status\n" + "".join(
+        f"R-{i};x;{i % 3};note {i};Ann; In  review \n" for i in range(60)
+    )
+    found = requirements.read("a.csv", b"", rows)
+    assert found.columns == ["Supplier Status", "status"], "not the notes, and no names of people"
+    assert found.requirements[1].fields == {"Supplier Status": "1", "status": "In review"}
+    assert requirements.named_status(found.columns) == "status"
+    again = requirements.read(
+        "a.csv", b"", "Text;ID;Note;status;Supplier Status;Owner\nx;R-1;;;;\n"
+    )
+    assert again.header == found.header, "in any order"
+
+
+# ---------------------------------------------------------------- what a status means, by people
+
+
+def supplier(*values, more=""):
+    """A file whose column nobody knows"""
+    rows = "".join(f"S-{i},The horn shall sound.,{x}{',' if more else ''}\n"
+                   for i, x in enumerate(values))  # fmt: skip
+    return f"ID,Text,Supplier Status{more}\n{rows}"
+
+
+def status_of(client, x, **chosen):
+    url = f"/api/v1/knowledge/{x['id']}/status"
+    if not chosen:
+        return client.get(url).json()
+    r = client.put(url, json=chosen)
+    assert r.status_code == 200, r.text
+    return r.json()["others"]
+
+
+def again(client, x):
+    return client.get(f"/api/v1/knowledge/{x['id']}").json()
+
+
+SAID = {"Not agreed": "rejected", "30": "draft", "Not rejected": "used"}
+
+
+def test_people_say_which_column_is_the_status(client):
+    x = upload(client, content=supplier("Agreed", "Not agreed", "30", "Not rejected", "", "Agreed"))
+    status = x["details"]["status"]
+    assert (status["column"], status["chosen"], counts(x)) == (None, False, (6, 0, 0))
+    found = status_of(client, x)
+    assert found["proposed"] == "Supplier Status", "it is only proposed"
+    (column,) = found["columns"]
+    assert column["empty"] == 1 and column["values"][0] == {
+        "value": "Agreed", "count": 2, "meaning": "used", "known": True}  # fmt: skip
+    assert [v["known"] for v in column["values"][1:]] == [False] * 3
+    before = again(client, x)["updated_at"]
+    assert status_of(client, x, column="Supplier Status", values=SAID) == 0
+    x = again(client, x)
+    assert counts(x) == (6, 1, 1) and x["updated_at"] == before
+    assert x["details"]["status"]["chosen"] and x["details"]["status"]["unknown"] == 0
+    assert [p["state"] for p in x["parts"]] == [None, "rejected", "draft", None, None, None]
+    assert "S-1" not in (got := for_ai(x, "horn")) and got[-1] == "S-2"
+    assert all(v["known"] for v in status_of(client, x)["columns"][0]["values"])
+    # Another mind, and then no status at all
+    status_of(client, x, column="Supplier Status", values={"30": "rejected"})
+    assert counts(again(client, x)) == (6, 2, 0), "the other values stay as they were"
+    status_of(client, x, column=None)
+    x = again(client, x)
+    assert counts(x) == (6, 0, 0) and x["details"]["status"]["chosen"]
+    assert status_of(client, x)["proposed"] is None
+
+
+def test_the_next_files_need_no_question(client):
+    x = upload(client, "A.csv", supplier("Not agreed", "30"))
+    other = upload(client, "B.csv", supplier("30", "30"))
+    usual = upload(client, "C.csv", content=MANY)
+    assert status_of(client, x, column="Supplier Status", values=SAID) == 1
+    assert counts(again(client, other)) == (2, 0, 2)
+    assert again(client, usual)["details"] == usual["details"]
+    same = upload(client, "D.csv", supplier("Not agreed", "Parked"))
+    assert counts(same) == (2, 1, 0) and same["details"]["status"]["unknown"] == 1
+    more = upload(client, "E.csv", supplier("Not agreed", more=",Priority"))
+    assert counts(more) == (1, 1, 0), "with one more column"
+    assert status_of(client, more, column="Supplier Status", values={"not  AGREED": "used"}) == 0
+    assert counts(again(client, more)) == (1, 0, 0) and counts(again(client, x)) == (2, 1, 1)
+
+
+def test_a_long_requirement_has_one_status(client):
+    x = upload(client, content=f"ID,Text,Status\nR-1,{'long text ' * 300},Rejected\nR-2,x,\n")
+    states = [p["state"] for p in again(client, x)["parts"]]
+    assert counts(x) == (2, 1, 0) and states == ["rejected"] * (len(states) - 1) + [None]
+
+
+def test_who_may_choose_the_status(entra):  # noqa: F811
+    (ann, _), (vic, vic_name), (eve, _) = map(person, ("Ann", "Vic", "Eve"))
+    project = create(ann)
+    share(ann, project, vic_name)
+    files = {"file": ("A.csv", supplier("30").encode())}
+    where = {"params": {"workspace": project}}
+    x = ann.post(f"{URL}/documents", files=files, **where).json()
+    url = f"/api/v1/knowledge/{x['id']}/status"
+    wait_for(lambda: ann.get(url).status_code == 200)
+    assert [b.get(url).status_code for b in (vic, eve)] == [200, 404]
+    assert [b.put(url, json={"column": None}).status_code for b in (vic, eve)] == [403, 404]
+    assert ann.put(url, json={"column": "Text"}).status_code == 400
+    bad = {"column": "Supplier Status", "values": {"30": "deleted"}}
+    assert ann.put(url, json=bad).status_code == 422
+    files = {"file": ("a.txt", b"some words")}
+    none = ann.post(f"{URL}/documents", files=files, **where).json()
+    assert ann.get(f"/api/v1/knowledge/{none['id']}/status").status_code == 400
 
 
 # ---------------------------------------------------------------- is it met?
@@ -216,6 +324,10 @@ MANY = "ID,Text,Status\n" + "".join(
 )
 
 
+def counts(entry):
+    return tuple(entry["details"].get(k, 0) for k in ("requirements", "rejected", "drafts"))
+
+
 def for_ai(entry, text):
     with session_scope() as s:
         place = s.get_one(Knowledge, entry["id"]).workspace_id
@@ -224,7 +336,7 @@ def for_ai(entry, text):
 
 def test_the_assistant_gets_no_rejected_requirements(client):
     x = upload(client, content=MANY)
-    assert x["details"] == {"requirements": 9, "rejected": 5, "drafts": 2}
+    assert counts(x) == (9, 5, 2)
     assert for_ai(x, "brake light") == ["L-7", "L-8", "L-5", "L-6"], "approved ones first"
     assert for_ai(x, "L-3 brake light")[0] == "L-3", "it may ask for one"
     hits = client.get(f"{URL}/search", params={"text": "brake light"}).json()
@@ -254,6 +366,21 @@ def test_the_ai_hears_that_a_requirement_is_rejected(many, one_step):  # noqa: F
     )
     assert "“L-0”, REJECTED" in said["text"] and "“L-5”, only a draft" in said["text"]
     assert "REJECTED" in checked["text"] and checked["requirement"]["standing"] == "rejected"
+
+
+@pytest.fixture
+def said(client):
+    x = upload(client, content=supplier("Not agreed", "30"))
+    status_of(client, x, column="Supplier Status", values={"Not agreed": "used", "30": "used"})
+
+
+def test_the_ai_hears_that_a_requirement_is_valid(said, one_step):  # noqa: F811
+    found, checked = one_step(
+        "brems speed",
+        action("search_knowledge", text="S-0"),
+        action("check_requirement", text="S-0", must="S1 >= 0"),
+    )
+    assert "valid: the team has said so" in found["text"] and "valid: the team" in checked["text"]
 
 
 @pytest.mark.parametrize("text, search, others", [
@@ -286,7 +413,7 @@ def test_what_can_be_an_id(text, ids):
 
 def test_a_requirement_is_found_by_its_id(client):
     x = upload(client)
-    assert x["kind"] == "document" and x["details"] == {"requirements": 2, "drafts": 1}
+    assert x["kind"] == "document" and counts(x) == (2, 0, 1)
     more = "".join(f"X-{i},Light,The brake light shall be on. BRK-REQ-2\n" for i in range(9))
     upload(client, "More.csv", "ID,Title,Text\n" + more)
     words = {"text": "what does brk-req-2 say about the light"}
@@ -306,9 +433,7 @@ def test_the_next_version_replaces_the_older_one(client):
     assert "replaces" not in same_name["details"], "it only has the same name"
     text = TABLE.replace("400", "300").replace("BRK-REQ-1", "BRK-REQ-3")
     new = upload(client, tag=["Model A"], content=text)
-    assert new["details"] == {
-        "requirements": 2, "drafts": 1,
-            "replaces": {"new": 1, "changed": 1, "removed": 1}}  # fmt: skip
+    assert new["details"]["replaces"] == {"new": 1, "changed": 1, "removed": 1}
     outdated = {x["id"]: x["outdated"] for x in client.get(f"{API}/knowledge").json()}
     assert outdated == {
         old["id"]: True, other["id"]: False, same_name["id"]: False, new["id"]: False,

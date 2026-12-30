@@ -1220,8 +1220,10 @@ class KnowledgePart(Base):
     page: Mapped[int | None] = mapped_column(Integer)
     heading: Mapped[str] = mapped_column(String(200))
     text: Mapped[str] = mapped_column(Text)
-    # Of a requirement: rejected, draft, or None, see decoders/requirements.py
+    # Of a requirement: rejected, draft, or None, see services/requirement_status.py
     state: Mapped[str | None] = mapped_column(String(8))
+    # Of its first passage: the columns that can be a status, so that people can choose another one
+    fields: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True))
 
 
 class KnowledgeWord(Base):
@@ -1235,6 +1237,21 @@ class KnowledgeWord(Base):
         ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     found: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class StatusRule(Base):
+    """What people have said about the status of requirements, for files with the same columns. See
+    services/requirement_status.py"""
+
+    __tablename__ = "status_rules"
+
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    header: Mapped[str] = mapped_column(String(64), primary_key=True)  # of the names of the columns
+    column: Mapped[str | None] = mapped_column(Text)  # None: no column is the status
+    values: Mapped[dict[str, str]] = mapped_column(JSON)  # what each one means, in small letters
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
 
 
 class Verdict(StrEnum):
