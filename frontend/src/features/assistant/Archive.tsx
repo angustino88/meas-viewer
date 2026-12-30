@@ -13,6 +13,7 @@ import { ConfirmedCase, Lessons, SomethingElse, useConfirm } from './Collect'
 import { date, type KnowledgeView } from './KnowledgeDialog'
 import { ReportButton } from './ReportButton'
 import { OutcomeTag, Step } from './Step'
+import { TicketLink } from './TicketChoice'
 
 export interface ArchiveSearch { text: string; outcome: Outcome | null }
 type Go = (view: KnowledgeView) => void
@@ -90,6 +91,7 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
       </header>
       <p className="muted small">{factsOf(x)}</p>
       {x.begins && <p className="muted small">Goes on with the question: {x.begins}</p>}
+      {x.ticket && <p className="muted small"><TicketLink ticket={x.ticket} /></p>}
       {x.code && <p className="muted small">Source code {namesOf(x.code)}</p>}
       <p className="knowledge-marks"><OutcomeTag outcome={outcome} />{x.outdated && <span className="tag outdated">Outdated</span>}{x.tags.map((t) => <span key={t} className="tag">{t}</span>)}</p>
       {failed && <Notice tone="error">{failed.message}</Notice>}

@@ -5,6 +5,8 @@ import { API, PYTHON, ROOT, run, WEB } from './app.mjs'
 import { settle, tools } from './stage.mjs'
 
 const EXAMPLE = join(ROOT, 'docs', 'example')
+/** Each sign-in needs it again, but the stand-in for Jira takes every token. */
+export const JIRA_TOKEN = 'made-up-token-for-the-pictures-4711'
 
 export async function signIn(page, name) {
   await page.goto(WEB)

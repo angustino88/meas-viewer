@@ -1,4 +1,4 @@
-import type { AiState } from '../../api/types'
+import type { AiState, JiraState } from '../../api/types'
 
 type Own = NonNullable<AiState['own']>
 
@@ -13,3 +13,11 @@ export function whichToken({ own }: Pick<AiState, 'own'>) {
 }
 
 export const tokenBody = (token: string, model: string) => ({ token: token.trim(), model: model.trim() })
+
+/** Whether tickets of Jira can be read, in the account */
+export function whichJira({ own, allowed }: Pick<JiraState, 'own' | 'allowed'>) {
+  if (!allowed) return 'Not possible without HTTPS'
+  if (!own) return 'No token yet'
+  if (own.outdated) return 'Enter your token again'
+  return own.ending ? `Your token ${ending(own)}` : 'Your token'
+}

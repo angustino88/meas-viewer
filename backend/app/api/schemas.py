@@ -337,6 +337,46 @@ class AiState(BaseModel):
     day: AiToday | None = None  # without a limit, nothing
 
 
+class JiraOwnToken(BaseModel):
+    ending: str  # the last letters
+    email: str  # empty for Jira Data Center
+    outdated: bool  # it was entered for another address
+    until: datetime  # the end of the sign-in
+
+
+class JiraState(BaseModel):
+    available: bool
+    host: str = ""
+    cloud: bool = False  # it needs the e-mail address of the account with the token
+    allowed: bool = False  # whether a token can be entered
+    hours: int = 0  # that a sign-in lasts at most, and with it the token
+    own: JiraOwnToken | None = None
+
+
+class JiraTokenIn(BaseModel):
+    token: SecretStr
+    email: str = Field(default="", max_length=255)
+
+
+class TicketIn(BaseModel):
+    ticket: str = Field(max_length=2000)  # its key, or a link to it
+
+
+class TicketRow(BaseModel):
+    """Which ticket a question is about, as it was then"""
+
+    key: str
+    url: str
+    title: str
+    status: str
+
+
+class TicketOut(TicketRow):
+    text: str  # exactly what the AI gets
+    comments: int  # that are in it
+    changes: int
+
+
 class AiTokenIn(BaseModel):
     token: SecretStr = SecretStr("")  # empty: that of before
     model: str = Field(default="", max_length=180)  # empty: that of the server
@@ -1717,6 +1757,7 @@ class AnalysisIn(BaseModel):
     more_code: list[Annotated[str, Field(max_length=32)]] = Field(default=[], max_length=10)
     tags: KnowledgeTags = []  # only entries of the knowledge with all of them, or with none
     skill: SkillId | None = None  # that the assistant has to use. None: it chooses itself
+    ticket: str | None = Field(default=None, max_length=2000)  # of Jira: its key, or a link
     question: str = Field(max_length=2000)
     # What the user looks at: the signals in the graph, and the time if only a part is shown
     signals: list[str] = Field(default=[], max_length=500)
@@ -1811,6 +1852,7 @@ class AnalysisOut(AnalysisRow):
     beside: list[BesideOut] = []  # files that were in the window with this one, and could be read
     tags: list[str]  # of the knowledge that was used, empty: all
     where: str  # the messages and channels that the AI was allowed to see, empty: all
+    ticket: TicketRow | None = None  # that the question is about
     code: AnalysisCode | None  # the source code that the AI could read
     error: str | None
     steps: list[AnalysisStep]

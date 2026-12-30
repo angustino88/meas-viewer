@@ -255,6 +255,8 @@ button.small, button .small, :is(.small, .hint, .signals-meter, .sources, .dtc-h
 .ai-token .more { display: grid; gap: 10px; margin: 0 16px 14px 44px; padding-top: 12px; border-top: 1px solid var(--line); }
 .ai-token .more label { display: grid; gap: 4px; font-weight: 500; }
 .ai-token .more input { width: 100%; height: 32px; }
+.jira-token > label { display: grid; gap: 4px; font-weight: 500; }
+.jira-token > label input { width: 100%; height: 32px; }
 .ai-token .promise { padding-top: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .ai-token .promise h3 { font-size: 14px; font-weight: 600; }
 .ai-token .promise ul { display: grid; gap: 6px; margin: 6px 0 0; padding-left: 18px; }
@@ -1560,6 +1562,13 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .ask-setting > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; min-height: 28px; }
 .ask-setting > .folder-tags { gap: 6px; max-height: 90px; overflow: auto; }
 .ask-setting select { flex: 0 1 320px; min-width: 0; }
+.ask-setting input:not([type]) { flex: 0 1 200px; min-width: 0; }
+.ask-setting .notice { flex-basis: 100%; }
+.ask-setting .ticket { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.ask-setting .ticket > button { flex: none; }
+.ticket-dialog { width: 760px; }
+.ticket-dialog p { margin-bottom: 10px; }
+.ticket-dialog pre { max-height: 60vh; margin: 0; padding: 10px 12px; overflow: auto; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .ask-setting select, .knowledge-form select { padding-left: 6px; } /* The browser adds 4 px, so its text begins where that of the other fields does. */
 /* It stays in view in a low panel, when there are many projects or tags. */
 .ask-row { position: sticky; z-index: 1; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: -4px 0; padding: 4px 0; background: var(--plot); }

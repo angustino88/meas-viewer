@@ -68,6 +68,7 @@ x-backend: &backend
     AI_BACKGROUND: ${AI_BACKGROUND:-4}
     AI_SOURCE_CODE: ${AI_SOURCE_CODE:-off}
     GITHUB_HOSTS: ${GITHUB_HOSTS:-["github.com", "bitbucket.org"]}
+    JIRA_URL: ${JIRA_URL:-}
   volumes:
     - ${DATA_PATH:-data}:/data
     - *company-ca

@@ -126,9 +126,10 @@ Click your **name** next to the bell for your account:
 
 - You see your role, and how much of your storage is used.
 - Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
+- Next to **Jira**, you see whether you have entered a [token for Jira](#jira-token). This is only there when your administrator has connected a Jira.
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute, and at most one in an hour about the same thing. The subject of each e-mail starts with `[MEADAS]`.
 - **About Meadas** names everybody who made the tool, says which **Version** it is, and opens this manual. The version is the day and time when it was built. This is only there when your administrator has entered who made it.
-- **Sign out** ends your work on this PC. Your open files and displays are kept, but not your own token for the AI.
+- **Sign out** ends your work on this PC. Your open files and displays are kept, but not your own token for the AI and not the one for Jira.
 
 ![Who made Meadas, and which version it is](about.png)
 
@@ -1695,6 +1696,57 @@ With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your
 
 With **Skill** you say how the assistant works. A [skill](#knowledge-skills) is a method for one kind of problem, such as **Faults in the communication on the bus**. You do not have to choose one: with **The assistant chooses**, it takes the skills that fit to your question. Choose one yourself when you know which method is right, or to try a new one. The assistant then only uses this one. **What it says** shows its text. A skill for source code is only in the list when you have chosen a version under **Source code**.
 
+## Ask about a Jira ticket {#assistant-ticket}
+
+Is there a ticket for the problem? Then you do not have to write it again. The assistant reads the ticket first: the description, the history and the comments. Then it looks in your recording for what people have noticed, and checks their ideas.
+
+You only see **Jira ticket** if your administrator has connected a Jira, and you are a [member](#membership).
+
+1. Open the recording that belongs to the ticket, and click **AI Assistant**.
+2. The first time after a sign-in, click **Enter your token for Jira, to ask about a ticket**, see [below](#jira-token).
+3. Write the key of the ticket into **Jira ticket**, such as `BRAKE-147`, or paste its link.
+4. Click **Read the ticket**. You see its title and its state in Jira. If you have not written a question yet, Meadas proposes one. You can change it.
+5. Click **What the AI gets** to read the text of the ticket, as it goes to the AI.
+6. Click **Ask the assistant**.
+
+![A question about a ticket](assistant-ticket.png)
+
+**Ask without this ticket**, the cross next to it, takes the ticket out of the question.
+
+![The text that the AI gets](ticket-text.png)
+
+The first step of the answer is **Read the ticket**. The line below the question has a link to the ticket in Jira. You can [ask more](#assistant-talk) as always: the assistant still knows the ticket.
+
+::: note
+**Everybody who can open the workspace can read the text of the ticket**, also people who cannot open it in Jira. It stays with the answer, also in the [archive](#knowledge-archive) and in the [report](#assistant-report). So first check who can open your workspace. In **Examples**, where everybody can read the questions, you cannot use a ticket.
+:::
+
+Good to know:
+
+- **What people write is no proof.** The assistant checks it with the recording. When the recording does not show the problem of the ticket, the assistant should say so.
+- **The ticket as it is now:** the assistant reads it when you ask. When somebody writes a new comment later, click **New question** and ask again.
+- **Names:** the people in the ticket are only called Reporter, Assignee, Person 1 and so on. A nickname or the name of a customer inside a text can still be there, so read the text before you ask.
+- **What is left out:** pictures and other attached files, and comments that only some people in Jira may read. Of a very long ticket, the AI gets the newest comments and changes.
+- **Meadas changes nothing in Jira.** To put the answer into the ticket, click **Report**, then **Save report**, and attach the file in Jira.
+
+## Your token for Jira {#jira-token}
+
+With your token, the assistant can read the tickets that you can read in Jira yourself, and no others.
+
+1. Click your **name** at the top right. Next to **Jira**, click **Enter** or **Change**.
+2. Make a token in Jira. The window says how, and the table below too.
+3. Paste it into **Token**. For Jira Cloud, also check **E-mail address in Jira**.
+4. Click **Save**. Meadas tries the token. When Jira does not take it, you see why, and nothing is kept.
+
+![Your token for Jira](jira-token.png)
+
+| Your Jira | Where you make the token |
+|---|---|
+| **Jira Cloud**: the address ends with `atlassian.net` | In your Atlassian account, under **API tokens**, click **Create API token**. Do not take the one with scopes. |
+| **Jira Data Center**: a server of your company | In Jira, click your picture, then **Profile**, **Personal Access Tokens** and **Create token**. |
+
+Meadas keeps the token until you click **Sign out**, at most 12 hours, and encrypts it like [your own token for the AI](#ai-token-safe). It only goes to your Jira, never to the AI. **Delete my token** removes it at once.
+
 ## See how far it is {#assistant-progress}
 
 The list of files shows where the assistant works, for everybody in the workspace. Administrators see it in every workspace that they open.
@@ -2119,6 +2171,7 @@ The bin deletes a version. The answers stay, but without the code in them.
 
 It chooses from these steps, at most 12 for a question:
 
+- read a [Jira ticket](#assistant-ticket), if you have chosen one. It is always the first step, and does not count as one of the 12
 - use a [skill](#knowledge-skills): the method for this kind of problem. This does not count as one of the 12 steps, and a question can use up to 3 skills
 - search the knowledge of the workspace
 - find signals by their names, messages and comments
@@ -2143,7 +2196,7 @@ In this picture, the question was what else is different whenever the car brakes
 
 After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, how a value goes there in a few words, such as “rises to 52 at 66.31 s, falls to 39.8 at 66.51 s”, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of other recordings, the results are sent, how long each is, and whether it is in the same folder or has the same tags, but never the names of folders and their tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. Such a text has at most 8 points of a curve, from a time of up to 30 s. **Never** whole curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the text of the [ticket](#assistant-ticket) if you have chosen one, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, how a value goes there in a few words, such as “rises to 52 at 66.31 s, falls to 39.8 at 66.51 s”, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of other recordings, the results are sent, how long each is, and whether it is in the same folder or has the same tags, but never the names of folders and their tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. Such a text has at most 8 points of a curve, from a time of up to 30 s. **Never** whole curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
 
@@ -2832,6 +2885,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **Can I close the browser while the assistant works?**
 : Yes. The answer is in the recording when you come back. Only with [your own token](#ai-token) you have to leave the recording open.
+
+**Meadas says “There is no such ticket, or your account in Jira may not read it”.**
+: Open the ticket in Jira with the same account. If this does not work, ask for access there. If it works, check the key, see [Ask about a Jira ticket](#assistant-ticket).
 
 **My recording was deleted. Where is the answer of the assistant?**
 : Open **Knowledge** under **Share** of the workspace, and click **Archive**. When you have deleted the recording yourself, the answer comes there after 7 days. Until then, bring the recording back with **Recently deleted**.

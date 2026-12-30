@@ -57,6 +57,19 @@ async function changing(t) {
   await t.page.waitForSelector('dialog[open] .changes-list')
 }
 
+/** A new question about the ticket of tests/fake_jira.py */
+async function withTicket(t, height = 800) {
+  await t.size(1320, height)
+  await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
+  await higher(t, 360)
+  await t.button('New question').click()
+  // Meadas remembers the choice of another picture.
+  await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Do not use it' })
+  await t.page.getByRole('textbox', { name: 'Jira ticket' }).fill('BRAKE-147')
+  await t.button('Read the ticket').click()
+  await t.button('What the AI gets').waitFor()
+}
+
 /** Shows the answer of the assistant, which is there since setup.mjs. */
 async function analyzed({ page }) {
   await page.waitForSelector('.assistant-list')
@@ -987,12 +1000,32 @@ export const SCENES = {
     return t.dialog()
   },
   'assistant-ask': async (t) => {
-    await t.size(1240, 800)
+    await t.size(1320, 800)
     await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
     await higher(t, 360)
     await t.button('New question').click()
+    // Meadas remembers the choice of another picture.
+    await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Do not use it' })
     await t.page.fill('#assistant-question', QUESTION)
     return t.around('.bottom', 0)
+  },
+  'assistant-ticket': async (t) => {
+    await withTicket(t)
+    return t.around('.bottom', 0)
+  },
+  'ticket-text': async (t) => {
+    await withTicket(t, 900)
+    await t.button('What the AI gets').click()
+    return t.around('.ticket-dialog[open]', 0)
+  },
+  'jira-token': async ({ page, size, around }) => {
+    await size(1240, 700)
+    await page.route('**/api/v1/jira', (route) => route.fulfill({ json: { available: true, host: 'example.atlassian.net', cloud: true, allowed: true, hours: 12, own: null } }))
+    await page.goto(`${WEB}/#/`)
+    await page.locator('.account-button').click()
+    await page.getByRole('button', { name: 'Change the Jira token' }).click()
+    await page.getByLabel('Token', { exact: true }).fill('made-up-token-for-the-picture')
+    return around('.jira-token-dialog', 0)
   },
   knowledge: async ({ files, page, around, button, size }) => {
     await size(1240, 800)

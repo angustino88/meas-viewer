@@ -24,6 +24,7 @@ from app.api.v1 import (
     feedback,
     folders,
     frames,
+    jira,
     kept_analyses,
     kept_comparisons,
     knowledge,
@@ -81,6 +82,7 @@ def _development_loop(stop: threading.Event) -> None:
 async def lifespan(app: FastAPI):
     get_settings().check_auth()
     get_settings().check_ai()
+    get_settings().check_jira()
     get_settings().check_mail()
     tls_context()  # a company certificate that cannot be used is better noticed now than at a login
     app.state.storage = get_storage()
@@ -130,6 +132,7 @@ for module in (
     displays,
     feedback,
     folders,
+    jira,
     kept_analyses,
     kept_comparisons,
     knowledge,

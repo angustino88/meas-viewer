@@ -127,6 +127,11 @@ class Settings(BaseSettings):
     # has a port. Empty: none. The name is that of doc-parse.
     github_hosts: list[str] = ["github.com", "bitbucket.org"]
 
+    # The Jira of the company, from which the assistant can read a ticket: Jira Cloud, such as
+    # "https://example.atlassian.net", or Jira Data Center, such as "https://jira.example.com". Each
+    # person enters an own token. Empty: there are no tickets.
+    jira_url: str = ""
+
     @property
     def authors(self) -> list[str]:
         return [name.strip() for name in self.tool_author.split(";") if name.strip()]
@@ -139,6 +144,17 @@ class Settings(BaseSettings):
             raise RuntimeError(
                 "Set both AI_BASE_URL, such as http://ai.example.com:8000/v1, and AI_MODEL, "
                 "or none of them. See “AI suggestions” in README.md."
+            )
+
+    def check_jira(self) -> None:
+        if not self.jira_url:
+            return
+        address = urlsplit(self.jira_url)
+        plain = not (address.query or address.fragment or address.username)
+        if address.scheme not in ("http", "https") or not address.hostname or not plain:
+            raise RuntimeError(
+                "Set JIRA_URL to the address of your Jira, such as https://example.atlassian.net, "
+                "or leave it empty. See “Jira tickets” in README.md."
             )
 
     def check_mail(self) -> None:

@@ -24,10 +24,11 @@ interface AssistantState {
   shown: string | null // the analysis on the right side, null: a new question
   question: string // as typed
   skill: string | null // that the next question has to use. null: the assistant chooses
+  ticket: string // of Jira, for the next question: its key or link, as typed
   next: Record<string, string> // the next question of a conversation, as typed
   problem: string | null // why the next step did not come. It is tried again
 }
-const initial: AssistantState = { shown: null, question: '', skill: null, next: {}, problem: null }
+const initial: AssistantState = { shown: null, question: '', skill: null, ticket: '', next: {}, problem: null }
 export const useAssistant = create<AssistantState>()(() => initial)
 export const resetAssistant = () => useAssistant.setState(initial)
 
@@ -140,11 +141,11 @@ export function lookingAt(): Pick<AnalysisInput, 'signals' | 'beside' | 'start_n
   return { signals: ids, ...beside, ...(part && { start_ns: start, end_ns: end }) }
 }
 
-export async function askAssistant(measurementId: string, workspace: string | null, question: string, code: string[] = [], skill?: string) {
+export async function askAssistant(measurementId: string, workspace: string | null, question: string, code: string[] = [], skill?: string, ticket = '') {
   const tags = (workspace && useAssistantTags.getState()[workspace]) || []
-  const now = await api.startAnalysis(measurementId, { question: question.trim(), where: useAiWhere.getState().where, tags, ...(code.length > 0 && { code: code[0], more_code: code.slice(1) }), ...(skill && { skill }), ...lookingAt() })
+  const now = await api.startAnalysis(measurementId, { question: question.trim(), where: useAiWhere.getState().where, tags, ...(code.length > 0 && { code: code[0], more_code: code.slice(1) }), ...(skill && { skill }), ...(ticket.trim() && { ticket: ticket.trim() }), ...lookingAt() })
   keep(measurementId, now)
-  useAssistant.setState({ shown: now.id, question: '', skill: null })
+  useAssistant.setState({ shown: now.id, question: '', skill: null, ticket: '' })
 }
 
 /** Goes on with a conversation. The server takes its settings from there. */

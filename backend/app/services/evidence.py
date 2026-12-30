@@ -52,13 +52,15 @@ def talk_of(s: Session, x: Answer) -> list[Answer]:
 
 
 def usable(talk: Iterable[Answer]) -> list[dict]:
-    """The steps that show something about the recording. The knowledge is about others, and the
-    check of an answer, which only older ones have, is what the AI has thought."""
+    """The steps that show something about the recording. The knowledge is about others, a ticket is
+    what people say, and the check of an answer, which only older ones have, is what the AI has
+    thought."""
     found = {}
     for x in talk:
         for y in x.steps:
             again = y.get("repeated") or y["text"].startswith("You have done this before")
-            if y["state"] == "done" and not y.get("sources") and not y.get("check") and not again:
+            other = y.get("sources") or y.get("ticket") or y.get("check")
+            if y["state"] == "done" and not other and not again:
                 found.setdefault(y["id"], y)
     return sorted(found.values(), key=lambda y: int(y["id"][1:]))
 

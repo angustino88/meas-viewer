@@ -904,6 +904,21 @@ class AiToken(Base):
     used_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # for a question
 
 
+class JiraToken(Base):
+    """The token of a person for Jira. As an own token for the AI, it goes with the sign-in, see
+    services/jira_tokens.py."""
+
+    __tablename__ = "jira_tokens"
+
+    session_hash: Mapped[str] = mapped_column(
+        ForeignKey("user_sessions.token_hash", ondelete="CASCADE"), primary_key=True
+    )
+    token: Mapped[str] = mapped_column(Text)  # encrypted
+    ending: Mapped[str] = mapped_column(String(8))  # to recognize it
+    address: Mapped[str] = mapped_column(Text)  # of the Jira for which it was entered
+    email: Mapped[str] = mapped_column(String(255))  # of the account. Only Jira Cloud needs it
+
+
 class RecordingView(Base):
     """How a user has left a recording: the graph and the panels below it."""
 

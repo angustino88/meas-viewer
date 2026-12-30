@@ -57,7 +57,7 @@ export function MembershipDialog() {
   const role = useMe().data?.user.role
   const other = !!data && !!role && data.role !== role
   useEffect(() => {
-    if (other) for (const key of ['me', 'ai', 'usage', 'workspaces', 'measurements', 'notifications']) void client.invalidateQueries({ queryKey: [key] })
+    if (other) for (const key of ['me', 'ai', 'jira', 'usage', 'workspaces', 'measurements', 'notifications']) void client.invalidateQueries({ queryKey: [key] })
   }, [other, client])
   // The link in an e-mail
   useEffect(() => {

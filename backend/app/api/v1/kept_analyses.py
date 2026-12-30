@@ -33,6 +33,7 @@ def _whole(s: Db, x: KeptAnalysis, user: User) -> KeptAnalysisOut:
         **_base(x, user),
         state=AnalysisState.DONE,
         where=x.context.get("where", "").strip(),
+        ticket=x.context.get("ticket"),
         code=code and {**code, "hidden": "Source code is not kept in the archive."},
         start_ns=x.context.get("start_ns"),
         end_ns=x.context.get("end_ns"),

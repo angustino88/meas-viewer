@@ -39,7 +39,7 @@ MOST_WORDS = 20  # of a search
 # What people read of a step. The rest is only for the AI, or to go on with it.
 OF_STEP = ("id", "title", "why", "detail", "state", "text", "signals", "ranges", "search",
            "sources", "recordings", "places", "logic", "setters", "rule", "earlier",
-           "check")  # fmt: skip
+           "check", "ticket")  # fmt: skip
 
 
 # ---------------------------------------------------------------- what people have said
@@ -252,7 +252,7 @@ def _of_search(x: dict | None) -> set[str]:
 def _text(m: Measurement, a: Analysis, signals: list[dict]) -> str:
     said = [
         m.filename, asked(a), a.user.display_name, *a.context.get("tags", ()),
-        a.result["summary"],
+        *a.context.get("ticket", {}).values(), a.result["summary"],
         *(t for x in a.result["causes"] for t in (x["title"], x["why"])),
         *(t for x in a.result["advice"] for t in (x["text"], x["why"])),
         *(x["note"] for x in a.ruled_out.values()),

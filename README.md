@@ -14,6 +14,7 @@
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Diagnostics:** UDS (ISO 14229-1) on CAN, CAN FD and Ethernet (DoIP): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D, CDD or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back. Values that a tester reads again and again are curves
 - **AI Assistant:** ask why something happened. With an own AI, it searches the recording and the knowledge of the team step by step, and proposes causes, next steps, fixes and tests, each with its evidence, see [The assistant](#the-assistant)
+- **Jira tickets:** the assistant can begin with a ticket: it reads the description, history and comments, and checks with the recording what people have written, see [Jira tickets](#jira-tickets)
 - **Skills:** 16 methods that come with Meadas say how to analyse problems in measurements and how to debug source code, and the assistant follows them. A team adds its own, as drafts that somebody tries first, and moves them between workspaces as files, see [Skills](#skills)
 - **Source code:** import the C and C++ project of a control unit, also some folders of a repository on GitHub or Bitbucket. The assistant looks for the reason in the code, and the server checks the conditions of the code with the recording, see [Source code](#source-code)
 - **Knowledge:** specifications, solved cases, rules and terms of a workspace, to search and for the assistant, with an overview for new colleagues. Answers of the assistant stay in an archive when their recording is deleted. A solved case keeps the steps and signals that have proved it. When the pattern of a case is in a new recording, its cause and fix are suggested, also without an AI
@@ -1945,6 +1946,7 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `AI_TIMEOUT` | Seconds that one answer may take, 90 if not set, 10 to 270. More for a slow model. The report of the assistant is much longer than all other answers, so it always has 270 |
 | `AI_DAY_TOKENS` | Tokens that each member can use in a day with `AI_API_KEY`, questions and answers together. 0, if not set: no limit |
 | `AI_BACKGROUND` | Questions to [the assistant](#the-assistant) that each of the `API_PROCESSES` works on at once, also when the browser is closed: 4 if not set, 8 at most. 0: only while the person who asked has the recording open, so a closed browser costs no tokens |
+| `JIRA_URL` | The address of Jira, if people can ask the assistant [about a ticket](#jira-tickets). Its text goes to `AI_BASE_URL`. Empty, if not set: no tickets |
 | `AI_SOURCE_CODE` | Whether [the assistant may read source code](#source-code) and send parts of it to `AI_BASE_URL`: `off` (if not set), `server` only with `AI_API_KEY`, or `all` also with the own token of a member |
 | `BACKEND_NO_PROXY` | Host of the endpoint, if it is reached without the [proxy](#company-proxy) but `BACKEND_HTTPS_PROXY` is set |
 
@@ -2134,6 +2136,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 
 | Step | What it does |
 |---|---|
+| **Read the ticket** | Only for a question about a [Jira ticket](#jira-tickets): its text. It is the first step, and does not count as one of the 12 |
 | **Use a skill** | The whole text of one [skill](#skills), which says how to work on this kind of question. It does not count as one of the steps. Up to 3 for a question, or only the one that a person has chosen |
 | **Search the knowledge** | The 6 best passages of the documents, cases and rules with the tags under **Knowledge for**, those of the [domain](#knowledge) of the problem first, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
 | **Read a solved case** | One case of the knowledge with all its texts, the steps that have proved it, and which of its signals this recording has too, so that the same can be checked here |
@@ -2203,6 +2206,30 @@ The answer and its report show the text of the field.
 
 **What it costs:** usually 5 to 13 questions to the AI, and one more for each skill that it chooses itself, each with up to `AI_LIST_CHARS` characters of results. Old results are shortened when all together are longer. The
 [administration](#administration) lists it as **AI Assistant**. The model needs to follow a JSON schema and should be a larger one: small ones choose poor steps.
+
+### Jira tickets
+
+A question to [the assistant](#the-assistant) can begin with a ticket of Jira. The assistant gets its description, history and comments, looks for the problem in the recording, and checks what people have written there. It needs the
+[AI endpoint](#ai-suggestions) and `JIRA_URL` in `.env`:
+
+| Jira | `JIRA_URL` | What people enter |
+|---|---|---|
+| Jira Cloud | `https://example.atlassian.net` | The e-mail address of their Atlassian account, and an API token without scopes. One with scopes only works at another address |
+| Jira Data Center 8.14 or newer | `https://jira.example.com`, or with a path such as `https://example.com/jira` | A personal access token |
+
+- **Each person enters an own token.** So Jira decides which tickets somebody can read. There is no token of the server, because with it everybody could read all tickets that it can read. Meadas only sends requests that read.
+- **The token** is kept like an [own token for the AI](#ai-suggestions): until the sign-out, encrypted with a key from the cookie of the sign-in. It needs `https://`, or a Jira on the same computer. It is only sent to `JIRA_URL`, and does not follow a redirect.
+  It is only used when somebody reads a ticket or asks a question. The steps do not need it, so a question about a ticket goes on without the browser like others.
+- **Only this one Jira:** of a link, only the key is used. A link to another server is refused.
+- **What is read:** type, status, priority, resolution, dates, components, labels, versions, environment, description, own fields with texts, numbers, dates or choices, other tickets that are linked (only key, status and title), the kinds and number of the attachments,
+  the history, and the comments. Of more than 200 comments, or changes in Jira Cloud, only the first 100 and the last 100 are looked at.
+- **How much:** the text has at most a quarter of `AI_LIST_CHARS`, 10,000 characters if not set. The description can have two fifths of it, and the history a sixth. The comments get the rest, the newest first, and the text says how many are left out. The AI gets it with each step, so a question costs up to about 50,000 tokens more.
+- **What is left out:** comments that are limited to a role or group, internal comments of a service desk, attachments and their names, work logs, own fields with people, and changes of the assignee, the rank and the like.
+- **Names of people** in the fields for them, in mentions, and full names of these people in the texts are replaced by Reporter, Assignee, Person 1 and so on, and e-mail addresses are taken out. Meadas does not find other names in a text, such as that of a customer. **What the AI gets** shows the text before the question is asked.
+- **Who can read it:** the text is the first step of the answer, **Read the ticket**. So everybody who can open the workspace can read it, also without access to the ticket in Jira. It stays in the archive and in the report. In the workspace **Examples** a question cannot have a ticket.
+- **It is no evidence.** A cause that only the ticket names is never more than **Less likely**, and the ticket is not copied into a case.
+- **Follow-up questions** know the ticket as it was at the first question. It is not read again.
+- The server has to reach Jira, if needed through the [proxy](#company-proxy). For a server inside of the company, add it to `BACKEND_NO_PROXY`.
 
 ### Source code
 
@@ -2730,6 +2757,7 @@ Rules worth knowing before changing code:
 - Skills are in `services/skills.py`: those that come with Meadas (`app/skills`), those of a workspace (entries of the knowledge with the kind `skill`), which of them a question can use, and their files. The [design](docs/design/ai-assistant.md#skills) says why they work like this.
 - The assistant is in `services/agent.py` (questions, steps and the answer), `services/agent_runs.py` (doing the steps without a browser) and `services/agent_tools.py` (what a step can find). `query/contrast.py` compares the time of events with the rest, `services/evidence.py` keeps what proves a case, `services/case_draft.py` proposes a case, rules and terms, `services/domains.py` has the domains of a workspace, and `services/sorting.py` lets the AI choose one. The [design](docs/design/ai-assistant.md) shows how they fit together. A new tool returns text for the AI, and must
   respect **Look only in** and send no samples, frames or names of files. Texts of documents and names are data: the AI can only choose from these steps, and none of them writes anything.
+- Tickets are read in `services/jira.py`, with the tokens in `services/jira_tokens.py`. `tests/fake_jira.py` stands in for Jira, also for the pictures of the manual.
 - Source code is in `services/source_code.py` (import, search, reading, who may see it), `services/repositories.py` and `services/git.py` (import from GitHub and Bitbucket), and `processing/code_scan.py` (functions and constants), which signal a variable is in `services/code_links.py`, and what is different between two versions in `services/code_changes.py`. A step of the assistant with code has to put its lines into `places` and `logic`: `hidden` and `without_code` find it there, for people who may not see it.
 - Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `editable_measurement`.
 - Bus findings are counted in the backend (`processing/findings.py`) and listed in the browser (`features/analysis/bus.ts`). The tests of
@@ -2754,6 +2782,7 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 
 ## Not included yet
 
+- Searching for tickets, reading their attachments, and writing the answer into a ticket
 - Source code from GitLab. Warnings when the version of the code is not the one in the recording
 - Several videos of one recording, for example from more than one camera, and their sound
 - Files other than pictures in the feedback
