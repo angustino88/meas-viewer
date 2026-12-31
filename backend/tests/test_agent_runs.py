@@ -225,7 +225,9 @@ def test_all_questions_go_on_side_by_side(ann, server):
 
 def test_the_number_of_the_step():
     def at(*states):
-        return agent.step_now(Analysis(steps=[{"state": x} for x in states], context={}))
+        return agent.step_now(
+            Analysis(steps=[{"action": "", "state": x} for x in states], context={})
+        )
 
     assert (at(), at("waiting"), at("done"), at("done", "waiting")) == (1, 1, 2, 2)
     assert at(*["done"] * 12) == 12

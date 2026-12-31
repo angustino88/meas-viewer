@@ -14,7 +14,7 @@ from collections.abc import Iterable, Sequence
 from sqlalchemy import case, update
 from sqlalchemy.orm import Session
 
-from app.domain.models import Knowledge, Workspace
+from app.domain.models import Extraction, Knowledge, Workspace
 from app.services.errors import ServiceError
 
 GENERAL = "General"  # for all of them, or not clear. It is always there
@@ -85,5 +85,7 @@ def change(s: Session, w: Workspace, given: Iterable[tuple[str, str | None]]) ->
             .values(domain=new, updated_at=Knowledge.updated_at)
             .execution_options(synchronize_session=False)
         )
+        # The graph has the names too.
+        s.execute(update(Extraction).where(Extraction.workspace_id == w.id).values(stale=True))
     w.domains = list(names.values())
     return of(w)

@@ -8,7 +8,7 @@ import can
 import numpy as np
 import pytest
 from conftest import API, signals_by_name, upload_ready, wait_for
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 from test_auth import entra, sign_in  # noqa: F401
 
 from app.core.db import session_scope
@@ -720,30 +720,6 @@ def test_the_dashboard_of_another_car_is_suggested(client, drive):
     # These were chosen for an electric car, and this one has an engine.
     setup = keep(speed=speed, power=("MotorPower", "ElectricDrive"))
     assert setup["known"] and set(setup["signals"]) == {"speed", *FORCES, *DASHBOARD}
-    # Chosen before the single doors could be shown
-    keep(speed=speed, odometer=("Odometer", "TripData"))
-    with session_scope() as s:
-        for x in s.scalars(select(VehicleSetup)):
-            if set(x.signals) == {"speed", "odometer"}:
-                x.options = x.options | {"had_dashboard": True}
-    setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
-    assert set(setup["signals"]) == {"speed", "odometer", *vocabulary.DOORS, *FORCES}
-    # Chosen before the brake light could be shown
-    chosen = {"speed": speed, "brake": ("BrakePressed", "VehicleStatus")}
-    assert set(keep(**chosen)["signals"]) == {"speed", "brake"}
-    with session_scope() as s:
-        for x in s.scalars(select(VehicleSetup)):
-            if "brake" in x.signals:
-                x.options = x.options | {"had_dashboard": 2}
-    setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
-    assert set(setup["signals"]) == {"speed", "brake", "brake_light", *FORCES}
-    # Chosen before there was a dashboard
-    keep(speed=speed)
-    with session_scope() as s:
-        for x in s.scalars(select(VehicleSetup)):
-            x.options = {k: v for k, v in x.options.items() if k != "had_dashboard"}
-    setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
-    assert setup["known"] and "engine_speed" in setup["signals"]
 
 
 def test_brake_and_gear_with_other_texts(client, tmp_path):
@@ -878,7 +854,7 @@ def test_several_sensors(client, drive):
     assert setup["known"] and setup["signals"].items() >= signals.items()
     assert setup["options"]["sensors"]["left_radar"]["yaw"] == 50
     assert setup["options"]["sensors"]["left_radar"]["z"] == 0.4
-    assert setup["options"]["objects_from_z"] == 0.2  # as before there was one
+    assert setup["options"]["objects_from_z"] == 0.2  # the usual one
 
 
 def log(client, path, dbc, frames):

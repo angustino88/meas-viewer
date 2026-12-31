@@ -94,7 +94,7 @@ def _check_first(first: dict, by_id: dict[str, dict], add: Callable[[str, str], 
     if state in ("fits", "starts"):
         _check_order(title, first["test"], by_id, add)
     tested = state in ("fits", "starts", "always") or any(
-        by_id[e].get("action") in _TESTS[1:] for e in first["evidence"] if e in by_id
+        by_id[e]["action"] in _TESTS[1:] for e in first["evidence"] if e in by_id
     )
     if not tested and first["likelihood"] != "low":
         add("not_tested", f"{title} was not tested with test_cause, or `test` does not name the "
@@ -106,11 +106,11 @@ def _check_order(
 ) -> None:
     """Another effect of the same cause fits as well as the cause. But it does not begin first."""
     row = by_id[test]["cause"]
-    if (order := row.get("order")) not in ("together", "after"):  # older answers have none
+    if (order := row["order"]) not in ("together", "after"):
         return
     earlier: dict[str, str] = {}
     for x in by_id.values():
-        if (y := x.get("cause")) and y["effect"] == row["effect"] and y.get("order") == "before":
+        if (y := x.get("cause")) and y["effect"] == row["effect"] and y["order"] == "before":
             if y["state"] in ("fits", "starts"):
                 earlier.setdefault(y["cause"], x["id"])
         if (y := x.get("goes")) and y["effect"] == row["effect"] and y["events"] >= ENOUGH:

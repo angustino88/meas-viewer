@@ -2,7 +2,8 @@
 
 Cases, rules and terms that it writes itself already have one. This is for the others: what a
 person has typed is sorted right after it was saved, and documents after a worker has read them.
-Older entries are sorted when somebody asks for it. Then the AI only proposes, and a person saves.
+Entries that still have none are sorted when somebody asks for it. Then the AI only proposes, and a
+person saves.
 """
 
 import logging
@@ -23,7 +24,7 @@ from app.domain.models import (
     User,
     Workspace,
 )
-from app.services import agent, ai, ai_tokens, domains, knowledge, roles
+from app.services import agent, ai, ai_tokens, domains, extraction, knowledge, roles
 from app.services.ai_signals import Text
 from app.services.errors import ServiceError
 from app.services.jobs import run_in_background
@@ -128,6 +129,7 @@ def sort_new(ids: Collection[str], user_id: str, cookie: str = "") -> None:
                     .values(domain=domain, updated_at=Knowledge.updated_at)
                     .execution_options(synchronize_session=False)
                 )
+            extraction.again(s, found)
             s.commit()
 
     ai.patiently(sort, f"sort {len(ids)} entries of the knowledge")

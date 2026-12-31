@@ -112,10 +112,20 @@ class Table:
     header: str  # the same for files with the same names of columns
 
 
-def read(filename: str, content: bytes, text: str = "") -> Table:
+Rows = list[list[list[str]]]  # of each sheet its rows, each with its cells
+
+
+def rows_of(filename: str, content: bytes, text: str = "") -> Rows:
     """`text`: of a CSV file"""
+    return _csv(text) if filename.lower().endswith(".csv") else _xlsx(content)
+
+
+def read(filename: str, content: bytes, text: str = "") -> Table:
+    return of_rows(rows_of(filename, content, text))
+
+
+def of_rows(tables: Rows) -> Table:
     names: dict[str, None] = {}
-    tables = _csv(text) if filename.lower().endswith(".csv") else _xlsx(content)
     found = [x for table in tables for x in _of_table(table, names)]
     if not found:
         raise InvalidTable(

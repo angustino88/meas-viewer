@@ -205,7 +205,7 @@ export async function setup(folder, ann, bob, page) {
   for (const x of [ann, bob]) await ask(x, 'PUT', '/notifications/read', {}) // else the bell has a number in each picture
   const spaces = { drives, engine, network, other, winter, fresh, supplier }
   spaces.winter2 = await space(ann, 'Cold starts')
-  const asking = await prepare(ann, page, ids, spaces)
+  const { asking, conflicts } = await prepare(ann, page, ids, spaces)
   // Requirements of a project. No other picture opens this workspace, so the answers of the other drives stay as they are.
   ids.required = await upload(ann, supplier, join(EXAMPLE, 'vehicle.blf'), 'brake_test_4.blf')
   await attach(ann, supplier, ids.required, [[join(EXAMPLE, 'vehicle.dbc'), 1, 'vehicle.dbc']])
@@ -218,7 +218,9 @@ export async function setup(folder, ann, bob, page) {
   const newer = await document(ann, supplier, 'Brake requirements.csv', REQUIREMENTS, 'Model A')
   await until(async () => (await ask(ann, 'GET', `/knowledge/${newer}`)).state === 'ready', 'the requirements')
   const theirs = await document(ann, supplier, 'Sensor requirements.csv', SUPPLIER_REQUIREMENTS, 'Model A')
+  const tickets = await document(ann, supplier, 'Jira tickets 2026.csv', TICKETS, 'Model A')
   await until(async () => (await ask(ann, 'GET', `/knowledge/${theirs}`)).state === 'ready', 'the requirements of the supplier')
+  await until(async () => (await ask(ann, 'GET', `/knowledge/${tickets}`)).state === 'ready', 'the tickets')
   const about = `/measurements/${ids.required}/ai/analyses`
   const { id: requirements } = await ask(ann, 'POST', about, { question: REQUIRED_QUESTION })
   await answered(ann, `${about}/${requirements}`)
@@ -232,7 +234,7 @@ export async function setup(folder, ann, bob, page) {
   await until(async () => (await Promise.all([ids.bus, ids.inside].map((id) => ask(ann, 'GET', `/measurements/${id}`)))).every((m) => m.status === 'READY'), 'the two files')
   const a = await ask(ann, 'POST', `/measurements/${ids.bus}/ai/analyses`, { question: FILES_QUESTION, beside: [{ id: ids.inside, letter: 'B', offset_ns: -3_250_000_000 }] })
   await answered(ann, `/measurements/${ids.bus}/ai/analyses/${a.id}`)
-  const known = { ids, spaces, asking }
+  const known = { ids, spaces, asking, conflicts }
   writeFileSync(join(folder, 'setup.json'), JSON.stringify(known))
   return known
 }
@@ -266,6 +268,14 @@ BRK-14;No locked front wheel;While the vehicle drives faster than 15 km/h, no fr
 BRK-17;Temperature;The brake discs shall never be hotter than 550 °C.;Approved
 BRK-19;Pedal travel;The driver shall not press the pedal further than 60 mm.;Rejected
 BRK-21;Emergency stop;When the vehicle brakes with more than 7 m/s² from above 60 km/h, the hazard lights shall be on after 0.5 s at the latest.;In review
+`
+
+/** As Jira exports them. The names are invented, and Meadas takes them out */
+const TICKETS = `Summary,Issue key,Issue id,Issue Type,Status,Resolution,Assignee,Reporter,Created,Component/s,Description,Custom field (Root Cause),Comment,Comment
+Radar reports blindness after a cold start,VEH-101,20001,Bug,Closed,Fixed,Max Example,Eva Sample,05/Jan/26 9:12 AM,Radar,"FrntRdr_Blind is 1 for about 40 s after the start, but only below -10 °C. Eva Sample has seen it in three vehicles.",The heater of the radome was off because the outside temperature was not known yet,05/Jan/26 9:12 AM;max;Could be ice on the radome.,09/Jan/26 2:40 PM;eva;Software 3.4 heats when the temperature is not known. Tested at -15 °C: no fault any more. The change: https://bitbucket.example.com/projects/ADAS/repos/front-radar/pull-requests/212 and the analysis: https://wiki.example.com/display/ADAS/Blind+radar
+Front radar blind in the frost,VEH-107,20007,Bug,Closed,Fixed,Max Example,Eva Sample,08/Jan/26 7:20 AM,Radar,"FrntRdr_Blind is 1 after a cold start in the frost, so the ACC is not available for the first minute.",,,
+ABS lamp comes on while parking,VEH-114,20014,Bug,Closed,Fixed,Max Example,Eva Sample,12/Jan/26 8:05 AM,Brakes,The ABS lamp lights up at walking pace with full steering lock. Trouble code C0035.,The gap of the wheel speed sensor at the front left was too large,14/Jan/26 11:20 AM;max;WheelSpeedFL drops to 0 for 200 ms each time.,
+Display restarts while driving,VEH-120,20020,Bug,Open,,Max Example,Eva Sample,20/Jan/26 7:30 AM,Display,The display goes dark for 3 s and starts again. It was seen twice on the motorway.,,,
 `
 
 /** The same with a status that Meadas cannot know */
@@ -329,6 +339,8 @@ async function prepare(ann, page, ids, spaces) {
   await ask(ann, 'POST', `/knowledge${know}`, { kind: 'term', title: 'ABS and EBA', text: 'ABS: anti-lock braking system. It lets some of the pressure out when a wheel locks.\nEBA: emergency brake assist. It brakes harder when the driver is fast, but too weak.', start_here: true })
   await ask(ann, 'POST', `/knowledge${know}`, { kind: 'rule', title: 'Supply voltage', text: 'BatteryVoltage must stay between 11.5 V and 15 V while the engine runs.' })
   for (const x of [TEAM_SKILL, DRAFT_SKILL]) await ask(ann, 'POST', `/knowledge${know}`, x)
+  // What the Knowledge Center shows. Nothing is there before somebody has shared it.
+  for (const x of (await ask(ann, 'GET', `/knowledge${know}`)).filter((x) => ['case', 'rule', 'term'].includes(x.kind))) await ask(ann, 'PUT', `/hub/${x.id}/sharing${know}`, { mode: 'auto' })
   // Nobody has chosen a domain, so the AI does it.
   await until(async () => (await ask(ann, 'GET', `/knowledge/summary${know}`)).unsorted === 0, 'the domains')
   // Two recordings that are deleted below. Their answers stay.
@@ -423,5 +435,12 @@ async function prepare(ann, page, ids, spaces) {
     const saved = await ask(ann, 'PUT', `/displays?workspace=${spaces.drives}`, { name, content })
     if (name === 'Braking') await ask(ann, 'PUT', `/displays/${saved.id}/standard`, { standard: true })
   }
-  return asking
+  // Two rules that do not fit together. This is kept for a picture, and the others do not show it. Then all answers were read too.
+  const { id: second } = await ask(ann, 'POST', `/knowledge${know}`, { kind: 'rule', title: 'Lowest voltage', text: 'BatteryVoltage must stay above 9 V.' })
+  const conflicts = await until(async () => {
+    const found = await ask(ann, 'GET', `/graph/conflicts${know}`)
+    return found.length && !(await ask(ann, 'GET', `/graph${know}`)).comparing && found
+  }, 'the contradiction')
+  await ask(ann, 'DELETE', `/knowledge/${second}`)
+  return { asking, conflicts }
 }

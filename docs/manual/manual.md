@@ -2620,10 +2620,31 @@ Open it with **Knowledge** in **AI Assistant**, or with **Knowledge** under **Sh
 
 Not sure which one? See [Case, rule or skill](#knowledge-which).
 
-- Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. **All entries** goes back to the list.
+- Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. The search can also find passages with a similar meaning, even in another language. While the server prepares new passages, you can already find them by their words. **All entries** goes back to the list.
 - Click **Documents**, **Cases**, **Rules**, **Terms** or **Skills** in the row with the numbers to see only these. The first row has the [domains](#knowledge-domains), such as **Chassis and brakes**. **Not checked** shows the cases whose text nobody has read yet.
+- **Connections** shows [what belongs together](#knowledge-graph), and **Contradictions** the entries that [do not fit together](#knowledge-conflicts).
 - The pencil in an entry changes it, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
 - While you write, **Cancel** goes back without saving. Meadas asks before something that you have typed is lost.
+
+## Knowledge Center {#knowledge-center}
+
+1. Open **Share** in a workspace and click **Knowledge Center**. Members and administrators can also open it from **Knowledge**.
+2. Choose **Organization** for contributions across projects. Search by words or meaning, or select a label. **This workspace** also shows local entries. The totals count entries, cases, confirmed causes and votes for the selected scope and label, before text search.
+3. Open a result to read its passages and follow **Related knowledge**. Mark **Useful** or **Did not help**. Each person has one vote per revision and can change it. A vote does not prove a diagnosis.
+4. Check the vehicle and software version before applying a solution. The assistant can include up to three organization passages alongside the knowledge of this workspace.
+
+![Knowledge Center with contributions from across the organization](knowledge-center.png)
+
+**Everything new stays in your workspace.** Other teams only see an entry after somebody who can edit the workspace has shared it:
+
+- **When you write a case, rule or term:** choose **Whole organization** under **Sharing** before you click **Save**. With **Require approval**, an administrator reads it first.
+- **Later, and for documents:** open the entry in the **Knowledge Center** under **This workspace**, and choose **Change sharing…**.
+
+Then the title, the tags and the text can be read by all members of the organization, and their assistant can use them. So do not share confidential text or pattern descriptions. Documents and unchecked AI text always need approval. **Workspace only** ends the sharing for all later searches. People may still have copies of earlier answers.
+
+Under **Workspace context and sharing**, enter labels separated by commas. For example, use `product=Commercial/Truck` and `component=Gateway`. The settings apply to all contributions from this workspace. The choice beside the labels is the most that its entries can be shared. It shares nothing by itself.
+
+Administrators can lock the context and set rules under **Organization policy**. Each rule matches all its labels, including descendants. An empty rule applies to everyone in the organization. The strictest limit wins. In **Awaiting review**, open an entry and read all its passages before clicking **Approve** or **Reject**. Approval permits sharing. It does not certify the technical content.
 
 ## Case, rule or skill: which one? {#knowledge-which}
 
@@ -2846,7 +2867,7 @@ The assistant follows a skill in every question that it fits to. So a wrong limi
 | Your questions, all steps with their results, and the answers | As long as the recording, then in the [archive](#knowledge-archive) | No, only when you [ask more](#assistant-talk) in the same conversation |
 | The curves | As long as the recording | No |
 
-The assistant does not learn from its conversations by itself. Nobody has checked them, and it would repeat its own mistakes. It learns when you [confirm a cause](#assistant-confirm), or [keep a rule or a term](#knowledge-learn). Both take one click.
+The assistant does not learn from its conversations by itself. Nobody has checked them, and it would repeat its own mistakes. People see their causes and signals under [Connections](#knowledge-graph), marked as **Only proposed**. It learns when you [confirm a cause](#assistant-confirm), or [keep a rule or a term](#knowledge-learn). Both take one click.
 
 A workspace has room for 5,000 entries. **What is saved** in the [overview](#knowledge-overview) shows how many you have.
 
@@ -2965,6 +2986,91 @@ You only do this once. Meadas remembers it for the workspace, and uses it for al
 - **To change it later,** open the file and click **Change** or **Choose a column** at the end of the gray text. Do this too if your status has a name that Meadas does not notice.
 - A column can only be chosen if it has 50 different values or fewer. Columns with people and dates are not in the list.
 
+## Add many tickets of Jira {#knowledge-tickets}
+
+Your team has probably solved many problems before it has used Meadas. They are in Jira. Add them all at once. Then the search and the assistant find the ticket of an old problem that looks like the new one, with its cause and its solution.
+
+You need no token for this, and your administrator does not have to connect Jira.
+
+1. In Jira, search for the tickets, for example for all bugs of a project that are closed.
+2. Click **Export**, and choose CSV with all fields. You can also save the table as Excel (.xlsx).
+3. Open **Knowledge**, and click **Add documents**. Choose the file, or several files. Jira in the cloud exports up to 10,000 tickets at once, and a Jira on an own server often only 1,000.
+4. Enter **Tags** for the vehicle, such as `Model A`.
+5. Click **Add the document**.
+
+![The tickets of an export, with what people have written about the cause](knowledge-tickets.png)
+
+- **What is read:** the title, the description, the solution, fields of your project such as `Root Cause`, and the comments. Of very long comments, the newest ones stay.
+- **Names of people** are taken out, in the columns for them and in the texts of the ticket. E-mail addresses too. Other names, for example of customers, stay. Look into the file first.
+- **To find a ticket,** type its key into the search, such as `VEH-101`, or say in your own words what is wrong.
+- **What the assistant does with it:** it reads the tickets that fit your question, and checks with your recording whether it is the same problem. It knows which tickets were never solved.
+- **Export again** when there are new tickets. If you use the same name and tags and the file has the older tickets too, Meadas marks the older file as **Outdated** by itself. A file with only the newest tickets is added to the others.
+- **Links** in the texts of a ticket stay, for example to an analysis, or to the change on GitHub or Bitbucket. Meadas can [read the change](#knowledge-ticket-changes) for you. What Jira shows under **Web links** and **Development** is not in its export. Write such a link into a comment if it is important.
+- **A ticket is no case.** It has no pattern, so Meadas does not look for it in new recordings. [Find cases in the tickets](#knowledge-ticket-cases), or write a [case](#knowledge-case).
+- Tickets of the type `Requirement` stay [requirements](#knowledge-requirements).
+
+::: note
+Everybody in the workspace can read the tickets, also people who cannot open them in Jira. The tickets that fit a question are sent to the AI of your server. Ask first if your company allows this.
+:::
+
+## Find cases in tickets {#knowledge-ticket-cases}
+
+Thousands of tickets are too many to read. Most of them teach nothing: they are open, they are there twice, or nobody has written what the cause was. The AI can make a short list of solved cases from them, and you choose the good ones.
+
+You need to be a [member](#membership) who can edit the workspace.
+
+1. Open **Knowledge**, and click the entry with your tickets.
+2. Click **Find cases in tickets**. The first lines say how many problems there are, and which tickets were left out.
+3. Choose how many problems the AI reads now, and click **Find cases**. The most frequent problems come first. Keep the page open. You can close the window of the knowledge meanwhile.
+4. Read each case. Below **Cause** and **Fix** are the words of the ticket that say it. Compare them.
+5. Click **Keep** when the case is right and helps others. It is in the knowledge now, and the assistant uses it. **Read it** opens it, for example to correct it or to add a pattern.
+6. Click **No** when it is wrong, or does not help. **Undo** brings it back, under **Decided**.
+
+![Cases that the AI has found in the tickets of an export](ticket-cases.png)
+
+- **Change in the source code** has the links of the tickets to GitHub or Bitbucket. Click one to see how the problem was solved. You need access there. **Links in the tickets** has the others, such as an analysis.
+- **No ticket has …** means that the AI has written the name of a signal or a trouble code that is not in the tickets. Check the text first.
+- **Similar in the knowledge** shows cases with the same symptom. Is it the same problem? Then click **No**.
+- **No clear cause** lists problems whose tickets do not say the cause. They are still found by the search. When such a ticket has a link to a change, [the AI can read it](#knowledge-ticket-changes).
+- **Which tickets belong together** is decided by the words that they have in common. So one problem can be there twice, and you see that by **Similar in the knowledge**.
+- **After the next export,** only new problems are read. What you have decided stays.
+- The assistant knows that such a case is from old tickets, and that no recording has proved it.
+
+## Read the change in the source code for a case {#knowledge-ticket-changes}
+
+Often a ticket only says “fixed”, with a link to the change on GitHub or Bitbucket. The AI can read this change too. Then the case also says what was changed, and sometimes the cause, because somebody has written it into the commit.
+
+You need a [token](#my-tokens) that can read the repository, if it is private. You only see the check mark and the button when an administrator allows that the AI reads source code.
+
+1. Open **Find cases in tickets**.
+2. Leave the check mark at **Also read the changes in the source code**. Without it, the AI only reads the tickets.
+3. Click **Find cases**. Each problem takes some seconds longer.
+
+Has the AI read a problem before? Then click **Read the change** below the case, or below the problem in **No clear cause**.
+
+![A case with the change in the source code](ticket-changes.png)
+
+- Under **Fix**, the text after **In the source code** says what was changed.
+- Words from the message of a commit have the name of the change in front of them, such as `front-radar #212`.
+- **Not read** says why a change is missing. Often your token cannot read this repository, or has expired.
+
+::: note
+Everybody in the workspace can read the case, also people who cannot open the repository. The texts of the case have no lines of the code, but they can have names of functions and values. The change is sent to the AI of your server. Read the case before you click **Keep**.
+:::
+
+## The code of the fix {#knowledge-fix}
+
+When you **Keep** a case for which the AI has [read the change in the source code](#knowledge-ticket-changes), the code that was changed stays with the case. This is only the change that the AI has read, not the whole source code.
+
+- **You find the case better.** You can search for a name that is only in the code, or say what the code does. The assistant finds the case in the same way.
+- **The assistant reads the code** when it opens the case. So it can compare the old problem with yours.
+
+To see it, open the case in **Knowledge** and click **Code of the fix**. Red lines were removed, and green lines are new.
+
+![A case with the code that has solved the problem](ticket-fix.png)
+
+Only people who can edit the workspace see the code. Others also find the case with it, but they do not get the code. When you delete the case, its code is deleted too.
+
 ## Add many documents {#knowledge-many}
 
 You can add a thousand documents at once.
@@ -3007,7 +3113,7 @@ When it is not clear, the domain is **General**: for all parts of the vehicle.
 - To change many entries, set the check marks on the left, then choose **Set the domain**.
 - The [assistant](#assistant) first looks into the domain in which the problem is noticed. It still finds the entries of the others, because the cause is often somewhere else: a weak battery can make a radar report a fault.
 
-**When entries have no domain yet,** for example those from before there were domains, or documents that you have added while you use [your own token](#ai-token), Meadas says so above the list:
+**When entries have no domain yet,** for example documents that you have added while you use [your own token](#ai-token), Meadas says so above the list:
 
 1. Click **Sort with AI**. The AI proposes a domain for each of them.
 2. Look at the list, and choose another domain where it is wrong.
@@ -3027,6 +3133,59 @@ Each workspace has its own list. With a new name, a domain keeps its entries. Th
 
 ::: note
 A domain is only for the order. What is true for one vehicle or version only needs a [tag](#knowledge-tags). To choose the domain, the AI gets the title, the tags and the beginning of the text of an entry, and the names of the signals of a case. Without an AI, you choose the domain yourself.
+:::
+
+## Connections: what belongs together {#knowledge-graph}
+
+Which causes had this trouble code before? Which signals show a worn tire? **Connections** answers this for all entries and all answers of the assistant in the workspace. This needs no AI.
+
+![The connections of a cause](knowledge-graph.png)
+
+1. Click **Connections** above the entries.
+2. Search for a cause, a signal or a trouble code, or choose a kind such as **Causes** or **Signals**. Then click a line of the list.
+3. The picture shows what you have chosen in the middle. On the left is what you see in a recording: signals, trouble codes, requirements and tickets. On the right is what it means: causes, fixes, domains and tags. A thicker line was seen more often, and in fewer other places.
+4. Click another box to put it in the middle. **Choose something else** goes back to the list.
+5. **Who says it** lists the entries and answers behind the picture. Click one to open it.
+
+The lines and marks say how sure it is:
+
+| Mark | What it means |
+|---|---|
+| **Confirmed** | People have said that this was the cause |
+| **Written down** | An entry of the knowledge says it |
+| **Only proposed** | Only the assistant has said it, and nobody has confirmed it. Check it before you rely on it |
+| **Ruled out** | People have said that it was not this |
+
+You do not have to do anything for it. Meadas reads each new entry and each finished answer by itself within a few minutes, also those whose recording was deleted. Questions that go on with a conversation count once. Below an entry, **Connected with** shows others about the same things.
+
+::: note
+The assistant never gets what is **Only proposed**. It could take its own mistakes for facts. [Confirm the cause](#assistant-confirm) when you know it, then it helps with the next question.
+:::
+
+## Contradictions: entries that do not fit together {#knowledge-conflicts}
+
+One rule says 11.5 V and another one says 9 V. Which one is right? Meadas compares each new or changed case, rule and term with similar entries, also with documents. **Contradictions** above the entries shows what does not fit, and how many of them nobody has decided.
+
+![Two rules with different limits](knowledge-conflicts.png)
+
+| Mark | What it means |
+|---|---|
+| **Contradiction** | Both cannot be true for the same vehicle |
+| **Condition missing** | Both can be true, but only under different conditions, and the texts do not say them |
+| **Possible** | Meadas has only compared the limits and words, without an AI. Read both |
+
+For each of them, do one of these:
+
+- Click the title of the wrong entry, and correct it with the pencil. Meadas then compares it again.
+- Click **This one is outdated**. People still find the entry, but the assistant does not use it any more.
+- Are both right? Click **Both are right…**, write why, and click **Save**. The assistant reads this too, so write the condition, for example “9 V is only for the start of the engine”.
+
+Until somebody decides, the assistant knows that the two entries do not fit, and does not take one of them for a fact. Entries with different [tags](#knowledge-tags) are for different vehicles or versions, so they do not contradict each other.
+
+**Compare all again** compares all cases, rules and terms once more, for example after you have added many documents. Documents are not compared with each other.
+
+::: note
+With an AI, the texts of the new entry and of up to 12 similar ones are sent to it by itself. The tokens count for the person who has added the entry, or for you if you click **Compare all again**. The AI must quote the words of both entries, and Meadas checks that they are really there. Still, it can be wrong or miss something.
 :::
 
 ## Open questions {#knowledge-questions}

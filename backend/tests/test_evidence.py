@@ -20,9 +20,6 @@ from test_kept_analyses import KEPT, answered, removed, write
 from test_known_problems import with_dbc
 from test_workspaces import create, person, share
 
-from app.core.db import session_scope
-from app.domain.models import Knowledge
-
 KNOWLEDGE = f"{API}/knowledge"
 CAUSE = {"title": "Red light", "likelihood": "high", "why": "It was red.", "evidence": ["E2"]}
 CASE = {"kind": "case", "title": "Stops at a light", "symptom": "It stops", "cause": "Red light"}
@@ -104,14 +101,6 @@ def test_a_person_chooses_the_steps(client, blf, talk):
     assert read(client, save(client))["evidence"] is None
     rule = {"kind": "rule", "title": "R", "text": "T", "analysis_id": last["id"]}
     assert read(client, client.post(KNOWLEDGE, json=rule).json())["evidence"] is None
-
-
-def test_older_cases_find_their_steps_by_their_answer(client, blf, talk):
-    _, last = talk
-    x = save(client, analysis_id=last["id"], cause_number=0)
-    with session_scope() as s:
-        s.get(Knowledge, x["id"]).evidence = None
-    assert ids(read(client, x)["evidence"]) == ["E2"]
 
 
 def test_the_assistant_reads_a_whole_case(client, blf, talk, endpoint):

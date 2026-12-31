@@ -39,6 +39,8 @@ from app.domain.models import (
     Measurement,
     Signal,
     Status,
+    User,
+    Workspace,
 )
 from app.processing import agreement, code_rule, findings, requirement, sensor_check, units, wheels
 from app.processing.compute import read_series
@@ -57,12 +59,16 @@ from app.services import (
     bus_health,
     code_changes,
     code_links,
+    conflicts,
     conversion,
     diagnostics,
     domains,
     event_search,
     evidence,
+    fixes,
     folders,
+    graph,
+    hub,
     jobs,
     knowledge,
     learned,
@@ -70,6 +76,7 @@ from app.services import (
     requirement_status,
     skills,
     source_code,
+    ticket_groups,
     vehicle,
 )
 from app.services.ai_signals import Text
@@ -159,6 +166,7 @@ class Result:
     compared: dict | None = None  # the other version of the source code
     cause: dict | None = None  # and how it goes together with its effect, see `test_cause`
     goes: dict | None = None  # what begins before something, see `what_goes_with`
+    fix: str | None = None  # the case whose code is at the end of the text, see services/fixes.py
 
 
 @dataclass
@@ -218,8 +226,10 @@ class Tools:
         beside: Collection[Beside] = (),
         offered: Sequence[skills.Skill] = (),
         methods: Sequence[dict] = (),
+        hub_user: User | None = None,
     ):
         self.s, self.m, self.storage, self.memo = s, m, storage, memo
+        self.hub_user = hub_user
         self.workspace_id = workspace_id  # None: this user cannot see what else is in it
         self.tags = tags  # of the knowledge that may be used
         self.domains = domains.listed(s, workspace_id)
@@ -1407,26 +1417,56 @@ class Tools:
         return not self.workspace_id or (
             knowledge.is_empty(self.s, self.workspace_id, self.tags)
             and not auto_checks.searches(self.s, self.workspace_id)
+            and not hub.external(self.s, self.hub_user, self.workspace_id)
         )
 
     def search_knowledge(self, text: str, domain: str = "") -> Result:
         """`domain`: whose passages come first"""
         if not self.workspace_id:
             raise ServiceError(403, "The user cannot open the knowledge of this workspace.")
-        lines, sources = [], []
+        lines, sources, tickets = [], [], False
         for hit in knowledge.search(
             self.s, self.workspace_id, text, MOST_PASSAGES, self.tags, True, self.without,
             domains.known(domain, self.domains),
         ):  # fmt: skip
+            tickets |= bool(hit.entry.details.get(knowledge.TICKETS))
             line, source = _passage(len(lines) + 1, hit)
             lines.append(line)
             sources.append(source)
+        shared = hub.external(self.s, self.hub_user, self.workspace_id)
+        if shared:
+            context = self.s.get_one(Workspace, self.workspace_id).hub_context or {}
+            labels = [*context.get("labels", []), *self.tags]
+            for hit in hub.search(
+                self.s, self.workspace_id, text, shared, labels, domain, most=3, tags=self.tags
+            ):
+                item = shared[hit.entry.id]
+                line, source = _passage(len(lines) + 1, hit)
+                lines.append(
+                    f"Organization reference ({item.validation}, {', '.join(item.labels)}). "
+                    f"Verify applicability to this recording. {line}"
+                )
+                sources.append(source | {"id": "hub-" + item.id})
+        ids = {x["id"].removeprefix("hub-") for x in sources}
+        doubts = conflicts.told(self.s, self.workspace_id, shared, ids)
+        for n, x in enumerate(sources):
+            for said in doubts.get(x["id"].removeprefix("hub-"), ()):
+                lines[n] += f"\nAttention: {said}"
+        known = graph.View(self.s, self.hub_user, self.workspace_id, shared)
+        if causes := known.told(text, self.tags, self.without):
+            lines.append("Causes that people have confirmed in solved cases with these signals or "
+                         "codes. Read the case before you rely on one:")  # fmt: skip
+            lines += causes
         checks = _fitting_checks(
             auto_checks.searches(self.s, self.workspace_id), text, self.where, self.may_see
         )
         if checks:
             lines.append("Event searches that people have saved as automatic checks:")
             lines += [f"“{x.name}”: {auto_checks.described(x.content)}" for x in checks]
+        if tickets:
+            lines.append("A ticket tells what people have written about another case. Check with "
+                         "this recording whether it is the same problem. One without a resolution "
+                         "was not solved.")  # fmt: skip
         if not lines and self.knows_nothing():
             return Result("The knowledge of the team is still empty, so other words do not help. "
                           "Go on with the signals.")  # fmt: skip
@@ -1462,19 +1502,29 @@ class Tools:
         for name, called in knowledge.FIELDS[KnowledgeKind.CASE].items():
             if text := x.details.get(name):
                 lines.append(f"{called}: {text}")
+        if of := x.details.get(ticket_groups.FROM):
+            lines.append(f"Its tickets: {', '.join(of['keys'])}")
+            if changes := [y["url"] for y in of["links"] if y["code"]]:
+                lines.append(f"The change in the source code: {' '.join(changes)}")
         if x.pattern and told_of(x.pattern, self.where, self.may_see):
             count = len(auto_checks.sightings(self.s, x.id))
             lines.append(f"Its pattern: {auto_checks.described(x.pattern)}. "
                          f"{_count(count, 'recording')} of the team had it so far.")  # fmt: skip
         signals = []
-        if proof := evidence.of_case(self.s, x):
+        if proof := x.evidence:
             told = evidence.seen_by(proof, self.may_see) if self.where.strip() else proof
             signals = self._proved_with(told, lines)
             if len(told["steps"]) < len(proof["steps"]):
                 lines.append("Some steps are left out, because of “Look only in”.")
+        shared = hub.external(self.s, self.hub_user, self.workspace_id)
+        doubts = conflicts.told(self.s, self.workspace_id, shared, [x.id])
+        lines += [f"Attention: {said}" for said in doubts.get(x.id, ())]
         source = {"name": "K1", "id": x.id, "kind": x.kind, "title": x.title, "page": None,
                   "part": 0}  # fmt: skip
-        return Result("\n".join(lines), signals, sources=[source])
+        # Last, because others see the step without it.
+        if code := fixes.told(self.s, self.hub_user, x):
+            lines += ["", code]
+        return Result("\n".join(lines), signals, sources=[source], fix=x.id if code else None)
 
     def _proved_with(self, proof: dict, lines: list[str]) -> list[str]:
         here = []
@@ -2201,7 +2251,8 @@ def _passage(number: int, hit: knowledge.Hit) -> tuple[str, dict]:
     place = knowledge.made_for(x)
     place += f", page {p.page}" if p.page else ""
     required = bool(x.details.get(knowledge.REQUIREMENTS)) and bool(p.heading)
-    chapter = "requirement" if required else "chapter"
+    ticket = bool(x.details.get(knowledge.TICKETS))
+    chapter = "requirement" if required else "ticket" if ticket else "chapter"
     place += f", {chapter} “{p.heading}”" if p.heading else ""
     place += _standing(p.state, requirement_status.said_valid(x, p))
     place += knowledge.trust(x)

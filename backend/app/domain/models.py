@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any
 
+from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import (
     JSON,
     BigInteger,
@@ -278,6 +279,7 @@ class Workspace(Base):
     """
 
     __tablename__ = "workspaces"
+    hub_context: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
 
     # The first workspace of a user has the ID of the user, so it always exists exactly once.
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
@@ -411,9 +413,9 @@ class Measurement(Base):
     workspace_id: Mapped[str | None] = mapped_column(
         ForeignKey("workspaces.id", name="fk_measurement_workspace"), index=True
     )
-    # Not a foreign key: SQLite can only add one by making the table again, which would delete
-    # everything that belongs to the recordings. services/folders.py empties it.
-    folder_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    folder_id: Mapped[str | None] = mapped_column(
+        ForeignKey("folders.id", name="fk_measurement_folder", ondelete="SET NULL"), index=True
+    )
     shared: Mapped[bool] = mapped_column(default=False)  # with everyone who can sign in
     filename: Mapped[str] = mapped_column(String(255))
     format: Mapped[str] = mapped_column(String(8))
@@ -1084,6 +1086,8 @@ class Knowledge(Base):
     rule, a term, or a skill of the assistant. See services/knowledge.py"""
 
     __tablename__ = "knowledge"
+    # Who can find it: local (this workspace), review (others after an approval) or auto (others)
+    sharing: Mapped[str] = mapped_column(String(12), default="local")
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     workspace_id: Mapped[str] = mapped_column(
@@ -1106,7 +1110,7 @@ class Knowledge(Base):
     # Of a case: the event search that finds it in new recordings, see services/auto_checks.py
     pattern: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     # Of a case: the steps of the assistant that have proved it, with their signals, see
-    # services/evidence.py. None: it was written before they were kept, or without the assistant
+    # services/evidence.py. None: it was written without the assistant
     evidence: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     state: Mapped[str] = mapped_column(String(8), default=KnowledgeState.READY)
     error: Mapped[str | None] = mapped_column(Text)
@@ -1213,6 +1217,18 @@ class KnowledgePart(Base):
     """A passage, which is what a search finds."""
 
     __tablename__ = "knowledge_parts"
+    __table_args__ = (
+        Index(
+            "ix_pending_embeddings",
+            "knowledge_id",
+            "number",
+            sqlite_where=text("embedding IS NULL"),
+            postgresql_where=text("embedding IS NULL"),
+        ),
+    )
+    embedding: Mapped[Any | None] = mapped_column(
+        VECTOR(384).with_variant(LargeBinary(), "sqlite"), deferred=True
+    )
 
     knowledge_id: Mapped[str] = mapped_column(
         ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
@@ -1225,6 +1241,47 @@ class KnowledgePart(Base):
     state: Mapped[str | None] = mapped_column(String(8))
     # Of its first passage: the columns that can be a status, so that people can choose another one
     fields: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True))
+
+
+class TicketGroup(Base):
+    """Tickets of an export that are probably about the same problem, and the case that the AI
+    proposes for them. See services/ticket_groups.py and services/ticket_cases.py"""
+
+    __tablename__ = "ticket_groups"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    knowledge_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), index=True
+    )
+    # Key, title, links and passages of each. The first one says most
+    tickets: Mapped[list[dict]] = mapped_column(JSON)
+    count: Mapped[int] = mapped_column(Integer)
+    worth: Mapped[int] = mapped_column(Integer)  # of two with the same count, the higher one first
+    # waiting, nothing (no ticket says the cause), proposed, kept or declined
+    state: Mapped[str] = mapped_column(String(8), default="waiting")
+    busy_until: Mapped[datetime | None] = mapped_column(UtcDateTime)  # while the AI reads it
+    found: Mapped[dict] = mapped_column(JSON, default=dict)
+    case_id: Mapped[str | None] = mapped_column(
+        ForeignKey("knowledge.id", name="fk_ticket_group_case", ondelete="SET NULL"), index=True
+    )
+
+
+class CaseFix(Base):
+    """A part of the change of the source code that has solved a case. Only people who can edit the
+    workspace see it. See services/fixes.py"""
+
+    __tablename__ = "case_fixes"
+
+    case_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+    )
+    number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))  # of the change: front-radar #212
+    path: Mapped[str] = mapped_column(Text)  # empty: the messages of its commits
+    text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[Any | None] = mapped_column(
+        VECTOR(384).with_variant(LargeBinary(), "sqlite"), deferred=True
+    )
 
 
 class KnowledgeWord(Base):
@@ -1326,9 +1383,10 @@ class Analysis(Base):
     ruled_out: Mapped[dict] = mapped_column(JSON, default=dict)
     gap: Mapped[str | None] = mapped_column(String(8))  # see Gap
     outcome: Mapped[str | None] = mapped_column(String(10))  # see Outcome. None: no answer yet
-    # The case that was written for it, and which cause of the answer it was, if it was one. Not a
-    # foreign key: SQLite can only add one by making the table again
-    case_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    # The case that was written for it, and which cause of the answer it was, if it was one
+    case_id: Mapped[str | None] = mapped_column(
+        ForeignKey("knowledge.id", name="fk_analysis_case", ondelete="SET NULL"), index=True
+    )
     cause: Mapped[int | None] = mapped_column(Integer)
     # Only in a test: the ID of the standard question, its answer, and the verdict
     test_id: Mapped[str | None] = mapped_column(
@@ -1365,7 +1423,9 @@ class KeptAnalysis(Base):
     result: Mapped[dict] = mapped_column(JSON)
     ruled_out: Mapped[dict] = mapped_column(JSON)
     outcome: Mapped[str] = mapped_column(String(10))
-    case_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    case_id: Mapped[str | None] = mapped_column(
+        ForeignKey("knowledge.id", name="fk_kept_analysis_case", ondelete="SET NULL"), index=True
+    )
     cause: Mapped[int | None] = mapped_column(Integer)
     outdated: Mapped[bool] = mapped_column(default=False)
     text: Mapped[str] = mapped_column(Text)  # what a search looks through, in small letters
@@ -1409,3 +1469,96 @@ class Job(Base):
     dispatched_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     heartbeat_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class HubPolicy(Base):
+    __tablename__ = "hub_policies"
+    tenant: Mapped[str] = mapped_column(String(36), primary_key=True)
+    version: Mapped[str] = mapped_column(String(32), default=new_id)
+    rules: Mapped[list] = mapped_column(JSON)
+
+
+class HubDecision(Base):
+    __tablename__ = "hub_decisions"
+    entry_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision: Mapped[str] = mapped_column(String(64), primary_key=True)
+    reviewer: Mapped[str] = mapped_column(String(32))
+    approved: Mapped[bool]
+    decided_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class HubVote(Base):
+    __tablename__ = "hub_votes"
+    entry_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision: Mapped[str] = mapped_column(String(64), primary_key=True)
+    useful: Mapped[bool]
+
+
+class Extraction(Base):
+    """An entry of the knowledge or an answer of the assistant whose facts are in the graph, see
+    services/graph.py. Its row is the queue too: one that is missing or `stale` is read again."""
+
+    __tablename__ = "knowledge_extractions"
+
+    source: Mapped[str] = mapped_column(String(32), primary_key=True)  # its ID
+    origin: Mapped[str] = mapped_column(String(8))  # entry or session
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    seen: Mapped[datetime | None] = mapped_column(UtcDateTime)  # `updated_at` of the entry
+    stale: Mapped[bool] = mapped_column(default=False)
+    # How it is still to be compared with other entries: rules, ai, or None when it is done. See
+    # services/comparing.py
+    compare: Mapped[str | None] = mapped_column(String(8), index=True)
+    asked_by: Mapped[str | None] = mapped_column(String(32))  # who wants it. None: who wrote it
+
+
+class Fact(Base):
+    """What an entry or an answer says about one thing, such as a cause or a signal."""
+
+    __tablename__ = "knowledge_facts"
+    __table_args__ = (Index("ix_fact_node", "kind", "key"),)
+
+    source: Mapped[str] = mapped_column(
+        ForeignKey("knowledge_extractions.source", ondelete="CASCADE"), primary_key=True
+    )
+    number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(12))  # of the thing: cause, signal, code, ...
+    key: Mapped[str] = mapped_column(String(200))  # the same for all ways to write it
+    name: Mapped[str] = mapped_column(String(200))
+    trust: Mapped[str] = mapped_column(String(10))  # confirmed, written, proposed or ruled_out
+    cause: Mapped[str | None] = mapped_column(String(200))  # the key of the cause that it shows
+    # Whether the text of the entry says it. The rest is from the recording, so that it stays in the
+    # workspace when the entry is published
+    in_text: Mapped[bool] = mapped_column(default=True)
+
+
+class Conflict(Base):
+    """Two entries of the knowledge that do not fit together. See services/conflicts.py"""
+
+    __tablename__ = "knowledge_conflicts"
+    __table_args__ = (UniqueConstraint("workspace_id", "a_id", "b_id", name="uq_conflict"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    a_id: Mapped[str] = mapped_column(ForeignKey("knowledge.id", ondelete="CASCADE"), index=True)
+    b_id: Mapped[str] = mapped_column(ForeignKey("knowledge.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))  # see services/conflicts.py
+    why: Mapped[str] = mapped_column(Text)
+    a_says: Mapped[str] = mapped_column(Text)  # the words of each that do not fit
+    b_says: Mapped[str] = mapped_column(Text)
+    texts: Mapped[str] = mapped_column(String(64))  # of both, to see that nothing has changed
+    checked_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    # A person has said that both are right, and why. None: nobody has decided it yet
+    note: Mapped[str | None] = mapped_column(Text)
+    by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    decided_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+    by: Mapped[User | None] = relationship()

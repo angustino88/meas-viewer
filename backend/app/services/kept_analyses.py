@@ -30,7 +30,7 @@ from app.domain.models import (
     User,
     utcnow,
 )
-from app.services import source_code
+from app.services import extraction, fixes, source_code
 from app.services.errors import ServiceError
 from app.services.workspaces import EXAMPLES, Access
 
@@ -39,7 +39,7 @@ MOST_WORDS = 20  # of a search
 # What people read of a step. The rest is only for the AI, or to go on with it.
 OF_STEP = ("id", "action", "title", "why", "detail", "state", "text", "signals", "ranges", "search",
            "sources", "recordings", "places", "logic", "setters", "rule", "requirement", "earlier",
-           "check", "ticket", "cause", "given")  # fmt: skip
+           "ticket", "cause", "given")  # fmt: skip
 
 
 # ---------------------------------------------------------------- what people have said
@@ -70,6 +70,7 @@ def confirm(
     x.outcome, x.case_id = Outcome.CONFIRMED, case_id
     x.cause = number if number is not None and number < len(x.result["causes"]) else None
     _settle_others(s, x)
+    extraction.again(s, [x.id])
     return x if isinstance(x, KeptAnalysis) else None
 
 
@@ -93,6 +94,7 @@ def _settle_others(s: Session, x: Analysis | KeptAnalysis) -> None:
     )
     for y in rows:
         y.outcome = Outcome.SETTLED
+        extraction.again(s, [y.id])
 
 
 def _here(s: Session, workspace_id: str, analysis_id: str) -> Analysis | None:
@@ -120,6 +122,7 @@ def forget_cases(s: Session, ids: list[str]) -> None:
         for x in s.scalars(select(table).where(table.case_id.in_(ids))):
             x.outcome = Outcome.WRONG if all_wrong(x) else at_first(x.result)
             x.case_id = x.cause = None
+            extraction.again(s, [x.id])
 
 
 def case_of(s: Session, workspace_id: str | None, x: Analysis | KeptAnalysis) -> dict | None:
@@ -183,7 +186,7 @@ def keep(s: Session, m: Measurement) -> None:
     ).all()
     for a in rows:
         signals = _signals(s, m, a)
-        steps, result = a.steps, a.result
+        steps, result = fixes.without_code(a.steps), a.result
         if a.context.get("code"):  # it is not kept longer than people want, and not for everybody
             steps = source_code.without_code(steps, "Source code is not kept in the archive.")
             result = source_code.without_logic(result)

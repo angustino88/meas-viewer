@@ -71,7 +71,7 @@ it('keeps the vehicle and the video side by side', () => {
   expect(useLayout.getState().together).toBe(false)
   applyPanels(saved, [])
   expect(useLayout.getState()).toMatchObject({ bottom: 'vehicle', together: true })
-  applyPanels(parsePanels({ bottom: 'video' }), []) // saved before there was a choice
+  applyPanels(parsePanels({ bottom: 'video' }), []) // nothing is said about it, so it stays
   expect(useLayout.getState()).toMatchObject({ bottom: 'video', together: true })
   run('together')
   expect(useLayout.getState()).toMatchObject({ bottom: 'video', together: false })

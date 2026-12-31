@@ -1210,6 +1210,14 @@ export const SCENES = {
     await t.page.getByLabel('I know that this token can also change tickets').check()
     return t.around('.my-tokens-dialog', 0)
   },
+  'knowledge-center': async ({ files, page, around, button, size }) => {
+    await size(1240, 920)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge Center').click()
+    await page.waitForSelector('.hub-stats')
+    return around('.knowledge-dialog', 0)
+  },
   knowledge: async ({ files, page, around, button, size }) => {
     await size(1240, 800)
     await files('drives')
@@ -1282,6 +1290,69 @@ export const SCENES = {
     await knowledge(t, 900, 'supplier')
     await t.page.locator('.knowledge-dialog .entry:not(:has(.outdated))', { hasText: 'Brake requirements' }).click()
     await t.page.waitForSelector('.knowledge-entry .text h4')
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'knowledge-tickets': async (t) => {
+    await knowledge(t, 1000, 'supplier')
+    await t.page.locator('.knowledge-dialog .entry', { hasText: 'Jira tickets 2026' }).click()
+    await t.page.waitForSelector('.knowledge-entry .text h4')
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'ticket-cases': async (t) => {
+    await knowledge(t, 1100, 'supplier')
+    await t.page.locator('.knowledge-dialog .entry', { hasText: 'Jira tickets 2026' }).click()
+    await t.button('Find cases in tickets').click()
+    const find = t.page.locator('.ticket-find button')
+    if (await find.waitFor({ timeout: 3000 }).then(() => true, () => false)) await find.click()
+    await t.page.locator('.conflict').nth(1).waitFor()
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  // The repository of the ticket is invented, so what the server says about its change is too.
+  'ticket-changes': async (t) => {
+    await t.page.route('**/api/v1/knowledge/*/cases', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue()
+      const x = await (await route.fetch()).json()
+      const radar = x.groups.find((y) => y.title.startsWith('Radar'))
+      if (radar) {
+        radar.changes = [{ url: radar.links[0].url, name: 'front-radar #212', files: 3, why_not: '' }]
+        radar.case.fix += '\nIn the source code: Radome_Run now switches the heater on when Temp_Valid is false. Before, it waited for the first message of the outside temperature.'
+      }
+      return route.fulfill({ json: { ...x, code: true, waiting: Math.max(x.waiting, 1), groups: radar ? [radar] : x.groups } })
+    })
+    await knowledge(t, 1000, 'supplier')
+    await t.page.locator('.knowledge-dialog .entry', { hasText: 'Jira tickets 2026' }).click()
+    await t.button('Find cases in tickets').click()
+    await t.page.getByText('The AI has read the change').waitFor()
+    await t.page.getByText('The AI has read the change').scrollIntoViewIfNeeded()
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'ticket-fix': async (t) => {
+    const url = 'https://github.example.com/adas/front-radar/pull/212'
+    const code = `@@ -40,7 +40,7 @@ void Radome_Run(void)
+ {
+   /* defrost the cover of the sensor */
+-  if (Temp_Valid && (Temp_Outside < RADOME_LIMIT))
++  if (!Temp_Valid || (Temp_Outside < RADOME_LIMIT))
+   {
+     Radome_SetHeater(TRUE, HEATER_FULL_POWER);
+   }`
+    await t.page.route('**/api/v1/knowledge/*/fix', (route) => route.fulfill({ json: [
+      { name: 'front-radar #212', path: '', text: 'Heat when the temperature is not known\n\nThe heater of the radome was off.' },
+      { name: 'front-radar #212', path: 'src/Radome.c', text: code },
+    ] }))
+    await t.page.route(/\/api\/v1\/knowledge\/[0-9a-f]{32}$/, async (route) => {
+      const x = await (await route.fetch()).json()
+      const from_tickets = { keys: ['VEH-2041', 'VEH-2077'], count: 2, links: [{ url, key: 'VEH-2041', code: true }], document: x.id, files: 1 }
+      return route.fulfill({ json: { ...x, kind: 'case', title: 'Radar blind after a cold start', filename: null, pages: null, pattern: null, evidence: null, seen_in: 0, sightings: [], details: {
+        symptom: 'FrntRdr_Blind is 1 for about 40 s after a start in the frost.', cause: 'The heater of the radome was off, because the temperature was not known.',
+        fix: 'In the source code: Radome_Run now switches the heater on when Temp_Valid is false.', from_tickets,
+      } } })
+    })
+    await knowledge(t, 1000, 'supplier')
+    await t.page.locator('.knowledge-dialog .entry', { hasText: 'Jira tickets 2026' }).click()
+    await t.page.getByText('Code of the fix').click()
+    await t.page.locator('.fix-code').nth(1).waitFor()
+    await t.page.locator('.fix-code').nth(1).scrollIntoViewIfNeeded()
     return t.around('.knowledge-dialog[open]', 0)
   },
   'requirement-status': async (t) => {
@@ -1519,6 +1590,7 @@ export const SCENES = {
     await knowledge(t, 1180)
     await t.page.locator('.knowledge-dialog .entry', { hasText: 'only one sensor has failed' }).click()
     await t.page.waitForSelector('.proof')
+    await t.page.waitForSelector('.related li') // it comes a moment later, and the dialog grows
     return t.around('.knowledge-dialog[open]', 0)
   },
   'case-form': async (t) => {
@@ -1601,9 +1673,10 @@ export const SCENES = {
     return t.around('.knowledge-dialog', 0)
   },
   'knowledge-case': async ({ page, around, ...t }) => {
-    await knowledge({ page, ...t }, 1100)
+    await knowledge({ page, ...t }, 1220)
     await page.locator('.knowledge-dialog .entry', { hasText: 'One front wheel locks' }).click()
     await page.waitForSelector('.sightings')
+    await page.waitForSelector('.related li')
     return around('.knowledge-dialog', 0)
   },
   'knowledge-domains': async (t) => {
@@ -1631,6 +1704,21 @@ export const SCENES = {
     await button('Overview').click()
     await page.waitForSelector('.knowledge-overview')
     return around('.knowledge-dialog', 0)
+  },
+  'knowledge-graph': async (t) => {
+    await knowledge(t, 1060)
+    await t.button('Connections').click()
+    await t.page.getByLabel('Search the connections').fill('tire')
+    await t.page.locator('.connections .entry', { hasText: 'The tire of this wheel was worn' }).click()
+    await t.page.waitForSelector('.knowledge-graph')
+    return t.around('.knowledge-dialog', 0)
+  },
+  'knowledge-conflicts': async (t) => {
+    await t.page.route(/\/graph\/conflicts\?workspace=\w+$/, (route) => route.fulfill({ json: t.conflicts }))
+    await knowledge(t, 640)
+    await t.button(/^Contradictions/, false).click()
+    await t.page.waitForSelector('.conflict')
+    return t.around('.knowledge-dialog', 0)
   },
   'knowledge-archive': async ({ page, around, button, ...t }) => {
     await knowledge({ page, button, ...t }, 800)

@@ -21,6 +21,17 @@ celery_app.conf.update(
     timezone="UTC",
     beat_schedule={
         "reconcile-jobs": {"task": "reconcile", "schedule": 60.0},
+        "embed-knowledge": {
+            "task": "embed_knowledge",
+            "schedule": 30.0,
+            "options": {"expires": 30},
+        },
+        "learn": {
+            "task": "learn",
+            "schedule": 60.0,
+            # The AI can take long, so it waits behind the recordings and not behind the mails.
+            "options": {"queue": "checks", "expires": 60},
+        },
         "mail": {"task": "mail", "schedule": 60.0},
         "cleanup": {"task": "cleanup", "schedule": crontab(minute=20)},
         "examples": {"task": "examples", "schedule": crontab(minute=40)},
@@ -82,3 +93,18 @@ def examples_task() -> None:
     from app.services.examples import fill
 
     fill()
+
+
+@celery_app.task(name="embed_knowledge")
+def embed_knowledge() -> None:
+    from app.services.hybrid import fill
+
+    fill()
+
+
+@celery_app.task(name="learn")
+def learn_task() -> None:
+    from app.services import comparing, extraction
+
+    extraction.fill()
+    comparing.fill()

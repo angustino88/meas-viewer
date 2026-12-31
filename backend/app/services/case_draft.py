@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.domain.models import Analysis, KeptAnalysis, KnowledgeKind, User
-from app.services import agent, ai, domains, evidence, knowledge, source_code
+from app.services import agent, ai, domains, evidence, fixes, knowledge, source_code
 from app.services.ai_signals import Text
 from app.services.errors import ServiceError
 
@@ -112,12 +112,12 @@ def write(
 
 
 def steps_of(s: Session, user: User, talk: list[Analysis | KeptAnalysis]) -> list[dict]:
-    """Each once, without the check of an answer, which only older ones have, and which shows
-    nothing itself. Of those that have read source code only what may be sent to the AI now."""
+    """Each once. Of those that have read source code only what may be sent to the AI now."""
     found: dict[str, dict] = {}
     for x in talk:
         done = [y for y in x.steps if y["state"] == "done"]
-        steps = [y for y in done if not y.get("repeated") and not y.get("check")]
+        steps = [y for y in done if not y.get("repeated")]
+        steps = fixes.without_code(steps, lambda i: fixes.may_send(s, user, i))
         if not _may_read_code(s, user, x):
             steps = source_code.without_code(steps, "The source code cannot be read here.")
         for y in steps:

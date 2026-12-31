@@ -1279,6 +1279,7 @@ class KnowledgeIn(BaseModel):
 
     kind: Literal[KnowledgeKind.CASE, KnowledgeKind.RULE, KnowledgeKind.TERM, KnowledgeKind.SKILL]
     title: str = Field(max_length=200)
+    sharing: Literal["local", "review", "auto"] | None = None
     symptom: Paragraphs = ""  # of a case
     cause: Paragraphs = ""
     proof: Paragraphs = ""  # how the cause was proved
@@ -1561,6 +1562,78 @@ class KnowledgeOut(BaseModel):
 
 class KnowledgeAdded(KnowledgeOut):
     new: bool  # False: the document was there already
+
+
+class EntryName(BaseModel):
+    id: str
+    title: str
+
+
+class TicketLink(BaseModel):
+    url: str
+    key: str  # of the ticket that has it
+    code: bool  # a pull request or a commit
+
+
+class TicketQuote(BaseModel):
+    what: Literal["cause", "fix"]
+    key: str  # of the ticket, or the name of the change whose commits say it
+    text: str  # exactly as it is there
+
+
+class TicketChange(BaseModel):
+    """A change of the source code that was read for a case, or not"""
+
+    url: str
+    name: str  # such as front-radar #212
+    files: int
+    why_not: str
+
+
+class TicketCase(BaseModel):
+    """Tickets about one problem, and the case that the AI proposes for them"""
+
+    id: str
+    state: Literal["nothing", "proposed", "kept", "declined"]
+    count: int
+    keys: list[str]
+    read: list[str]  # those that the AI has read
+    title: str
+    case: dict[str, str]
+    domain: str | None
+    says: list[TicketQuote]
+    unknown: list[str]  # names in the case that no ticket has
+    changes: list[TicketChange]
+    why_not: str  # there is no case
+    links: list[TicketLink]
+    alike: list[EntryName]  # cases that are there already
+    case_id: str | None  # that was written
+
+
+class TicketCases(BaseModel):
+    tickets: int
+    left_out: dict[str, int]  # by the reason, see services/ticket_groups.py
+    code: bool  # changes of the source code can be read too
+    problems: int
+    waiting: int  # that the AI has not read yet
+    nothing: int
+    groups: list[TicketCase]
+
+
+class FixPart(BaseModel):
+    """A part of the code of a fix"""
+
+    name: str  # of the change: front-radar #212
+    path: str  # empty: the messages of its commits
+    text: str
+
+
+class TicketDecision(BaseModel):
+    keep: bool | None  # None: nobody has decided it
+
+
+class TicketDecided(BaseModel):
+    case_id: str | None
 
 
 class PassageOut(BaseModel):
@@ -1948,7 +2021,7 @@ class AnalysisStep(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: str  # E1, as the evidence of the causes calls it
-    action: str = ""  # the tool, see ACTIONS in services/agent.py
+    action: str  # the tool, see ACTIONS in services/agent.py
     title: str
     why: str
     detail: str = ""

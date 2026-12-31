@@ -19,18 +19,16 @@ from app.domain.models import (
     AnalysisState,
     ChannelGroup,
     KeptAnalysis,
-    Knowledge,
-    KnowledgeKind,
     Signal,
 )
-from app.services import source_code
+from app.services import fixes, source_code
 
 MOST_STEPS = 12
 MOST_OFFERED = 60  # steps of a conversation, to choose from
 MOST_LETTERS = 2000  # of a step
 MOST_SIGNALS = 20
 MOST_PLACES = 10  # in the source code
-SEARCHES = ("find_signals", "Find signals")  # they also list what does not matter
+SEARCH = "find_signals"  # they also list what does not matter
 NO_CODE = "Source code is not kept with a case."
 
 Answer = Analysis | KeptAnalysis
@@ -53,13 +51,12 @@ def talk_of(s: Session, x: Answer) -> list[Answer]:
 
 def usable(talk: Iterable[Answer]) -> list[dict]:
     """The steps that show something about the recording. The knowledge is about others, a ticket is
-    what people say, and the check of an answer, which only older ones have, is what the AI has
-    thought."""
+    what people say."""
     found = {}
     for x in talk:
         for y in x.steps:
             again = y.get("repeated") or y["text"].startswith("You have done this before")
-            other = y.get("sources") or y.get("ticket") or y.get("check")
+            other = y.get("sources") or y.get("ticket")
             if y["state"] == "done" and not other and not again:
                 found.setdefault(y["id"], y)
     return sorted(found.values(), key=lambda y: int(y["id"][1:]))
@@ -86,14 +83,14 @@ def offered(s: Session, x: Answer) -> dict:
 
 
 def _kept(s: Session, talk: list[Answer], steps: list[dict], more: Iterable[dict]) -> dict:
+    steps = fixes.without_code(steps)
     code = [y for x in talk for y in source_code.chosen(x.context)]
     if code:
         steps = source_code.without_code(steps, NO_CODE)
     signals = signals_of(s, talk)
 
     def of(y: dict) -> list[str]:
-        search = y.get("action") in SEARCHES or y["title"] in SEARCHES
-        return [] if search else [i for i in y["signals"] if i in signals]
+        return [] if y["action"] == SEARCH else [i for i in y["signals"] if i in signals]
 
     # A step with few signals says more about each of them than one with thirty.
     used = dict.fromkeys(i for y in sorted(steps, key=lambda y: len(y["signals"])) for i in of(y))
@@ -169,18 +166,6 @@ def _places(given: Iterable[dict]) -> list[dict]:
         {"path": path, "line": line, "function": function}
         for (path, line), function in list(found.items())[:MOST_PLACES]
     ]
-
-
-def of_case(s: Session, x: Knowledge) -> dict | None:
-    """Of a case from before the steps were kept, they come from its answer, if that is there."""
-    if x.kind != KnowledgeKind.CASE or x.evidence is not None:
-        return x.evidence
-    for table in (Analysis, KeptAnalysis):
-        rows = select(table).where(table.case_id == x.id).order_by(table.created_at.desc())
-        a = s.scalar(rows.limit(1))
-        if a and a.result:
-            return of_answer(s, a, a.cause)
-    return None
 
 
 def only(x: dict | None, wanted: Collection[str]) -> dict | None:

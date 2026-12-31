@@ -1,7 +1,7 @@
 """What a workspace knows about its vehicles, for everybody in it and for the assistant.
 
 There are documents, cases that somebody has confirmed, rules, and terms. Each is cut into
-passages, and a search finds those with the same words. That needs no AI. The file of a document is
+passages, ranked by words and local multilingual embeddings. The file of a document is
 not kept, only its text. A document can be a table of requirements: then each one is a passage, with
 its ID as the heading, and `details` has how many there are. Skills are entries too, but the
 assistant gets them another way, see skills.py.
@@ -41,7 +41,18 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing import passages
-from app.services import auto_checks, domains, evidence, kept_analyses, requirement_status
+from app.services import (
+    auto_checks,
+    domains,
+    evidence,
+    extraction,
+    fixes,
+    hybrid,
+    kept_analyses,
+    requirement_status,
+    ticket_export,
+    ticket_groups,
+)
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
 from app.storage.local import LocalStorage, get_storage
@@ -63,6 +74,7 @@ MOST_ALIKE = 3
 OF_ENTRY = 2  # passages of the same entry that a search finds
 OF_REQUIREMENTS = 5  # each one is something else
 REQUIREMENTS = "requirements"  # in the details of a document: how many it has
+TICKETS = "tickets"  # the same for an export of Jira, see ticket_export.py
 MOST_IDS = 20  # of requirements, in one search
 MOST_FITTING, MOST_NAMED = 5, 10  # requirements that a question gets at once: by words, and by IDs
 # A word in more of the requirements than this part says nothing alone, such as "vehicle". Of only
@@ -212,7 +224,8 @@ def _index(s: Session, x: Knowledge, found: Iterable[passages.Passage | Knowledg
     # The title counts for each passage: it is often the only place with the name of a part.
     texts = [f"{x.title} {p.heading} {p.text}" for p in found]
     if texts:  # who only knows the name of a signal finds the cases that it has proved
-        texts[0] = f"{texts[0]} {evidence.words(x.evidence)}"
+        more = fixes.words(s, x.id) if x.kind == KnowledgeKind.CASE else ""
+        texts[0] = f"{texts[0]} {evidence.words(x.evidence)} {more}"
     x.lengths, words = passages.counted(texts)
     s.execute(delete(KnowledgeWord).where(KnowledgeWord.knowledge_id == x.id))
     rows = [{"word": w, "knowledge_id": x.id, "found": at} for w, at in words.items()]
@@ -260,6 +273,7 @@ def add_document(
     x = Knowledge(
         workspace_id=workspace_id,
         kind=KnowledgeKind.DOCUMENT,
+        sharing="local",
         title=re.sub(r"\.\w+$", "", filename)[:200] or filename[:200],
         filename=filename[:255],
         checksum=checksum,
@@ -336,7 +350,7 @@ def read_next() -> str | None:
             filename, tries = x.filename or "", x.tries
         if tries > MOST_TRIES:
             raise ServiceError(400, "The worker stopped several times while reading this file.")
-        found = documents.read(filename, path.read_bytes())
+        found = documents.read(filename, path.read_bytes(), ticket_export.read)
         with session_scope() as s:
             # Someone can have deleted it, or given it another title meanwhile.
             if x := s.get(Knowledge, entry_id, with_for_update=True):
@@ -348,6 +362,10 @@ def read_next() -> str | None:
                     x.details = {REQUIREMENTS: len(t.requirements)}
                     requirement_status.begin(s, x, t.columns, t.header)
                     x.details = x.details | _newer(s, x)
+                elif found.tickets:
+                    x.details = {TICKETS: found.tickets, "solved": found.solved}
+                    x.details = x.details | _newer(s, x)
+                    x.details = x.details | {"left_out": ticket_groups.make(s, x)}
                 x.state, x.busy_until = KnowledgeState.READY, None
     except (InvalidDocument, ServiceError) as e:
         _fail(entry_id, str(e))
@@ -358,12 +376,14 @@ def read_next() -> str | None:
     return entry_id
 
 
-def _requirements_of(s: Session, entry_id: str) -> dict[str, str]:
+def _by_id(s: Session, entry_id: str, what: str) -> dict[str, str]:
     """The texts by their IDs. A long one has several passages."""
     found: dict[str, str] = {}
     rows = select(KnowledgePart.heading, KnowledgePart.text)
     rows = rows.where(KnowledgePart.knowledge_id == entry_id).order_by(KnowledgePart.number)
     for name, text in s.execute(rows):
+        if what == TICKETS:
+            name = name.split(": ")[0]  # its title is behind the key
         found[name] = f"{found[name]}\n{text}" if name in found else text
     return found
 
@@ -371,32 +391,38 @@ def _requirements_of(s: Session, entry_id: str) -> dict[str, str]:
 def _newer(s: Session, x: Knowledge) -> dict:
     """When a file of the same name and with the same tags is there already, this is its next
     version. The older one becomes outdated, so that the assistant never mixes both. Two files that
-    only have the same name have other IDs in them. Returns what is different."""
-    now = None
+    only have the same name have other IDs in them. An export of only the newest tickets does not
+    replace the one with all of them. Returns what is different."""
+    now, what = None, REQUIREMENTS if x.details.get(REQUIREMENTS) else TICKETS
     rows = select(Knowledge).where(
         Knowledge.workspace_id == x.workspace_id, Knowledge.kind == KnowledgeKind.DOCUMENT,
         Knowledge.state == KnowledgeState.READY, Knowledge.outdated.is_(False),
         Knowledge.id != x.id,
     )  # fmt: skip
     change: dict = {}
+    most = 0
     for old in s.scalars(rows.order_by(Knowledge.updated_at.desc())):
-        if not old.details.get(REQUIREMENTS) or old.title.casefold() != x.title.casefold():
+        if not old.details.get(what) or old.title.casefold() != x.title.casefold():
             continue
         if not (fits(old.tags, x.tags) and fits(x.tags, old.tags)):
             continue
-        now = now or _requirements_of(s, x.id)
-        before = _requirements_of(s, old.id)
+        now = now or _by_id(s, x.id, what)
+        before = _by_id(s, old.id, what)
         same = now.keys() & before.keys()
-        if 2 * len(same) < min(len(now), len(before)):
+        least = len(before) if what == TICKETS else min(len(now), len(before))
+        if 2 * len(same) < least:
             continue
         old.outdated = True
-        change = change or {
-            "replaces": {
-                "new": len(now) - len(same),
-                "changed": sum(now[i] != before[i] for i in same),
-                "removed": len(before) - len(same),
+        # Of several exports of tickets, the one with the most of them is the one before.
+        if not change or (what == TICKETS and len(before) > most):
+            most = len(before)
+            change = {
+                "replaces": {
+                    "new": len(now) - len(same),
+                    "changed": sum(now[i] != before[i] for i in same),
+                    "removed": len(before) - len(same),
+                }
             }
-        }
         x.domain = x.domain or old.domain
     return change
 
@@ -482,7 +508,7 @@ def save(
     case was found, which only people see. `pattern`: the search that finds a case in new
     recordings. `proof`: the steps that have proved a case, see services/evidence.py. `unread`: a
     person has only said what the cause was, see services/collecting.py. `domain`: None leaves it as
-    it is. `more`: of a skill, see `skills.details`."""
+    it is. `more`: of a skill, see `skills.details`, or from which tickets a case is."""
     if pattern and kind != KnowledgeKind.CASE:
         raise ServiceError(400, "Only a case can have a pattern.")
     if proof and kind != KnowledgeKind.CASE:
@@ -497,13 +523,16 @@ def save(
     if x is None:
         _check_count(s, workspace_id)
         _check_size(s, workspace_id, size)
-        x = Knowledge(workspace_id=workspace_id, kind=kind, added_by_id=user_id)
+        # Nobody outside of the workspace gets it before a person has chosen that, see hub.py.
+        x = Knowledge(workspace_id=workspace_id, kind=kind, added_by_id=user_id, sharing="local")
         s.add(x)
     else:
         if x.kind != kind:
             raise ServiceError(400, "The kind of an entry cannot be changed.")
         _check_size(s, workspace_id, size - x.size)
         recording = recording or x.details.get("recording")
+        if tickets := x.details.get(ticket_groups.FROM):
+            more = (more or {}) | {ticket_groups.FROM: tickets}
     x.title, x.size, x.updated_at = title, size, utcnow()
     x.tags, x.outdated, x.start_here = clean_tags(tags), outdated, start_here
     x.domain = _domain(s, x, domain)
@@ -528,11 +557,16 @@ def write(s: Session, x: Knowledge) -> None:
     pieces = _pieces(kind, {name: x.details.get(name, "") for name in FIELDS[kind]})
     if x.pattern:
         pieces.append(Piece(f"Pattern in the recording: {auto_checks.described(x.pattern)}"))
+    if tickets := x.details.get(ticket_groups.FROM):
+        # Not their links: another team can read this when the case is shared.
+        pieces.append(Piece(f"From the tickets: {', '.join(tickets['keys'])}"))
     _put(s, x, pieces)
 
 
 def trust(x: Knowledge) -> str:
-    """What the AI is told about a case that was made with one click"""
+    """What the AI is told about a case that was made with one click, or from tickets"""
+    if x.details.get(ticket_groups.FROM):
+        return " (From old tickets. A person has read it, but no recording here has proved it.)"
     if not x.details.get(UNREAD):
         return ""
     return " (People have confirmed the cause. An AI has written the texts, nobody has read them.)"
@@ -576,6 +610,9 @@ def describe(
         x.title = title
         if x.state == KnowledgeState.READY:
             _index(s, x, parts(s, x))
+            # They have the title in them, see services/hybrid.py
+            own = update(KnowledgePart).where(KnowledgePart.knowledge_id == x.id)
+            s.execute(own.values(embedding=None))
 
 
 def still_there(s: Session, recordings: Iterable[str | None]) -> set[str]:
@@ -636,6 +673,7 @@ def _set_domain(s: Session, workspace_id: str, ids: Collection[str], wanted: str
         .values(domain=found, updated_at=Knowledge.updated_at)
         .execution_options(synchronize_session=False)
     )
+    extraction.again(s, ids)
 
 
 def remove(s: Session, storage: LocalStorage, workspace_id: str, ids: Collection[str]) -> None:
@@ -664,6 +702,8 @@ def search(
     without: str | None = None,
     domain: str | None = None,
     only: bool = False,
+    *,
+    eligible: Collection[str] | None = None,
 ) -> list[Hit]:
     """The passages that fit best, at most two of each entry. The requirements whose IDs are in the
     text come first. With `tags` only entries that have all of them: with a vehicle and a version,
@@ -676,9 +716,19 @@ def search(
     if not workspace_id or not wanted:
         return []
     x = Knowledge
+    scope = x.workspace_id == workspace_id if eligible is None else x.id.in_(eligible)
     rows = s.execute(
-        select(x.id, x.kind, x.tags, x.outdated, x.lengths, x.domain, _count_of(x).label("table"))
-        .where(Knowledge.workspace_id == workspace_id, Knowledge.state == KnowledgeState.READY)
+        select(
+            x.id,
+            x.kind,
+            x.tags,
+            x.outdated,
+            x.lengths,
+            x.domain,
+            _count_of(x).label("table"),
+            x.details[TICKETS].as_integer().label("tickets"),
+        )  # fmt: skip
+        .where(scope, Knowledge.state == KnowledgeState.READY)
         .order_by(Knowledge.updated_at.desc(), Knowledge.id)
     ).all()
     entries = [
@@ -690,7 +740,7 @@ def search(
     ]
     if without:
         details = select(Knowledge.id, Knowledge.details).where(
-            Knowledge.workspace_id == workspace_id, Knowledge.kind == KnowledgeKind.CASE
+            scope, Knowledge.kind == KnowledgeKind.CASE
         )
         own = {i for i, x in s.execute(details) if _found_in(x) == without}
         entries = [x for x in entries if x.id not in own]
@@ -699,7 +749,7 @@ def search(
     for word, entry_id, at in s.execute(
         select(KnowledgeWord.word, KnowledgeWord.knowledge_id, KnowledgeWord.found)
         .join(Knowledge)
-        .where(KnowledgeWord.word.in_(wanted), Knowledge.workspace_id == workspace_id)
+        .where(KnowledgeWord.word.in_(wanted), scope)
     ):
         if (i := place.get(entry_id)) is not None:
             found[word].append((i, at))
@@ -711,9 +761,10 @@ def search(
     of = [x.id for x in sorted(entries, key=lambda x: x.outdated) if x.table]
     less = _less(s, of, place) if for_ai and of else None
     best = passages.ranked([x.lengths or b"" for x in entries], found, weights, less)
+    best = hybrid.ranked(s, text, best, place, weights, less)
     hits = _with_ids(s, of, named, most, live=for_ai) if named else []
     there = {(x.entry.id, x.part.number) for x in hits}
-    tables = {i for i, x in enumerate(entries) if x.table}
+    tables = {i for i, x in enumerate(entries) if x.table or x.tickets}
     for i, number in _first(best, most, weights, tables):
         if len(hits) == most:
             break
@@ -817,7 +868,9 @@ def fitting(
     if len(there) == 1 and every >= FEW and there[0] > every * COMMON:
         return []
     of = [lengths.get(x, b"") for x in tables]
-    best = passages.ranked(of, found, None, _less(s, tables, place), near=0.5)
+    less = _less(s, tables, place)
+    best = passages.ranked(of, found, None, less, near=0.5)
+    best = hybrid.ranked(s, question, best, place, None, less, hybrid.CLEARLY)
     parts = (s.get(KnowledgePart, (tables[i], n)) for i, n in islice(best, 4 * MOST_FITTING))
     hits = _each_once(Hit(s.get_one(Knowledge, x.knowledge_id), x) for x in parts if x)
     return hits[:MOST_FITTING]

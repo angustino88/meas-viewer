@@ -12,7 +12,7 @@ const signal = (id: string, name: string, unit = '', value_table: Record<string,
 const groups = [{ id: 'g', name: 'Engine', kind: 'decoded', source: 'CAN 1', sample_count: 10, state: 'READY', signals: [
   signal('a', 'Speed <b>', 'rpm'), signal('b', 'State', '', { 0: 'Off', 2: 'Running' }), signal('c', 'Pressure', 'bar'), signal('t', 'Text', '', null, 'text'),
 ] }] as unknown as Group[]
-const step = (id: string, more: Partial<AnalysisStep> = {}): AnalysisStep => ({ id, title: 'Statistics', why: 'To see it', detail: 'EngineSpeed', state: 'done', text: '', signals: [], ranges: [], sources: [], recordings: [], ...more })
+const step = (id: string, more: Partial<AnalysisStep> = {}): AnalysisStep => ({ id, action: 'statistics', title: 'Statistics', why: 'To see it', detail: 'EngineSpeed', state: 'done', text: '', signals: [], ranges: [], sources: [], recordings: [], ...more })
 const search = step('E2', { title: 'Search events', detail: 'Speed < 5', signals: ['a', 'c'], ranges: [{ start_ns: 4e9, end_ns: 5e9 }, { start_ns: 60e9, end_ns: 60e9 }], search: { conditions: [{ signal: 'a', operator: '<', value: 5 }], match: 'all', least_ns: 0, total: 2 } })
 const analysis: Analysis = {
   id: 'x', question: 'Why <b>slow</b>?', thread: 'x', begins: '', state: 'done', background: true, paused: false, by: 'Ann', mine: true, created_at: '2026-12-01T10:00:00Z', tags: ['ID.4', '<b>'], where: 'ESP*, <b>', outcome: 'open', case: null, cause: null, code: null, error: null, most_steps: 12, ruled_out: { 0: { by: 'Bob', note: 'The <i>pump</i> is new', at: '2026-12-02T10:00:00Z' } },

@@ -539,7 +539,7 @@ gives an engineer of the brakes the cases of the battery. So each entry has one 
 | Proposed rule or term | The report or the proposal, for each one | None of its own |
 | Typed in the form with **Automatic** | `sorting.sort_new`, a background task of the request | 1 small one |
 | Documents | `sorting.sort_read`, when a worker has read them. Not for people with an own token, which a worker cannot open | 1 for up to 40 |
-| From before there were domains, or of a domain that was removed | **Sort with AI**: the AI proposes, a person looks at the list and saves it once | 1 for up to 40 |
+| Without a domain, or of one that was removed | **Sort with AI**: the AI proposes, a person looks at the list and saves it once | 1 for up to 40 |
 
 The AI is told the list and that trouble codes and signals help (P powertrain, C chassis, B body, U network). A name that is not in the list becomes **General**. The AI never
 changes a domain that a person has chosen, also not while it is still writing a case. A new domain does not change `updated_at`, because the text is the same, and the list would get another order.
@@ -755,11 +755,11 @@ erDiagram
 - `analyses` is deleted with its recording. Before that, `kept_analyses.keep` writes the finished answers into the archive, with names instead of IDs of signals.
 - A conversation has no table. Each answer has the ID of the first question in `context.thread`, so it survives when that one is deleted.
 - Steps are JSON in one row and not a table: they are always read together, and only one process changes them at a time.
-- Migration `0012_status_rules` adds `status_rules`: what people have said about the status of requirements, for each workspace and each kind of table. The status itself is in `knowledge_parts.state`, and the columns that can be the status in `fields`.
-- Migration `0010_access_tokens` adds `access_tokens`: the own tokens for Jira and repositories, encrypted.
-- Migration `0007_skills` adds `workspaces.skills_off`. An own skill needs no table: it has the rights, tags, domains and the search of the knowledge. Which skills an answer has used is in the sources of its steps, also in the archive.
-- Migration `0006_domains` adds `knowledge.domain` and `workspaces.domains`. The name is in the entry, and not an ID: the list is short, and a new name changes all its entries at once.
-- Migration `0005_evidence_of_cases` adds `knowledge.evidence`. Collecting needs no table and no column of its own: a proposal and what was said to it (`answer`: *kept*, *no* or nothing yet) are in the answer that has made it.
+- `status_rules`: what people have said about the status of requirements, for each workspace and each kind of table. The status itself is in `knowledge_parts.state`, and the columns that can be the status in `fields`.
+- `access_tokens`: the own tokens for Jira and repositories, encrypted.
+- `workspaces.skills_off`: the skills that a workspace has switched off. An own skill needs no table: it has the rights, tags, domains and the search of the knowledge. Which skills an answer has used is in the sources of its steps, also in the archive.
+- `knowledge.domain` and `workspaces.domains`. The name is in the entry, and not an ID: the list is short, and a new name changes all its entries at once.
+- `knowledge.evidence`: the steps that have proved a case. Collecting needs no table and no column of its own: a proposal and what was said to it (`answer`: *kept*, *no* or nothing yet) are in the answer that has made it.
 
 ## The API
 

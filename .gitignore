@@ -38,3 +38,4 @@ celerybeat-schedule*
 
 # Made by docs/manual
 /docs/manual/build/
+backend/e5/

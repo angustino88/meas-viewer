@@ -21,6 +21,7 @@ from app.api.schemas import (
     DomainsIn,
     DraftIn,
     DraftOut,
+    FixPart,
     FrequentCase,
     KnowledgeAbout,
     KnowledgeAdded,
@@ -50,6 +51,10 @@ from app.api.schemas import (
     StatusSaved,
     StatusValue,
     Steps,
+    TicketCase,
+    TicketCases,
+    TicketDecided,
+    TicketDecision,
     WaitingAnswer,
 )
 from app.decoders.documents import EXTENSIONS, ONLY
@@ -64,12 +69,14 @@ from app.domain.models import (
     Workspace,
 )
 from app.services import (
+    access_tokens,
     ai,
     auto_checks,
     case_draft,
     collecting,
     domains,
     evidence,
+    fixes,
     jobs,
     kept_analyses,
     knowledge,
@@ -79,6 +86,8 @@ from app.services import (
     roles,
     skills,
     sorting,
+    source_code,
+    ticket_cases,
     workspaces,
 )
 from app.services.cleanup import expires_at
@@ -110,7 +119,7 @@ def _whole(s: Db, x: Knowledge) -> dict:
     return {
         "recording_there": first in there,
         "kept_analysis": kept_analyses.of_case(s, x),
-        "evidence": evidence.of_case(s, x),
+        "evidence": x.evidence,
         "answer": answer and answer.id,
         "cause": answer and answer.cause,
         "seen_in": len(seen),
@@ -302,6 +311,10 @@ def _save(
         body.tags, body.outdated, body.pattern and body.pattern.model_dump(), body.start_here,
         _proof(s, workspace_id, body, x), unread, body.domain, more,
     )  # fmt: skip
+    if not roles.may(user, roles.Feature.SHARE):
+        x.sharing = "local"
+    elif body.sharing is not None:
+        x.sharing = body.sharing
     if body.analysis_id:
         open_questions.close(s, workspace_id, body.analysis_id)
         if x.kind == KnowledgeKind.CASE:
@@ -318,8 +331,7 @@ def _proof(s: Db, workspace_id: str, body: KnowledgeIn, x: Knowledge | None) -> 
         return evidence.of_answer(s, a, body.cause_number, body.evidence)
     if x is None:
         return None
-    has = evidence.of_case(s, x)
-    return has if body.evidence is None else evidence.only(has, body.evidence)
+    return x.evidence if body.evidence is None else evidence.only(x.evidence, body.evidence)
 
 
 def _sort(afterwards: BackgroundTasks, user: User, x: KnowledgeOut) -> KnowledgeOut:
@@ -481,6 +493,63 @@ def describe(entry_id: str, body: KnowledgeAbout, s: Db, user: CurrentUser) -> K
     knowledge.describe(s, x, body.title, body.tags, body.outdated, body.start_here, body.domain)
     s.commit()
     return KnowledgeOut(**_out(x))
+
+
+@router.get("/{entry_id}/fix")
+def read_fix(entry_id: str, s: Db, user: CurrentUser) -> list[FixPart]:
+    """The code of the fix of a case, only for who may see source code"""
+    x = _find(s, user, entry_id)
+    if not fixes.may_see(s, user, x.id):
+        raise HTTPException(403, source_code.NOT_YOURS)
+    return [FixPart(name=y.name, path=y.path, text=y.text) for y in fixes.of_case(s, x.id)]
+
+
+def _tickets(s: Db, user: User, entry_id: str, needs: Role) -> Knowledge:
+    x = _find(s, user, entry_id, needs)
+    if not x.details.get(knowledge.TICKETS):
+        raise HTTPException(400, "This entry has no tickets.")
+    return x
+
+
+@router.get("/{entry_id}/cases")
+def cases_of(entry_id: str, s: Db, user: CurrentUser) -> TicketCases:
+    return TicketCases(**ticket_cases.listed(s, user, _tickets(s, user, entry_id, Role.VIEW)))
+
+
+@router.post("/{entry_id}/cases", dependencies=[needs(roles.Feature.AI)])
+def find_case(
+    entry_id: str, s: Db, user: CurrentUser, storage: Storage, code: bool = False
+) -> TicketCase | None:
+    """The AI reads the most frequent problem that nobody has read yet. None: there is no more.
+    `code`: also the changes of the source code that its tickets have a link to"""
+    x = _tickets(s, user, entry_id, Role.EDIT)
+    found = ticket_cases.next_one(s, user, x, _code(s, user, storage) if code else None)
+    return found and TicketCase(**found)
+
+
+@router.post("/{entry_id}/cases/{group_id}/changes", dependencies=[needs(roles.Feature.AI)])
+def read_changes(
+    entry_id: str, group_id: str, s: Db, user: CurrentUser, storage: Storage
+) -> TicketCase:
+    """The AI reads this problem again, with the changes of the source code"""
+    x = _tickets(s, user, entry_id, Role.EDIT)
+    code = _code(s, user, storage)
+    return TicketCase(**ticket_cases.with_changes(s, user, x, group_id, code))
+
+
+def _code(s: Db, user: User, storage: Storage) -> ticket_cases.Code:
+    source_code.check_for_ai(user)
+    return ticket_cases.Code(storage.tmp, access_tokens.for_git(s, user))
+
+
+@router.put("/{entry_id}/cases/{group_id}")
+def decide_case(
+    entry_id: str, group_id: str, body: TicketDecision, s: Db, user: CurrentUser
+) -> TicketDecided:
+    x = _tickets(s, user, entry_id, Role.EDIT)
+    case = ticket_cases.decide(s, user, x, group_id, body.keep)
+    s.commit()
+    return TicketDecided(case_id=case)
 
 
 @router.delete("/{entry_id}", status_code=204)

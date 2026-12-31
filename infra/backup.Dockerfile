@@ -1,4 +1,4 @@
-# pg_dump must not be older than the server, so this is the same image as "postgres" in docker-compose.dev.yml.
+# pg_dump uses the same PostgreSQL major version as the pgvector server.
 FROM postgres:18-alpine
 RUN apk add --no-cache ca-certificates rclone tzdata \
  && adduser -D -u 10001 app && mkdir /data && chown app:app /data

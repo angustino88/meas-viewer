@@ -1,6 +1,6 @@
 import type {
   Aligned, CodeChange, CodeDifferenceLine, CodeFile, CodeFound, CodeLink, CodeName, CodeRepository, CodeToken, CodeVersion,
-  AccessRequest, AiFoundList, AiOwnUsage, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, KnownProblems, OpenQuestion, Skills, StandardInput, StandardQuestion, StatusChoices, StatusMeaning, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, Change, ChangeableMessage, Changes, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, FittingDatabases, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
+  Graph, GraphPoint, GraphRelated, KnowledgeConflict, TicketCase, TicketCases, AccessRequest, AiFoundList, AiOwnUsage, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, KnownProblems, OpenQuestion, Skills, StandardInput, StandardQuestion, StatusChoices, StatusMeaning, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, Change, ChangeableMessage, Changes, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, FittingDatabases, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, FixPart, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, AccessTokens, TokenInput, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, FramesExport, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, Ticket, TicketIssue, VideoState, SkillDraft, WrongAnswer,
 } from './types'
@@ -341,6 +341,13 @@ export const api = {
   correctAnswer: (workspace: string, id: string, answer: string, verdict: Verdict) => send<StandardTest>('PUT', at(`/ai/standard/tests/${id}/answers/${answer}`, workspace), { verdict }),
   removeTest: (workspace: string, id: string) => send<void>('DELETE', at(`/ai/standard/tests/${id}`, workspace)),
   knowledgeOverview: (workspace: string) => request<KnowledgeOverview>(at('/knowledge/overview', workspace)),
+  /** How entries and answers are connected, and which entries contradict each other */
+  graph: (workspace: string, text: string, kind: string | null) => request<Graph>(`/graph?${new URLSearchParams({ workspace, text, ...(kind && { kind }) })}`),
+  graphPoint: (workspace: string, kind: string, key: string) => request<GraphPoint>(`/graph/thing?${new URLSearchParams({ workspace, kind, key })}`),
+  graphRelated: (workspace: string, source: string) => request<GraphRelated[]>(at(`/graph/related/${source}`, workspace)),
+  conflicts: (workspace: string, entry?: string) => request<KnowledgeConflict[]>(at('/graph/conflicts', workspace) + (entry ? `&entry=${entry}` : '')),
+  compareAll: (workspace: string) => send<number>('POST', at('/graph/conflicts/compare', workspace)),
+  decideConflict: (workspace: string, conflict: string, note: string | null) => send<void>('PUT', at(`/graph/conflicts/${conflict}`, workspace), { note }),
   openQuestions: (workspace: string) => request<OpenQuestion[]>(at('/knowledge/questions', workspace)),
   closeQuestion: (workspace: string, analysis: string) => send<void>('POST', at(`/knowledge/questions/${analysis}/close`, workspace)),
   /** All steps of the conversation of an answer, also when its recording was deleted. */
@@ -359,6 +366,15 @@ export const api = {
   changeDomains: (workspace: string, domains: { name: string; was: string | null }[]) => send<void>('PUT', at('/knowledge/domains', workspace), { domains }),
   /** What the AI would choose for each of these entries. Nothing is saved */
   proposeDomains: (workspace: string, ids: string[]) => send<Record<string, string>>('POST', at('/knowledge/domains/propose', workspace), { ids }),
+  /** Cases that the AI proposes from the tickets of an export */
+  ticketCases: (entry: string) => request<TicketCases>(`/knowledge/${entry}/cases`),
+  /** The AI reads the next problem. null: there is no more */
+  findCase: (entry: string, code: boolean) => send<TicketCase | null>('POST', `/knowledge/${entry}/cases?code=${code}`),
+  /** It reads a problem again, with the changes of the source code */
+  readChanges: (entry: string, group: string) => send<TicketCase>('POST', `/knowledge/${entry}/cases/${group}/changes`),
+  decideCase: (entry: string, group: string, keep: boolean | null) => send<{ case_id: string | null }>('PUT', `/knowledge/${entry}/cases/${group}`, { keep }),
+  /** The code of the fix of a case, only for who can edit the workspace */
+  readFix: (entry: string) => request<FixPart[]>(`/knowledge/${entry}/fix`),
   readKnowledge: (entry: string) => request<KnowledgeText>(`/knowledge/${entry}`),
   /** Which columns of a file with requirements can be their status, with all values */
   requirementStatus: (entry: string) => request<StatusChoices>(`/knowledge/${entry}/status`),

@@ -24,6 +24,8 @@ from app.api.v1 import (
     feedback,
     folders,
     frames,
+    graph,
+    hub,
     jira,
     kept_analyses,
     kept_comparisons,
@@ -60,9 +62,9 @@ log = logging.getLogger(__name__)
 
 def _development_loop(stop: threading.Event) -> None:
     """Does the work of Celery beat when jobs run inside this process."""
-    from app.services import examples
+    from app.services import comparing, examples, extraction, hybrid
     from app.services.cleanup import cleanup
-    from app.services.jobs import reconcile
+    from app.services.jobs import reconcile, run_in_background
     from app.services.notifications import send_waiting
 
     examples.fill()
@@ -72,6 +74,9 @@ def _development_loop(stop: threading.Event) -> None:
         try:
             reconcile()
             send_waiting()
+            hybrid.fill()
+            extraction.fill()
+            run_in_background("checks", comparing.fill)  # the AI can take long
             if ticks % 120 == 0:
                 cleanup()
                 examples.fill()
@@ -134,6 +139,8 @@ for module in (
     displays,
     feedback,
     folders,
+    graph,
+    hub,
     jira,
     kept_analyses,
     kept_comparisons,

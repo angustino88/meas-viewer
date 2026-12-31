@@ -642,6 +642,22 @@ export interface WrongAnswer { id: string; filename: string; question: string; b
 export interface SkillDraft extends Required<SkillTexts> { title: string; area: SkillArea; tags: string[]; missed: string; improves: { id: string; title: string; builtin: boolean } | null; answers: string[] }
 /** Of a case. proof: how the cause was proved, not_it: what was ruled out and why, lesson: what to do the next time */
 export interface CaseTexts { symptom?: string; cause?: string; proof?: string; not_it?: string; fix?: string; lesson?: string }
+/** code: a pull request or a commit */
+export interface TicketLink { url: string; key: string; code: boolean }
+/** Of a case that somebody has kept from the tickets of an export. keys: the first ones of `count` */
+/** files: how many the code of the fix has, that is kept with the case */
+export interface FromTickets { keys: string[]; count: number; links: TicketLink[]; document: string; files: number }
+/** A part of the code of a fix. path: empty for the messages of the commits */
+export interface FixPart { name: string; path: string; text: string }
+/** Tickets about one problem, and the case that the AI proposes. says: the words of the tickets, unknown: names that no ticket has, changes: of the source code, and why one could not be read, why_not: there is no case, alike: cases that are there already, case_id: the one that was written */
+export interface TicketCase {
+  id: string; state: 'nothing' | 'proposed' | 'kept' | 'declined'; count: number; keys: string[]; read: string[]; title: string
+  case: CaseTexts; domain: string | null; says: { what: 'cause' | 'fix'; key: string; text: string }[]
+  unknown: string[]; changes: { url: string; name: string; files: number; why_not: string }[]; why_not: string; links: TicketLink[]; alike: { id: string; title: string }[]; case_id: string | null
+}
+export type LeftOut = 'open' | 'refused' | 'no_problem' | 'short' | 'known'
+/** left_out: tickets that nobody can learn from. code: changes of the source code can be read too. waiting: problems that the AI has not read yet */
+export interface TicketCases { tickets: number; left_out: Partial<Record<LeftOut, number>>; code: boolean; problems: number; waiting: number; nothing: number; groups: TicketCase[] }
 export interface KnowledgeEntry {
   id: string
   kind: KnowledgeKind
@@ -649,7 +665,7 @@ export interface KnowledgeEntry {
   filename: string | null // of a document
   pages: number | null
   size: number // letters
-  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string }; requirements?: number; rejected?: number; drafts?: number; status?: StatusColumn; replaces?: { new: number; changed: number; removed: number } } // what was typed. `requirements`: how many a document has, and how many of them are rejected or a draft. `replaces`: what is different from its version before
+  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string }; requirements?: number; tickets?: number; solved?: number | null; from_tickets?: FromTickets; rejected?: number; drafts?: number; status?: StatusColumn; replaces?: { new: number; changed: number; removed: number } } // what was typed. `solved`: null when the file does not say it. `requirements`: how many a document has, and how many of them are rejected or a draft. `replaces`: what is different from its version before
   pattern: NamedSearch | null // of a case, to find it in new recordings
   tags: string[]
   domain: string | null // the part of the vehicle. null: nobody has sorted it yet
@@ -701,7 +717,20 @@ export interface KnowledgeText extends KnowledgeEntry {
 }
 export interface KnowledgeHit extends Passage { entry: KnowledgeEntry }
 /** `cause_number`: which cause of the answer `analysis_id` it was. `evidence`: the steps that prove the case, such as E4 */
-export interface KnowledgeInput extends CaseTexts, SkillDetails { kind: Exclude<KnowledgeKind, 'document'>; title: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; cause_number?: number; evidence?: string[]; tags?: string[]; domain?: string | null; outdated?: boolean; start_here?: boolean }
+export interface KnowledgeInput extends CaseTexts, SkillDetails { sharing?: 'local' | 'review' | 'auto'; kind: Exclude<KnowledgeKind, 'document'>; title: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; cause_number?: number; evidence?: string[]; tags?: string[]; domain?: string | null; outdated?: boolean; start_here?: boolean }
+/** Who says it: people have confirmed it, an entry says it, only the assistant has said it, or people have ruled it out */
+export type GraphTrust = 'confirmed' | 'written' | 'proposed' | 'ruled_out'
+/** A cause, a signal, a trouble code and so on, which connects entries and answers. `count`: in how many of them it is */
+export interface GraphThing { kind: string; key: string; name: string; count: number; trust: GraphTrust | null }
+export interface GraphLink extends GraphThing { trust: GraphTrust; weight: number }
+/** `entries`, `sessions`: how many were read. `comparing`: entries that still wait to be compared with the others */
+export interface Graph { things: GraphThing[]; entries: number; sessions: number; comparing: number }
+/** An entry, an answer about a recording, or one whose recording was deleted. `local`: false if another team has published it */
+export interface GraphSource { id: string; origin: 'entry' | 'session' | 'archive'; kind: KnowledgeKind | null; title: string; local: boolean; at: string; measurement_id: string | null }
+export interface GraphPoint { kind: string; key: string; name: string; links: GraphLink[]; sources: (GraphSource & { trust: GraphTrust })[]; total: number; similar: GraphThing[] }
+export interface GraphRelated extends GraphSource { via: { kind: string; key: string; name: string }[] }
+/** Two entries that do not fit together. `possible`: only rules have found it, without an AI. `note`: why both are right, when a person has said it */
+export interface KnowledgeConflict { id: string; kind: 'contradiction' | 'unclear' | 'possible'; why: string; sides: { id: string; title: string; kind: KnowledgeKind; says: string; local: boolean }[]; note: string | null; by: string | null; decided_at: string | null }
 /** Its tags, its domains with the last one for all parts of the vehicle, and how many entries can still be sorted. `waiting`: documents that nobody has read yet */
 export interface KnowledgeSummary { waiting: number; sets: { tags: string[]; count: number }[]; domains: { name: string; count: number }[]; unsorted: number; sort_at_once: number }
 /** Solved cases whose pattern is in a recording. */
@@ -731,7 +760,7 @@ export interface TicketIssue { ticket: string; title: string; solved: boolean }
 export interface AnalysisStep {
   ticket?: TicketRow | null // that it has read
   id: string // E1, as the evidence of the causes calls it
-  action?: string // the tool of the server that it has used
+  action: string // the tool of the server that it has used
   title: string
   why: string
   detail: string
@@ -802,9 +831,9 @@ export type Offer = { title: string } & (
   | { kind: 'formula'; formula: string; unit: string; inputs: Record<string, string> })
 /** How a cause and its effect go together. `met`: effects at whose beginning it was there. `alone`: how often it was there without the effect */
 export type TestedState = 'fits' | 'starts' | 'partly' | 'always' | 'no' | 'never'
-/** Which of both began first, if this is clear. together: too close for the bus to tell. mixed: not the same each time. Older answers have none */
+/** Which of both began first, if this is clear. together: too close for the bus to tell. mixed: not the same each time. */
 export type TestedOrder = 'before' | 'together' | 'after' | 'mixed' | ''
-export interface TestedCause { state: TestedState; order?: TestedOrder; cause: string; effect: string; effects: number; met: number; causes: number; alone: number; during: number; share: number; begins_ns: number | null; missed: TimeRange[] }
+export interface TestedCause { state: TestedState; order: TestedOrder; cause: string; effect: string; effects: number; met: number; causes: number; alone: number; during: number; share: number; begins_ns: number | null; missed: TimeRange[] }
 /** `test`: the step that has tested it, and `tested`: what it says. Empty: it was not tested */
 export interface Cause { title: string; why: string; likelihood: 'high' | 'medium' | 'low'; evidence: string[]; test?: string; tested?: TestedState | ''; order?: TestedOrder; area?: CauseArea | ''; places?: { path: string; line: number }[] }
 export interface Advice { kind: 'fix' | 'test'; text: string; why: string; evidence: string[] }

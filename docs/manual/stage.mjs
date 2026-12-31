@@ -41,8 +41,8 @@ async function around(page, selectors, edge = 12) {
   return { clip: { x: left, y: top, width: right - left, height: bottom - top } }
 }
 
-/** `asking`: a question to the assistant, as it was when the assistant had asked back */
-export function tools(page, { ids, spaces, asking }) {
+/** `asking`: a question to the assistant, as it was when the assistant had asked back. `conflicts`: two rules that did not fit together */
+export function tools(page, { ids, spaces, asking, conflicts }) {
   const size = (width, height) => page.setViewportSize({ width, height })
 
   /** `working`: what the assistant does, by the name of the recording. `asks`: the question “What was it?” */
@@ -148,5 +148,5 @@ export function tools(page, { ids, spaces, asking }) {
   }, { path, change: String(change), data })
 
   const button = (name, exact = true) => page.getByRole('button', { name, exact })
-  return { page, ids, spaces, asking, size, files, open, inside, button, settle: () => settle(page), settleIn: settle, around: (selectors, edge) => around(page, selectors, edge), aroundIn: around, dialog: (edge = 0) => around(page, 'dialog[open]', edge) }
+  return { page, ids, spaces, asking, conflicts, size, files, open, inside, button, settle: () => settle(page), settleIn: settle, around: (selectors, edge) => around(page, selectors, edge), aroundIn: around, dialog: (edge = 0) => around(page, 'dialog[open]', edge) }
 }

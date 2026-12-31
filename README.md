@@ -68,9 +68,8 @@ is required: without them, the server does not start. This setup has no HTTPS, s
 `COMPOSE_FILE` in `.env` chooses the setup: `docker-compose.dev.yml` without HTTPS, or `docker-compose.prod.yml` with it.
 
 The containers are called `meadas-frontend`, `meadas-backend`, `meadas-postgres` and so on, for example in `docker ps` and
-`docker logs meadas-backend`. `docker compose` takes the names of the services: `docker compose logs backend`, and `web` for the frontend. An update from an older version
-renames them and keeps the data. The images are called `meadas-frontend`, `meadas-backend` and
-`meadas-backup`. Those with the old names `meas-viewer-...` stay on the disk until you delete them with `docker image rm`.
+`docker logs meadas-backend`. `docker compose` takes the names of the services: `docker compose logs backend`, and `web` for the frontend.
+The images are called `meadas-frontend`, `meadas-backend` and `meadas-backup`.
 
 ### Many people at once
 
@@ -452,6 +451,7 @@ runs jobs in its own process.
 cd backend
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.lock -e '.[dev]'
+python install_e5.py            # local multilingual search, also run by the Docker build
 pip install ./native            # optional, needs Rust 1.88 or newer: BLF and ASC files are read and written much faster
 mkdir -p data && alembic upgrade head
 python -m tests.fake_entra &    # stands in for Microsoft, so no app registration is needed
@@ -1979,7 +1979,7 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `AI_FIRST_LOOK` | Whether the server looks at the time of the question, the trouble codes and the bus health before [the assistant](#the-assistant) begins: `true` if not set |
 | `AI_CORRECTIONS` | How often the assistant may correct an answer in which the server has found something wrong: 2 if not set, 0 to 5. 0: the first answer counts. More is better and costs more |
 | `JIRA_URL` | The names of the Jira servers, such as `["example.atlassian.net", "jira.example.com"]`, if people can ask the assistant [about a ticket](#jira-tickets). Its text goes to `AI_BASE_URL`. Empty, if not set: no tickets |
-| `AI_SOURCE_CODE` | Whether [the assistant may read source code](#source-code) and send parts of it to `AI_BASE_URL`: `off` (if not set), `server` only with `AI_API_KEY`, or `all` also with the own token of a member |
+| `AI_SOURCE_CODE` | Whether [the assistant may read source code](#source-code), and the changes that [tickets](#knowledge) have a link to, and send parts of it to `AI_BASE_URL`: `off` (if not set), `server` only with `AI_API_KEY`, or `all` also with the own token of a member |
 | `BACKEND_NO_PROXY` | Host of the endpoint, if it is reached without the [proxy](#proxy) but `BACKEND_HTTPS_PROXY` is set |
 
 Then run `docker compose up -d`. `localhost` is the container itself there: for a server on the same PC, use the name of the PC, or
@@ -2163,8 +2163,7 @@ Tables with more than 100 states are only read when the signal is opened. When a
 text, up to 256, but until the signal is opened only the first one of a long range. For numbers with decimals or a unit, such as a speed with
 254 = Error, the ranges are written into the description, so that the signal stays a curve. The source of a single signal (`cn_si_source`), such as its
 control unit, is shown when you point at it in the signal list. It counts for the search in comments and for **Look only in** too, but not for saved searches and
-learned signals, where only the message and the channel are known. Recordings
-from before this was added have to be uploaded again: until then, their sources are missing, and their states are only known for signals that were opened.
+learned signals, where only the message and the channel are known.
 
 **What it costs:** with the 40,000 characters, a question has at most about 15,000 tokens, however many signals the recording has.
 A search is one question for each recording or description, or two if the AI has to say how the names could look. **Ask the AI** in the vehicle view is two.
@@ -2226,7 +2225,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 | **Read the ticket** | Only for a question about a [Jira ticket](#jira-tickets): its text. Each ticket is a step at the beginning, and does not count as one of the 12 |
 | **Search the requirements** | Only when the knowledge has [requirements](#requirements) with the tags under **Knowledge for**: those that fit the question. The server does it by itself before the first step of the AI, and it does not count as one of the 12 |
 | **Use a skill** | The whole text of one [skill](#skills), which says how to work on this kind of question. It does not count as one of the steps. Up to 3 for a question, or only the one that a person has chosen |
-| **Search the knowledge** | The 6 best passages of the documents, cases and rules with the tags under **Knowledge for**, those of the [domain](#knowledge) of the problem first, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
+| **Search the knowledge** | Up to 6 workspace passages and 3 published organization passages matching **Knowledge for**, those of the [domain](#knowledge) of the problem first, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
 | **Read a solved case** | One case of the knowledge with all its texts, the steps that have proved it, and which of its signals this recording has too, so that the same can be checked here |
 | **Check a requirement** | One [requirement](#requirements) of the knowledge, on the whole recording or a part of it: whether something is always true when its situation is there. Needs no source code |
 | **Ask back** | Asks the person who has asked: what the question means, or what no signal shows. See **Asking back** below. It does not count as one of the 12 |
@@ -2473,6 +2472,8 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
 
 ### Knowledge
 
+See the [organization knowledge architecture](docs/design/knowledge-hub.md) for publication, classification, access checks, feedback and retrieval. An entry is only for its workspace until somebody who can edit the workspace shares it. Before people share content, administrators should configure **Knowledge Center** → **Organization policy** and lock sensitive workspace contexts. No new environment settings are needed.
+
 Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It works without an AI.
 
 | Kind | Content |
@@ -2493,6 +2494,7 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
 |---|---|---|
 | Documents, cases, rules and terms | Table `knowledge`, until somebody deletes them | Yes, except what is **outdated** |
 | The steps, signals and places in the source code that prove a case | In the case, column `evidence` | Yes, with **Read a solved case** |
+| The code of the fix of a case that was found in tickets | Table `case_fixes`, until the case is deleted | Yes. It helps to find the case, and **Read a solved case** gives the code to the AI, if `AI_SOURCE_CODE` allows it |
 | The pattern of a case | In the case | Yes, and each new recording is searched for it |
 | Own [skills](#skills) | Table `knowledge` | Yes, as the way to work, but never as evidence. Not drafts and what is **outdated** |
 | Conversations: questions, all steps with their results, signals, answers and what people have ruled out | Table `analyses`, up to 100 questions for each recording. After it was deleted: table `kept_analyses`, the **Archive** | No, only in the same conversation, because nobody has checked them |
@@ -2500,7 +2502,6 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
 
 - **Evidence of a case:** when a case is written for an answer, up to 12 steps of its conversation are copied into the case, each with up to 2,000 letters of its result, and up to 20 signals with their names, units and messages, and up to 10 places in the source code
   (file, line and function, never the lines). At first these are the steps that the cause names. With **What proves it** in the form, a person chooses others. They stay when the recording is deleted, and the search of the knowledge finds a case by its signals too.
-  A case from before this version shows the steps of its linked answer. They are saved in the case when somebody changes it.
 - **Collecting without a form:** most people never fill in a form after their problem is solved, so one click is enough.
   - **This was it** below a cause, or a few words in **It was something else**, saves a case at once: the question, the cause, its evidence, what was ruled out, and an event search that is evidence as its pattern. Fixes are only named as proposals, because nobody has confirmed them.
     Then the server lets the AI write better texts in the background, as with **Write it with AI**. This is one more question to the AI for each click. If the AI cannot be reached, or the limit of the day is used up, the simple texts stay. It never writes over what a person has changed meanwhile.
@@ -2537,26 +2538,80 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
 
 - Only the text of a document is kept, in the database, not the file. A scanned PDF has no text, so it needs text recognition first. Files with a password cannot be read.
 - The text is cut into passages of up to 1,200 letters, with their page or chapter. The search ranks them by words (BM25) and also finds other endings
-  and parts of long words. It uses the same words in English and German for common parts, such as `brake` and `bremse`. There are no embeddings, so no other service is needed.
-- Chinese and Japanese have no spaces between words. There, each two letters next to each other are a word of the index, and each single one too, so `制动灯` is found inside of a sentence. The search does not translate: it finds Chinese texts with Chinese words. The assistant is told to try the language of the team.
-- Everybody in the workspace can search and read it. Who can edit the workspace can add, change and delete. Workspaces do not share it, and it is deleted with the workspace.
+  and parts of long words. It uses the same words in English and German for common parts, such as `brake` and `bremse`.
+- Search also compares meanings on the CPU with the quantized ONNX export of `intfloat/multilingual-e5-small` (MIT, Xenova revision `761b726d`).
+  The backend build downloads the two files from `researchbook-e5-multi@1.0.0` on registry.npmjs.org and verifies their SHA-256 hashes. In local development run
+  `python install_e5.py` in `backend` and restart the server. No additional service, API key or setting is needed.
+  The model reads up to 512 tokens of the title, the heading and the passage together. A periodic job fills missing vectors.
+  Word search works immediately and remains available if the model cannot run. Only the original passages go to the assistant.
+- PostgreSQL 18 needs pgvector. Compose includes it. For an external server install the extension and have an administrator run
+  `CREATE EXTENSION IF NOT EXISTS vector` in the application database before migration if the migration role lacks permission.
+  PostgreSQL compares 384-dimensional vectors with cosine distance. SQLite uses NumPy. Both scan the eligible passages.
+  The top 100 results per ranking contribute to reciprocal rank fusion (RRF, k = 60), and those by meaning count three times. They need a cosine similarity of at least 0.79.
+  Exact requirement IDs still come first.
+- **How good the search is:** `python tests/search_quality.py` in `backend` asks 148 questions with known answers, about the user manual and about 45 invented entries of a vehicle. Nothing is trained: the model stays as it is. How often the right passage is among the first five:
+
+  | Questions | Only words | Words and meanings |
+  |---|---|---|
+  | Exact names and codes (12) | 100 % | 100 % |
+  | With words of the text (23) | 83 % | 96 % |
+  | With other words (80) | 49 % | 78 % |
+  | In German, Vietnamese, Chinese or Japanese, about English texts (33) | 6 % | 61 % |
+  | **All (148)** | **49 %** | **78 %** |
+
+  A question about something that is not there can still find passages, because the model finds most texts a little similar. Run the script again when you change the search.
+- **Tickets of Jira** can be added as the CSV or Excel file that Jira exports (`services/ticket_export.py`). A table is one if it has a column for the key, the type and the summary, in English, German, Chinese or Japanese, and most types are not `Requirement`. It needs no `JIRA_URL` and no token.
+  - Each ticket becomes a chapter with its key and title: the facts, up to 6,000 letters of the description, own fields, and up to 4,000 letters of its comments, the newest first. IDs, times, votes and links to files are left out. Of one file, a search finds up to 5 passages and not 2.
+  - Links in the texts stay in the ticket (`services/ticket_links.py`), up to 10 for each: first pull requests, merge requests and commits, then other pages. Passwords, tokens in the address, attachments and pages of people are left out. Only a change of the source code can be opened, when somebody wants it, see below. Jira does not export its web links and its development panel ([JRACLOUD-76598](https://jira.atlassian.com/browse/JRACLOUD-76598), [JRASERVER-67299](https://jira.atlassian.com/browse/JRASERVER-67299)).
+  - The names of the reporter, the assignee and other people of a ticket become Person 1 and so on, in all of its texts. Comments only have the user name of who wrote them, so a full name in the text of another person can stay.
+  - 20,000 tickets (14 MB) are read in about 3 s on one core. They can be found by words at once, and by meaning after the vectors were made: about 70 passages/s with two threads, for up to 20 s of every 30 s, so after about 8 minutes. A file can have 50,000 rows and 50 MB, and a workspace 150 million letters.
+- **Cases from tickets:** **Find cases in tickets** (`services/ticket_groups.py`, `services/ticket_cases.py`) needs the AI, and somebody who can edit the workspace.
+  - When a file is read, rules leave out tickets without a resolution, those that were refused (duplicates, “won't fix”, “cannot reproduce”), wishes and plans, and those with less than 80 bytes of text. This needs no AI. If the table has no column for the resolution, open tickets are not left out.
+  - Tickets about the same problem are put together by their rare words. With the invented tickets of `python tests/ticket_groups_quality.py`, 94 % of the pairs are right, and 54 % of all pairs are found. Tickets that a script has written, which nearly all have the same words, are put together less well.
+  - Each problem is one question to the AI, with up to 5 whole tickets (6,000 letters each) and the beginning of 30 others. The AI says which ones do not belong to it, and these wait again. The browser asks for one after the other, so closing the page or **Stop** ends it. It works with an own token too.
+  - The AI has to quote the ticket for the cause and for the fix. The server looks for the quotes in the text. Without that of the cause there is no case, and without that of the fix the case has none. Names of signals and trouble codes that no ticket has are shown as a warning. This finds invented facts, but not each wrong conclusion, so a person decides.
+  - **Changes of the source code:** with **Also read the changes in the source code**, or **Read the change** for one problem, the AI also gets up to 2 changes that the tickets have a link to (`services/ticket_changes.py`). This needs `AI_SOURCE_CODE`, a server in `GITHUB_HOSTS`, and for a private repository the token of who clicks, under **My tokens**.
+    - Meadas only uses git and the right to read the contents, for GitHub, GitHub Enterprise, Bitbucket Cloud and Data Center. It loads the commits without their files, finds what belongs to the pull request, and then loads only the files that are different. That took 1 to 2 s for a repository with 522 commits. The most is 2 minutes and 500 MB. The files are deleted then, and only what the AI has got is kept, see below.
+    - GitHub and Data Center have a reference to each pull request. If it was not merged, or was squashed, the change begins where it has left the closest lasting branch: the default one, or one whose name begins with `main`, `master`, `trunk`, `dev`, `develop`, `integration`, `release`, `rel`, `support` or `stable`. For 25 pull requests of a repository, these were exactly the files that GitHub names.
+    - Bitbucket Cloud has no such references. There, Meadas looks for the message that Bitbucket writes when it merges, such as `Merged in fix/radar (pull request #12)`. If somebody has changed it, or if the commits were only put on top of the branch, the change is not found. A link to a commit always works. GitLab is not read.
+    - The AI gets the messages of up to 20 commits without the names of their authors, the names of up to 100 files, and the lines that are different in up to 40 of them, 15,000 letters in total. Tests come last. Files that could have passwords in them are only named.
+    - It can take the words for the cause and the fix from the messages too, but not from the code: the code shows what was changed, not that it has helped. The case says it in words under **Fix**, after “In the source code:”, with names of functions and values. Everybody in the workspace reads this, also people who may not see the source code, and other teams if the case is shared. A line of the code in the text is replaced by “(code)”.
+    - **The code of the fix:** with **Keep**, the messages and the changed lines that the AI has read go into the table `case_fixes` (`services/fixes.py`), in up to 60 parts of 1,500 letters. If the AI has not used a change for the fix, its code is not kept. Until then they wait with the proposal, which does not show them. Imported [source code](#source-code) is not embedded, only such changes.
+      - Each part gets a vector in the same job as the passages, before anybody asks. It is made from the words in the names of the code, its comments and the name of the file: of 2,404 functions in C, this found the right one among the first five for 50 % of 54 questions about what it does, and the code as it is for 41 %. For 12 questions in another language than the code it was the other way round, 25 % and 42 %. The names in the changed lines are also words of the case.
+      - In `python tests/search_quality.py`, ten invented cases have such a code. For 16 questions about what it does, the right case comes first for 88 %, and for 50 % without the code. For 8 names in the code, it is 100 % and 50 %. The other questions about the entries are answered as well as before. These questions were written together with the code, so real ones can be harder.
+      - **Who sees it:** who can edit the workspace, in the case under **Code of the fix**, and in the steps of the assistant. It goes to the AI with **Read a solved case**, up to 8,000 letters, only if `AI_SOURCE_CODE` allows it. Others find the case, but nothing of the code. That also counts for teams that see a shared case, for the archive, and for the steps that prove a case. Who guesses a name can see that a case has something to do with it.
+      - It is deleted with the case.
+    - If a change cannot be read, the problem gets a case without it, with the reason.
+  - Nothing is in the knowledge before somebody clicks **Keep**. The case has the keys of its tickets in its text, so other teams see them if it is shared. The links are only shown in the workspace.
+- Chinese and Japanese have no spaces between words. There, each two letters next to each other are a word of the index, and each single one too, so `制动灯` is found inside of a sentence. Word search uses the original language. The local model can also find text in another language. The assistant is told to try the language of the team.
+- Everybody in the workspace can search and read it. Who can edit the workspace can add, change and delete. The source stays in its workspace. The Knowledge Center only shows other teams the entries that somebody has shared. Deleting a workspace removes its contributions.
 - A workspace has up to 5,000 entries with 150 million letters together, about 60,000 pages. The same document is only added once.
 - The browser sends the files, and the page has to stay open until then. A worker reads them (`checks`, when no recording is waiting) and goes on
   after a restart. A file waits in `DATA_DIR/knowledge` until it was read. **Not readable** lists what had a problem. A folder that is chosen again
   only sends what is missing.
-- An index in the database (table `knowledge_words`) has the passages of each word, so a search only reads its own words. Measured with 1,000 generated
+- An index in the database (table `knowledge_words`) has the passages of each word, so BM25 only reads its own words. Measurements for word search alone with 1,000 generated
   documents (77 million letters) on PostgreSQL: below 0.1 s for a search, about 80 s to send and read all of them, and 280 MB in the database.
 - An entry has one **domain**, the part of the vehicle that it is about. Nobody has to choose it. A workspace starts with ADAS, Chassis and brakes, Powertrain, Battery and charging, Body and comfort, Infotainment, Network and diagnostics, and **General**,
   which is for all parts or not clear, and is always there. Who can edit changes the list under **Domains**: up to 20 names of 40 characters. A new name moves its entries, and the entries of a removed domain have none.
   - **Who says it:** the AI, in the same answer in which it writes a case or proposes a rule or a term. An entry that somebody has typed is sorted in the background after it was saved, and documents after a worker has read them, up to 40 in one question.
     For this, the AI gets the title, the tags, the first 600 letters, up to 12 headings of a document, and up to 10 names of signals of a case. It counts for `AI_DAY_TOKENS` of who has added the entry.
     With an own token, documents wait for **Sort with AI**, because a worker cannot open the token. When the AI is busy or cannot be reached, the entry has no domain until then. The AI never changes a domain that a person has chosen.
-  - **Sort with AI** proposes a domain for each entry that has none, for example those from before this version. Nothing is saved until a person does it with one click.
+  - **Sort with AI** proposes a domain for each entry that has none, for example documents that were added without an AI. Nothing is saved until a person does it with one click.
   - **What it changes:** only the order in which the assistant finds something. Passages of the domain in which it looks count fully, those of **General** or without a domain three quarters, and those of others half. The last of the 6 places is for the best passage of another domain
     when none has come so far, because a cause is often in another part of the vehicle. Nothing is hidden. What is only true for one vehicle or version needs a tag.
   - Without an AI, people choose the domain in the form, in the entry, or for many entries at once.
 - An entry has up to 10 **tags** of 30 characters, for the project, the vehicle and the version. When a folder is added, the names of its inner folders can
   become tags. A filter finds the entries with all chosen tags. The assistant also uses those without a tag, but never what is marked as **outdated**.
+- **Connections** shows which causes, signals, trouble codes, requirements, fixes, tickets, domains and tags belong together, in all entries and all finished answers of the assistant (`extraction.py`, `graph.py`).
+  - A worker reads each source once, and again when it has changed: queue `checks`, each minute, up to 20 s, or every 30 s in development. It needs no AI and no tokens. Tests, the workspace **Examples** and skills are left out.
+  - Of an answer, it takes the causes with the signals of their steps (only those that the answer names, if it names some), trouble codes, requirements and tickets. A conversation counts once: with its confirmed answer, else those with causes that were ruled out, else the last one. Up to 200 facts for each source, and the first 300,000 letters of a document. A name in a text is only a signal when a recording or a case has it.
+  - Each fact has a trust: confirmed, written down, only proposed, or ruled out. **The assistant only gets confirmed causes of cases**, up to 4 lines in a search, and never what it has only proposed itself.
+  - What a person can see is checked at each request. Of what other teams have published, only names from the shared text are shown, not those from its recording. Up to 8 connections of each kind, from up to 400 sources of a point.
+- **Contradictions** compares each case, rule and term with the 8 most similar entries of the workspace and up to 4 published ones, when it is new or has changed (`comparing.py`, `clash.py`). Documents are among the similar ones, but two documents are never compared with each other.
+  - **Without an AI:** two different limits or values for the same thing, also in other units, one text that says the opposite of the other, and a case that has ruled out the cause of another one with the same symptom. English, German, Chinese and Japanese. They are marked as **Possible**.
+  - **With an AI:** one question for each entry that was written in the last day, with up to 2,000 letters of each. It counts for `AI_DAY_TOKENS` of who has added the entry. With an own token, only the rules are used, because a worker cannot open it. Older entries are only compared by the rules, unless somebody clicks **Compare all again**.
+    A verdict only counts with a quote from both texts, which the server checks. Where the AI says that two entries fit, the rules do not report them again.
+  - A decision (**Both are right**) counts until one of the two texts or tags changes. The assistant gets it with the entry, and gets a warning for those that nobody has decided. Nothing is changed or deleted by itself. A contradiction with an entry of another team is only shown in the workspace whose entry was compared.
 - **Open questions** lists the newest 100 questions to the assistant that the knowledge could not answer: it was searched, but no cause or advice relies on
   a passage of it, or people have ruled out all causes. A question leaves the list with a case or rule that is written for it, with **Close question**, or when it is deleted.
 - **Standard questions** are up to 100 questions about recordings of the workspace with the confirmed answer. **Test the assistant** asks all of them, and keeps the result with the AI
@@ -2573,7 +2628,7 @@ An Excel (`.xlsx`) or CSV file with requirements is one entry of the [knowledge]
 - **Columns:** one of the first 20 rows has the names. The ID and the text (or a title) are needed. Known names are in `app/decoders/requirements.py`, in English, German, Chinese and Japanese, such as `ID`, `Req ID`, `Object Identifier`, `Key`, `需求编号` and `要件ID`.
   Other columns become lines below the text. Those with people and dates are left out, because the assistant does not need them. A row without an ID is a chapter for the next ones, or goes on with the text above if it is longer than 200 letters.
 - **CSV:** with `;`, `,`, tab or `|`, as UTF-8, UTF-16 or Windows-1252. **Excel:** all sheets with such columns. Values of formulas are those that Excel has saved. Up to 50,000 rows, 200 columns and 100 MB when it is unpacked. ReqIF is not read.
-- **Search:** a word with a letter and a digit, or the whole search, can be an ID. The requirement with exactly this ID comes first, in small or capital letters. The other places go to the best words as usual, up to 5 requirements of one file.
+- **Search:** a word with a letter and a digit, or the whole search, can be an ID. The requirement with exactly this ID comes first, in small or capital letters. The other places go to the best matches by words and meaning, up to 5 requirements of one file.
 - **Status:** the column is found by its name (`Status`, `State`, `状态`, `ステータス` and others, `named_status` in the same file), and its words by lists (`meaning_of`). Rejected, obsolete, deleted: the assistant does not get the requirement, unless it searches with the ID. Then it is told that it does not count, and another one with the same ID that counts is taken instead. Draft, new, in review:
   it counts half in the ranking of the assistant. Approved, agreed, or empty: it counts. People find all of them, with a mark.
 - **Other columns and words**, such as `Supplier Status` with `Not agreed` or `30`: nothing is guessed. The requirement counts, and the file is marked as **Status not clear** (when a value is not known, or a column looks like a status by its name or by half of its values) until a person who can edit the workspace has chosen the column and what each value means (table `status_rules`). This counts for all files of the workspace with the same names of columns, in any order. Without such a rule, the newest one
