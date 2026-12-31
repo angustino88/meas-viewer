@@ -142,9 +142,10 @@ class Settings(BaseSettings):
     # no tickets.
     jira_url: str = ""
 
-    # A secret of at least 32 characters. With it, people can keep their tokens for Jira Cloud,
-    # GitHub and Bitbucket for all of their browsers. It encrypts them, and is never in the
-    # database. With another one, they have to enter the tokens again. Empty: until the sign-out.
+    # A secret of at least 32 characters. With it, people can keep their tokens for Jira, GitHub
+    # and Bitbucket for all of their browsers. It encrypts them, and is never in the database. With
+    # another one, they have to enter the tokens again. Empty: until the sign-out. Those for Jira
+    # Data Center can always write, so somebody who controls this server could change tickets.
     token_key: SecretStr = SecretStr("")
 
     @property

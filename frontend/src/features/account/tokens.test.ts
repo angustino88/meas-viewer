@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { AiDay, AiState, TokenServer } from '../../api/types'
-import { aboutToken, ending, howManyTokens, inLastDays, savedFor, tokenBody, usedText, whichToken } from './tokens'
+import { aboutToken, alwaysWrites, ending, howManyTokens, inLastDays, savedFor, tokenBody, usedText, whichToken } from './tokens'
 
 const state = (own: Partial<NonNullable<AiState['own']>> | null) => ({
   own: own && { ending: 'abcd', model: '', used: true, used_at: null, outdated: false, until: '2026-01-01T12:00:00Z', ...own },
@@ -51,6 +51,12 @@ test('says what there is for a server', () => {
   expect(howManyTokens([server('a')])).toBe('None yet')
   expect(howManyTokens([server('a'), server('b', {})])).toBe('1 entered')
   expect(howManyTokens([server('a', {}), server('b', { works: false })])).toBe('Look at one again')
+})
+
+test('knows which tokens can always write', () => {
+  expect(alwaysWrites(server('github.com'))).toBe(false)
+  expect(alwaysWrites(server('https://example.atlassian.net', null, { service: 'jira', cloud: true }))).toBe(false)
+  expect(alwaysWrites(server('https://jira.example.com/server01', null, { service: 'jira' }))).toBe(true)
 })
 
 test('finds the saved token for a repository', () => {

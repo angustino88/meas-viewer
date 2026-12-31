@@ -57,6 +57,19 @@ async function changing(t) {
   await t.page.waitForSelector('dialog[open] .changes-list')
 }
 
+/** My tokens, with the form for one of the servers. Two Jira are on the same one. */
+async function myTokens({ page, size }, host, height) {
+  await size(1240, height)
+  const server = (service, address, own = null, cloud = false) => ({ service, address, host: address.replace('https://', ''), cloud, allowed: true, can_keep: true, own })
+  const own = { ending: '4711', email: '', kept: true, created_at: new Date().toISOString(), used_at: new Date(Date.now() - 7_200_000).toISOString(), until: null, works: true }
+  const servers = [server('jira', 'https://example.atlassian.net', null, true), server('jira', 'https://jira.example.com/server01'), server('jira', 'https://jira.example.com/server02'), server('git', 'github.com', own), server('git', 'bitbucket.org')]
+  await page.route('**/api/v1/tokens', (route) => route.fulfill({ json: { hours: 12, unused_days: 90, servers } }))
+  await page.goto(`${WEB}/#/`)
+  await page.locator('.account-button').click()
+  await page.getByRole('button', { name: 'Show my tokens' }).click()
+  await page.getByRole('button', { name: `Enter the token for ${host}` }).click()
+}
+
 /** A new question about a ticket of tests/fake_jira.py */
 async function withTicket(t, height = 800, panel = 360, key = 'BRAKE-147') {
   await t.size(1320, height)
@@ -1105,19 +1118,19 @@ export const SCENES = {
     await t.button('What the AI gets').click()
     return t.around('.ticket-dialog[open]', 0)
   },
-  'my-tokens': async ({ page, size, around }) => {
-    await size(1240, 1000)
-    const server = (service, address, own = null, more = {}) => ({ service, address, host: address.replace('https://', ''), cloud: service === 'jira', allowed: true, can_keep: true, own, ...more })
-    const own = { ending: '4711', email: '', kept: true, created_at: new Date().toISOString(), used_at: new Date(Date.now() - 7_200_000).toISOString(), until: null, works: true }
-    await page.route('**/api/v1/tokens', (route) => route.fulfill({ json: { hours: 12, unused_days: 90, servers: [server('jira', 'https://example.atlassian.net'), server('git', 'github.com', own), server('git', 'bitbucket.org')] } }))
-    await page.goto(`${WEB}/#/`)
-    await page.locator('.account-button').click()
-    await page.getByRole('button', { name: 'Show my tokens' }).click()
-    await page.getByRole('button', { name: 'Enter the token for example.atlassian.net' }).click()
-    await page.getByLabel('E-mail address in Jira').fill('ann@example.com')
-    await page.getByLabel('Token', { exact: true }).fill('made-up-token-for-the-picture')
-    await page.getByLabel('This token can only read').check()
-    return around('.my-tokens-dialog', 0)
+  'my-tokens': async (t) => {
+    await myTokens(t, 'example.atlassian.net', 1100)
+    await t.page.getByLabel('E-mail address in Jira').fill('ann@example.com')
+    await t.page.getByLabel('Token', { exact: true }).fill('made-up-token-for-the-picture')
+    await t.page.getByLabel('This token can only read').check()
+    return t.around('.my-tokens-dialog', 0)
+  },
+  'jira-token-kept': async (t) => {
+    await myTokens(t, 'jira.example.com/server01', 1150)
+    await t.page.getByLabel('For all my browsers, until I delete it').check()
+    await t.page.getByLabel('Token', { exact: true }).fill('made-up-token-for-the-picture')
+    await t.page.getByLabel('I know that this token can also change tickets').check()
+    return t.around('.my-tokens-dialog', 0)
   },
   knowledge: async ({ files, page, around, button, size }) => {
     await size(1240, 800)

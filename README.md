@@ -2274,6 +2274,7 @@ A question to [the assistant](#the-assistant) can begin with up to 3 tickets of 
 - **The token** is one of the [tokens of people](#tokens-of-people). It is only used when somebody reads a ticket, looks for its issues or asks a question. The steps do not need it, so a question about a ticket goes on without the browser like others.
 - **The address** is written like those in `GITHUB_HOSTS`, and Meadas adds `https://`. A full address with `https://`, and one without brackets, work too. Only a Jira on the same computer can be `http://`, which has to be written.
 - **Several Jira:** `JIRA_URL=["example.atlassian.net", "jira.example.com"]`. The link of a ticket says which one is asked. A key alone is enough for somebody with a token for only one of them. Two tickets with the same key cannot be in one question.
+- **Several Jira on one server:** write each with its path, such as `JIRA_URL=["example.com/server01", "example.com/server02"]`. Each needs an own token, and **My tokens** and the messages show the path too. A link has to begin with one of these addresses. With only one Jira on a server, a link without its path works too.
 - **Only these Jira:** of a link, only the server and the key are used. A link to another server is refused.
 - **What is read:** the project with its category and its description (at most 800 characters, and once for several tickets of a project), type, status, priority, resolution, dates, components, labels, versions, environment, description, own fields with texts, numbers, dates or choices, other tickets that are linked (only key, status and title), the kinds and number of the attachments,
   the history, and the comments. Of more than 200 comments, or changes in Jira Cloud, only the first 100 and the last 100 are looked at.
@@ -2302,7 +2303,7 @@ Everybody can save an own token for each Jira in `JIRA_URL` and each server in `
 | Kept | Needs | Encrypted with |
 |---|---|---|
 | Until the sign-out, only in this browser | Nothing | A key from the cookie of the sign-in, which the server does not keep. Like the [own token for the AI](#ai-suggestions) |
-| For all browsers, until it is deleted | `TOKEN_KEY`, the agreement of its owner, and a token that can only read | A key from `TOKEN_KEY`, the user and the server. So a line of the table is worth nothing for another user or another server |
+| For all browsers, until it is deleted | `TOKEN_KEY`, the agreement of its owner, and a token that can only read. For Jira Data Center, its owner confirms that it can write | A key from `TOKEN_KEY`, the user and the server. So a line of the table is worth nothing for another user or another server |
 
 To allow the second way, make a key and put it into `.env`, then run `docker compose up -d`:
 
@@ -2314,9 +2315,10 @@ openssl rand -base64 32
 |---|---|
 | `TOKEN_KEY` | The key, at least 32 characters. Empty, if not set: tokens are only kept until the sign-out |
 
-- **Keep the key away from the backups of the database.** Somebody with both can open the tokens. Somebody who controls the running server can do so too: no program can prevent that. So only tokens that can only read are kept.
+- **Keep the key away from the backups of the database.** Somebody with both can open the tokens. Somebody who controls the running server can do so too: no program can prevent that. So only tokens that can only read are kept, except for Jira Data Center, which has none.
+- **Jira Data Center:** its tokens have all rights of their owners. So with a `TOKEN_KEY`, somebody who controls the server, or has the key and the database, could change tickets in the name of everybody who keeps one. Each person sees a warning, has to tick that the token can also change tickets, and can still choose to keep it only until the sign-out, which is chosen at first.
 - **A lost or changed key** opens no old token. People see **Enter it again**. Nothing else is lost. To stop all saved tokens at once, change the key.
-- **Agreement:** the window says what is kept, and people tick that they agree and that the token can only read. The number of the text is kept with the token (`TERMS` in `services/access_tokens.py`). Raise it when the text changes, and everybody is asked again.
+- **Agreement:** the window says what is kept, and people tick that they agree and that the token can only read, or for Jira Data Center that it can also change tickets. The number of the text is kept with the token (`TERMS` in `services/access_tokens.py`). Raise it when the text changes, and everybody is asked again.
 - **What Meadas checks:**
 
 | Server | Before a token is saved | What it cannot check |
@@ -2324,7 +2326,7 @@ openssl rand -base64 32
 | GitHub, GitHub Enterprise | Only fine-grained tokens. With one repository of the person, whether the token can read it, and that it cannot write into it | The other repositories, and other rights such as issues |
 | Bitbucket Cloud and Data Center | The same check with one repository | The same |
 | Jira Cloud, for all browsers | Only tokens with scopes: one that works at the address of the Jira itself has all rights, and is refused | Which scopes it has. The person confirms it |
-| Jira Data Center | A token has all rights of its owner, and there are none that can only read. So it is never kept for all browsers | |
+| Jira Data Center | A token has all rights of its owner, and there are none that can only read. To keep it for all browsers, the person confirms that it can write | |
 
 - **The check with a repository** asks the server for the first step of a `git push`, and sends nothing after it. If the answer is not clear, the token is refused. The same check runs before each import with a saved token, for the repository itself but not for its submodules. If the token can write there, it is not used.
 - **Where they go:** only to their own server, with `https://` (or to a Jira on the same computer), and never to another address by a redirect. Tokens with scopes for Jira Cloud only work at `https://api.atlassian.com`, so the server has to reach it too, if needed through the [proxy](#proxy). They are never sent to the AI or a browser, and never in the log.

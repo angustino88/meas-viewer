@@ -37,6 +37,9 @@ export function aboutToken({ own, allowed }: Pick<TokenServer, 'own' | 'allowed'
   return `${own.ending ? `…${own.ending}` : 'Entered'}, ${own.kept ? 'in all your browsers' : 'until you sign out'}`
 }
 
+/** Jira Data Center has no tokens that can only read. */
+export const alwaysWrites = (x: Pick<TokenServer, 'service' | 'cloud'>) => x.service === 'jira' && !x.cloud
+
 /** In the account */
 export function howManyTokens(servers: Pick<TokenServer, 'own'>[]) {
   const mine = servers.filter((x) => x.own)

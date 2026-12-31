@@ -6,7 +6,7 @@ import type { AccessTokens, TokenServer } from '../../api/types'
 import { Dialog, Notice } from '../../shared/ui'
 import { useMe } from '../login/Login'
 import { ago } from './notifications'
-import { aboutToken, howManyTokens } from './tokens'
+import { aboutToken, alwaysWrites, howManyTokens } from './tokens'
 
 const KEY = ['access-tokens']
 const idOf = (x: TokenServer) => `${x.service} ${x.address}`
@@ -89,15 +89,16 @@ function TokenForm({ x, hours, days }: { x: TokenServer; hours: number; days: nu
   const [token, setToken] = useState('')
   const [email, setEmail] = useState(x.own?.email || (name.includes('@') ? name : ''))
   const [repository, setRepository] = useState('')
-  const [keep, setKeep] = useState(x.can_keep)
-  const [reads, setReads] = useState(false)
+  const writes = alwaysWrites(x)
+  const [keep, setKeep] = useState(x.can_keep && (!writes || !!x.own?.kept))
+  const [rights, setRights] = useState(false) // what the token can do
   const [agreed, setAgreed] = useState(false)
   const git = x.service === 'git'
   const save = useMutation({
-    mutationFn: () => api.saveAccessToken({ service: x.service, address: x.address, token: token.trim(), email: email.trim(), repository: repository.trim(), keep, agreed: keep && reads && agreed }),
+    mutationFn: () => api.saveAccessToken({ service: x.service, address: x.address, token: token.trim(), email: email.trim(), repository: repository.trim(), keep, agreed: keep && rights && agreed }),
     onSuccess: (now) => { client.setQueryData(KEY, now); edit(null) },
   })
-  const missing = !token.trim() || (git && !repository.trim()) || (keep && !(reads && agreed))
+  const missing = !token.trim() || (git && !repository.trim()) || (keep && !(rights && agreed))
   function submit(e: FormEvent) {
     e.preventDefault()
     if (!save.isPending && !missing) save.mutate()
@@ -111,7 +112,7 @@ function TokenForm({ x, hours, days }: { x: TokenServer; hours: number; days: nu
           <label className="check"><input type="radio" name="keep" checked={keep} onChange={() => choose(true)} /> <span>For all my browsers, until I delete it</span></label>
           <label className="check"><input type="radio" name="keep" checked={!keep} onChange={() => choose(false)} /> <span>Only in this browser, until I sign out, at most {hours} hours</span></label>
         </fieldset>
-      ) : <p className="muted small">Meadas keeps it only in this browser, until you sign out, at most {hours} hours.{x.service === 'jira' && !x.cloud && ' This Jira has no tokens that can only read.'}</p>}
+      ) : <p className="muted small">Meadas keeps it only in this browser, until you sign out, at most {hours} hours.</p>}
       <p className="small"><b>How to make one:</b> <HowTo x={x} keep={keep} /> Give it an end date.</p>
       {x.cloud && <label>E-mail address in Jira<input type="email" autoComplete="off" spellCheck={false} required maxLength={255} value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
       <label>Token<input type="password" autoComplete="new-password" spellCheck={false} required value={token} onChange={(e) => setToken(e.target.value)} /></label>
@@ -124,9 +125,10 @@ function TokenForm({ x, hours, days }: { x: TokenServer; hours: number; days: nu
             <li>This server keeps the token <b>encrypted</b>. The key is not in the database, so a backup of the database opens no token.</li>
             <li><b>Nobody can read it in Meadas</b>, also no administrator. Somebody who controls the whole server could.</li>
             <li>It is <b>only used for you</b>, and only sent to {x.cloud ? 'your Jira at Atlassian' : x.host}. The AI never gets it.</li>
+            {writes && <li><b>It can also change tickets,</b> because this Jira has no tokens that can only read. Meadas only reads with it, but somebody who controls the whole server could change tickets in your name.</li>}
             <li>It is deleted when you click <b>Delete</b>, or when it was not used for {days} days.</li>
           </ul>
-          <label className="check"><input type="checkbox" checked={reads} onChange={(e) => setReads(e.target.checked)} /> <span>This token can only read</span></label>
+          <label className="check"><input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} /> <span>{writes ? 'I know that this token can also change tickets' : 'This token can only read'}</span></label>
           <label className="check"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /> <span>I agree that this server keeps my token</span></label>
         </div>
       )}
