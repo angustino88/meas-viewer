@@ -35,9 +35,55 @@ export function report(days = 30) {
     suggestions: { name: { kept: 214, changed: 19 }, memory: { kept: 96, changed: 3 }, ai: { kept: 41, changed: 9 } },
   }
   return {
-    days, ai, since: date(90), history, disk_total: 500 * GB, disk_free: 292 * GB, disk_warn_percent: 80, disk_block_percent: 90, trash_bytes: 1.3 * GB,
+    days, ai, times: times(days), since: date(90), history, disk_total: 500 * GB, disk_free: 292 * GB, disk_warn_percent: 80, disk_block_percent: 90, trash_bytes: 1.3 * GB,
     nobody_recordings: 0, nobody_bytes: 0, workspaces, people,
   }
+}
+
+/** How long invented files took. The numbers fit together: seconds are bytes by speed. */
+function times(days) {
+  const at = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const MB = 1e6
+  // Format, files, GB, MB/s of the upload, MB/s of reading or null, seconds of reading, longest, groups, seconds for a group
+  const formats = [['asc', 12, 6.1, 84, 38, 13.4, 41, 18, 2.1], ['blf', 168, 214, 91, 52, 24.5, 98, 240, 3.4], ['mf4', 121, 163, 88, null, 1.8, 6.2, 310, 5.7], ['zip', 4, 9.6, 93, null, 21, 38, 0, 0]]
+    .map(([format, files, gb, up, read, seconds, longest, prepared, each]) => ({
+      format, files, size_bytes: gb * GB, uploads: files, upload_bytes: gb * GB, upload_seconds: (gb * GB) / (up * MB), wait_seconds: files * 2.6, read_seconds: files * seconds, read_longest: longest,
+      whole_bytes: read ? gb * GB : 0, whole_seconds: read ? (gb * GB) / (read * MB) : 0, prepared, prepare_seconds: prepared * each,
+    }))
+  const history = Array.from({ length: days }, (_, i) => days - 1 - i).map((n) => {
+    const day = new Date(Date.now() - n * DAY)
+    const files = [0, 6].includes(day.getUTCDay()) ? 0 : 11
+    const bytes = files * 1.3 * GB
+    return {
+      day: day.toISOString().slice(0, 10), files, size_bytes: bytes, uploads: files, upload_bytes: bytes, upload_seconds: bytes / ((82 + 14 * Math.sin(n * 1.3)) * MB), wait_seconds: files * 2.6, read_seconds: files * 14, read_longest: 98,
+      whole_bytes: bytes / 2, whole_seconds: bytes / 2 / ((50 + 5 * Math.sin(n * 2.1)) * MB), prepared: files, prepare_seconds: files * 4,
+    }
+  })
+  const file = ([filename, workspace, format, gb, upload_seconds, wait_seconds, read_seconds, prepare_seconds], minutes) => ({ id: `${filename}${minutes}`, at: at(minutes), filename, workspace, format, size_bytes: gb * GB, upload_seconds, wait_seconds, read_seconds, prepare_seconds })
+  const big = ['endurance_run.blf', 'Powertrain', 'blf', 5, 55, 1.2, 98, 14]
+  const cold = ['cold_start.blf', 'Winter tests', 'blf', 3.2, 36, 41, 61, null]
+  const latest = [['steering_12.mf4', 'Steering ECU', 'mf4', 1.9, 21, 0.4, 1.6, 7.2], big, ['city.blf', 'Test drives', 'blf', 0.4, 4.6, 0.3, 7.9, 2.2], ['battery_cycle.mf4', 'Battery ageing', 'mf4', 2.6, 29, 0.6, 2.4, null], cold]
+  return {
+    since: new Date(Date.now() - 90 * DAY).toISOString().slice(0, 10), history, formats, latest: latest.map((x, i) => file(x, 12 + i * 47)),
+    slowest: [big, cold, latest[3], latest[0], latest[2]].map((x, i) => file(x, 60 + i * 300)),
+  }
+}
+
+/** A large company, for the list of people. */
+export function manyPeople(count = 1248) {
+  const first = ['Ada', 'Ben', 'Clara', 'Dario', 'Emma', 'Felix', 'Hana', 'Ivan', 'Julia', 'Kofi', 'Lena', 'Milan', 'Nora', 'Omar', 'Paula', 'Quinn', 'Rosa', 'Sven', 'Tara', 'Uma']
+  const last = ['Abbott', 'Becker', 'Costa', 'Diaz', 'Eriksen', 'Fischer', 'Garcia', 'Haas', 'Ito', 'Jansen', 'Keller', 'Lopez', 'Moreau']
+  const result = report()
+  const more = Array.from({ length: count - result.people.length }, (_, i) => {
+    const [a, b] = [first[i % first.length], last[(i * 7) % last.length]]
+    const role = i % 97 === 5 ? 'admin' : i % 3 ? 'member' : 'visitor'
+    const quota = { admin: 100, member: 50, visitor: 5 }[role] * GB
+    return {
+      id: `m${i}`, name: `${a} ${b}`, username: `${a}.${b}${i}@example.com`.toLowerCase(), role, fixed: false, active: i % 211 !== 7, workspaces: role === 'visitor' ? 1 : 1 + (i % 3),
+      used_bytes: quota * (((i * 37) % 100) / 108), quota_bytes: quota, last_login_at: new Date(Date.now() - ((i * 13) % 120) * DAY).toISOString(),
+    }
+  })
+  return { ...result, people: [...result.people, ...more] }
 }
 
 /** What somebody has used with an own token. Work days only, and always the same numbers. */

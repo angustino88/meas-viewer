@@ -141,6 +141,7 @@ export const api = {
 
   report: (days: number) => request<Report>(`/admin/report?days=${days}`),
   giveRole: (user: string, role: User['role']) => send<void>('PUT', `/admin/people/${user}/role`, { role }),
+  giveRoles: (ids: string[], role: 'visitor' | 'member') => send<void>('PUT', '/admin/people/roles', { ids, role }),
   roleChanges: () => request<RoleChange[]>('/admin/role-changes'),
   membershipRequests: () => request<MembershipRow[]>('/admin/membership'),
   answerMembership: (id: string, approve: boolean, answer: string) => send<void>('PUT', `/admin/membership/${id}`, { approve, answer }),

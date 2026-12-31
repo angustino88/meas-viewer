@@ -26,6 +26,7 @@ from app.services import (
     databases,
     diagnostics,
     examples,
+    file_times,
     jobs,
     kept_analyses,
     names,
@@ -90,7 +91,7 @@ def mark_failed(s: Session, job: Job, error: str) -> None:
 
 
 def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
-    storage = get_storage()
+    storage, started = get_storage(), utcnow()
     if kind == "delete":
         _delete(job_id, measurement_id)
         return
@@ -148,6 +149,7 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         job.state, job.finished_at = JobState.DONE, utcnow()
         m = s.get_one(Measurement, measurement_id)
         m.processed_bytes = storage.processed_bytes(measurement_id)
+        file_times.note(s, job, m, started)
         if kind in ("ingest", "change"):
             m.status, m.progress, m.error = Status.READY, 1.0, None
             if m.workspace:

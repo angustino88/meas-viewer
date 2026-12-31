@@ -7,7 +7,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { requests } from './requests.mjs'
-import { membershipRequests, notifications, ownUsage, report } from './report.mjs'
+import { manyPeople, membershipRequests, notifications, ownUsage, report } from './report.mjs'
 import { BUILD, WEB, WORK } from './app.mjs'
 import { PLACE_QUESTION, QUESTION, signIn, SOFTWARE, TEST_QUESTION } from './setup.mjs'
 
@@ -1902,6 +1902,24 @@ export const SCENES = {
     await page.route('**/admin/report?*', (route) => route.fulfill({ json: report() }))
     await page.goto(`${WEB}/#/admin`)
     await page.waitForSelector('.tiles')
+  },
+  'report-times': async ({ page, size, around, settle }) => {
+    await size(1240, 3600)
+    await page.route('**/admin/report?*', (route) => route.fulfill({ json: report() }))
+    await page.goto(`${WEB}/#/admin`)
+    await page.waitForSelector('.times .day-chart svg')
+    await settle()
+    return around('.times', 16)
+  },
+  people: async ({ page, size, around, settle }) => {
+    await size(1240, 4200)
+    await page.route('**/admin/report?*', (route) => route.fulfill({ json: manyPeople() }))
+    await page.goto(`${WEB}/#/admin`)
+    await page.waitForSelector('.people-list')
+    await page.getByLabel('Search people').fill('keller')
+    for (const row of [0, 1, 2]) await page.locator('.people-list tbody input:enabled').nth(row).check()
+    await settle()
+    return around('.people-list', 16)
   },
   'report-lists': async ({ page, size, around, settle }) => {
     await size(1240, 3600)

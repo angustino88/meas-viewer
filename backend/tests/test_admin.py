@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 import pytest
-from conftest import API, wait_for
+from conftest import API, upload_ready, wait_for
 from sqlalchemy import delete, select
 from test_auth import entra, sign_in  # noqa: F401
 from test_trash import bulk
@@ -12,10 +12,20 @@ from test_workspaces import WS, add, create, dbc, listed, me, person, share
 
 from app.core.config import get_settings
 from app.core.db import session_scope
-from app.domain.models import AiUsageDay, Job, JobState, UsageDay, User, Workspace, utcnow
+from app.domain.models import (
+    AiUsageDay,
+    FileTime,
+    Job,
+    JobState,
+    UsageDay,
+    User,
+    Workspace,
+    utcnow,
+)
 from app.main import app
 from app.services import usage
 from app.services.cleanup import cleanup
+from app.services.uploads import _seconds
 
 pytestmark = pytest.mark.usefixtures("entra")
 ADMIN = f"{API}/admin"
@@ -87,6 +97,27 @@ def test_an_administrator_gives_roles(root, entra, monkeypatch):  # noqa: F811
     give(ann, me(bob), "admin")
     assert give(ann, me(ann), "member").status_code == 204
     assert ann.get(f"{ADMIN}/report").status_code == 403
+
+
+def test_several_people_get_a_role(root, entra, monkeypatch):  # noqa: F811
+    (ann, _), (bob, bob_name) = person("Ann"), person("Bob")
+
+    def give_all(value, *who):
+        body = {"ids": [me(x) if x is not None else "nobody" for x in who], "role": value}
+        return root.put(f"{ADMIN}/people/roles", json=body)
+
+    assert give_all("visitor", ann, bob).status_code == 204
+    assert role(ann) == role(bob) == "visitor"
+    for refused, *people in ((404, None), (409, root)):
+        assert give_all("member", ann, *people).status_code == refused
+        assert role(ann) == "visitor", "all or nobody"
+    assert give_all("admin", ann).status_code == 422
+    monkeypatch.setattr(entra, "admins", [*entra.admins, bob_name])
+    r = give_all("member", ann, bob)
+    assert r.status_code == 409 and "Bob" in r.json()["detail"] and role(ann) == "visitor"
+    assert give_all("member", ann).status_code == 204 and role(ann) == "member"
+    changed = root.get(f"{ADMIN}/role-changes").json()
+    assert (changed[0]["name"], changed[0]["after"]) == ("Ann", "member")
 
 
 def test_the_object_id_works_too(entra, monkeypatch):  # noqa: F811
@@ -301,3 +332,59 @@ def test_a_restored_workspace_keeps_to_the_limits_of_its_owner(root):
 
 def test_days_are_those_of_utc():
     assert usage.today() == utcnow().date()
+
+
+def test_an_upload_takes_the_time_without_its_breaks():
+    start = utcnow()
+    at = [start + timedelta(seconds=x) for x in (12, 4, 4000, 4010)]
+    assert _seconds(start, at) == 22
+    assert _seconds(start, []) == 0
+
+
+def test_the_report_has_the_times_of_files(root, samples):
+    with session_scope() as s:
+        s.execute(delete(FileTime))
+    empty = report(root)["times"]
+    assert empty["since"] is None and empty["formats"] == [] and empty["latest"] == []
+    assert [x["files"] for x in empty["history"]] == [0]
+
+    ann, _ = person("Ann")
+    project = create(ann)
+    log = add(ann, samples, project)
+    mf4 = f"{API}/measurements/{upload_ready(ann, samples / 'sample.mf4', project)['id']}"
+    signals = [x["id"] for g in ann.get(f"{mf4}/channels").json() for x in g["signals"]][:1]
+    query = {"signal_ids": signals}
+    wait_for(lambda: ann.post(f"{mf4}/signals/query", json=query).status_code == 200)
+    wait_for(lambda: finished(mf4) and finished(log))
+
+    times = report(root)["times"]
+    formats = {x["format"]: x for x in times["formats"]}
+    asc, mdf = formats["asc"], formats["mf4"]
+    size = (samples / "sample.asc").stat().st_size
+    assert asc["files"] == asc["uploads"] == 1 and asc["upload_bytes"] == size
+    assert asc["whole_bytes"] == size and asc["whole_seconds"] == asc["read_seconds"] > 0
+    assert mdf["whole_bytes"] == 0, "only its list of signals was read"
+    assert mdf["prepared"] >= 1 and mdf["prepare_seconds"] > 0 and mdf["files"] == 1
+    assert times["history"][-1]["files"] == 2
+    first, second = times["latest"]
+    assert (first["filename"], second["filename"]) == ("sample.mf4", "sample.asc")
+    assert first["workspace"] == "Project" and first["prepare_seconds"] > 0
+    assert second["prepare_seconds"] is None and second["upload_seconds"] >= 0
+
+    # They stay when the recording is gone, and end after a while.
+    day, at = usage.today(), utcnow()
+    with session_scope() as s:
+        for ago, seconds in ((3, 900), (40, 5), (500, 5)):
+            past = {"day": day - timedelta(days=ago), "at": at - timedelta(days=ago)}
+            s.add(
+                FileTime(**past, measurement_id="gone", workspace_id="gone", kind="ingest",
+                         format="blf", size_bytes=100, wait_seconds=1, work_seconds=seconds)
+            )  # fmt: skip
+    cleanup()
+    times = report(root, days=30)["times"]
+    assert times["since"] == str(day - timedelta(days=40))
+    slow = times["slowest"][0]
+    assert slow["filename"] is None and slow["read_seconds"] == 900
+    assert slow["upload_seconds"] is None and times["latest"][0]["filename"] == "sample.mf4"
+    blf = next(x for x in times["formats"] if x["format"] == "blf")
+    assert (blf["files"], blf["uploads"], blf["read_longest"]) == (1, 0, 900)

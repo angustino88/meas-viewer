@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { AiNumbers, PersonRow, Report, WorkspaceRow } from '../../api/types'
-import { aiTable, calendar, hints, largest, mostAi, mostUploads, peopleTable, sortSpaces, spacesTable, suggestionRows, ticks, totalOf } from './report'
+import type { AiNumbers, FileTimesFormat, FileTimesRow, PersonRow, Report, WorkspaceRow } from '../../api/types'
+import { aiTable, calendar, findPeople, formatSpeed, formatTook, hints, largest, mostAi, mostUploads, type PeopleFilter, peopleTable, sortPeople, sortSpaces, spacesTable, speedOf, suggestionRows, ticks, timesTable, timesTotal, totalOf } from './report'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
 const ago = (days: number) => new Date(NOW - days * 86_400_000).toISOString()
@@ -10,7 +10,7 @@ const space = (x: Partial<WorkspaceRow>): WorkspaceRow => ({
 })
 const person = (x: Partial<PersonRow>): PersonRow => ({ id: 'ann', name: 'Ann', username: 'ann@example.com', role: 'member', fixed: false, active: true, workspaces: 1, used_bytes: 0, quota_bytes: 1000, last_login_at: ago(1), ...x })
 const report = (x: Partial<Report>): Report => ({
-  days: 30, ai: null, since: '2026-12-01', history: [], disk_total: 100, disk_free: 50, disk_warn_percent: 80, disk_block_percent: 90,
+  days: 30, ai: null, times: { since: null, history: [], formats: [], latest: [], slowest: [] }, since: '2026-12-01', history: [], disk_total: 100, disk_free: 50, disk_warn_percent: 80, disk_block_percent: 90,
   trash_bytes: 0, nobody_recordings: 0, nobody_bytes: 0, workspaces: [], people: [person({})], ...x,
 })
 const texts = (x: Partial<Report>) => hints(report(x), NOW).map((h) => h.text)
@@ -107,5 +107,46 @@ describe('the use of the AI', () => {
     expect(table.map((row) => row.length)).toEqual([12, 12, 12, 12])
     expect(table[2]!.slice(7)).toEqual([0, 0, 0, 0, 0])
     expect(peopleTable(report({ people }))[0]).toHaveLength(7) // no AI on this server
+  })
+})
+
+describe('the list of people', () => {
+  const people = [
+    person({ id: '1', name: 'Zoe Ant', username: 'zoe@example.com', role: 'visitor', used_bytes: 900 }),
+    person({ id: '2', name: 'Bob', username: 'bob@example.com', role: 'admin', last_login_at: ago(95) }),
+    person({ id: '3', name: 'Ann', username: 'zz@example.com', active: false, used_bytes: 5 }),
+  ]
+  const find = (x: Partial<PeopleFilter>) => findPeople(people, { search: '', role: 'all', state: 'all', ...x }, NOW).map((p) => p.id)
+  it('is filtered by words, role and what needs a look', () => {
+    expect(find({})).toEqual(['1', '2', '3'])
+    expect(find({ search: ' ant ZOE ' })).toEqual(['1'])
+    expect(find({ search: 'zz' })).toEqual(['3'])
+    expect(find({ role: 'admin' })).toEqual(['2'])
+    expect([find({ state: 'full' }), find({ state: 'away' }), find({ state: 'disabled' })]).toEqual([['1'], ['2'], ['3']])
+    expect(find({ role: 'admin', state: 'full' })).toEqual([])
+  })
+  it('is sorted', () => {
+    const sort = (...x: [Parameters<typeof sortPeople>[1], boolean]) => sortPeople(people, ...x).map((p) => p.id).join('')
+    expect([sort('name', false), sort('name', true), sort('role', true), sort('used_bytes', true), sort('last_login_at', false)]).toEqual(['321', '123', '231', '132', '231'])
+  })
+  it('is saved as it is filtered', () => {
+    expect(peopleTable(report({ people }), [people[1]!])).toHaveLength(2)
+  })
+})
+
+describe('the times of files', () => {
+  it('are easy to read', () => {
+    expect([0.04, 0.0951, 9.96, 59.6, 60, 273, 3599.7, 3900].map(formatTook)).toEqual(['40 ms', '0.1 s', '10 s', '1 min', '1 min', '4 min 33 s', '1 h', '1 h 5 min'])
+    expect(formatSpeed(speedOf(5e9, 98)!)).toBe('51 MB/s')
+    expect([speedOf(0, 4), speedOf(4, 0)]).toEqual([null, null])
+  })
+  it('are summed up, and saved with each file once', () => {
+    const format = (x: Partial<FileTimesFormat>) => ({ format: 'blf', files: 1, size_bytes: 10, uploads: 0, upload_seconds: 0, wait_seconds: 2, read_seconds: 3, ...x }) as FileTimesFormat
+    const file = (id: string): FileTimesRow => ({ id, at: ago(1), filename: '=a.blf', workspace: null, format: 'blf', size_bytes: 1, upload_seconds: null, wait_seconds: 0, read_seconds: 1, prepare_seconds: null })
+    const times = { since: null, history: [], formats: [format({}), format({ files: 2, uploads: 1 })], latest: [file('a'), file('b')], slowest: [file('b')] }
+    expect(timesTotal(times)).toEqual({ files: 3, size_bytes: 20, uploads: 1, upload_seconds: 0, wait_seconds: 4, read_seconds: 6 })
+    const table = timesTable(times)
+    expect(table).toHaveLength(3)
+    expect(table[1]![1]).toBe("'=a.blf")
   })
 })

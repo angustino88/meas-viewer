@@ -19,7 +19,8 @@ import hashlib
 import math
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy import delete, func, or_, select, update
@@ -50,6 +51,7 @@ FORMATS = RECORDINGS | {"zip"} | video.FORMATS
 NO_BYTESOUP = "This server cannot read ByteSoup files, because bytesoup_reader is not installed."
 NOT_IN_NAMES = '/\\:*?"<>|'  # Windows could not save a download with them
 HEAD = 4096  # bytes needed to recognize a format
+BREAK = 600  # seconds without a new part of a file: its upload was interrupted
 SAMPLE = 1024 * 1024  # of each part that the fingerprint reads
 
 FindUpload = Callable[[Session], Measurement]
@@ -392,6 +394,13 @@ def _check_format(s: Session, m: Measurement, storage: LocalStorage) -> None:
     raise ServiceError(400, message)
 
 
+def _seconds(start: datetime, received: Iterable[datetime]) -> float:
+    """Without the breaks, because an upload can go on days later."""
+    times = sorted([start, *received])
+    steps = ((b - a).total_seconds() for a, b in zip(times, times[1:], strict=False))
+    return sum(x for x in steps if x <= BREAK)
+
+
 def complete(s: Session, m: Measurement, storage: LocalStorage) -> tuple[Measurement, Job | None]:
     """Hand the file over for processing. A repeated request changes nothing."""
     m = _lock(s, m)
@@ -401,9 +410,10 @@ def complete(s: Session, m: Measurement, storage: LocalStorage) -> tuple[Measure
         raise ServiceError(409, "Some parts of the file are missing.")
     path = storage.finalize_upload(m.id, m.format)
     m.fingerprint = fingerprint(path)
+    took = _seconds(m.created_at, (c.received_at for c in received(s, m)))
     s.execute(delete(UploadChunk).where(UploadChunk.measurement_id == m.id))
     # Status and job are saved together, so a crash cannot lose the job.
     m.status, m.progress = Status.QUEUED, 0.0
-    job = jobs.add_job(s, m.id, jobs.first_job(m.format))
+    job = jobs.add_job(s, m.id, jobs.first_job(m.format), upload_seconds=round(took, 3))
     s.commit()
     return m, job

@@ -1,4 +1,4 @@
-import type { AiNumbers, AiReport, AiUse, By, PersonRow, Report, ReportDay, WorkspaceRow } from '../../api/types'
+import type { AiNumbers, AiReport, AiUse, By, FileTimes, FileTimesReport, PersonRow, Report, ReportDay, UserRole, WorkspaceRow } from '../../api/types'
 import { formatBytes } from '../../shared/format'
 import { ROLES } from '../membership/membership'
 
@@ -92,6 +92,29 @@ export function sortSpaces(rows: WorkspaceRow[], by: SortBy, down: boolean): Wor
   })
 }
 
+export type PeopleState = 'all' | 'full' | 'away' | 'disabled'
+export type PeopleBy = 'name' | 'role' | 'workspaces' | 'used_bytes' | 'last_login_at'
+export interface PeopleFilter { search: string; role: UserRole | 'all'; state: PeopleState }
+
+const isAway = (p: PersonRow, now: number) => now - Date.parse(p.last_login_at) >= AWAY_DAYS * DAY
+/** All words have to be in the name or the user name. */
+export function findPeople(people: PersonRow[], { search, role, state }: PeopleFilter, now = Date.now()): PersonRow[] {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+  return people.filter((p) => {
+    const text = `${p.name} ${p.username}`.toLowerCase()
+    return (role === 'all' || p.role === role) && words.every((x) => text.includes(x))
+      && (state === 'all' || (state === 'full' ? p.used_bytes >= NEARLY_FULL * p.quota_bytes : state === 'away' ? isAway(p, now) : !p.active))
+  })
+}
+
+const RANK: Record<UserRole, number> = { visitor: 0, member: 1, admin: 2 }
+export function sortPeople(people: PersonRow[], by: PeopleBy, down: boolean): PersonRow[] {
+  return [...people].sort((a, b) => {
+    const order = by === 'name' ? names.compare(a.name, b.name) : by === 'role' ? RANK[a.role] - RANK[b.role] : by === 'last_login_at' ? Date.parse(a.last_login_at) - Date.parse(b.last_login_at) : a[by] - b[by]
+    return (down ? -order : order) || names.compare(a.name, b.name) || names.compare(a.username, b.username)
+  })
+}
+
 /** Everybody has a first workspace, also those who never use it. */
 export const isEmptyFirst = (w: WorkspaceRow) => w.first && !w.recordings && !w.members
 
@@ -114,6 +137,25 @@ export const totalOf = (rows: AiNumbers[]): AiNumbers => rows.reduce((a, b) => (
 export const mostAi = (ai: AiReport, people: PersonRow[], n = 8) => people.flatMap((person) => (ai.people[person.id] ? [{ person, ...ai.people[person.id]! }] : []))
   .sort((a, b) => tokensOf(b) - tokensOf(a) || b.questions - a.questions).slice(0, n)
 
+/** Bytes per second. Null: there was nothing to measure */
+export const speedOf = (bytes: number, seconds: number) => (bytes > 0 && seconds > 0 ? bytes / seconds : null)
+export const formatSpeed = (speed: number) => `${formatBytes(Math.round(speed))}/s`
+
+/** "40 ms", "0.4 s", "42 s", "4 min 33 s", "1 h 5 min" */
+export function formatTook(seconds: number): string {
+  if (seconds < 0.095) return `${Math.round(seconds * 1000)} ms`
+  if (seconds < 9.95) return `${seconds.toFixed(1)} s`
+  const s = Math.round(seconds)
+  if (s < 60) return `${s} s`
+  const two = (n: number, big: string, rest: number, small: string) => `${n} ${big}${rest ? ` ${rest} ${small}` : ''}`
+  if (s < 3600) return two(Math.floor(s / 60), 'min', s % 60, 's')
+  const minutes = Math.round(s / 60)
+  return two(Math.floor(minutes / 60), 'h', minutes % 60, 'min')
+}
+
+const TIMES = ['files', 'size_bytes', 'uploads', 'upload_seconds', 'wait_seconds', 'read_seconds'] as const
+export const timesTotal = (times: FileTimesReport) => Object.fromEntries(TIMES.map((key) => [key, times.formats.reduce((n, x) => n + x[key], 0)])) as Pick<FileTimes, (typeof TIMES)[number]>
+
 type Cell = string | number | null
 /** People choose these names, and a spreadsheet would run a text that begins like a formula. */
 const safe = (rows: Cell[][]): Cell[][] => rows.map((row) => row.map((cell) => (typeof cell === 'string' && /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell)))
@@ -132,7 +174,13 @@ export const spacesTable = (report: Report): Cell[][] => safe([
   ...sortSpaces(report.workspaces, 'size_bytes', true).map((w) => [w.name, w.owner, w.owner_username, w.members + 1, w.recordings, w.size_bytes, w.uploads, w.created_at, w.last_used_at, w.trashed_at]),
 ])
 
-export const peopleTable = (report: Report): Cell[][] => safe([
+export const peopleTable = (report: Report, people = report.people): Cell[][] => safe([
   ['Name', 'User name', 'Role', 'Own workspaces', 'Used (bytes)', 'Limit (bytes)', 'Last sign-in', ...(report.ai ? AI_HEAD.map((x) => `AI in ${report.days} days: ${x}`) : [])],
-  ...report.people.map((p) => [p.name, p.username, ROLES[p.role], p.workspaces, p.used_bytes, p.quota_bytes, p.last_login_at, ...(report.ai ? aiCells(report.ai.people[p.id] ?? totalOf([])) : [])]),
+  ...people.map((p) => [p.name, p.username, ROLES[p.role], p.workspaces, p.used_bytes, p.quota_bytes, p.last_login_at, ...(report.ai ? aiCells(report.ai.people[p.id] ?? totalOf([])) : [])]),
+])
+
+/** The files that are on the page, each once */
+export const timesTable = ({ latest, slowest }: FileTimesReport): Cell[][] => safe([
+  ['Ready', 'Recording', 'Workspace', 'Format', 'Size (bytes)', 'Upload (s)', 'Waiting (s)', 'Reading (s)', 'Preparing signals (s)'],
+  ...[...new Map([...latest, ...slowest].map((x) => [x.id, x])).values()].map((x) => [x.at, x.filename, x.workspace, x.format, x.size_bytes, x.upload_seconds, x.wait_seconds, x.read_seconds, x.prepare_seconds]),
 ])

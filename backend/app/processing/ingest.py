@@ -29,8 +29,11 @@ log = logging.getLogger(__name__)
 Report = Callable[[float | None], None]
 
 
+BUS_LOGS = ("blf", "asc")
+
+
 def is_bus_log(fmt: str) -> bool:
-    return fmt in ("blf", "asc")
+    return fmt in BUS_LOGS
 
 
 def ingest(measurement_id: str, fmt: str, storage: LocalStorage, report: Report) -> None:

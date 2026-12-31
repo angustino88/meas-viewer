@@ -13,7 +13,7 @@ from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
 from app.core.db import session_scope
-from app.domain.models import AiUsageDay, Base, UsageDay, Workspace, utcnow
+from app.domain.models import AiUsageDay, Base, FileTime, UsageDay, Workspace, utcnow
 from app.services import learned, workspaces
 
 KEEP_DAYS = 400
@@ -68,7 +68,7 @@ def note_sizes() -> None:
                     "size_bytes": new.excluded.size_bytes,
                 },
             )
-        for table in (UsageDay, AiUsageDay):
+        for table in (UsageDay, AiUsageDay, FileTime):
             s.execute(delete(table).where(table.day < day - timedelta(days=KEEP_DAYS)))
 
 

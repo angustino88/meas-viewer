@@ -1,31 +1,28 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
 import { api } from '../../api/client'
-import type { AiReport, PersonRow, Report, UserRole, WorkspaceRow } from '../../api/types'
-import { download } from '../../shared/download'
+import type { AiReport, Report, UserRole, WorkspaceRow } from '../../api/types'
 import { formatBytes, formatCount } from '../../shared/format'
 import { printPage } from '../../shared/print'
 import { useTitle } from '../../shared/title'
 import { Icon, Notice, Spinner, ThemeButton } from '../../shared/ui'
-import { csvText } from '../analysis/busTable'
 import { FeedbackButton } from '../feedback/FeedbackButton'
 import { refreshFiles, UndoBar, useUndo } from '../files/Trash'
-import { useMe } from '../login/Login'
 import { UserMenu } from '../account/UserMenu'
-import { LIMIT, ROLES } from '../membership/membership'
-import { useMembership } from '../membership/state'
 import { Brand } from '../spaces/Brand'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { choose, placeAddress } from '../spaces/spaces'
 import { AiBars, DayChart, SizeBars, UploadBars } from './charts'
-import { aiTable, calendar, diskPercent, formatDay, hints, inUse, isEmptyFirst, largest, mostAi, mostUploads, peopleTable, type SortBy, sortSpaces, spacesTable, suggestionRows, tokensOf, totalOf, USES } from './report'
+import { aiTable, calendar, diskPercent, formatDay, hints, inUse, isEmptyFirst, largest, mostAi, mostUploads, type SortBy, sortSpaces, spacesTable, suggestionRows, tokensOf, totalOf, USES } from './report'
 import { MailState } from './MailState'
 import { MembershipRequests } from './MembershipRequests'
-import { ChangesDialog, RolesDialog } from './RolesDialog'
+import { Pager, usePages } from './Pager'
+import { People } from './People'
+import { Times } from './Times'
+import { date, save } from './save'
 
 const PERIODS = [7, 30, 90, 365]
-const date = (text: string) => new Date(text).toLocaleDateString('en-GB', { dateStyle: 'medium' })
-const save = (name: string, rows: Parameters<typeof csvText>[0]) => download(new Blob([csvText(rows)], { type: 'text/csv' }), `${name}_${new Date().toISOString().slice(0, 10)}.csv`)
+const FEW = 6 // to look at
 
 /** For administrators: a report about all workspaces and people, and the roles. */
 export function AdminPage() {
@@ -66,6 +63,7 @@ export function AdminPage() {
 
 function Content({ report }: { report: Report }) {
   const [managed, setManaged] = useState<string | null>(null)
+  const [more, setMore] = useState(false)
   const spaces = inUse(report)
   const points = calendar(report)
   const manage = (w: WorkspaceRow) => setManaged(w.id)
@@ -79,13 +77,14 @@ function Content({ report }: { report: Report }) {
         <section className="card hints">
           <h3>To look at</h3>
           <ul>
-            {found.map((x) => (
+            {(more ? found : found.slice(0, FEW)).map((x) => (
               <li key={x.text} className={x.tone}>
                 <Icon name="warning" /><span>{x.text}</span>
                 {x.workspace && <button type="button" onClick={() => manage(x.workspace!)}>Manage</button>}
               </li>
             ))}
           </ul>
+          {found.length > FEW && <button type="button" className="small" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Show fewer' : `Show all ${found.length}`}</button>}
         </section>
       )}
       <div className="cards">
@@ -119,6 +118,7 @@ function Content({ report }: { report: Report }) {
           </tbody>
         </table>
       </details>
+      <Times report={report} />
       {report.ai && <AiUsage ai={report.ai} report={report} />}
       <Spaces report={report} manage={manage} />
       <People report={report} />
@@ -217,6 +217,7 @@ function Spaces({ report, manage }: { report: Report; manage: (w: WorkspaceRow) 
   const empty = report.workspaces.filter(isEmptyFirst).length
   const restore = (w: WorkspaceRow) => act.mutate(() => api.restoreWorkspace(w.id), { onSuccess: () => useUndo.setState({ undo: null }) })
   const rows = sortSpaces(report.workspaces.filter((w) => (all || search.trim() || !isEmptyFirst(w)) && `${w.name} ${w.owner} ${w.owner_username}`.toLowerCase().includes(search.trim().toLowerCase())), sorting.by, sorting.down)
+  const pages = usePages(rows, `${search} ${all} ${sorting.by} ${sorting.down}`)
   const head = (by: SortBy, label: string, right = true) => {
     const on = sorting.by === by
     return (
@@ -238,7 +239,7 @@ function Spaces({ report, manage }: { report: Report; manage: (w: WorkspaceRow) 
       <table className="report-table">
         <thead><tr>{head('name', 'Workspace', false)}{head('owner', 'Owner', false)}{head('members', 'People')}{head('recordings', 'Recordings')}{head('size_bytes', 'Size')}{head('uploads', `Uploads, ${report.days} days`)}{head('last_used_at', 'Last used')}<th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>
-          {rows.map((w) => (
+          {pages.shown.map((w) => (
             <tr key={w.id} className={w.trashed_at ? 'gone' : ''}>
               <td><b>{w.name}</b>{w.gone_at && <div className="small">Deleted, can be restored until {date(w.gone_at)}</div>}</td>
               <td title={w.owner_username}>{w.owner}</td>
@@ -257,71 +258,7 @@ function Spaces({ report, manage }: { report: Report; manage: (w: WorkspaceRow) 
           {!rows.length && <tr><td colSpan={8} className="empty">{search ? `No workspace matches “${search}”.` : 'No workspace is in use yet.'}</td></tr>}
         </tbody>
       </table>
-    </section>
-  )
-}
-
-function People({ report }: { report: Report }) {
-  const client = useQueryClient()
-  const me = useMe().data?.user
-  const [search, setSearch] = useState('')
-  const [dialog, setDialog] = useState<'roles' | 'changes' | null>(null)
-  const limits = useMembership().data
-  const give = useMutation({
-    mutationFn: ({ person, role }: { person: PersonRow; role: PersonRow['role'] }) => api.giveRole(person.id, role),
-    onSuccess: async (_, { person }) => {
-      if (person.id === me?.id) { await client.invalidateQueries({ queryKey: ['me'] }); location.hash = '#/' }
-    },
-    onSettled: () => Promise.all(['report', 'membership-requests', 'role-changes'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
-  })
-  function set(person: PersonRow, role: UserRole) {
-    const limit = limits && formatBytes(limits[LIMIT[role]])
-    const less = `${role === 'visitor' ? 'a visitor, with one workspace, and without sharing, pins and the AI' : 'a member'}${limit ? `. The limit is ${limit}` : ''}. Nothing is deleted, also not what is above the limit.`
-    const question = role === 'admin'
-      ? `Make ${person.name} an administrator? Administrators can open, change and delete everything in all workspaces, and give roles to others.`
-      : person.id === me?.id ? 'Give up your own role as an administrator? Only another administrator can give it back.'
-        : person.role === 'admin' ? `${person.name} will lose access to the workspaces of others, and be ${less}`
-          : role === 'visitor' ? `${person.name} will be ${less}` : null
-    if (!question || confirm(question)) give.mutate({ person, role })
-  }
-  const rows = report.people.filter((p) => `${p.name} ${p.username} ${ROLES[p.role]}`.toLowerCase().includes(search.trim().toLowerCase()))
-  return (
-    <section>
-      <div className="files-head">
-        <h3>People and roles</h3>
-        <label className="search"><Icon name="search" /><input type="search" aria-label="Search people" placeholder="Search a name or role" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
-        <button type="button" onClick={() => setDialog('roles')}>What the roles can do</button>
-        <button type="button" onClick={() => setDialog('changes')}>Changes of roles</button>
-        <span className="spacer" />
-        <button type="button" onClick={() => save('people', peopleTable(report))}><Icon name="download" /> Save as CSV</button>
-      </div>
-      {give.error && <Notice tone="error">{give.error.message}</Notice>}
-      <table className="report-table">
-        <thead><tr><th>Name</th><th>Role</th><th className="right">Own workspaces</th><th>Stored</th><th className="right">Last sign-in</th></tr></thead>
-        <tbody>
-          {rows.map((p) => {
-            const part = p.used_bytes / p.quota_bytes
-            return (
-              <tr key={p.id}>
-                <td><b>{p.name}</b>{p.id === me?.id && ' (you)'}{!p.active && ' (disabled)'}<div className="muted small">{p.username}</div></td>
-                <td>
-                  <select aria-label={`Role of ${p.name}`} value={p.role} disabled={p.fixed || give.isPending} onChange={(e) => set(p, e.target.value as UserRole)}>
-                    {(['visitor', 'member', 'admin'] as const).map((x) => <option key={x} value={x}>{ROLES[x]}</option>)}
-                  </select>
-                  {p.fixed && <div className="muted small">By the settings of the server</div>}
-                </td>
-                <td className="right">{p.workspaces}</td>
-                <td><span className={`meter ${part >= 1 ? 'critical' : part >= 0.8 ? 'warning' : ''}`}><i style={{ width: `${Math.min(100, part * 100)}%` }} /></span> {formatBytes(p.used_bytes)} <span className="muted">of {formatBytes(p.quota_bytes)}</span></td>
-                <td className="right">{date(p.last_login_at)}</td>
-              </tr>
-            )
-          })}
-          {!rows.length && <tr><td colSpan={5} className="empty">Nobody matches “{search}”.</td></tr>}
-        </tbody>
-      </table>
-      <p className="muted hint">People are in this list after they have signed in for the first time. Then they are visitors.</p>
-      <RolesDialog open={dialog === 'roles'} onClose={() => setDialog(null)} />
-      <ChangesDialog open={dialog === 'changes'} onClose={() => setDialog(null)} />
+      <Pager {...pages} what="workspaces" />
     </section>
   )
 }

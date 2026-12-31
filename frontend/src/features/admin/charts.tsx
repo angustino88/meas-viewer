@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import type { AiNumbers, PersonRow, WorkspaceRow } from '../../api/types'
 import { formatBytes, formatCount, formatShort } from '../../shared/format'
-import { formatDay, type Point, ticks, tokensOf } from './report'
+import { formatDay, formatSpeed, type Point, ticks, tokensOf } from './report'
 
 const HEIGHT = 190
 const EDGE = { left: 58, right: 14, top: 22, bottom: 24 }
@@ -19,11 +19,11 @@ function useWidth() {
 
 const axisBytes = (n: number) => formatBytes(n).replace('.0 ', ' ')
 
-/** One value for each day, as columns for what happened on that day, or as a line for a state at its end. */
-export function DayChart<T>({ points, value, kind, label, about }: { points: Point<T>[]; value: (p: Point<T>) => number | null; kind: 'line' | 'columns'; label: string; about: (p: Point<T>) => ReactNode }) {
+/** One value for each day, as columns for what happened on that day, or as a line for a state at its end. `speed`: bytes per second */
+export function DayChart<T>({ points, value, kind, label, about, speed = false }: { points: Point<T>[]; value: (p: Point<T>) => number | null; kind: 'line' | 'columns'; label: string; about: (p: Point<T>) => ReactNode; speed?: boolean }) {
   const [box, width] = useWidth()
   const [at, setAt] = useState<number | null>(null)
-  const format = kind === 'line' ? formatBytes : formatCount
+  const format = speed ? formatSpeed : kind === 'line' ? formatBytes : formatCount
   const values = points.map(value)
   const marks = ticks(Math.max(...values.map((v) => v ?? 0)), kind === 'columns')
   const [w, h] = [Math.max(width - EDGE.left - EDGE.right, 10), HEIGHT - EDGE.top - EDGE.bottom]
@@ -60,7 +60,7 @@ export function DayChart<T>({ points, value, kind, label, about }: { points: Poi
           {marks.map((v) => (
             <g key={v}>
               <line className="grid" x1={EDGE.left} x2={width - EDGE.right} y1={y(v)} y2={y(v)} />
-              <text x={EDGE.left - 8} y={y(v) + 4} textAnchor="end">{kind === 'line' ? axisBytes(v) : formatShort(v)}</text>
+              <text x={EDGE.left - 8} y={y(v) + 4} textAnchor="end">{speed || kind === 'line' ? axisBytes(v) : formatShort(v)}</text>
             </g>
           ))}
           {points.map((p, i) => (points.length - 1 - i) % every === 0 && <text key={p.day} x={x(i)} y={HEIGHT - 6} textAnchor={i === points.length - 1 && slot < 44 ? 'end' : 'middle'}>{formatDay(p.day, false)}</text>)}
