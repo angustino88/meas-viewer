@@ -46,6 +46,7 @@
 
 .attempts { margin-top: 14px; }
 .attempts ul { margin: 0 0 10px; padding-left: 18px; }
+.hub-panel .attempts ul { margin-bottom: 10px; }
 .attempts li { overflow-wrap: anywhere; }
 .attempts-form { display: flex; flex-wrap: wrap; gap: 6px; }
 .attempts-form input { flex: 1 1 260px; min-width: 0; }
