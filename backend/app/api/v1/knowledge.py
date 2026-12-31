@@ -50,6 +50,10 @@ from app.api.schemas import (
     StatusSaved,
     StatusValue,
     Steps,
+    TicketCase,
+    TicketCases,
+    TicketDecided,
+    TicketDecision,
     WaitingAnswer,
 )
 from app.decoders.documents import EXTENSIONS, ONLY
@@ -79,6 +83,7 @@ from app.services import (
     roles,
     skills,
     sorting,
+    ticket_cases,
     workspaces,
 )
 from app.services.cleanup import expires_at
@@ -484,6 +489,35 @@ def describe(entry_id: str, body: KnowledgeAbout, s: Db, user: CurrentUser) -> K
     knowledge.describe(s, x, body.title, body.tags, body.outdated, body.start_here, body.domain)
     s.commit()
     return KnowledgeOut(**_out(x))
+
+
+def _tickets(s: Db, user: User, entry_id: str, needs: Role) -> Knowledge:
+    x = _find(s, user, entry_id, needs)
+    if not x.details.get(knowledge.TICKETS):
+        raise HTTPException(400, "This entry has no tickets.")
+    return x
+
+
+@router.get("/{entry_id}/cases")
+def cases_of(entry_id: str, s: Db, user: CurrentUser) -> TicketCases:
+    return TicketCases(**ticket_cases.listed(s, _tickets(s, user, entry_id, Role.VIEW)))
+
+
+@router.post("/{entry_id}/cases", dependencies=[needs(roles.Feature.AI)])
+def find_case(entry_id: str, s: Db, user: CurrentUser) -> TicketCase | None:
+    """The AI reads the most frequent problem that nobody has read yet. None: there is no more"""
+    found = ticket_cases.next_one(s, user, _tickets(s, user, entry_id, Role.EDIT))
+    return found and TicketCase(**found)
+
+
+@router.put("/{entry_id}/cases/{group_id}")
+def decide_case(
+    entry_id: str, group_id: str, body: TicketDecision, s: Db, user: CurrentUser
+) -> TicketDecided:
+    x = _tickets(s, user, entry_id, Role.EDIT)
+    case = ticket_cases.decide(s, user, x, group_id, body.keep)
+    s.commit()
+    return TicketDecided(case_id=case)
 
 
 @router.delete("/{entry_id}", status_code=204)

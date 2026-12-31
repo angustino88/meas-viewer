@@ -35,3 +35,8 @@
 .conflict form { display: flex; flex-wrap: wrap; gap: 6px; }
 .conflict form input { flex: 1 1 260px; }
 .conflicts summary { cursor: pointer; }
+.ticket-find { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ticket-case { display: grid; gap: 8px; margin: 0 0 8px; }
+.ticket-case dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.ticket-case blockquote { color: var(--text-2); }
+.ticket-links { display: grid; gap: 2px; margin: 6px 0 10px; overflow-wrap: anywhere; }

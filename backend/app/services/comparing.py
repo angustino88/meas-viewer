@@ -298,8 +298,8 @@ def _checked(
     for p in said.pairs:
         if (i := _meant(p, ids)) is None or p.verdict not in (CONTRADICTION, UNCLEAR):
             continue
-        quotes = [_quote(p.new_says), _quote(p.entry_says)]
-        if _has(mine, quotes[0]) and _has(texts[i], quotes[1]) and p.why.strip():
+        quotes = [quote(p.new_says), quote(p.entry_says)]
+        if has(mine, quotes[0]) and has(texts[i], quotes[1]) and p.why.strip():
             why = " ".join(p.why.split())[:500]
             found.setdefault(i, _Found(p.verdict, why, *quotes))
     return found
@@ -316,11 +316,11 @@ def _meant(p: _Pair, ids: list[str]) -> str | None:
     return ids[n] if 0 <= n < len(ids) else None
 
 
-def _quote(text: str) -> str:
+def quote(text: str) -> str:
     return " ".join(text.split()).strip("“”„‘’\"' .…")[:500]
 
 
-def _has(text: str, quote: str) -> bool:
+def has(text: str, quote: str) -> bool:
     return len(quote) > 2 and quote.casefold() in " ".join(text.split()).casefold()
 
 

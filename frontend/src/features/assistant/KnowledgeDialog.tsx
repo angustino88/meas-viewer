@@ -21,6 +21,7 @@ import { KnowledgeCenter } from './KnowledgeCenter'
 import { Overview } from './Overview'
 import { Connections, Related } from './Connections'
 import { ConflictNotes, Conflicts, useConflicts } from './Conflicts'
+import { FromTickets, TicketCases } from './TicketCases'
 import { BuiltIn, OwnSkill, type Looks, SkillList, SkillText, useTry, WrongAnswers } from './SkillPages'
 import { Standard, StandardForm, TestResult } from './Standard'
 import { byDomain, choices, closeSending, type Filter, filtered, foldersOf, isUnsorted, sendDocuments, stopSending, tagsIn, TYPES, usable, useSending } from './documents'
@@ -39,6 +40,7 @@ export type KnowledgeView =
   | { show: 'archived'; id: string }
   | { show: 'entry'; id: string; part?: number; skill?: boolean; others?: number } // skill: from the list of the skills. others: files that a new meaning of the status counts for too
   | { show: 'status'; id: string; title: string } // of requirements
+  | { show: 'tickets'; id: string; title: string } // the cases that the AI finds in them
   | { show: 'skills' }
   | { show: 'skill'; id: string }
   | { show: 'add'; files: File[] }
@@ -64,7 +66,7 @@ export const count = (n: number, one: string, more = `${one}s`) => `${formatCoun
 export const date = (text: string) => new Date(text).toLocaleDateString('en-GB', { dateStyle: 'medium' })
 const kindOf = (x: KnowledgeEntry) => (x.details.requirements ? 'Requirements' : x.details.tickets ? 'Tickets' : KINDS[x.kind])
 /** `when`: how the time is written */
-export const factsOf = (x: KnowledgeEntry, when = date) => [x.details.requirements ? count(x.details.requirements, 'requirement') : x.details.tickets ? `${count(x.details.tickets, 'ticket')}, ${formatCount(x.details.solved ?? 0)} solved` : KINDS[x.kind], x.domain, x.pages && `${formatCount(x.pages)} page${x.pages === 1 ? '' : 's'}`, x.by, when(x.updated_at)].filter(Boolean).join(' · ')
+export const factsOf = (x: KnowledgeEntry, when = date) => [x.details.requirements ? count(x.details.requirements, 'requirement') : x.details.tickets ? `${count(x.details.tickets, 'ticket')}${x.details.solved == null ? '' : `, ${formatCount(x.details.solved)} solved`}` : KINDS[x.kind], x.domain, x.pages && `${formatCount(x.pages)} page${x.pages === 1 ? '' : 's'}`, x.by, when(x.updated_at)].filter(Boolean).join(' · ')
 const changesOf = (x: { new: number; changed: number; removed: number }) => `${formatCount(x.new)} new, ${formatCount(x.changed)} changed and ${formatCount(x.removed)} removed`
 /** Of a long document those around the wanted one, because thousands make the page slow */
 const shownParts = (all: Passage[], wanted = 0) => { const first = Math.max(0, Math.min(all.findIndex((p) => p.number === wanted) - 20, all.length - MOST_PARTS)); return all.slice(first, first + MOST_PARTS) }
@@ -100,7 +102,7 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
   const back = () => { if (mayLeave()) setView(LIST) }
   const skills = () => { if (mayLeave()) setView({ show: 'skills' }) }
   const ofSkill = view.show === 'form' && view.fill.kind === 'skill'
-  const cancel = () => { if (mayLeave()) { if (view === start) close(); else setView(view.show === 'status' ? { show: 'entry', id: view.id } : view.show === 'form' && view.old ? { show: 'entry', id: view.old.id, skill: ofSkill } : ofSkill ? { show: 'skills' } : LIST) } }
+  const cancel = () => { if (mayLeave()) { if (view === start) close(); else setView(view.show === 'status' || view.show === 'tickets' ? { show: 'entry', id: view.id } : view.show === 'form' && view.old ? { show: 'entry', id: view.old.id, skill: ofSkill } : ofSkill ? { show: 'skills' } : LIST) } }
   const standard = () => setView({ show: 'standard' })
   const test = useTry(recording, close)
   return (
@@ -108,11 +110,12 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
       {view.show === 'test' || view.show === 'standard-form' ? <button type="button" className="link small" onClick={standard}><Icon name="back" size={13} /> Standard questions</button>
         : view.show === 'archived' ? <button type="button" className="link small" onClick={() => setView({ show: 'archive' })}><Icon name="back" size={13} /> Archive</button>
           : view.show === 'skill' || view.show === 'wrong' || ofSkill || (view.show === 'entry' && view.skill) ? <button type="button" className="link small" onClick={skills}><Icon name="back" size={13} /> Skills</button>
-          : view.show === 'status' ? <button type="button" className="link small" onClick={cancel}><Icon name="back" size={13} /> {view.title}</button>
+          : view.show === 'status' || view.show === 'tickets' ? <button type="button" className="link small" onClick={cancel}><Icon name="back" size={13} /> {view.title}</button>
           : view.show !== 'list' && <button type="button" className="link small" onClick={back}><Icon name="back" size={13} /> All entries</button>}
       {view.show === 'list' ? <List space={space} edit={edit} kind={view.kind} domain={view.domain} text={text} setText={setText} go={setView} />
         : view.show === 'domains' ? <Domains space={space} edit={edit} sort={view.sort} touched={touched} go={(to) => { if (mayLeave()) setView(to) }} />
         : view.show === 'status' ? <RequirementStatus id={view.id} touched={touched} leave={cancel} done={(others) => setView({ show: 'entry', id: view.id, others })} />
+        : view.show === 'tickets' ? <TicketCases space={space} id={view.id} edit={edit} go={setView} />
         : view.show === 'center' ? <KnowledgeCenter space={space} edit={edit} />
         : view.show === 'entry' && view.id.startsWith('hub-') ? <KnowledgeCenter space={space} edit={edit} initial={view.id.slice(4)} part={view.part} />
         : view.show === 'graph' ? <Connections space={space} at={view.key !== undefined ? { kind: view.kind!, key: view.key } : null} recording={recording} go={setView} close={close} />
@@ -443,7 +446,7 @@ function Entry({ space, id, part, others = 0, edit, go, search, groups, close, t
   const right = useMutation({ mutationFn: (what: { read?: boolean; domain?: string }) => api.markKnowledge(space, { ids: [id], ...what }), onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: ['knowledge'] }), client.invalidateQueries({ queryKey: ['knowledge-entry', id] })]) })
   if (error) return <Notice tone="error">{error.message}</Notice>
   if (!x) return <Spinner label="Loading" />
-  const { recording, text, ...of } = x.details
+  const { recording, text, from_tickets: tickets, ...of } = x.details
   const change = () => go({ show: 'form', old: x, fill: { kind: x.kind, title: x.title, text, ...of, pattern: x.pattern, tags: x.tags, domain: x.domain, outdated: x.outdated, start_here: x.start_here } })
   return (
     <article className="knowledge-entry">
@@ -462,6 +465,7 @@ function Entry({ space, id, part, others = 0, edit, go, search, groups, close, t
       {x.error && <Notice tone="error">{x.error}</Notice>}
       <ConflictNotes space={space} entry={id} go={go} />
       {edit && x.kind === 'case' && recording && x.recording_there && <p><button type="button" className="link small" title="To test whether the assistant finds this cause by itself" onClick={() => go({ show: 'standard-form', fill: { measurement_id: recording.id, question: of.symptom ?? '', expected: of.cause ?? '', tags: x.tags } })}>Use as standard question</button></p>}
+      {!!x.details.tickets && !x.outdated && <p><button type="button" title="The AI reads the tickets about the same problem together, and proposes a solved case. You decide which ones to keep" onClick={() => go({ show: 'tickets', id, title: x.title })}><Icon name="spark" /> Find cases in tickets</button></p>}
       {x.kind === 'skill' && <OwnSkill space={space} id={id} edit={edit} go={go} test={test} />}
       <div className={x.kind === 'skill' ? '' : 'text'}>
         {x.details.replaces && <p className="muted small">Compared with the version before, which is outdated now: {changesOf(x.details.replaces)}.</p>}
@@ -476,6 +480,7 @@ function Entry({ space, id, part, others = 0, edit, go, search, groups, close, t
           : x.kind === 'skill' ? <SkillText of={of} />
           : x.kind !== 'case' ? <p className="lines">{text}</p>
           : CASE.filter(([key]) => of[key]).map(([key, name]) => <section key={key}><h4 className="muted small">{name}</h4><p className="lines">{of[key]}</p></section>)}
+        {tickets && <FromTickets of={tickets} />}
         {!!x.evidence?.steps.length && <Proof of={x.evidence} groups={groups} close={close} />}
         {x.pattern && (
           <section>

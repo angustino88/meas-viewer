@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from app.decoders.documents import Document, Piece
 from app.decoders.requirements import HEAD, plain, tidy
+from app.services import ticket_links
 from app.services.ticket_people import People
 from app.services.ticket_text import short, without_repeats
 
@@ -37,6 +38,7 @@ _DULL = re.compile(
     r"添付ファイル)$|estimate|timespent|workratio|progress|sprint|rank|epic(colou?r|status|name)|"
     r"storypoints?|development|startdate|enddate|datum|schätzung|statuscategorychanged"
 )
+_NO_LINKS = re.compile(r"^(projecturl|attachments?|anhang|anhänge|附件|添付ファイル)$")
 _KEY = re.compile(r"[A-Z][A-Z0-9_]*-[1-9][0-9]*")
 _REQUIRED = re.compile(r"requirement|anforderung|需求|要件|要求", re.IGNORECASE)
 _OPEN = re.compile(r"^(unresolved|nicht erledigt|未解决|未解決)?$", re.IGNORECASE)
@@ -45,6 +47,7 @@ _COMMENT = re.compile(r"([^;\n]{6,40});([^;\n]{1,120});(.*)", re.DOTALL)
 MOST_TEXT = 6_000  # letters of a description
 MOST_SAID = 4_000  # of all comments of a ticket. The newest ones say what it was
 MOST_VALUE = 1_500  # of another column
+A_SENTENCE = 25  # letters. A shorter value is a fact, such as the name of a component
 
 
 @dataclass
@@ -58,6 +61,7 @@ class _Columns:
     comments: list[int]
     people: list[int]
     others: list[int]
+    linked: list[int]  # those that can have links, also to the source code
 
 
 def _columns(row: list[str]) -> _Columns | None:
@@ -75,7 +79,8 @@ def _columns(row: list[str]) -> _Columns | None:
     known = {key, title, kind, text, resolution, *comments, *people}
     others = [i for i, x in enumerate(names) if x and i not in known and not _DULL.search(x)]
     shown = [_shown(x) for x in row]
-    return _Columns(shown, key, title, kind, text, resolution, comments, people, others)
+    linked = [i for i, x in enumerate(names) if i not in people and not _NO_LINKS.search(x)]
+    return _Columns(shown, key, title, kind, text, resolution, comments, people, others, linked)
 
 
 def _shown(name: str) -> str:
@@ -89,27 +94,30 @@ def read(tables: list[list[list[str]]]) -> Document | None:
     rows are of such a type, they stay requirements."""
     pieces: list[Piece] = []
     kinds: Counter[bool] = Counter()
-    count = solved = 0
+    count, solved, says = 0, 0, False
     for rows in tables:
         heads = ((i, _columns(row)) for i, row in enumerate(rows[:HEAD], 1))
         first, of = next(((i, x) for i, x in heads if x), (0, None))
         if of is None:
             continue
+        says |= of.resolution is not None
         for row in rows[first:]:
             row = row + [""] * (len(of.names) - len(row))
             key = row[of.key].strip()
             if not _KEY.fullmatch(key):
                 continue
             kinds[bool(_REQUIRED.search(row[of.kind]))] += 1
-            title, text, done = _told(row, of)
-            pieces += [Piece(f"{key}: {title}"[:200], heading=True), *text]
+            title, text, fields = _told(row, of)
+            pieces += [Piece(f"{key}: {title}"[:200], heading=True, fields=fields), *text]
+            done = bool(fields.get("resolution"))
             count, solved = count + 1, solved + done
     if not count or kinds[True] > kinds[False]:
         return None
-    return Document(pieces, tickets=count, solved=solved)
+    return Document(pieces, tickets=count, solved=solved if says else None)
 
 
-def _told(row: list[str], of: _Columns) -> tuple[str, list[Piece], bool]:
+def _told(row: list[str], of: _Columns) -> tuple[str, list[Piece], dict[str, str]]:
+    """The title, the texts, and what ticket_groups.py has to know about it"""
     people = People()
     for i in of.people:
         if name := row[i].strip():
@@ -150,4 +158,16 @@ def _told(row: list[str], of: _Columns) -> tuple[str, list[Piece], bool]:
         said.append(x)
     parts = [" · ".join(facts), problem and f"Description: {problem}", *long]
     parts += [f"Comment: {x}" for x in reversed(said)]
-    return title, [Piece(x) for x in parts if x], done
+    links = ticket_links.found_in(row[i] for i in of.linked)
+    changes = [x for x in links if ticket_links.is_change(x)]
+    for name, some in (("Change in the source code", changes), ("Links", links[len(changes) :])):
+        if some:
+            parts.append(f"{name}: {' '.join(some)}")
+    own = [x for each in values.values() for x in each if len(x) > A_SENTENCE]
+    size = len("".join([problem, *own, *said]).encode())
+    fields = {"kind": tidy(row[of.kind]), "said": str(size)}
+    if of.resolution is not None:
+        fields["resolution"] = tidy(resolution) if done else ""
+    if links:
+        fields["links"] = " ".join(links)
+    return title, [Piece(x) for x in parts if x], fields

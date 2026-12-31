@@ -50,6 +50,7 @@ from app.services import (
     kept_analyses,
     requirement_status,
     ticket_export,
+    ticket_groups,
 )
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
@@ -362,6 +363,7 @@ def read_next() -> str | None:
                 elif found.tickets:
                     x.details = {TICKETS: found.tickets, "solved": found.solved}
                     x.details = x.details | _newer(s, x)
+                    x.details = x.details | {"left_out": ticket_groups.make(s, x)}
                 x.state, x.busy_until = KnowledgeState.READY, None
     except (InvalidDocument, ServiceError) as e:
         _fail(entry_id, str(e))
@@ -504,7 +506,7 @@ def save(
     case was found, which only people see. `pattern`: the search that finds a case in new
     recordings. `proof`: the steps that have proved a case, see services/evidence.py. `unread`: a
     person has only said what the cause was, see services/collecting.py. `domain`: None leaves it as
-    it is. `more`: of a skill, see `skills.details`."""
+    it is. `more`: of a skill, see `skills.details`, or from which tickets a case is."""
     if pattern and kind != KnowledgeKind.CASE:
         raise ServiceError(400, "Only a case can have a pattern.")
     if proof and kind != KnowledgeKind.CASE:
@@ -527,6 +529,8 @@ def save(
             raise ServiceError(400, "The kind of an entry cannot be changed.")
         _check_size(s, workspace_id, size - x.size)
         recording = recording or x.details.get("recording")
+        if tickets := x.details.get(ticket_groups.FROM):
+            more = (more or {}) | {ticket_groups.FROM: tickets}
     x.title, x.size, x.updated_at = title, size, utcnow()
     x.tags, x.outdated, x.start_here = clean_tags(tags), outdated, start_here
     x.domain = _domain(s, x, domain)
@@ -551,11 +555,16 @@ def write(s: Session, x: Knowledge) -> None:
     pieces = _pieces(kind, {name: x.details.get(name, "") for name in FIELDS[kind]})
     if x.pattern:
         pieces.append(Piece(f"Pattern in the recording: {auto_checks.described(x.pattern)}"))
+    if tickets := x.details.get(ticket_groups.FROM):
+        # Not their links: another team can read this when the case is shared.
+        pieces.append(Piece(f"From the tickets: {', '.join(tickets['keys'])}"))
     _put(s, x, pieces)
 
 
 def trust(x: Knowledge) -> str:
-    """What the AI is told about a case that was made with one click"""
+    """What the AI is told about a case that was made with one click, or from tickets"""
+    if x.details.get(ticket_groups.FROM):
+        return " (From old tickets. A person has read it, but no recording here has proved it.)"
     if not x.details.get(UNREAD):
         return ""
     return " (People have confirmed the cause. An AI has written the texts, nobody has read them.)"

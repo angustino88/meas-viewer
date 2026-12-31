@@ -1243,6 +1243,29 @@ class KnowledgePart(Base):
     fields: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True))
 
 
+class TicketGroup(Base):
+    """Tickets of an export that are probably about the same problem, and the case that the AI
+    proposes for them. See services/ticket_groups.py and services/ticket_cases.py"""
+
+    __tablename__ = "ticket_groups"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    knowledge_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), index=True
+    )
+    # Key, title, links and passages of each. The first one says most
+    tickets: Mapped[list[dict]] = mapped_column(JSON)
+    count: Mapped[int] = mapped_column(Integer)
+    worth: Mapped[int] = mapped_column(Integer)  # of two with the same count, the higher one first
+    # waiting, nothing (no ticket says the cause), proposed, kept or declined
+    state: Mapped[str] = mapped_column(String(8), default="waiting")
+    busy_until: Mapped[datetime | None] = mapped_column(UtcDateTime)  # while the AI reads it
+    found: Mapped[dict] = mapped_column(JSON, default=dict)
+    case_id: Mapped[str | None] = mapped_column(
+        ForeignKey("knowledge.id", name="fk_ticket_group_case", ondelete="SET NULL"), index=True
+    )
+
+
 class KnowledgeWord(Base):
     """In which passages of an entry a word is, and how often. A search only reads the rows of its
     own words, so it is fast with thousands of documents. See processing/passages.py"""

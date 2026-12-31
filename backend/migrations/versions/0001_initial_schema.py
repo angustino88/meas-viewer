@@ -831,6 +831,27 @@ def upgrade() -> None:
         op.f("ix_knowledge_words_knowledge_id"), "knowledge_words", ["knowledge_id"], unique=False
     )
     op.create_table(
+        "ticket_groups",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("knowledge_id", sa.String(length=32), nullable=False),
+        sa.Column("tickets", sa.JSON(), nullable=False),
+        sa.Column("count", sa.Integer(), nullable=False),
+        sa.Column("worth", sa.Integer(), nullable=False),
+        sa.Column("state", sa.String(length=8), nullable=False),
+        sa.Column("busy_until", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("found", sa.JSON(), nullable=False),
+        sa.Column("case_id", sa.String(length=32), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["case_id"], ["knowledge.id"], name="fk_ticket_group_case", ondelete="SET NULL"
+        ),
+        sa.ForeignKeyConstraint(["knowledge_id"], ["knowledge.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_ticket_groups_case_id"), "ticket_groups", ["case_id"], unique=False)
+    op.create_index(
+        op.f("ix_ticket_groups_knowledge_id"), "ticket_groups", ["knowledge_id"], unique=False
+    )
+    op.create_table(
         "measurements",
         sa.Column("id", sa.String(length=32), nullable=False),
         sa.Column("workspace_id", sa.String(length=32), nullable=True),
@@ -1182,6 +1203,9 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_measurements_archive_id"), table_name="measurements")
     op.drop_index(op.f("ix_measurements_archive_fingerprint"), table_name="measurements")
     op.drop_table("measurements")
+    op.drop_index(op.f("ix_ticket_groups_knowledge_id"), table_name="ticket_groups")
+    op.drop_index(op.f("ix_ticket_groups_case_id"), table_name="ticket_groups")
+    op.drop_table("ticket_groups")
     op.drop_index(op.f("ix_knowledge_words_knowledge_id"), table_name="knowledge_words")
     op.drop_table("knowledge_words")
     op.drop_index(

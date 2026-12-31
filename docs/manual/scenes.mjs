@@ -1298,6 +1298,15 @@ export const SCENES = {
     await t.page.waitForSelector('.knowledge-entry .text h4')
     return t.around('.knowledge-dialog[open]', 0)
   },
+  'ticket-cases': async (t) => {
+    await knowledge(t, 1100, 'supplier')
+    await t.page.locator('.knowledge-dialog .entry', { hasText: 'Jira tickets 2026' }).click()
+    await t.button('Find cases in tickets').click()
+    const find = t.page.locator('.ticket-find button')
+    if (await find.waitFor({ timeout: 3000 }).then(() => true, () => false)) await find.click()
+    await t.page.locator('.conflict').nth(1).waitFor()
+    return t.around('.knowledge-dialog[open]', 0)
+  },
   'requirement-status': async (t) => {
     await knowledge(t, 900, 'supplier')
     await t.page.locator('.knowledge-dialog .entry', { hasText: 'Sensor requirements' }).click()

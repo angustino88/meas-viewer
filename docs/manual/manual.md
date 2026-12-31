@@ -2994,7 +2994,7 @@ You need no token for this, and your administrator does not have to connect Jira
 
 1. In Jira, search for the tickets, for example for all bugs of a project that are closed.
 2. Click **Export**, and choose CSV with all fields. You can also save the table as Excel (.xlsx).
-3. Open **Knowledge**, and click **Add documents**. Choose the file, or several files. Jira often exports only 1,000 tickets at once.
+3. Open **Knowledge**, and click **Add documents**. Choose the file, or several files. Jira in the cloud exports up to 10,000 tickets at once, and a Jira on an own server often only 1,000.
 4. Enter **Tags** for the vehicle, such as `Model A`.
 5. Click **Add the document**.
 
@@ -3005,12 +3005,36 @@ You need no token for this, and your administrator does not have to connect Jira
 - **To find a ticket,** type its key into the search, such as `VEH-101`, or say in your own words what is wrong.
 - **What the assistant does with it:** it reads the tickets that fit your question, and checks with your recording whether it is the same problem. It knows which tickets were never solved.
 - **Export again** when there are new tickets. If you use the same name and tags and the file has the older tickets too, Meadas marks the older file as **Outdated** by itself. A file with only the newest tickets is added to the others.
-- **A ticket is no case.** It has no pattern, so Meadas does not look for it in new recordings. For an important problem, write a [case](#knowledge-case) too.
+- **Links** in the texts of a ticket stay, for example to an analysis, or to the change on GitHub or Bitbucket. Meadas does not open them. What Jira shows under **Web links** and **Development** is not in its export. Write such a link into a comment if it is important.
+- **A ticket is no case.** It has no pattern, so Meadas does not look for it in new recordings. [Find cases in the tickets](#knowledge-ticket-cases), or write a [case](#knowledge-case).
 - Tickets of the type `Requirement` stay [requirements](#knowledge-requirements).
 
 ::: note
 Everybody in the workspace can read the tickets, also people who cannot open them in Jira. The tickets that fit a question are sent to the AI of your server. Ask first if your company allows this.
 :::
+
+## Find cases in tickets {#knowledge-ticket-cases}
+
+Thousands of tickets are too many to read. Most of them teach nothing: they are open, they are there twice, or nobody has written what the cause was. The AI can make a short list of solved cases from them, and you choose the good ones.
+
+You need to be a [member](#membership) who can edit the workspace.
+
+1. Open **Knowledge**, and click the entry with your tickets.
+2. Click **Find cases in tickets**. The first lines say how many problems there are, and which tickets were left out.
+3. Choose how many problems the AI reads now, and click **Find cases**. The most frequent problems come first. Keep the page open. You can close the window of the knowledge meanwhile.
+4. Read each case. Below **Cause** and **Fix** are the words of the ticket that say it. Compare them.
+5. Click **Keep** when the case is right and helps others. It is in the knowledge now, and the assistant uses it. **Read it** opens it, for example to correct it or to add a pattern.
+6. Click **No** when it is wrong, or does not help. **Undo** brings it back, under **Decided**.
+
+![Cases that the AI has found in the tickets of an export](ticket-cases.png)
+
+- **Change in the source code** has the links of the tickets to GitHub or Bitbucket. Click one to see how the problem was solved. You need access there. **Links in the tickets** has the others, such as an analysis.
+- **No ticket has …** means that the AI has written the name of a signal or a trouble code that is not in the tickets. Check the text first.
+- **Similar in the knowledge** shows cases with the same symptom. Is it the same problem? Then click **No**.
+- **No clear cause** lists problems whose tickets do not say the cause. They are still found by the search.
+- **Which tickets belong together** is decided by the words that they have in common. So one problem can be there twice, and you see that by **Similar in the knowledge**.
+- **After the next export,** only new problems are read. What you have decided stays.
+- The assistant knows that such a case is from old tickets, and that no recording has proved it.
 
 ## Add many documents {#knowledge-many}
 

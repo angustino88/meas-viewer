@@ -1564,6 +1564,59 @@ class KnowledgeAdded(KnowledgeOut):
     new: bool  # False: the document was there already
 
 
+class EntryName(BaseModel):
+    id: str
+    title: str
+
+
+class TicketLink(BaseModel):
+    url: str
+    key: str  # of the ticket that has it
+    code: bool  # a pull request or a commit
+
+
+class TicketQuote(BaseModel):
+    what: Literal["cause", "fix"]
+    key: str
+    text: str  # exactly as it is in the ticket
+
+
+class TicketCase(BaseModel):
+    """Tickets about one problem, and the case that the AI proposes for them"""
+
+    id: str
+    state: Literal["nothing", "proposed", "kept", "declined"]
+    count: int
+    keys: list[str]
+    read: list[str]  # those that the AI has read
+    title: str
+    case: dict[str, str]
+    domain: str | None
+    says: list[TicketQuote]
+    unknown: list[str]  # names in the case that no ticket has
+    why_not: str  # there is no case
+    links: list[TicketLink]
+    alike: list[EntryName]  # cases that are there already
+    case_id: str | None  # that was written
+
+
+class TicketCases(BaseModel):
+    tickets: int
+    left_out: dict[str, int]  # by the reason, see services/ticket_groups.py
+    problems: int
+    waiting: int  # that the AI has not read yet
+    nothing: int
+    groups: list[TicketCase]
+
+
+class TicketDecision(BaseModel):
+    keep: bool | None  # None: nobody has decided it
+
+
+class TicketDecided(BaseModel):
+    case_id: str | None
+
+
 class PassageOut(BaseModel):
     number: int
     page: int | None

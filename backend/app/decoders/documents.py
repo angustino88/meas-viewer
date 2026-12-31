@@ -34,7 +34,8 @@ class Piece:
     text: str
     page: int | None = None
     heading: bool = False
-    # Of the requirement below this heading: its columns that can be a status
+    # Of the requirement below this heading: its columns that can be a status. Of a ticket: what
+    # services/ticket_groups.py has to know
     fields: dict[str, str] | None = None
 
 
@@ -44,9 +45,9 @@ class Document:
     pages: int | None = None
     # With requirements. The heading of each piece is its ID
     table: requirements.Table | None = None
-    # Of an export of Jira: how many tickets, and those with a resolution
+    # Of an export of Jira: how many tickets, and those with a resolution. None: it does not say it
     tickets: int = 0
-    solved: int = 0
+    solved: int | None = 0
 
 
 def no_other(tables: requirements.Rows) -> None:

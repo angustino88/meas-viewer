@@ -78,6 +78,28 @@ The related entries of the Knowledge Center still come from shared labels. **Con
 
 Words and meanings are ranked separately and put together by rank (RRF). Meaning counts three times, and the title of the entry is a part of each vector. Both were measured with `backend/tests/search_quality.py`: the right passage is among the first five for 78 % of 148 questions, and for 49 % only by words. No model is trained. An export of Jira tickets is a document whose chapters are tickets (`ticket_export.py`), so that old problems can be found from the first day.
 
+## From old tickets to cases
+
+```mermaid
+flowchart LR
+  Export[Export of Jira] --> Rules[Rules leave out and group]
+  Rules --> Groups[(ticket_groups)]
+  Groups -->|most frequent first| AI[AI writes one case with quotes]
+  AI --> Check[Server looks for the quotes]
+  Check --> Person[A person keeps it or not]
+  Person --> Case[Case with keys and links]
+```
+
+| Decision | Reason |
+|---|---|
+| Rules and words first, then the AI | Of thousands of tickets, most teach nothing. They cost no tokens |
+| Better two groups for one problem than two problems in one | A wrong group hides a problem. A second case is shown beside the similar one |
+| Quotes for the cause and the fix | An AI can make up a cause that sounds right |
+| The browser asks for each problem | It works with the own token of a person, and ends when the page is closed |
+| Links are kept, and not opened | Each server decides who may read there. Reading the change itself is the next step, see below |
+
+**Reading the change of a fix (not built):** Meadas already has the tokens of a person for GitHub and Bitbucket, and git. `git fetch` of `refs/pull/<n>/head` (GitHub) or `refs/pull-requests/<n>/from` (Bitbucket Data Center), or of the commit, without the files, and then only the changed files, needs just the right to read contents. Bitbucket Cloud has no such refs, so a pull request there needs its API and one more scope. If the link is missing, the key of the ticket in the messages of the commits finds most changes. Because everybody in the workspace can read a case, the case must only say in words what was changed, and `AI_SOURCE_CODE` has to allow that the change is sent to the AI. The web links of a ticket are at `/rest/api/2/issue/<key>/remotelink`. The development panel has no public API.
+
 Workspace search, requirement validation, executable skills and automatic checks retain their local semantics. The assistant's knowledge search supplements local evidence with organization passages. Selected knowledge tags apply to shared search as well. Up to three external passages are appended after local hits. A shared case is a lead to verify on the current recording. The source workspace does not grant access to its recordings. No external embedding service or new environment variables are needed.
 
 The first implementation evaluates policy over tenant metadata at read time. PostgreSQL and SQLite perform exact vector search. For larger installations measure catalog latency, retrieval recall and memory before introducing a materialized audience index or approximate vector search. Any future cache must include tenant, policy and source revisions and invalidate on trash, access changes and edits.

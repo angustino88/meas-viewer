@@ -642,6 +642,19 @@ export interface WrongAnswer { id: string; filename: string; question: string; b
 export interface SkillDraft extends Required<SkillTexts> { title: string; area: SkillArea; tags: string[]; missed: string; improves: { id: string; title: string; builtin: boolean } | null; answers: string[] }
 /** Of a case. proof: how the cause was proved, not_it: what was ruled out and why, lesson: what to do the next time */
 export interface CaseTexts { symptom?: string; cause?: string; proof?: string; not_it?: string; fix?: string; lesson?: string }
+/** code: a pull request or a commit */
+export interface TicketLink { url: string; key: string; code: boolean }
+/** Of a case that somebody has kept from the tickets of an export. keys: the first ones of `count` */
+export interface FromTickets { keys: string[]; count: number; links: TicketLink[]; document: string }
+/** Tickets about one problem, and the case that the AI proposes. says: the words of the tickets, unknown: names that no ticket has, why_not: there is no case, alike: cases that are there already, case_id: the one that was written */
+export interface TicketCase {
+  id: string; state: 'nothing' | 'proposed' | 'kept' | 'declined'; count: number; keys: string[]; read: string[]; title: string
+  case: CaseTexts; domain: string | null; says: { what: 'cause' | 'fix'; key: string; text: string }[]
+  unknown: string[]; why_not: string; links: TicketLink[]; alike: { id: string; title: string }[]; case_id: string | null
+}
+export type LeftOut = 'open' | 'refused' | 'no_problem' | 'short' | 'known'
+/** left_out: tickets that nobody can learn from. waiting: problems that the AI has not read yet */
+export interface TicketCases { tickets: number; left_out: Partial<Record<LeftOut, number>>; problems: number; waiting: number; nothing: number; groups: TicketCase[] }
 export interface KnowledgeEntry {
   id: string
   kind: KnowledgeKind
@@ -649,7 +662,7 @@ export interface KnowledgeEntry {
   filename: string | null // of a document
   pages: number | null
   size: number // letters
-  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string }; requirements?: number; tickets?: number; solved?: number; rejected?: number; drafts?: number; status?: StatusColumn; replaces?: { new: number; changed: number; removed: number } } // what was typed. `requirements`: how many a document has, and how many of them are rejected or a draft. `replaces`: what is different from its version before
+  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string }; requirements?: number; tickets?: number; solved?: number | null; from_tickets?: FromTickets; rejected?: number; drafts?: number; status?: StatusColumn; replaces?: { new: number; changed: number; removed: number } } // what was typed. `solved`: null when the file does not say it. `requirements`: how many a document has, and how many of them are rejected or a draft. `replaces`: what is different from its version before
   pattern: NamedSearch | null // of a case, to find it in new recordings
   tags: string[]
   domain: string | null // the part of the vehicle. null: nobody has sorted it yet

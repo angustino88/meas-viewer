@@ -75,6 +75,7 @@ from app.services import (
     requirement_status,
     skills,
     source_code,
+    ticket_groups,
     vehicle,
 )
 from app.services.ai_signals import Text
@@ -1499,6 +1500,10 @@ class Tools:
         for name, called in knowledge.FIELDS[KnowledgeKind.CASE].items():
             if text := x.details.get(name):
                 lines.append(f"{called}: {text}")
+        if of := x.details.get(ticket_groups.FROM):
+            lines.append(f"Its tickets: {', '.join(of['keys'])}")
+            if changes := [y["url"] for y in of["links"] if y["code"]]:
+                lines.append(f"The change in the source code: {' '.join(changes)}")
         if x.pattern and told_of(x.pattern, self.where, self.may_see):
             count = len(auto_checks.sightings(self.s, x.id))
             lines.append(f"Its pattern: {auto_checks.described(x.pattern)}. "

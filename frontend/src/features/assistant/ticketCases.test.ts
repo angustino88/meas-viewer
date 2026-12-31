@@ -1,0 +1,34 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { api } from '../../api/client'
+import type { TicketCase } from '../../api/types'
+import { findCases, leftOut, stopFinding, useFinding } from './ticketCases'
+
+const one = (state: TicketCase['state']) => ({ state }) as TicketCase
+afterEach(() => { vi.restoreAllMocks(); useFinding.setState({ now: null }) })
+
+it('asks for one problem after the other, until there is no more', async () => {
+  const ask = vi.spyOn(api, 'findCase').mockResolvedValueOnce(one('proposed')).mockResolvedValueOnce(one('nothing')).mockResolvedValue(null)
+  await findCases('a', 10)
+  expect(ask).toHaveBeenCalledTimes(3)
+  expect(useFinding.getState().now).toMatchObject({ read: 2, found: 1, running: false, error: null })
+})
+
+it('asks for no more than somebody wants, and stops', async () => {
+  const ask = vi.spyOn(api, 'findCase').mockResolvedValue(one('proposed'))
+  await findCases('a', 2)
+  expect(ask).toHaveBeenCalledTimes(2)
+  ask.mockImplementation(() => { stopFinding(); return Promise.resolve(one('proposed')) })
+  await findCases('a', 50)
+  expect(ask).toHaveBeenCalledTimes(3)
+})
+
+it('ends with a problem, and does not spend more tokens', async () => {
+  const ask = vi.spyOn(api, 'findCase').mockRejectedValue(new Error('The AI cannot be reached.'))
+  await findCases('a', 10)
+  expect(ask).toHaveBeenCalledTimes(1)
+  expect(useFinding.getState().now).toMatchObject({ running: false, error: 'The AI cannot be reached.' })
+})
+
+it('says why tickets were left out', () => {
+  expect(leftOut({ tickets: 9, left_out: { short: 1, open: 1200 }, problems: 1, waiting: 1, nothing: 0, groups: [] })).toBe('1,200 not solved, 1 with hardly any text')
+})

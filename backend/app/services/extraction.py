@@ -43,6 +43,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing import passages
+from app.services import ticket_groups
 
 log = logging.getLogger(__name__)
 
@@ -176,6 +177,8 @@ def _of_entry(s: Session, x: Knowledge) -> tuple[list[Found], str]:
         shown = [y["name"] for y in (x.evidence or {}).get("signals", ())]
         signals = [*pattern, *(_telling(shown, text) if not pattern else _named(shown, text))]
         found += [Found(Thing.SIGNAL, y, Trust.CONFIRMED, cause) for y in dict.fromkeys(signals)]
+        keys = x.details.get(ticket_groups.FROM, {}).get("keys", ())
+        found += [Found(Thing.TICKET, y, Trust.WRITTEN) for y in keys]
     if x.domain:
         found.append(Found(Thing.DOMAIN, x.domain, Trust.WRITTEN))
     found += [Found(Thing.TAG, y, Trust.WRITTEN) for y in x.tags]

@@ -351,7 +351,23 @@ const ISSUES = [
   ['The brake lamp stays on for 2 s after the pedal is released', true],
 ].map(([title, solved = false]) => ({ ticket: 'BRAKE-152', title, solved }))
 
+/** What it finds in the invented tickets of setup.mjs */
+const TICKET_CASES = {
+  radar: {
+    tickets: ['T1', 'T2'], cause_says: 'The heater of the radome was off because the outside temperature was not known yet', fix_says: 'Software 3.4 heats when the temperature is not known',
+    title: 'Radar blind after a cold start: heater of the radome off', symptom: 'FrntRdr_Blind is 1 for about 40 s after a start below -10 °C. The ACC is not available for this time.',
+    cause: 'The heater of the radome was off, because the outside temperature was not known yet.', proof: 'Start at -15 °C and look at FrntRdr_Blind. With software 3.4, it stayed 0.',
+    not_it: '', fix: 'Software 3.4: it heats when the temperature is not known.', lesson: '', domain: 'ADAS',
+  },
+  abs: {
+    tickets: ['T1'], cause_says: 'The gap of the wheel speed sensor at the front left was too large', fix_says: '',
+    title: 'ABS lamp while parking: gap of the wheel speed sensor too large', symptom: 'The ABS lamp comes on at walking pace with full steering lock. WheelSpeedFL drops to 0 for 200 ms each time, and C0035 is set.',
+    cause: 'The gap of the wheel speed sensor at the front left was too large.', proof: '', not_it: '', fix: '', lesson: '', domain: BRAKES,
+  },
+}
+
 function answer(question, instructions) {
+  if (instructions.includes('`cause_says`')) return TICKET_CASES[question.includes('Radar') ? 'radar' : 'abs']
   if (instructions.includes('List the separate')) return { issues: ISSUES }
   if (instructions.includes('to which domain it')) return sorted(question)
   if (instructions.includes('`new_says`')) return compared(question)
