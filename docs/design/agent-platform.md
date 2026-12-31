@@ -1,7 +1,7 @@
 # Design: the assistant and the knowledge as parts that can be separated
 
 How the AI Assistant is cut into parts, and how each part can later become a program of its own. For developers, and for who decides when to go further.
-**This is a proposal. Nothing of it is decided yet.**
+**Agreed in December 2026.** The states below say what is built.
 What the assistant does is in [its design](ai-assistant.md), and what the knowledge does in [the one of the knowledge](knowledge-hub.md).
 
 Contents: [In short](#in-short) · [Today](#today) · [The parts](#the-parts) · [The stages](#the-stages) · [The contract of the knowledge](#the-contract-of-the-knowledge) ·

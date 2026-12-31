@@ -46,6 +46,8 @@ def upgrade() -> None:
         sa.Column("tenant", sa.String(length=36), nullable=False),
         sa.Column("version", sa.String(length=32), nullable=False),
         sa.Column("rules", sa.JSON(), nullable=False),
+        sa.Column("terms", sa.JSON(), server_default="[]", nullable=False),
+        sa.Column("experts", sa.JSON(), server_default="[]", nullable=False),
         sa.PrimaryKeyConstraint("tenant"),
     )
     op.create_table(
@@ -685,6 +687,7 @@ def upgrade() -> None:
         sa.Column("reviewer", sa.String(length=32), nullable=False),
         sa.Column("approved", sa.Boolean(), nullable=False),
         sa.Column("decided_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("reason", sa.String(length=500), server_default="", nullable=False),
         sa.ForeignKeyConstraint(["entry_id"], ["knowledge.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("entry_id", "revision"),
     )
@@ -713,6 +716,7 @@ def upgrade() -> None:
         sa.Column("ruled_out", sa.JSON(), nullable=False),
         sa.Column("outcome", sa.String(length=10), nullable=False),
         sa.Column("case_id", sa.String(length=32), nullable=True),
+        sa.Column("confirmed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("cause", sa.Integer(), nullable=True),
         sa.Column("outdated", sa.Boolean(), nullable=False),
         sa.Column("text", sa.Text(), nullable=False),
@@ -939,6 +943,7 @@ def upgrade() -> None:
         sa.Column("gap", sa.String(length=8), nullable=True),
         sa.Column("outcome", sa.String(length=10), nullable=True),
         sa.Column("case_id", sa.String(length=32), nullable=True),
+        sa.Column("confirmed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("cause", sa.Integer(), nullable=True),
         sa.Column("test_id", sa.String(length=32), nullable=True),
         sa.Column("test", sa.JSON(none_as_null=True), nullable=True),
@@ -1175,9 +1180,92 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(op.f("ix_signals_group_id"), "signals", ["group_id"], unique=False)
+    op.create_table(
+        "file_times",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("day", sa.Date(), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("measurement_id", sa.String(length=32), nullable=False),
+        sa.Column("workspace_id", sa.String(length=32), nullable=False),
+        sa.Column("kind", sa.String(length=12), nullable=False),
+        sa.Column("format", sa.String(length=8), nullable=False),
+        sa.Column("size_bytes", sa.BigInteger(), nullable=False),
+        sa.Column("upload_seconds", sa.Float(), nullable=True),
+        sa.Column("wait_seconds", sa.Float(), nullable=False),
+        sa.Column("work_seconds", sa.Float(), nullable=False),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_file_times_day"), "file_times", ["day"], unique=False)
+    op.create_index(
+        op.f("ix_file_times_measurement_id"), "file_times", ["measurement_id"], unique=False
+    )
+    op.create_table(
+        "hub_checks",
+        sa.Column("entry_id", sa.String(length=32), nullable=False),
+        sa.Column("seen", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("version", sa.String(length=64), nullable=False),
+        sa.Column("found", sa.JSON(none_as_null=True), nullable=True),
+        sa.ForeignKeyConstraint(["entry_id"], ["knowledge.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("entry_id"),
+    )
+    op.create_table(
+        "hub_outcomes",
+        sa.Column("entry_id", sa.String(length=32), nullable=False),
+        sa.Column("workspace_id", sa.String(length=32), nullable=False),
+        sa.Column("user_id", sa.String(length=32), nullable=False),
+        sa.Column("seen", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("solved", sa.Boolean(), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["entry_id"], ["knowledge.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["workspace_id"], ["workspaces.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("entry_id", "workspace_id"),
+    )
+    op.create_table(
+        "hub_opinions",
+        sa.Column("entry_id", sa.String(length=32), nullable=False),
+        sa.Column("user_id", sa.String(length=32), nullable=False),
+        sa.Column("seen", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("right", sa.Boolean(), nullable=False),
+        sa.Column("why", sa.String(length=500), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["entry_id"], ["knowledge.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("entry_id", "user_id"),
+    )
+    op.create_table(
+        "hub_pairs",
+        sa.Column("a_id", sa.String(length=32), nullable=False),
+        sa.Column("b_id", sa.String(length=32), nullable=False),
+        sa.Column("kind", sa.String(length=8)),
+        sa.Column("score", sa.Double()),
+        sa.Column("same", sa.Boolean()),
+        sa.Column("user_id", sa.String(length=32)),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["a_id"], ["knowledge.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["b_id"], ["knowledge.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("a_id", "b_id"),
+    )
+    op.create_index("ix_hub_pairs_b_id", "hub_pairs", ["b_id"])
+    op.create_table(
+        "hub_compared",
+        sa.Column("entry_id", sa.String(length=32), nullable=False),
+        sa.Column("seen", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("version", sa.String(length=40), nullable=False),
+        sa.ForeignKeyConstraint(["entry_id"], ["knowledge.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("entry_id"),
+    )
 
 
 def downgrade() -> None:
+    op.drop_table("hub_compared")
+    op.drop_index("ix_hub_pairs_b_id", table_name="hub_pairs")
+    op.drop_table("hub_pairs")
+    op.drop_table("hub_opinions")
+    op.drop_table("hub_outcomes")
+    op.drop_table("hub_checks")
+    op.drop_index(op.f("ix_file_times_measurement_id"), table_name="file_times")
+    op.drop_index(op.f("ix_file_times_day"), table_name="file_times")
+    op.drop_table("file_times")
     op.drop_index(op.f("ix_signals_group_id"), table_name="signals")
     op.drop_table("signals")
     op.drop_index("ix_group_measurement", table_name="channel_groups")
