@@ -16,7 +16,9 @@ WHOLE = {"conversation": True}
 
 @pytest.fixture
 def first(client, blf, endpoint):
-    """An answered question with two steps"""
+    """An answered question with two steps. Other tests have left theirs at this recording."""
+    for x in rows(client, blf["id"]):
+        client.delete(url(blf["id"], x["id"]))
     endpoint.says(*FOUND, FINISH, report(causes=[CAUSE]))
     return run(client, blf["id"], ask(client, blf["id"]))
 
