@@ -296,7 +296,7 @@ def _save(
     more = None
     if body.kind == KnowledgeKind.SKILL:
         of = body.area, body.draft, body.replaces
-        more = skills.details(s, workspace_id, texts, *of, x)
+        more = skills.details(s, workspace_id, texts, *of, x, body.answers)
     x = knowledge.save(
         s, workspace_id, user.id, KnowledgeKind(body.kind), body.title, texts, recording, x,
         body.tags, body.outdated, body.pattern and body.pattern.model_dump(), body.start_here,

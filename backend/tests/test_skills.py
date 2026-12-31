@@ -142,12 +142,8 @@ def test_the_ai_uses_a_skill(client, blf, endpoint):
     # Then it has all of it in every step and for the report, but only once.
     for i in range(1, 5):
         asked = endpoint.question(i)
-        assert asked.count(first["text"]) == 1 and f"- “{TITLE}”" not in asked
-        assert "In use, from E1. Skill “" in asked
-        # Of the others only the titles, and none for the report
-        others = asked.partition("Other skills, of which use_skill gives all: “")[2]
-        assert others.partition("\n")[0].count("“") >= 8 if i < 4 else not others
-        assert "- “" not in asked
+        assert asked.count(first["text"]) == 1
+        assert f"Skills in use: E1 ({TITLE}). Go on as they say." in asked
     # It does not cost a step, and says nothing about the recording.
     assert a["most_steps"] == agent.MOST_STEPS + 1
     assert "Actions left before the report: 12" in endpoint.question(1)
@@ -254,7 +250,7 @@ def test_a_draft_is_only_used_when_a_person_wants_it(client, blf, endpoint):
     assert a["steps"][0]["detail"] == "Soft pedal" and "Search events" in a["steps"][0]["text"]
     a = run(client, blf["id"], a)
     asked = endpoint.question(asked)
-    assert "In use, from E1. Skill “Soft pedal”" in asked and TITLE not in asked
+    assert "Result:\nSkill “Soft pedal”" in asked and TITLE not in asked
     assert "The user has chosen this skill." in asked
 
     # The next question can use it again, and all others.
@@ -474,3 +470,90 @@ def test_how_often_they_have_helped(client, samples, endpoint):
     removed(client, f"{API}/measurements/{m['id']}")
     assert counts(x["id"]) == (3, 2, 1)
     assert State.ON == listed(client)[x["id"]]["state"]
+
+
+# ---------------------------------------------------------------- from wrong answers
+
+AIR = {"title": "Air in the brake", "likelihood": "low", "evidence": ["E1"]}
+DRAFTED = {
+    "missed": "It has only looked at S1.", "improves": "",
+    "title": "Find out why the pedal is soft",
+    "when": "The pedal of the brake feels soft.", "needs": "The pressure of the brake.",
+    "steps": "1. **find signals:** for the pressure.\n"
+             "2. Look **first** at **What goes with it** (E1).",
+    "decide": "- It is low while the pedal is pressed: a leak", "avoid": "S1 alone proves nothing.",
+}  # fmt: skip
+
+
+def wrong_answers(b, project=None):
+    r = b.get(f"{SKILLS}/wrong-answers", params={"workspace": project} if project else {})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def solve(b, a, endpoint, **body):
+    endpoint.says(500)  # the texts of the case are not needed here
+    r = b.post(f"{KNOWLEDGE}/answers/{a['id']}/confirm", json=body)
+    assert r.status_code == 201, r.text
+
+
+def drafted(b, *ids, status=200):
+    r = b.post(f"{SKILLS}/draft", json={"answers": [*ids]})
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def test_a_skill_from_wrong_answers(client, samples, endpoint):
+    mid = upload_ready(client, samples / "sample.asc")["id"]
+    find = action("find_signals", text="speed")
+    right, other, open_ = (
+        one(client, mid, endpoint, find, FINISH, report(causes=[AIR])) for _ in range(3)
+    )
+    assert wrong_answers(client) == []
+    solve(client, right, endpoint, cause_number=0)
+    solve(client, other, endpoint, said="The pump was worn out")
+    (x,) = wrong_answers(client)
+    assert x["id"] == other["id"] and x["said"] == [AIR["title"]] and not x["named"]
+    assert x["case"]["title"] and x["skills"] == []
+
+    endpoint.says(DRAFTED)
+    new = drafted(client, other["id"], other["id"], "gone")
+    rules, told = (y["content"] for y in endpoint.asked[-1]["messages"])
+    assert "It is a method and not the solution of these cases" in rules
+    assert "The pump was worn out" in told and AIR["title"] in told
+    assert "Search events" in told and "- vibration: " in told, "what there is already"
+    assert not re.search(r"\bS\d+\b", told), "they are others in each conversation"
+    assert new["steps"].splitlines() == [
+        "1. **Find signals** for the pressure.", "2. Look first at **What goes with it**."
+    ]  # fmt: skip
+    assert new["area"] == "recording" and new["improves"] is None and new["missed"]
+    assert listed(client).keys() == skills.built_in().keys(), "nothing is saved"
+
+    # A person saves it, and it is only a draft until they let everybody use it.
+    texts = {k: new[k] for k in ("title", "when", "needs", "steps", "decide", "avoid", "answers")}
+    x = write(client, draft=True, **texts)
+    assert listed(client)[x["id"]]["state"] == State.DRAFT
+    assert wrong_answers(client)[0]["skills"] == [{"id": x["id"], "title": DRAFTED["title"]}]
+    write(client, x=x, status=200, draft=False, **texts | {"answers": []})
+    assert wrong_answers(client)[0]["skills"], "it is still known after a change"
+
+    # Also when the recording is gone. One of Meadas can be improved, too.
+    removed(client, f"{API}/measurements/{mid}")
+    assert [y["id"] for y in wrong_answers(client)] == [other["id"]]
+    endpoint.says(DRAFTED | {"improves": "vibration"})
+    assert drafted(client, other["id"])["improves"]["builtin"]
+
+
+def test_who_can_let_the_ai_write_a_skill(client, samples, endpoint, entra):  # noqa: F811
+    drafted(client, "gone", status=404)
+    drafted(client, status=422)
+    drafted(client, *"abcdef", status=422)
+    ann, (ben, bens) = person("Ann")[0], person("Ben")
+    project = create(ann)
+    share(ann, project, bens)
+    assert wrong_answers(ann, project) == []
+    for r in (
+        ben.get(f"{SKILLS}/wrong-answers", params={"workspace": project}),
+        ben.post(f"{SKILLS}/draft", json={"answers": ["x"]}, params={"workspace": project}),
+    ):
+        assert r.status_code == 403, r.text

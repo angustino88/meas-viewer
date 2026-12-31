@@ -1257,6 +1257,10 @@ SkillArea = Literal["recording", "code"]
 SkillId = Annotated[str, Field(max_length=100)]
 
 
+# As many as services/skill_draft.py reads
+WrongIds = Annotated[list[Annotated[str, Field(max_length=32)]], Field(max_length=5)]
+
+
 class KnowledgeIn(BaseModel):
     """A case, a rule, a term or a skill. The fields of a document come from its file."""
 
@@ -1277,6 +1281,7 @@ class KnowledgeIn(BaseModel):
     area: SkillArea = "recording"
     draft: bool = False  # the assistant only uses it when a person chooses it
     replaces: SkillId | None = None  # the skill of Meadas that it was made from
+    answers: WrongIds = []  # the wrong answers that the AI has made it from
     pattern: NamedSearch | None = None  # of a case, to find it in new recordings
     measurement_id: str | None = None  # where the case was found
     analysis_id: str | None = None  # the question to the assistant that it answers
@@ -1621,6 +1626,44 @@ class SkillsOut(BaseModel):
 
 class SkillSwitch(BaseModel):
     on: bool
+
+
+class SkillLink(BaseModel):
+    id: SkillId
+    title: str
+
+
+class WrongAnswer(BaseModel):
+    """The assistant did not name the cause, or wrong ones too, and people know it now"""
+
+    id: str
+    filename: str
+    question: str
+    by: str
+    created_at: datetime
+    said: list[str]  # causes that were wrong
+    named: bool  # the real one was among the others
+    case: SkillLink  # what it really was
+    skills: list[SkillLink]  # that were made from it
+
+
+class SkillDraftIn(BaseModel):
+    answers: Annotated[WrongIds, Field(min_length=1)]
+
+
+class Improved(SkillLink):
+    builtin: bool
+
+
+class SkillDraft(SkillTexts):
+    """What the AI proposes. Nothing of it is saved."""
+
+    title: str
+    area: SkillArea
+    tags: list[str]
+    missed: str  # what went wrong, for the person who reads it
+    improves: Improved | None  # one that is there already
+    answers: list[str]
 
 
 class SkillFile(BaseModel):

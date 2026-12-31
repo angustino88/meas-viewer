@@ -91,9 +91,9 @@ def write(
     if not ai.available():
         raise ServiceError(404, "No AI is set up on this server.")
     talk = evidence.talk_of(s, x)
-    steps = _steps(s, user, talk)
+    steps = steps_of(s, user, talk)
     question = _told(s, x, talk, steps, workspace_id, cause, given, case)
-    names, there = _names(s, talk, steps), domains.listed(s, workspace_id)
+    names, there = names_of(s, talk, steps), domains.listed(s, workspace_id)
     if of_all := domains.told(there):
         question = f"{of_all}\n\n{question}"
     ids = {y["id"] for y in evidence.usable(talk)}
@@ -111,7 +111,7 @@ def write(
     return {"case": case, "more": more}
 
 
-def _steps(s: Session, user: User, talk: list[Analysis | KeptAnalysis]) -> list[dict]:
+def steps_of(s: Session, user: User, talk: list[Analysis | KeptAnalysis]) -> list[dict]:
     """Each once, without the check of an answer, which only older ones have, and which shows
     nothing itself. Of those that have read source code only what may be sent to the AI now."""
     found: dict[str, dict] = {}
@@ -177,7 +177,7 @@ def _told(
     return "\n\n".join(parts)
 
 
-def _names(s: Session, talk: list[Analysis | KeptAnalysis], steps: list[dict]) -> dict[str, str]:
+def names_of(s: Session, talk: list[Analysis | KeptAnalysis], steps: list[dict]) -> dict[str, str]:
     signals = evidence.signals_of(s, talk).values()
     names = {y["short"]: y["name"] for y in signals if y["short"]}
     # The AI reads the case later, and the name of a file can say who a customer is.

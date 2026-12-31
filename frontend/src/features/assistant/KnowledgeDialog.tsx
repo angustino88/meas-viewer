@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { Evidence, Group, KnowledgeEntry, KnowledgeKind, NamedSearch, OpenQuestion, Passage, PatternChoice, StandardInput, StandardQuestion } from '../../api/types'
+import type { Evidence, Group, KnowledgeEntry, KnowledgeKind, NamedSearch, OpenQuestion, Passage, PatternChoice, StandardInput, StandardQuestion, SkillDraft } from '../../api/types'
 import { StandingTag } from './Requirements'
 import { RequirementStatus, StatusNote } from './RequirementStatus'
 import { statusProblem } from './requirements'
@@ -18,7 +18,7 @@ import { draw } from './assistant'
 import { SomethingElse, useConfirm } from './Collect'
 import { DomainField, Domains, DomainSelect, useDomains, useSummary } from './Domains'
 import { Overview } from './Overview'
-import { BuiltIn, OwnSkill, type Looks, SkillList, SkillText, useTry } from './SkillPages'
+import { BuiltIn, OwnSkill, type Looks, SkillList, SkillText, useTry, WrongAnswers } from './SkillPages'
 import { Standard, StandardForm, TestResult } from './Standard'
 import { byDomain, choices, closeSending, type Filter, filtered, foldersOf, isUnsorted, sendDocuments, stopSending, tagsIn, TYPES, usable, useSending } from './documents'
 import { CASE, EntryForm, type Fill, Learn, type Old } from './EntryForm'
@@ -40,7 +40,8 @@ export type KnowledgeView =
   | { show: 'standard' }
   | { show: 'standard-form'; old?: StandardQuestion; fill: StandardInput }
   | { show: 'test'; id: string }
-  | { show: 'form'; old?: Old; fill: Fill; patterns?: PatternChoice[] }
+  | { show: 'form'; old?: Old; fill: Fill; patterns?: PatternChoice[]; proposal?: Pick<SkillDraft, 'missed' | 'improves'> } // proposal: the AI has written the skill
+  | { show: 'wrong' }
   | { show: 'learn'; from: { analysis_id: string; measurement_id?: string }; tags: string[] }
 
 const KINDS: Record<KnowledgeKind, string> = { document: 'Document', case: 'Case', rule: 'Rule', term: 'Term', skill: 'Skill' }
@@ -100,7 +101,7 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
     <>
       {view.show === 'test' || view.show === 'standard-form' ? <button type="button" className="link small" onClick={standard}><Icon name="back" size={13} /> Standard questions</button>
         : view.show === 'archived' ? <button type="button" className="link small" onClick={() => setView({ show: 'archive' })}><Icon name="back" size={13} /> Archive</button>
-          : view.show === 'skill' || ofSkill || (view.show === 'entry' && view.skill) ? <button type="button" className="link small" onClick={skills}><Icon name="back" size={13} /> Skills</button>
+          : view.show === 'skill' || view.show === 'wrong' || ofSkill || (view.show === 'entry' && view.skill) ? <button type="button" className="link small" onClick={skills}><Icon name="back" size={13} /> Skills</button>
           : view.show === 'status' ? <button type="button" className="link small" onClick={cancel}><Icon name="back" size={13} /> {view.title}</button>
           : view.show !== 'list' && <button type="button" className="link small" onClick={back}><Icon name="back" size={13} /> All entries</button>}
       {view.show === 'list' ? <List space={space} edit={edit} kind={view.kind} domain={view.domain} text={text} setText={setText} go={setView} />
@@ -108,6 +109,7 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
         : view.show === 'status' ? <RequirementStatus id={view.id} touched={touched} leave={cancel} done={(others) => setView({ show: 'entry', id: view.id, others })} />
         : view.show === 'overview' ? <Overview space={space} edit={edit} recording={recording} go={setView} close={close} />
         : view.show === 'skills' ? <SkillList space={space} edit={edit} looks={looks} setLooks={setLooks} go={setView} />
+        : view.show === 'wrong' ? <WrongAnswers space={space} go={setView} />
         : view.show === 'skill' ? <BuiltIn key={view.id} space={space} id={view.id} edit={edit} go={setView} test={test} />
         : view.show === 'archive' ? <Archive space={space} search={searched} setSearch={setSearched} go={setView} />
         : view.show === 'archived' ? <Archived key={view.id} space={space} id={view.id} edit={edit} go={setView} />
@@ -118,7 +120,7 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
                 : view.show === 'standard-form' ? <StandardForm space={space} old={view.old} fill={view.fill} done={standard} />
                   : view.show === 'test' ? <TestResult space={space} id={view.id} edit={edit} />
                     : view.show === 'learn' ? <Learn space={space} from={view.from} tags={view.tags} touched={touched} leave={cancel} done={back} />
-                      : <EntryForm space={space} old={view.old} fill={view.fill} patterns={view.patterns} recording={recording} groups={groups} touched={touched} leave={cancel} done={(x) => setView({ show: 'entry', id: x.id, skill: x.kind === 'skill' })} />}
+                      : <EntryForm space={space} old={view.old} fill={view.fill} proposal={view.proposal} patterns={view.patterns} recording={recording} groups={groups} touched={touched} leave={cancel} done={(x) => setView({ show: 'entry', id: x.id, skill: x.kind === 'skill' })} />}
     </>
   )
 }
