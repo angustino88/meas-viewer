@@ -2474,7 +2474,7 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
 
 ### Knowledge
 
-See the [organization knowledge architecture](docs/design/knowledge-hub.md) for publication, classification, access checks, feedback and retrieval. Migration 0014 preserves existing entries as workspace-only. Before adding new content, administrators should configure **Knowledge Center** → **Organization policy** and lock sensitive workspace contexts. No new environment settings are needed.
+See the [organization knowledge architecture](docs/design/knowledge-hub.md) for publication, classification, access checks, feedback and retrieval. Migration 0014 preserves existing entries as workspace-only, and new ones are workspace-only too until somebody who can edit the workspace shares them. Before people share content, administrators should configure **Knowledge Center** → **Organization policy** and lock sensitive workspace contexts. No new environment settings are needed.
 
 Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It works without an AI.
 
@@ -2553,7 +2553,7 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   The top 100 results per ranking contribute to reciprocal rank fusion (RRF, k = 60). Semantic candidates need cosine similarity of at least 0.80.
   Exact requirement IDs still come first.
 - Chinese and Japanese have no spaces between words. There, each two letters next to each other are a word of the index, and each single one too, so `制动灯` is found inside of a sentence. Word search uses the original language. The local model can also find text in another language. The assistant is told to try the language of the team.
-- Everybody in the workspace can search and read it. Who can edit the workspace can add, change and delete. The source stays in its workspace. The Knowledge Center shares eligible text with organization members. Deleting a workspace removes its contributions.
+- Everybody in the workspace can search and read it. Who can edit the workspace can add, change and delete. The source stays in its workspace. The Knowledge Center only shows other teams the entries that somebody has shared. Deleting a workspace removes its contributions.
 - A workspace has up to 5,000 entries with 150 million letters together, about 60,000 pages. The same document is only added once.
 - The browser sends the files, and the page has to stay open until then. A worker reads them (`checks`, when no recording is waiting) and goes on
   after a restart. A file waits in `DATA_DIR/knowledge` until it was read. **Not readable** lists what had a problem. A folder that is chosen again

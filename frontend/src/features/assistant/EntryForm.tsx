@@ -168,7 +168,7 @@ const Proposed = ({ of: { missed, improves } }: { of: Pick<SkillDraft, 'missed' 
 
 type Link = Pick<Fill, 'measurement_id' | 'analysis_id'>
 /** One after the other. Each leaves the list when it is saved, so that nothing is there twice after an error. */
-async function saveProposals(space: string, list: Proposal[], link: Link, tags: string[], saved: (id: number) => void, sharing: Mode = 'review') {
+async function saveProposals(space: string, list: Proposal[], link: Link, tags: string[], saved: (id: number) => void, sharing: Mode = 'local') {
   for (const x of list.filter((y) => y.keep)) {
     await api.saveKnowledge(space, { kind: x.kind, title: x.title, text: x.text, tags, domain: x.domain, sharing, ...link })
     saved(x.id)
@@ -182,7 +182,7 @@ const TITLES: Record<KnowledgeKind, string> = { rule: 'Voltage of the 12 V syste
 export function EntryForm({ space, old, fill, proposal, patterns = [], recording, groups, done, leave, touched }: { space: string; old?: Old; fill: Fill; proposal?: Pick<SkillDraft, 'missed' | 'improves'>; patterns?: PatternChoice[]; recording: string; groups: Group[]; done: (x: KnowledgeEntry) => void; leave: () => void; touched: (on: boolean) => void }) {
   const client = useQueryClient()
   const ai = useAi()
-  const [sharing, setSharing] = useState<Mode>('auto')
+  const [sharing, setSharing] = useState<Mode>('local')
   const [now, setNow] = useState(fill)
   const [tags, setTags] = useState((fill.tags ?? []).join(', '))
   const [evidence, setEvidence] = useState(old ? (old.evidence?.steps.map((x) => x.id) ?? []) : (fill.evidence ?? []))
@@ -237,7 +237,7 @@ export function EntryForm({ space, old, fill, proposal, patterns = [], recording
   const keeps = [proves > 0 && count(proves, 'step'), more.some((x) => x.keep) && count(more.filter((x) => x.keep).length, 'more entry', 'more entries')].filter(Boolean).join(' and ')
   const rest = (
     <>
-      {!old && !isSkill && <label>Sharing <SharingSelect value={sharing} set={setSharing} /><span className="muted small"> Organization members can read shared titles, tags and text. Workspace and policy limits apply.</span></label>}
+      {!old && !isSkill && <label>Sharing <SharingSelect value={sharing} set={setSharing} /><span className="muted small"> It stays in this workspace unless you choose something else. Then all members of the organization can read its title, tags and text.</span></label>}
       <DomainField space={space} value={now.domain ?? null} had={!!old?.domain} set={(domain) => change({ domain })} />
       <TagInput value={tags} set={(x) => { touched(true); setTags(x) }} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="What it is for, such as the project, the vehicle and the version. Without a tag, it is for everything" />
       <label className="check"><input type="checkbox" checked={now.start_here ?? false} onChange={(e) => change({ start_here: e.target.checked })} /> <span>Start here: new colleagues read it first, in the overview</span></label>

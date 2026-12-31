@@ -329,6 +329,8 @@ async function prepare(ann, page, ids, spaces) {
   await ask(ann, 'POST', `/knowledge${know}`, { kind: 'term', title: 'ABS and EBA', text: 'ABS: anti-lock braking system. It lets some of the pressure out when a wheel locks.\nEBA: emergency brake assist. It brakes harder when the driver is fast, but too weak.', start_here: true })
   await ask(ann, 'POST', `/knowledge${know}`, { kind: 'rule', title: 'Supply voltage', text: 'BatteryVoltage must stay between 11.5 V and 15 V while the engine runs.' })
   for (const x of [TEAM_SKILL, DRAFT_SKILL]) await ask(ann, 'POST', `/knowledge${know}`, x)
+  // What the Knowledge Center shows. Nothing is there before somebody has shared it.
+  for (const x of (await ask(ann, 'GET', `/knowledge${know}`)).filter((x) => ['case', 'rule', 'term'].includes(x.kind))) await ask(ann, 'PUT', `/hub/${x.id}/sharing${know}`, { mode: 'auto' })
   // Nobody has chosen a domain, so the AI does it.
   await until(async () => (await ask(ann, 'GET', `/knowledge/summary${know}`)).unsorted === 0, 'the domains')
   // Two recordings that are deleted below. Their answers stay.

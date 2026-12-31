@@ -268,7 +268,7 @@ def add_document(
     x = Knowledge(
         workspace_id=workspace_id,
         kind=KnowledgeKind.DOCUMENT,
-        sharing="review",
+        sharing="local",
         title=re.sub(r"\.\w+$", "", filename)[:200] or filename[:200],
         filename=filename[:255],
         checksum=checksum,
@@ -506,7 +506,8 @@ def save(
     if x is None:
         _check_count(s, workspace_id)
         _check_size(s, workspace_id, size)
-        x = Knowledge(workspace_id=workspace_id, kind=kind, added_by_id=user_id, sharing="auto")
+        # Nobody outside of the workspace gets it before a person has chosen that, see hub.py.
+        x = Knowledge(workspace_id=workspace_id, kind=kind, added_by_id=user_id, sharing="local")
         s.add(x)
     else:
         if x.kind != kind:

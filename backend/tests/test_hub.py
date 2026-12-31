@@ -17,7 +17,11 @@ K = f"{API}/knowledge"
 
 def save(b, **values):
     body = dict(
-        kind="rule", title="Routing", text="Wakeup routing timeout", tags=["component=Gateway"]
+        kind="rule",
+        title="Routing",
+        text="Wakeup routing timeout",
+        tags=["component=Gateway"],
+        sharing="auto",
     )
     r = b.post(K, json=body | values)
     assert r.status_code == 201, r.text
@@ -146,13 +150,15 @@ def test_locked_context_rejection_and_documents():
         s.get_one(Knowledge, entry).title = "Resubmitted"
     assert c.get(f"{H}/{entry}").status_code == 404
     assert b.get(f"{H}/{entry}").json()["state"] == "review"
-    doc = add(a, "bus.txt", b"Truck bus voltage")["id"]
+    doc = add(a, "bus.txt", b"Truck bus wiring")["id"]
+    assert b.get(f"{H}/{doc}").status_code == 404, "also an administrator has to wait for it"
+    assert a.put(f"{H}/{doc}/sharing", json={"mode": "auto"}).status_code == 204
     assert c.get(f"{H}/{doc}").status_code == 404
     pending = b.get(f"{H}/{doc}").json()
     assert pending["state"] == "review"
     decision = {"revision": pending["revision"], "value": True}
     assert b.put(f"{H}/{doc}/decision", json=decision).status_code == 204
-    assert c.get(f"{H}/{doc}").json()["parts"][0]["text"] == "Truck bus voltage"
+    assert c.get(f"{H}/{doc}").json()["parts"][0]["text"] == "Truck bus wiring"
 
 
 def test_case_projection():
@@ -169,3 +175,24 @@ def test_case_projection():
     response = b.get(f"{H}/{entry}")
     assert "Replace plug" in response.text and "secret.blf" not in response.text
     assert response.json()["validation"] == "Reported case"
+
+
+def test_nothing_leaves_the_workspace_by_itself():
+    from test_knowledge import add
+
+    a, _ = person("Careful")
+    b, _ = person("Curious")
+    admin, _ = person("Boss", role=SystemRole.ADMIN)
+    case = dict(kind="case", title="C", symptom="Alarm", cause="Bad plug", fix="Replace it")
+    typed = [dict(kind=k, title="T", text="Secret limit") for k in ("rule", "term")]
+    made = [a.post(K, json=x).json()["id"] for x in [case, *typed]]
+    made.append(add(a, "plan.txt", b"Secret plan")["id"])
+    for entry in made:
+        assert b.get(f"{H}/{entry}").status_code == admin.get(f"{H}/{entry}").status_code == 404
+        assert a.get(f"{H}/{entry}").status_code == 200, "who can edit it can share it"
+    assert a.put(f"{H}/{made[1]}/sharing", json={"mode": "auto"}).status_code == 204
+    assert b.get(f"{H}/{made[1]}").status_code == 200
+    # Editing it later does not change what somebody has chosen.
+    body = typed[0] | {"title": "New title"}
+    assert a.put(f"{K}/{made[1]}", json=body).status_code == 200
+    assert b.get(f"{H}/{made[1]}").json()["title"] == "New title"

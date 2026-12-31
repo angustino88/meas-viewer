@@ -2635,9 +2635,14 @@ Not sure which one? See [Case, rule or skill](#knowledge-which).
 
 ![Knowledge Center with contributions from across the organization](knowledge-center.png)
 
-**Before saving**, check **Sharing**. New cases, rules and terms normally share their title, tags and text with organization members. Keep confidential text and pattern descriptions in **Workspace only**. Documents and unchecked AI text need approval. Existing entries stay local until an editor chooses **Change sharing…** under **This workspace**. Changing sharing affects future searches. People may still have copies of earlier answers.
+**Everything new stays in your workspace.** Other teams only see an entry after somebody who can edit the workspace has shared it:
 
-Under **Workspace context and sharing**, enter labels separated by commas. For example, use `product=Commercial/Truck` and `component=Gateway`. The settings apply to all contributions from this workspace.
+- **When you write a case, rule or term:** choose **Whole organization** under **Sharing** before you click **Save**. With **Require approval**, an administrator reads it first.
+- **Later, and for documents:** open the entry in the **Knowledge Center** under **This workspace**, and choose **Change sharing…**.
+
+Then the title, the tags and the text can be read by all members of the organization, and their assistant can use them. So do not share confidential text or pattern descriptions. Documents and unchecked AI text always need approval. **Workspace only** ends the sharing for all later searches. People may still have copies of earlier answers.
+
+Under **Workspace context and sharing**, enter labels separated by commas. For example, use `product=Commercial/Truck` and `component=Gateway`. The settings apply to all contributions from this workspace. The choice beside the labels is the most that its entries can be shared. It shares nothing by itself.
 
 Administrators can lock the context and set rules under **Organization policy**. Each rule matches all its labels, including descendants. An empty rule applies to everyone in the organization. The strictest limit wins. In **Awaiting review**, open an entry and read all its passages before clicking **Approve** or **Reject**. Approval permits sharing. It does not certify the technical content.
 

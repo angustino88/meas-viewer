@@ -261,8 +261,6 @@ def add_document(
         megabytes = knowledge.MOST_BYTES // 1_000_000
         raise HTTPException(413, f"A document can have {megabytes} MB.")
     x, new = knowledge.add_document(s, storage, w.id, user.id, name, content, tag or (), domain)
-    if new and not roles.may(user, roles.Feature.SHARE):
-        x.sharing = "local"
     s.commit()
     if new:
         knowledge.send()

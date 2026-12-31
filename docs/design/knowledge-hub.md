@@ -23,7 +23,7 @@ flowchart LR
   Feedback --> Rank
 ```
 
-An organization is the tenant of the source workspace owner. Only active members and administrators in that tenant participate. Visitors, skills, archived entries, trash and other tenants are excluded. Documents and machine-written cases await review. New human-authored rules, terms and cases participate by default. Existing entries remain local until an editor opts in. Raw files, chat, author identity, evidence objects and recording links stay on the original access path. Authors must keep confidential text out of shared titles, labels and passages, including pattern descriptions.
+An organization is the tenant of the source workspace owner. Only active members and administrators in that tenant participate. Visitors, skills, archived entries, trash and other tenants are excluded. Every entry is local until an editor opts in: rules, terms, cases and documents, new and existing ones, also those that a click on an answer has made. Once shared, documents and machine-written cases await review. Raw files, chat, author identity, evidence objects and recording links stay on the original access path. Authors must keep confidential text out of shared titles, labels and passages, including pattern descriptions.
 
 ## Classification and policy
 
@@ -85,7 +85,7 @@ The first implementation evaluates policy over tenant metadata at read time. Pos
 
 | Resource | Responsibility |
 |---|---|
-| `knowledge.sharing` | Per-entry minimum restriction. Null is local for pre-migration rows. |
+| `knowledge.sharing` | Per-entry minimum restriction. Null is local for pre-migration rows, and new rows are `local`. |
 | `workspaces.hub_context` | Inherited labels, restriction, lock and revision. Moves with the source when handing over a personal workspace. |
 | `hub_policies` | One versioned ruleset per Entra tenant. A stale policy write returns HTTP 409. |
 | `hub_decisions` | Administrator decision for the exact source and policy revision. |

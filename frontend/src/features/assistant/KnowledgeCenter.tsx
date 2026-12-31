@@ -4,7 +4,7 @@ import { request } from '../../api/client'
 import { Notice, Spinner } from '../../shared/ui'
 import './knowledge-center.css'
 
-const modes = { auto: 'Organization by default', review: 'Require approval', local: 'Workspace only' }
+const modes = { auto: 'Whole organization', review: 'Require approval', local: 'Workspace only' }
 export type Mode = keyof typeof modes
 type Rule = { labels: string[]; mode: Mode }
 type Policy = { version: string; rules: Rule[] }
@@ -52,7 +52,7 @@ function Settings({ data, edit, save, busy }: { data: Page; edit: boolean; save:
   const [rules, setRules] = useState(() => data.policy?.rules.map(x => ({ mode: x.mode, text: x.labels.join(', ') })) ?? [])
   return <>
     {edit && <details><summary>Workspace context and sharing</summary>
-      <p>Use comma-separated labels such as product=Commercial/Truck, component=Gateway, collection=Network. These apply to every contribution from this workspace.</p>
+      <p>Use comma-separated labels such as product=Commercial/Truck, component=Gateway, collection=Network. These apply to every contribution from this workspace. The choice beside them is the most that its entries can be shared. It shares nothing by itself.</p>
       {data.context.locked && !data.admin ? <p>Administrator managed · {modes[data.context.mode]} · {data.context.labels.join(', ')}</p> : <div className="hub-row">
         <input aria-label="Workspace labels" placeholder="Add labels" value={labels} onChange={e => setLabels(e.target.value)} />
         <SharingSelect value={mode} set={setMode} />

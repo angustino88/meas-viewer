@@ -685,8 +685,7 @@ def test_who_can_see_and_change_it(samples, endpoint):
     m = add(ann, samples, space)
     mid = m.rsplit("/", 1)[-1]
     where = {"workspace": space}
-    x = ann.post(f"{API}/knowledge", json={"kind": "rule", "title": "Secret", "text": "Brake",
-                                                "sharing": "local"},
+    x = ann.post(f"{API}/knowledge", json={"kind": "rule", "title": "Secret", "text": "Brake"},
                  params=where).json()  # fmt: skip
     a = ask(ann, mid)
     for path in (url(mid), url(mid, a["id"]), f"{API}/knowledge/{x['id']}"):
