@@ -2847,7 +2847,7 @@ on them, and use a PDX or ODX-D file when you can choose.
 ##### CSV
 
 **Save a file to fill in** makes one with the DIDs and DTCs of the recording that no ODX or CDD file describes, with the length where it is certain. Lines without a name are left out when it is read. Example:
-[`diagnostics_names.csv`](docs/example/diagnostics_names.csv).
+[`diagnostics_names.csv`](docs/example/diagnostics_names.csv), and with bits: [`diagnostics_layout.csv`](docs/example/diagnostics_layout.csv).
 
 ```csv
 type,id,ecu,name,length,factor,offset,unit,signed
@@ -2862,8 +2862,11 @@ DTC,C0030-62,0x77C,Brake pressure signals do not agree,,,,,
 | Format | Separated by commas, semicolons or tabs, in UTF-8, UTF-16 or the code page of Windows. The columns can be in any order, and `type`, `id` and `name` are needed. Other columns, empty lines and lines with `#` at the start are ignored. A decimal comma is possible, except in files separated by commas |
 | `id` | Hexadecimal with or without `0x`. Write `0x1E05`, because Excel makes another number of `1E05`. A DTC is `P0301-00`, `0x030100`, or `P0301` for all failure types. The exact one goes first |
 | `ecu` | The CAN ID of its requests or its responses, or its logical address on Ethernet. What is for one ECU goes before what is for all |
-| Values | Whole numbers of 1 to 8 bytes, the highest byte first. A line with `factor`, `offset`, `unit` or `signed` is a number, without them it is text or bytes. Bits inside a byte, floating point numbers and texts for single values are not possible |
-| Several lines with one DID | The values in it, one after the other. Only the last one can be without a length |
+| Values | Whole numbers of 1 to 64 bits. A line with `factor`, `offset`, `unit`, `signed`, `bit`, `bits`, `order` or `texts` is a number, without them it is text or bytes. Floating point numbers, and a layout that depends on another value, are not possible |
+| `byte`, `bit`, `bits` | Where a value is: its first byte (0 is the first one after the DID), its lowest bit (0 is the lowest one of its bytes together), and how many bits it has. Without `byte`, it comes after the value in the line before. Values with bits need `byte`. Without `length`, it has as many bytes as its bits need. Values can share bytes |
+| `order` | `motorola` (usual, also `big`): the highest byte first. `intel` (also `little`): the lowest byte first |
+| `texts` | `0=Off\|1=On`, with decimal or hexadecimal numbers, up to 1,000. Without `factor`, `offset` and `unit`, the value is a state in the graph. With one of them, numbers without a text are numbers, and those with a text are gaps in the curve |
+| Several lines with one DID | The values in it, one after the other, or where `byte` and `bit` say. Only the last one can be without a length |
 | A wrong length | The bytes are shown with a note, and nothing is calculated. In a response with several DIDs, the length must fit the next one |
 | Limits | 10 MB and 200,000 lines. A file with a mistake is refused, with the number of the line |
 

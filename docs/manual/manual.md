@@ -1421,7 +1421,7 @@ Choose the right variant. Two variants can have another factor for the same valu
 | `signed` | `yes` if the number can be negative | `no` |
 
 - **Text or bytes:** leave `factor`, `offset`, `unit` and `signed` empty.
-- **Several values in one DID:** write a line for each of them with the same `id`, in the order of the bytes.
+- **Several values in one DID:** write a line for each of them with the same `id`, in the order of the bytes. If they do not follow each other, or are only some bits, [write the layout](#diagnostic-layout).
 - **A new version:** choose a file with the same name again. It replaces the old one in this recording.
 - **Later recordings** in the same workspace use the file by themselves, if they have these ECUs. The cross next to a file stops that.
 - **Several files** can be used together. Everybody in the workspace sees the names.
@@ -1429,6 +1429,37 @@ Choose the right variant. Two variants can have another factor for the same valu
 ::: note
 If the length in the file is wrong, Meadas shows the bytes and says so. If a line cannot be read, the whole file is refused, and the message names the line.
 :::
+
+## Write a layout with bits {#diagnostic-layout}
+
+A response can have many values: some have several bytes, others only one bit. Write a line for each value with the same `id`, and say where it is. These columns are also in the file from **Save a file to fill in**. Leave empty what you do not need.
+
+| Column | What to write | Example |
+|---|---|---|
+| `byte` | The first byte of the value. The first byte after the DID is 0. Empty: after the value in the line before | `2` |
+| `bit` | The lowest bit of the value. The lowest bit of a byte is 0, the highest is 7 | `1` |
+| `bits` | How many bits the value has | `3` |
+| `order` | `intel` if the lowest byte is first, `motorola` or empty if the highest byte is first | `intel` |
+| `texts` | What the numbers mean, as in the lines below | `0=Off` |
+
+An example: the DID `0xF500` has 7 bytes, and each row here is one line of the file. The byte 2 has three values: the bit 0, the bits 1 to 3, and the bits 4 to 7.
+
+| `name` | `byte` | `bit` | `bits` | `length` | `order` | `factor` | `unit` | `texts` |
+|---|---|---|---|---|---|---|---|---|
+| Engine speed | 0 | | | 2 | | 0.25 | rpm | |
+| Ignition | 2 | 0 | 1 | | | | | 0=Off, 1=On |
+| Gear | 2 | 1 | 3 | | | | | 0=Neutral, 1=First |
+| Oil level | 2 | 4 | 4 | | | 10 | % | 15=Not available |
+| Battery voltage | 3 | | | 2 | intel | 0.001 | V | |
+| Torque | 5 | | | 2 | | 0.1 | Nm | |
+
+![A response, split into its values. The byte with the gear is marked](diagnostics-layout.png)
+
+- **Several texts:** put the sign | between them, without a comma, as in `0=Off|1=On`.
+- **Always write `byte` for bits.** Values in the same byte have the same `byte`.
+- **All bytes must be there.** If the response has more bytes than your last value, add a line for the rest, for example with the name `Reserved`. Otherwise Meadas shows only the bytes, and says so.
+- **Bits in several bytes:** with `length`, `bit` counts from the lowest bit of these bytes together. Look at `order` too: it says which byte is the lowest one.
+- **Texts and numbers together:** with a factor or a unit, all numbers without a text are shown as numbers. The oil level above is 80 %, or "Not available".
 
 ## See values as curves {#diagnostic-curves}
 

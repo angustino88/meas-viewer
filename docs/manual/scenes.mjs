@@ -919,6 +919,16 @@ export const SCENES = {
     await t.page.waitForSelector('dialog[open] .names-files .small:has-text("DTCs")')
     return t.dialog()
   },
+  'diagnostics-layout': async (t) => {
+    await t.size(1240, 960)
+    await t.open('layout', { bottom: 'diagnostics', list: false, lanes: [] })
+    await higher(t, 200)
+    await t.page.locator('.row-list [role="row"]', { hasText: 'Engine speed = ' }).nth(3).click()
+    // The bytes of the value below the mouse are marked.
+    await t.page.locator('.diagnostic-fields').getByText('Gear', { exact: true }).hover()
+    await t.page.locator('.diagnostic-fields').getByText('Torque', { exact: true }).scrollIntoViewIfNeeded()
+    return t.around('.bottom', 0)
+  },
   'diagnostics-variant': async (t) => {
     await t.size(1240, 820)
     await t.open('described', { bottom: 'diagnostics', list: false, lanes: [] })

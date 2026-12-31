@@ -134,7 +134,7 @@ export const TOPICS: Topic[] = [
       '**not reported any more** means that the tester has asked for the DTC, and the ECU did not name it. **later not asked for** means that nobody knows.',
       '**Messages** also shows the bytes of each request and response. **Columns** above the list shows and hides columns, as in all tables. Drag the borders in the header to change their widths.',
       'In **Messages**, **Negative**, **No answer** and **Damaged** above the list say how many there are. Click one to see only these.',
-      '**Names** reads a PDX, ODX-D or CDD file of your ECUs, or a CSV file, with the names of DIDs and DTCs and the units of the data. Without it, most data stay as bytes.',
+      '**Names** reads a PDX, ODX-D or CDD file of your ECUs, or a CSV file, with the names of DIDs and DTCs and the units of the data. Without it, most data stay as bytes. A CSV file can also say which bytes and bits of a response are which value.',
       'With such a file, numbers that the tester has read are signals too. Click a response to 0x22 in **Messages**, then **Draw** above its bytes.',
     ],
     open: { label: 'Open the diagnostics', run: panel('diagnostics') },

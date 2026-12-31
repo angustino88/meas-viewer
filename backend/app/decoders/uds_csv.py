@@ -7,9 +7,12 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from app.decoders.uds_catalog import Description, Identifier, InvalidDescription, Layer, Names
-from app.decoders.uds_values import Part
+from app.decoders.uds_values import Part, Scale
 
-COLUMNS = ("type", "id", "ecu", "name", "length", "factor", "offset", "unit", "signed")
+COLUMNS = (
+    *("type", "id", "ecu", "name", "length", "factor", "offset", "unit", "signed"),
+    *("byte", "bit", "bits", "order", "texts"),  # not in older files
+)
 NEEDED = COLUMNS[:2] + ("name",)
 MOST_BYTES = 10_000_000
 MOST_LINES = 200_000
@@ -17,6 +20,7 @@ MOST_NAME = 300
 MOST_UNIT = 30
 LONGEST_NUMBER = 8  # bytes
 LONGEST = 4095
+MOST_TEXTS = 1000  # of one value
 ERRORS = 5  # that are named in one answer
 
 Ecu = int | None  # its CAN identifier or logical address, or None for all of them
@@ -47,6 +51,7 @@ class _Lines:
 _DTC = re.compile(r"([PCBU])([0-3][0-9A-F]{3})(?:-?([0-9A-F]{2}))?")
 _HEX = re.compile(r"(?:0X)?([0-9A-F]+)")
 _YES, _NO = {"yes", "y", "true", "1", "x", "signed"}, {"", "no", "n", "false", "0", "unsigned"}
+_ORDERS = {"": False, "motorola": False, "big": False, "intel": True, "little": True}
 
 
 class _Wrong(Exception):
@@ -56,8 +61,9 @@ class _Wrong(Exception):
 def read_csv(content: bytes) -> Description:
     """A line for each value of an identifier, and for each DTC. The columns can be in any order.
 
-    Several lines with the same DID are the values in it, one after the other. Lines without a
-    name are left out, so that not everything in a file from `starting_file` must be filled in.
+    Several lines with the same DID are the values in it, one after the other, or where `byte` and
+    `bit` say. Lines without a name are left out, so that not everything in a file from
+    `starting_file` must be filled in.
     """
     if len(content) > MOST_BYTES:
         raise InvalidDescription("This file is too large. 10 MB are possible.")
@@ -169,30 +175,110 @@ def _add_dtc(result: _Lines, ecu: Ecu, text: str, name: str) -> None:
 
 def _is_number(row: dict[str, str]) -> bool:
     """Without any of them, the data stay as they are: as text, or as bytes."""
-    return any(row[x] for x in ("factor", "offset", "unit", "signed"))
+    return any(
+        row[x] for x in ("factor", "offset", "unit", "signed", "bit", "bits", "order", "texts")
+    )
 
 
 def _part(name: str, row: dict[str, str], decimal_comma: bool) -> Part:
-    length = None
-    if row["length"]:
-        if not re.fullmatch(r"[0-9]{1,4}", row["length"]) or not 0 < int(row["length"]) <= LONGEST:
-            raise _Wrong(f"The length is “{row['length'][:20]}”, but must be a number of bytes.")
-        length = int(row["length"])
+    length = _whole(row, "length", 1, LONGEST, "a number of bytes")
+    at = _whole(row, "byte", 0, LONGEST - 1, "the first byte of the value, counted from 0")
+    if (at or 0) + (length or 0) > LONGEST:
+        raise _Wrong(f"The value ends after byte {LONGEST - 1}, the last one that is possible.")
     if not _is_number(row):
-        return Part(name, length)
+        return Part(name, length, at=at)
+    bit, bits, length = _bits(row, length)
     if length is None or length > LONGEST_NUMBER:
-        raise _Wrong(f"A value with a unit or a factor needs a length of 1 to {LONGEST_NUMBER}.")
+        raise _Wrong(
+            "A value with a unit, a factor, bits, an order or texts"
+            f" needs a length of 1 to {LONGEST_NUMBER}."
+        )
     if len(row["unit"]) > MOST_UNIT:
         raise _Wrong(f"The unit is longer than {MOST_UNIT} characters.")
     signed = row["signed"].lower()
     if signed not in _YES | _NO:
         raise _Wrong(f"“{row['signed'][:20]}” in the column signed must be yes or no.")
+    if (order := row["order"].lower()) not in _ORDERS:
+        raise _Wrong(f"The order is “{row['order'][:20]}”, but must be intel or motorola.")
     factor, offset = (
         _decimal(row[x], usual, decimal_comma) for x, usual in (("factor", 1), ("offset", 0))
     )
     if not factor:
         raise _Wrong("The factor cannot be 0.")
-    return Part(name, length, True, factor, offset, row["unit"], signed in _YES)
+    scales = _texts(row["texts"], bits or 8 * length, signed in _YES)
+    if scales and any(row[x] for x in ("factor", "offset", "unit")):
+        scales += (Scale(up=(offset, factor)),)  # all numbers without a text
+    return Part(
+        *(name, length, True, factor, offset, row["unit"], signed in _YES),
+        at=at,
+        bit=bit,
+        bits=bits,
+        little=_ORDERS[order],
+        scales=scales,
+    )
+
+
+def _whole(row: dict[str, str], column: str, least: int, most: int, what: str) -> int | None:
+    if not (text := row[column]):
+        return None
+    if not re.fullmatch(r"[0-9]{1,4}", text) or not least <= int(text) <= most:
+        raise _Wrong(f"The {column} is “{text[:20]}”, but must be {what}.")
+    return int(text)
+
+
+def _bits(row: dict[str, str], length: int | None) -> tuple[int, int, int | None]:
+    """The lowest bit, how many bits, and the bytes with them. No bits: all of the bytes."""
+    most = 8 * LONGEST_NUMBER
+    bit = _whole(row, "bit", 0, most - 1, "the lowest bit of the value, counted from 0")
+    bits = _whole(row, "bits", 1, most, f"how many bits the value has, 1 to {most}")
+    if bit is None and bits is None:
+        return 0, 0, length
+    if not row["byte"]:  # the next one, or the same one as the line before?
+        raise _Wrong("A value with bits needs its first byte in the column byte.")
+    bit, bits = bit or 0, bits or 1
+    if length is None:
+        length = (bit + bits + 7) // 8
+    elif bit + bits > 8 * length:
+        has = f"{length} byte{'' if length == 1 else 's'}"
+        raise _Wrong(f"Bit {bit + bits - 1} is not in a value with {has}. Bits count from 0.")
+    return bit, bits, length
+
+
+def _texts(text: str, bits: int, signed: bool) -> tuple[Scale, ...]:
+    """0=Off|1=On"""
+    found: dict[int, Scale] = {}
+    low, high = (-1 << bits - 1, (1 << bits - 1) - 1) if signed else (0, (1 << bits) - 1)
+    for one in filter(None, (x.strip() for x in text.split("|"))):
+        number, mark, words = (x.strip() for x in one.partition("="))
+        if not mark or not words or not re.fullmatch(r"-?[0-9]{1,20}|0[xX][0-9a-fA-F]+", number):
+            raise _Wrong(f"“{one[:30]}” in the column texts must be as in 0=Off|1=On.")
+        x = int(number, 16 if number[:2] in ("0x", "0X") else 10)
+        if not low <= x <= high:
+            raise _Wrong(f"The value never is {number[:20]}, which has a text. It has {bits} bits.")
+        if x in found:
+            raise _Wrong(f"{number} has two texts.")
+        if len(words) > MOST_NAME:
+            raise _Wrong(f"A text is longer than {MOST_NAME} characters.")
+        found[x] = Scale(Decimal(x), Decimal(x), words)
+    if len(found) > MOST_TEXTS:
+        raise _Wrong(f"A value can have {MOST_TEXTS:,} texts.")
+    return tuple(found.values())
+
+
+def cells(p: Part) -> dict[str, str]:
+    """The line of a value as `read_csv` reads it, without its DID."""
+    row = {"name": p.name, "length": str(p.length or ""), "byte": "" if p.at is None else str(p.at)}
+    if not p.number:
+        return row
+    row["signed"] = "yes" if p.signed else "no"
+    if not p.is_state:
+        row |= {"factor": f"{p.factor:f}", "offset": f"{p.offset:f}", "unit": p.unit}
+    if p.bits:
+        row |= {"bit": str(p.bit), "bits": str(p.bits)}
+    if p.little:
+        row["order"] = "intel"
+    row["texts"] = "|".join(f"{x.low}={x.text}" for x in p.scales if x.text)
+    return row
 
 
 def _decimal(text: str, usual: int, decimal_comma: bool) -> Decimal:

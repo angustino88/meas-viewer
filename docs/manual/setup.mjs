@@ -178,8 +178,8 @@ export async function setup(folder, ann, bob, page) {
   await attach(ann, network, ids.container, [arxml(1)])
   await addDatabase(ann, network, 'sample_network_v2.arxml', nextNetwork(join(samples, 'sample_network.arxml')))
   ids.diagnostics = await upload(ann, fresh, join(samples, 'diagnostics.blf'), 'diagnostics.blf')
-  const describe = async (id, name, workspace = fresh) => {
-    const file = await ann.request.post(`${API}/names?workspace=${workspace}`, { multipart: { file: { name, mimeType: 'application/octet-stream', buffer: readFileSync(join(samples, name)) } }, headers: { Origin: WEB } })
+  const describe = async (id, name, workspace = fresh, from = samples) => {
+    const file = await ann.request.post(`${API}/names?workspace=${workspace}`, { multipart: { file: { name, mimeType: 'application/octet-stream', buffer: readFileSync(join(from, name)) } }, headers: { Origin: WEB } })
     if (!file.ok()) throw new Error(await file.text())
     const names = (await file.json()).id
     await ask(ann, 'PUT', `/measurements/${id}/names/${names}`)
@@ -209,6 +209,10 @@ export async function setup(folder, ann, bob, page) {
   // Requirements of a project. No other picture opens this workspace, so the answers of the other drives stay as they are.
   ids.required = await upload(ann, supplier, join(EXAMPLE, 'vehicle.blf'), 'brake_test_4.blf')
   await attach(ann, supplier, ids.required, [[join(EXAMPLE, 'vehicle.dbc'), 1, 'vehicle.dbc']])
+  // A DID with a layout of bits, and the CSV file that describes it
+  await run(PYTHON, [join(import.meta.dirname, 'layout.py'), samples])
+  ids.layout = await upload(ann, supplier, join(samples, 'layout.blf'), 'engine_values.blf')
+  await describe(ids.layout, 'diagnostics_layout.csv', supplier, EXAMPLE)
   const older = await document(ann, supplier, 'Brake requirements.csv', REQUIREMENTS.replace('0.3 s', '0.5 s').replace(/BRK-21.*\n/, ''), 'Model A')
   await until(async () => (await ask(ann, 'GET', `/knowledge/${older}`)).state === 'ready', 'the older requirements')
   const newer = await document(ann, supplier, 'Brake requirements.csv', REQUIREMENTS, 'Model A')

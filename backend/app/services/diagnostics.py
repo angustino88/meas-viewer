@@ -16,9 +16,8 @@ import pyarrow.parquet as pq
 
 from app.decoders import isotp, uds
 from app.decoders.uds_catalog import Names
-from app.decoders.uds_csv import COLUMNS
+from app.decoders.uds_csv import COLUMNS, cells
 from app.decoders.uds_names import ANSWER, NEGATIVE, STATUS_BITS
-from app.decoders.uds_values import Part
 from app.domain import buses
 from app.domain.models import new_id
 from app.processing import diagnostics, doip, dtcs
@@ -352,21 +351,27 @@ def starting_file(
         for did, length in _identifiers(x["request"], x["response"]):
             lengths.setdefault((ecu, did), set()).add(length)
     lines = [list(COLUMNS)]
+
+    def add(kind: str, number: str, ecu: int, **row: str) -> None:
+        row |= {"type": kind, "id": number, "ecu": _ecu_cell(ecu)}
+        lines.append([row.get(x, "") for x in COLUMNS])
+
     for (ecu, did), found in sorted(lengths.items()):
-        start = ["DID", f"0x{did:04X}", _ecu_cell(ecu)]
         known, mine = of_ecu[ecu]
         if did in mine.dids:
-            lines += [start + _cells(p) for p in mine.dids[did].parts]
+            for p in mine.dids[did].parts:
+                add("DID", f"0x{did:04X}", ecu, **cells(p))
         elif did not in known.dids:
             sizes = found - {None}
             length = sizes.pop() if len(sizes) == 1 else None
-            lines.append([*start, uds.identifier_name(did), str(length or ""), "", "", "", ""])
+            name = uds.identifier_name(did)
+            add("DID", f"0x{did:04X}", ecu, name=name, length=str(length or ""))
     codes = {(_number(result["ids"][d["ecu"]]), d["number"]): d for d in result["dtcs"]}
     for (ecu, number), d in sorted(codes.items()):
         known, mine = of_ecu.get(ecu, (Names(), Names()))
         if known.dtc(number) and not mine.dtc(number):
             continue
-        lines.append(["DTC", d["text"], _ecu_cell(ecu), d["name"], "", "", "", "", ""])
+        add("DTC", d["text"], ecu, name=d["name"])
     return lines
 
 
@@ -376,14 +381,6 @@ def _number(x: dict) -> int:
 
 def _ecu_cell(ecu: int) -> str:
     return f"0x{buses.plain_number(ecu):{'04X' if ecu & buses.LOGICAL else 'X'}}"
-
-
-def _cells(p: Part) -> list[str]:
-    length = str(p.length or "")
-    if not p.number:
-        return [p.name, length, "", "", "", ""]
-    signed = "yes" if p.signed else "no"
-    return [p.name, length, f"{p.factor:f}", f"{p.offset:f}", p.unit, signed]
 
 
 def _identifiers(request: dict | None, response: dict) -> Iterator[tuple[int, int | None]]:

@@ -539,7 +539,9 @@ def test_the_csv_file_to_fill_in_has_only_the_rest(client, samples):
     client.put(f"{m}/names/{mine}")
     answers(client, m)
     lines = client.get(f"{m}/diagnostics/names").json()
-    assert ["DID", "0xF40C", "0x7E8", "Engine speed", "2", "0.25", "0", "rpm", "no"] in lines
+    assert ["DID", "0xF40C", "0x7E8", "Engine speed", "2", "0.25", "0", "rpm", "no"] in [
+        x[:9] for x in lines
+    ]
 
 
 def test_what_was_read_is_kept(client, samples, monkeypatch):

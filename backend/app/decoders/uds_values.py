@@ -134,13 +134,6 @@ class Part:
     def is_open(self) -> bool:
         return self.length is None and not self.ends
 
-    @property
-    def is_plain(self) -> bool:
-        """A CSV file can say it too."""
-        return self == Part(
-            self.name, self.length, self.number, self.factor, self.offset, self.unit, self.signed
-        )
-
     def read(self, data: bytes, at: int, keys: Keys) -> Reading:
         first, piece, after, bits = at, *self._piece(data, at, keys)
         if not self.number:
@@ -153,8 +146,10 @@ class Part:
             if self.key:
                 keys[self.key] = int(raw * self.factor + self.offset)
             short = self.value_of(raw)
-            whole = not bits or not bits % 8 and not self.bit
-            text = f"{short} ({f'0x{piece.hex().upper()}' if whole else f'0x{raw:X}'})"
+            seen = piece.hex().upper()
+            if bits and bits != 8 * len(piece):
+                seen = f"{_bits(piece, self.bit, bits, self.little):X}"
+            text = f"{short} (0x{seen})"
             if self.form == "hex" and not self.scales:
                 text = short
         if not self.name:
