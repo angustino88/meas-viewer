@@ -19,8 +19,8 @@ It is **not** a chat about anything, it never changes a recording, and it does n
 
 ## At a glance
 
-What goes in, what is done with it, and what comes out. The server does the pre-analysis (the first look) and the verification, the AI does the violet steps. What is not proven goes
-back to the investigation:
+What goes in, what is done with it, and what comes out. The server does the pre-analysis (the first look) and the verification without the AI. What is not proven goes back to the
+investigation:
 
 ![Input, processing and output of the AI Assistant](pictures/ai-assistant-simple.png)
 
