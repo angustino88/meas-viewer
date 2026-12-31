@@ -2348,6 +2348,17 @@ button.tested:hover:not(:disabled) { border-color: currentColor; }
 .report-table .actions button + button { margin-left: 6px; }
 .report-table .meter { margin-right: 8px; vertical-align: middle; }
 .report-table .empty { text-align: center; }
+.report-table .select { width: 1%; padding-right: 0; }
+.report-table .select input { display: block; margin: 0; }
+.report-table .chosen td { background: var(--select); }
+.report-table .full-name { overflow-wrap: anywhere; }
+.people-tools .segmented button { height: 28px; }
+.people-tools .segmented .muted { margin-left: 2px; font-weight: 400; }
+.people-chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 10px; padding: 6px 12px; background: var(--select); border-radius: 6px; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 10px; }
+.admin section > .times-files { margin: 18px 0 0; }
+.times-files + .ai-uses { margin-top: 10px; }
+.times h4 { font-size: 14px; font-weight: 600; }
 .roles-dialog { width: 780px; }
 .roles { display: grid; gap: 14px; }
 .roles table { width: 100%; border-collapse: collapse; }
@@ -2658,7 +2669,7 @@ button.tested:hover:not(:disabled) { border-color: currentColor; }
 
 @media print {
   html, body, #root, .files.admin, .files.databases-page, .files.manual { height: auto; overflow: visible; background: none; }
-  .admin .appbar, .admin button:not(.bars button, .sort), .admin .search, .admin .day-table, .admin .undo, .admin .hint { display: none; }
+  .admin .appbar, .admin button:not(.bars button, .sort), .admin .search, .admin .day-table, .admin .undo, .admin .hint, .people-tools, .people-chosen, .people-list .select, .pager label, .times-files { display: none; }
   .manual .appbar, .manual aside, .manual button { display: none; }
   .manual main { display: block; max-width: none; padding: 0; }
   .manual article { font-size: 11pt; }

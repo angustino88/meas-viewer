@@ -19,6 +19,7 @@ from app.api.schemas import (
     MembershipBefore,
     MembershipRow,
     NewOwner,
+    PeopleRole,
     PersonRow,
     PersonRowRole,
     Report,
@@ -40,6 +41,7 @@ from app.services import (
     ai,
     cleanup,
     feedback,
+    file_times,
     mail,
     membership,
     notifications,
@@ -119,6 +121,7 @@ def report(
         days=days,
         ai=asked if asked["since"] or ai.available() else None,
         since=usage.since(s),
+        times=file_times.report(s, days),
         disk_total=total,
         disk_free=free,
         disk_warn_percent=settings.disk_warn_percent,
@@ -152,6 +155,12 @@ def give_role(user_id: str, body: PersonRowRole, s: Db, admin: Admin) -> None:
     if user is None:
         raise ServiceError(404, "This person does not exist.")
     roles.give(s, admin, user, body.role)
+    s.commit()
+
+
+@router.put("/people/roles", status_code=204)
+def give_roles(body: PeopleRole, s: Db, admin: Admin) -> None:
+    roles.give_all(s, admin, body.ids, body.role)
     s.commit()
 
 

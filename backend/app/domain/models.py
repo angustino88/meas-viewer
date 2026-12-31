@@ -369,6 +369,27 @@ class UsageDay(Base):
     size_bytes: Mapped[int | None] = mapped_column(BigInteger)
 
 
+class FileTime(Base):
+    """One finished step of a file, see services/file_times.py. There are no foreign keys, as in
+    UsageDay: the times stay when the recording is gone."""
+
+    __tablename__ = "file_times"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    at: Mapped[datetime] = mapped_column(UtcDateTime)  # when it was done
+    measurement_id: Mapped[str] = mapped_column(String(32), index=True)
+    workspace_id: Mapped[str] = mapped_column(String(32))
+    kind: Mapped[str] = mapped_column(String(12))  # as in Job
+    format: Mapped[str] = mapped_column(String(8))
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    # Only with the first step of a file that somebody has sent. None: it was in a ZIP, or is
+    # read again
+    upload_seconds: Mapped[float | None] = mapped_column(Float)
+    wait_seconds: Mapped[float] = mapped_column(Float)
+    work_seconds: Mapped[float] = mapped_column(Float)
+
+
 class AiUsageDay(Base):
     """What one person has asked the AI on one day, for the report. Only numbers: not what was
     asked, and not about which recording."""

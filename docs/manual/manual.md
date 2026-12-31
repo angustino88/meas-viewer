@@ -3326,12 +3326,37 @@ Administrators have **Administration** at the top of the list of files. A number
 ![The report for administrators](report.png)
 
 - **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody uses.
+- **Upload and reading times:** how long files take, see [below](#file-times).
 - **AI usage:** questions and tokens per day, person and use, and how many suggestions people kept. It never says what was asked.
 - **Workspaces:** open, rename, share or delete each one, or give it a new owner.
 - **People and roles:** the role of everybody, and who stores how much.
-- **Print or save as PDF**, or save the lists as CSV.
+- **Print or save as PDF**, or save the lists as CSV. Of a long list, only the rows on the page are printed. The CSV file has all of them.
 
 ![Workspaces and people](report-lists.png)
+
+## How long files take {#file-times}
+
+**Upload and reading times**, in the middle of **Administration**, shows how fast files arrive and how soon people can work with them.
+
+![How long the upload and the reading take](report-times.png)
+
+1. Choose the days at the top of the page, next to **Time**.
+2. Point at a day in **Upload speed per day** or **Reading speed of bus logs per day** to read its value.
+3. Compare the formats in the table.
+4. Click **Slowest** to see the files that took longest, or **Latest** for the last ones.
+
+| Column | What it is |
+|---|---|
+| **Upload** | From the start of the upload until the last part of the file has arrived. Breaks of more than 10 minutes do not count |
+| **Waiting** | Until the server had time for the file. Long times mean that it has too much to do |
+| **Reading** | Until people can open the recording |
+| **Preparing signals** | When somebody looks at signals for the first time, they are converted. This is the time for one group of signals in the table of formats, and for all of them in the list of files |
+
+::: note
+MF4 files have no **Reading speed**. At first, only the list of their signals is read. The rest is read under **Preparing signals**.
+:::
+
+The times are measured from the day when the server got this feature, and stay when a recording is deleted. Then its name is gone. Videos and the examples are not counted.
 
 ## Visitors, members and administrators {#give-roles}
 
@@ -3348,7 +3373,27 @@ You can also choose the role of each person in the list **People and roles**, wi
 - **Member:** can use everything. An administrator who is made a member loses access to the workspaces of others.
 - **Administrator:** can also open, change and delete everything in all workspaces, see [where the assistant works](#assistant-progress) there, and give roles. Give this role to few people. An administrator has 100 GB.
 
-**What the roles can do** shows all of this in a table. **Changes of roles** lists who has given which role to whom, and when. Search for a role, for example `visitor`, to see only these people.
+**What the roles can do** shows all of this in a table. **Changes of roles** lists who has given which role to whom, and when.
+
+## Find people, and change many roles {#many-people}
+
+![The list of people in a large company](people.png)
+
+The list has pages, so it also works with thousands of people.
+
+- **Search a name** finds people by their name or user name. You can type several words.
+- **Visitors**, **Members** and **Administrators** show only these people. The numbers say how many there are.
+- **Show** finds people who are **Near or above the limit**, who have **Not signed in for 90 days**, or who are **Disabled**.
+- Click the head of a column to sort the list. Click it again to turn the order around.
+
+To give many people the same role:
+
+1. Find them, and tick them. The tick at the top of the list selects everybody on the page, and **Select all** also those on the other pages.
+2. Click **Make members** or **Make visitors**, and confirm.
+
+You make administrators one at a time, with the list next to the name. You cannot tick yourself, or people who are administrators by the settings of the server. Changing the search or a filter leaves out those who are not in the list any more.
+
+**Save as CSV** saves the people who match.
 
 ## Feedback board {#feedback-board}
 

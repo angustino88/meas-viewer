@@ -148,12 +148,34 @@ def _tell(s: Session, user: User, role: SystemRole) -> None:
 def give(s: Session, by: User, user: User, role: SystemRole) -> None:
     if role != SystemRole.ADMIN:
         if named_on_server(user):
-            raise ServiceError(
-                409, f"{user.display_name} is an administrator by the settings of the server."
-            )
+            raise ServiceError(409, _by_server(user))
         others = s.scalars(select(User).where(User.active, User.id != user.id))
         if not any(is_admin(x) for x in others):
             raise ServiceError(409, "There must be at least one administrator.")
+    _change(s, by, user, role)
+
+
+def give_all(s: Session, by: User, ids: list[str], role: SystemRole) -> None:
+    """To several people, or to nobody when it is not possible for one of them. `by` is not one of
+    them, so there is still an administrator afterwards."""
+    if by.id in ids:
+        raise ServiceError(409, "Change your own role alone, not together with others.")
+    # Not too many at once: a statement can only have so many values.
+    parts = [ids[i : i + 500] for i in range(0, len(ids), 500)]
+    people = [x for part in parts for x in s.scalars(select(User).where(User.id.in_(part)))]
+    if len(people) != len(set(ids)):
+        raise ServiceError(404, "One of these people does not exist.")
+    if fixed := next((x for x in people if named_on_server(x)), None):
+        raise ServiceError(409, _by_server(fixed))
+    for user in people:
+        _change(s, by, user, role)
+
+
+def _by_server(user: User) -> str:
+    return f"{user.display_name} is an administrator by the settings of the server."
+
+
+def _change(s: Session, by: User, user: User, role: SystemRole) -> None:
     if user.role != role:
         log.warning("User %s gave user %s the role %s", by.id, user.id, role)
         s.add(RoleChange(user_id=user.id, by_id=by.id, before=user.role, after=role))

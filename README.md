@@ -575,12 +575,14 @@ Administrators have **Administration** at the top of the list of files. It shows
 - **Asking for the membership:** visitors who want to be [members](#membership)
 - **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody has used for 60 days
 - **Charts:** what is stored, uploads per day, the largest workspaces, and the workspaces with most uploads. Point at a day to read its value
+- **Upload and reading times:** the upload speed and the reading speed of bus logs per day, the average times of each format, and the 20 latest and 20 slowest files
 - **AI usage**, if the server has an [AI](#ai-suggestions): questions and tokens per day, the people with most tokens, what the AI was used for with which model, and how many
   suggestions people kept or changed
 - **Workspaces:** **Open** shows the recordings. **Manage** renames, shares or deletes a workspace, or changes its owner. Deleted ones can be restored
-- **People and roles:** the role, what each person stores of the limit, and the last sign-in. **Changes of roles** says who has given which role
+- **People and roles:** the role, what each person stores of the limit, and the last sign-in. The list has pages, and can be searched, filtered by role and by what needs a look, and
+  sorted. Several people can be made members or visitors together: all of them, or nobody when it is not possible for one. **Changes of roles** says who has given which role
 
-Both lists and the AI usage can be saved as CSV, and the whole report can be printed or saved as PDF.
+Both lists, the times of files and the AI usage can be saved as CSV, and the report can be printed or saved as PDF. Long lists are printed with the rows of the page that is open.
 
 - Recordings expire, so the past cannot be counted later. The charts over time begin on the day when the server is started for the first time.
 - After **Make owner**, the owner until then can still edit the workspace. It counts for the storage limit of the new owner.
@@ -588,6 +590,10 @@ Both lists and the AI usage can be saved as CSV, and the whole report can be pri
 - **AI usage** is kept for 400 days. For each day and person it has the number of questions, tokens and seconds, the use and the model, but not
   what was asked or for which recording. All administrators see it, so tell the people who use the AI. Questions without a useful answer count too,
   because they can cost tokens. When there was no answer at all, the tokens are not known and count as 0.
+- **Upload and reading times** are in the table `file_times`, one row for each file and each group of signals, for 400 days. They stay when the recording is deleted, without its name, and begin
+  with the update to this version. The upload is measured on the server until the last part has arrived, without breaks of more than 10 minutes. Waiting begins when the
+  file is complete and ends when a worker takes it. When the worker was lost, waiting includes the first attempt. MF4, MDF and ByteSoup files have no reading speed, because
+  only their list of signals is read at first. Videos, changed recordings, the examples and files that could not be read are not counted.
 - **Last used** is when somebody of the workspace uploaded or opened a recording. Administrators who only look do not count.
 
 ### Feedback

@@ -632,10 +632,57 @@ class AiReport(BaseModel):
     suggestions: dict[Literal["name", "memory", "ai"], dict[Literal["kept", "changed"], int]]
 
 
+class FileTimes(BaseModel):
+    """Seconds are sums. `prepared` are groups of signals that were converted or decoded."""
+
+    files: int
+    size_bytes: int
+    uploads: int  # fewer than the files: those in a ZIP have no upload of their own
+    upload_bytes: int
+    upload_seconds: float
+    wait_seconds: float
+    read_seconds: float
+    read_longest: float
+    whole_bytes: int  # of files that are read from the beginning to the end, for the speed
+    whole_seconds: float
+    prepared: int
+    prepare_seconds: float
+
+
+class FileTimesDay(FileTimes):
+    day: date
+
+
+class FileTimesFormat(FileTimes):
+    format: str
+
+
+class FileTimesRow(BaseModel):
+    id: str
+    at: datetime
+    filename: str | None  # None: the recording is gone
+    workspace: str | None
+    format: str
+    size_bytes: int
+    upload_seconds: float | None
+    wait_seconds: float
+    read_seconds: float
+    prepare_seconds: float | None  # None: nobody has looked at a signal yet
+
+
+class FileTimesReport(BaseModel):
+    since: date | None
+    history: list[FileTimesDay]
+    formats: list[FileTimesFormat]
+    latest: list[FileTimesRow]
+    slowest: list[FileTimesRow]
+
+
 class Report(BaseModel):
     days: int
     ai: AiReport | None  # None: this server has no AI, and never had one
     since: date | None  # the first day that is known
+    times: FileTimesReport
     history: list[ReportDay]
     disk_total: int
     disk_free: int
@@ -651,6 +698,13 @@ class Report(BaseModel):
 
 class PersonRowRole(BaseModel):
     role: SystemRole
+
+
+class PeopleRole(BaseModel):
+    """Administrators are only made one at a time."""
+
+    ids: list[str] = Field(min_length=1, max_length=10_000)
+    role: Literal[SystemRole.VISITOR, SystemRole.MEMBER]
 
 
 class RoleChangeRow(BaseModel):

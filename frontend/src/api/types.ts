@@ -220,8 +220,22 @@ export interface AiUse extends AiNumbers { kind: 'search' | 'vehicle' | 'find' |
 export interface AiReport { since: string | null; history: AiDay[]; uses: AiUse[]; people: Record<string, AiNumbers>; suggestions: Record<By, { kept: number; changed: number }> }
 /** What the person who is signed in has used with own tokens. `since` is null when there was no question yet. */
 export interface AiOwnUsage { days: number; since: string | null; history: AiDay[]; uses: AiUse[] }
+/** Seconds are sums. `whole` is of the files that are read from the beginning to the end. */
+export interface FileTimes {
+  files: number; size_bytes: number; uploads: number; upload_bytes: number; upload_seconds: number; wait_seconds: number
+  read_seconds: number; read_longest: number; whole_bytes: number; whole_seconds: number; prepared: number; prepare_seconds: number
+}
+export interface FileTimesDay extends FileTimes { day: string }
+export interface FileTimesFormat extends FileTimes { format: string }
+/** `filename` is null when the recording is gone, `upload_seconds` when it had no upload of its own, `prepare_seconds` when nobody has looked at a signal yet. */
+export interface FileTimesRow {
+  id: string; at: string; filename: string | null; workspace: string | null; format: string; size_bytes: number
+  upload_seconds: number | null; wait_seconds: number; read_seconds: number; prepare_seconds: number | null
+}
+export interface FileTimesReport { since: string | null; history: FileTimesDay[]; formats: FileTimesFormat[]; latest: FileTimesRow[]; slowest: FileTimesRow[] }
 export interface Report {
   days: number
+  times: FileTimesReport
   ai: AiReport | null
   since: string | null
   history: ReportDay[]
