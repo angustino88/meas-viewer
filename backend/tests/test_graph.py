@@ -82,6 +82,7 @@ def two():
 
 def test_every_answer_is_in_the_graph_without_a_click(client, blf, talk):  # noqa: F811
     first, last = talk
+    before = get(client)["sessions"]  # Other tests have left answers in this workspace
     learn()
     x = cause(client, "Red light")
     assert linked(x, "signal") == {"BrakeActive": "proposed", "VehicleSpeed": "proposed"}
@@ -89,7 +90,7 @@ def test_every_answer_is_in_the_graph_without_a_click(client, blf, talk):  # noq
     (source,) = x["sources"]
     assert (source["id"], source["origin"], source["trust"]) == (last["id"], "session", "proposed")
     assert source["measurement_id"] == blf["id"] and QUESTION in source["title"]
-    assert get(client)["sessions"] == 2
+    assert get(client)["sessions"] == before + 2
 
     signal = get(client, "/thing", kind="signal", key="brakeactive")
     assert linked(signal, "cause") == {"Red light": "proposed"}
