@@ -30,7 +30,7 @@ from app.domain.models import (
     User,
     utcnow,
 )
-from app.services import source_code
+from app.services import extraction, source_code
 from app.services.errors import ServiceError
 from app.services.workspaces import EXAMPLES, Access
 
@@ -70,6 +70,7 @@ def confirm(
     x.outcome, x.case_id = Outcome.CONFIRMED, case_id
     x.cause = number if number is not None and number < len(x.result["causes"]) else None
     _settle_others(s, x)
+    extraction.again(s, [x.id])
     return x if isinstance(x, KeptAnalysis) else None
 
 
@@ -93,6 +94,7 @@ def _settle_others(s: Session, x: Analysis | KeptAnalysis) -> None:
     )
     for y in rows:
         y.outcome = Outcome.SETTLED
+        extraction.again(s, [y.id])
 
 
 def _here(s: Session, workspace_id: str, analysis_id: str) -> Analysis | None:
@@ -120,6 +122,7 @@ def forget_cases(s: Session, ids: list[str]) -> None:
         for x in s.scalars(select(table).where(table.case_id.in_(ids))):
             x.outcome = Outcome.WRONG if all_wrong(x) else at_first(x.result)
             x.case_id = x.cause = None
+            extraction.again(s, [x.id])
 
 
 def case_of(s: Session, workspace_id: str | None, x: Analysis | KeptAnalysis) -> dict | None:

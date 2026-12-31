@@ -2622,6 +2622,7 @@ Not sure which one? See [Case, rule or skill](#knowledge-which).
 
 - Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. The search can also find passages with a similar meaning, even in another language. While the server prepares new passages, you can already find them by their words. **All entries** goes back to the list.
 - Click **Documents**, **Cases**, **Rules**, **Terms** or **Skills** in the row with the numbers to see only these. The first row has the [domains](#knowledge-domains), such as **Chassis and brakes**. **Not checked** shows the cases whose text nobody has read yet.
+- **Connections** shows [what belongs together](#knowledge-graph), and **Contradictions** the entries that [do not fit together](#knowledge-conflicts).
 - The pencil in an entry changes it, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
 - While you write, **Cancel** goes back without saving. Meadas asks before something that you have typed is lost.
 
@@ -2861,7 +2862,7 @@ The assistant follows a skill in every question that it fits to. So a wrong limi
 | Your questions, all steps with their results, and the answers | As long as the recording, then in the [archive](#knowledge-archive) | No, only when you [ask more](#assistant-talk) in the same conversation |
 | The curves | As long as the recording | No |
 
-The assistant does not learn from its conversations by itself. Nobody has checked them, and it would repeat its own mistakes. It learns when you [confirm a cause](#assistant-confirm), or [keep a rule or a term](#knowledge-learn). Both take one click.
+The assistant does not learn from its conversations by itself. Nobody has checked them, and it would repeat its own mistakes. People see their causes and signals under [Connections](#knowledge-graph), marked as **Only proposed**. It learns when you [confirm a cause](#assistant-confirm), or [keep a rule or a term](#knowledge-learn). Both take one click.
 
 A workspace has room for 5,000 entries. **What is saved** in the [overview](#knowledge-overview) shows how many you have.
 
@@ -3042,6 +3043,59 @@ Each workspace has its own list. With a new name, a domain keeps its entries. Th
 
 ::: note
 A domain is only for the order. What is true for one vehicle or version only needs a [tag](#knowledge-tags). To choose the domain, the AI gets the title, the tags and the beginning of the text of an entry, and the names of the signals of a case. Without an AI, you choose the domain yourself.
+:::
+
+## Connections: what belongs together {#knowledge-graph}
+
+Which causes had this trouble code before? Which signals show a worn tire? **Connections** answers this for all entries and all answers of the assistant in the workspace. This needs no AI.
+
+![The connections of a cause](knowledge-graph.png)
+
+1. Click **Connections** above the entries.
+2. Search for a cause, a signal or a trouble code, or choose a kind such as **Causes** or **Signals**. Then click a line of the list.
+3. The picture shows what you have chosen in the middle. On the left is what you see in a recording: signals, trouble codes, requirements and tickets. On the right is what it means: causes, fixes, domains and tags. A thicker line was seen more often, and in fewer other places.
+4. Click another box to put it in the middle. **Choose something else** goes back to the list.
+5. **Who says it** lists the entries and answers behind the picture. Click one to open it.
+
+The lines and marks say how sure it is:
+
+| Mark | What it means |
+|---|---|
+| **Confirmed** | People have said that this was the cause |
+| **Written down** | An entry of the knowledge says it |
+| **Only proposed** | Only the assistant has said it, and nobody has confirmed it. Check it before you rely on it |
+| **Ruled out** | People have said that it was not this |
+
+You do not have to do anything for it. Meadas reads each new entry and each finished answer by itself within a few minutes, also those whose recording was deleted. Questions that go on with a conversation count once. Below an entry, **Connected with** shows others about the same things.
+
+::: note
+The assistant never gets what is **Only proposed**. It could take its own mistakes for facts. [Confirm the cause](#assistant-confirm) when you know it, then it helps with the next question.
+:::
+
+## Contradictions: entries that do not fit together {#knowledge-conflicts}
+
+One rule says 11.5 V and another one says 9 V. Which one is right? Meadas compares each new or changed case, rule and term with similar entries, also with documents. **Contradictions** above the entries shows what does not fit, and how many of them nobody has decided.
+
+![Two rules with different limits](knowledge-conflicts.png)
+
+| Mark | What it means |
+|---|---|
+| **Contradiction** | Both cannot be true for the same vehicle |
+| **Condition missing** | Both can be true, but only under different conditions, and the texts do not say them |
+| **Possible** | Meadas has only compared the limits and words, without an AI. Read both |
+
+For each of them, do one of these:
+
+- Click the title of the wrong entry, and correct it with the pencil. Meadas then compares it again.
+- Click **This one is outdated**. People still find the entry, but the assistant does not use it any more.
+- Are both right? Click **Both are right…**, write why, and click **Save**. The assistant reads this too, so write the condition, for example “9 V is only for the start of the engine”.
+
+Until somebody decides, the assistant knows that the two entries do not fit, and does not take one of them for a fact. Entries with different [tags](#knowledge-tags) are for different vehicles or versions, so they do not contradict each other.
+
+**Compare all again** compares all cases, rules and terms once more, for example after you have added many documents. Documents are not compared with each other.
+
+::: note
+With an AI, the texts of the new entry and of up to 12 similar ones are sent to it by itself. The tokens count for the person who has added the entry, or for you if you click **Compare all again**. The AI must quote the words of both entries, and Meadas checks that they are really there. Still, it can be wrong or miss something.
 :::
 
 ## Open questions {#knowledge-questions}

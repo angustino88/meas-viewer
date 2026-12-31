@@ -205,7 +205,7 @@ export async function setup(folder, ann, bob, page) {
   for (const x of [ann, bob]) await ask(x, 'PUT', '/notifications/read', {}) // else the bell has a number in each picture
   const spaces = { drives, engine, network, other, winter, fresh, supplier }
   spaces.winter2 = await space(ann, 'Cold starts')
-  const asking = await prepare(ann, page, ids, spaces)
+  const { asking, conflicts } = await prepare(ann, page, ids, spaces)
   // Requirements of a project. No other picture opens this workspace, so the answers of the other drives stay as they are.
   ids.required = await upload(ann, supplier, join(EXAMPLE, 'vehicle.blf'), 'brake_test_4.blf')
   await attach(ann, supplier, ids.required, [[join(EXAMPLE, 'vehicle.dbc'), 1, 'vehicle.dbc']])
@@ -232,7 +232,7 @@ export async function setup(folder, ann, bob, page) {
   await until(async () => (await Promise.all([ids.bus, ids.inside].map((id) => ask(ann, 'GET', `/measurements/${id}`)))).every((m) => m.status === 'READY'), 'the two files')
   const a = await ask(ann, 'POST', `/measurements/${ids.bus}/ai/analyses`, { question: FILES_QUESTION, beside: [{ id: ids.inside, letter: 'B', offset_ns: -3_250_000_000 }] })
   await answered(ann, `/measurements/${ids.bus}/ai/analyses/${a.id}`)
-  const known = { ids, spaces, asking }
+  const known = { ids, spaces, asking, conflicts }
   writeFileSync(join(folder, 'setup.json'), JSON.stringify(known))
   return known
 }
@@ -423,5 +423,12 @@ async function prepare(ann, page, ids, spaces) {
     const saved = await ask(ann, 'PUT', `/displays?workspace=${spaces.drives}`, { name, content })
     if (name === 'Braking') await ask(ann, 'PUT', `/displays/${saved.id}/standard`, { standard: true })
   }
-  return asking
+  // Two rules that do not fit together. This is kept for a picture, and the others do not show it. Then all answers were read too.
+  const { id: second } = await ask(ann, 'POST', `/knowledge${know}`, { kind: 'rule', title: 'Lowest voltage', text: 'BatteryVoltage must stay above 9 V.' })
+  const conflicts = await until(async () => {
+    const found = await ask(ann, 'GET', `/graph/conflicts${know}`)
+    return found.length && !(await ask(ann, 'GET', `/graph${know}`)).comparing && found
+  }, 'the contradiction')
+  await ask(ann, 'DELETE', `/knowledge/${second}`)
+  return { asking, conflicts }
 }

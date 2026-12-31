@@ -8,6 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.domain.models import Analysis, Gap, Measurement, Outcome, Status, User, utcnow
+from app.services import extraction
 from app.services.errors import ServiceError
 from app.services.kept_analyses import all_wrong, asked
 from app.services.workspaces import Access
@@ -47,6 +48,7 @@ def rule_out(
         a.gap = gap_of(a.steps, a.result)
     if a.outcome != Outcome.CONFIRMED:
         a.outcome = Outcome.WRONG if all_wrong(a) else Outcome.OPEN
+    extraction.again(s, [a.id])
 
 
 def _searched(steps: list[dict]) -> list[str]:

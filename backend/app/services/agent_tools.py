@@ -59,12 +59,14 @@ from app.services import (
     bus_health,
     code_changes,
     code_links,
+    conflicts,
     conversion,
     diagnostics,
     domains,
     event_search,
     evidence,
     folders,
+    graph,
     hub,
     jobs,
     knowledge,
@@ -1441,6 +1443,16 @@ class Tools:
                     f"Verify applicability to this recording. {line}"
                 )
                 sources.append(source | {"id": "hub-" + item.id})
+        ids = {x["id"].removeprefix("hub-") for x in sources}
+        doubts = conflicts.told(self.s, self.workspace_id, shared, ids)
+        for n, x in enumerate(sources):
+            for said in doubts.get(x["id"].removeprefix("hub-"), ()):
+                lines[n] += f"\nAttention: {said}"
+        known = graph.View(self.s, self.hub_user, self.workspace_id, shared)
+        if causes := known.told(text, self.tags, self.without):
+            lines.append("Causes that people have confirmed in solved cases with these signals or "
+                         "codes. Read the case before you rely on one:")  # fmt: skip
+            lines += causes
         checks = _fitting_checks(
             auto_checks.searches(self.s, self.workspace_id), text, self.where, self.may_see
         )
@@ -1492,6 +1504,9 @@ class Tools:
             signals = self._proved_with(told, lines)
             if len(told["steps"]) < len(proof["steps"]):
                 lines.append("Some steps are left out, because of “Look only in”.")
+        shared = hub.external(self.s, self.hub_user, self.workspace_id)
+        doubts = conflicts.told(self.s, self.workspace_id, shared, [x.id])
+        lines += [f"Attention: {said}" for said in doubts.get(x.id, ())]
         source = {"name": "K1", "id": x.id, "kind": x.kind, "title": x.title, "page": None,
                   "part": 0}  # fmt: skip
         return Result("\n".join(lines), signals, sources=[source])

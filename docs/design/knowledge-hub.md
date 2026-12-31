@@ -35,7 +35,44 @@ Each tenant has an ordered display of rules. All selectors in a rule must match.
 
 An engineer confirming a cause uses the existing case workflow. Symptoms, causes, ruled-out explanations, fixes, lessons and patterns become searchable experiences. A background writer may complete a case. Unchecked text is marked and requires review. No automatic publication of raw analysis sessions. Publication review and technical validation are separate. Each member can report one outcome per entry revision. Useful and unsuccessful outcomes are counted separately. They inform ranking and expose conflicting results, never certify a root cause or retrain a model. The confirmed flag requires a linked analysis with an engineer-confirmed cause. Standard tests and outdated archived analyses do not count.
 
-The graph is computed from shared classification paths. Edges connect visible entries through common labels. Unpublishing a node removes it from the next traversal. Dashboard counts cover the eligible catalog and the outcomes reported for its current revisions. These are not estimates of engineering productivity or diagnostic accuracy.
+The related entries of the Knowledge Center are computed from shared classification paths. Edges connect visible entries through common labels. Unpublishing a node removes it from the next traversal. Dashboard counts cover the eligible catalog and the outcomes reported for its current revisions. These are not estimates of engineering productivity or diagnostic accuracy.
+
+## Facts, connections and contradictions
+
+Three steps run in the background, and none of them changes an entry:
+
+```mermaid
+flowchart LR
+  Entry[Entry] --> Extract[Extraction, no AI]
+  Answer[Every finished answer, also in the archive] --> Extract
+  Extract --> Facts[(knowledge_facts with a trust)]
+  Facts --> Graph[Connections, checked per person]
+  Graph -->|confirmed causes only| Agent[Assistant]
+  Extract --> Compare[Rules, then AI with checked quotes]
+  Compare --> Conflicts[(knowledge_conflicts)]
+  Conflicts --> People[A person decides]
+  Conflicts -->|warning or decision| Agent
+```
+
+| Decision | Reason |
+|---|---|
+| Extraction uses no AI | An answer is structured already: causes, and the steps that prove each of them. So all sessions can be read, also old ones, without tokens and without invented facts |
+| A fact from a session is only proposed, and never sent to the assistant | It would take its own mistakes for facts. People see it, with its mark |
+| A conversation counts once | Five questions about one problem are no five problems |
+| The rows of `knowledge_extractions` are the queue | Nothing is lost when a worker stops, and a source that has changed is found by its time |
+| The graph is computed from the facts at each request | Withdrawing, moving or deleting a source counts at once. There is no second copy of the access rules |
+| Published entries only give names from their shared text | The signals of the recording behind a case are not published |
+| Rules first, and the AI only judges | The rules work without an AI. The AI needs a quote from both texts, and the server checks that it is there |
+| A person decides | An older entry can be the right one |
+
+The related entries of the Knowledge Center still come from shared labels. **Connections** is the graph of a workspace, with the published entries that its members can see.
+
+| Resource | Responsibility |
+|---|---|
+| `knowledge_extractions`, `knowledge_facts` | What was read from which source and when, and its facts. Can be deleted at any time: they are made again |
+| `knowledge_conflicts` | Two entries with the words that do not fit, and the decision of a person |
+| `GET /api/v1/graph`, `/thing`, `/related/{id}` | The points, one point with its connections and sources, and what is connected with an entry |
+| `GET /api/v1/graph/conflicts`, `PUT /{id}`, `POST /compare` | The contradictions, a decision, and comparing all again. Only editors can change something |
 
 ## Retrieval and scaling
 
@@ -61,4 +98,4 @@ The first implementation evaluates policy over tenant metadata at read time. Pos
 
 ## Deployment and rollback
 
-Back up the database and apply Alembic through 0014 before starting updated workers and servers. Verify membership and the rules on a test workspace. Use a global rule with no conditions and mode review for a staged rollout. Test that a second workspace can read an approved entry and loses it on withdrawal. Returning to 0013 removes sharing configuration, decisions and votes, while keeping the original workspace knowledge. Stop writers before downgrading.
+Back up the database and apply Alembic through 0015 before starting updated workers and servers. Verify membership and the rules on a test workspace. Use a global rule with no conditions and mode review for a staged rollout. Test that a second workspace can read an approved entry and loses it on withdrawal. Returning to 0014 removes the facts and the contradictions with their decisions. Returning to 0013 also removes sharing configuration, decisions and votes, while keeping the original workspace knowledge. Stop writers before downgrading.

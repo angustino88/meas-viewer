@@ -41,7 +41,15 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing import passages
-from app.services import auto_checks, domains, evidence, hybrid, kept_analyses, requirement_status
+from app.services import (
+    auto_checks,
+    domains,
+    evidence,
+    extraction,
+    hybrid,
+    kept_analyses,
+    requirement_status,
+)
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
 from app.storage.local import LocalStorage, get_storage
@@ -637,6 +645,7 @@ def _set_domain(s: Session, workspace_id: str, ids: Collection[str], wanted: str
         .values(domain=found, updated_at=Knowledge.updated_at)
         .execution_options(synchronize_session=False)
     )
+    extraction.again(s, ids)
 
 
 def remove(s: Session, storage: LocalStorage, workspace_id: str, ids: Collection[str]) -> None:

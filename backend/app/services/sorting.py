@@ -23,7 +23,7 @@ from app.domain.models import (
     User,
     Workspace,
 )
-from app.services import agent, ai, ai_tokens, domains, knowledge, roles
+from app.services import agent, ai, ai_tokens, domains, extraction, knowledge, roles
 from app.services.ai_signals import Text
 from app.services.errors import ServiceError
 from app.services.jobs import run_in_background
@@ -128,6 +128,7 @@ def sort_new(ids: Collection[str], user_id: str, cookie: str = "") -> None:
                     .values(domain=domain, updated_at=Knowledge.updated_at)
                     .execution_options(synchronize_session=False)
                 )
+            extraction.again(s, found)
             s.commit()
 
     ai.patiently(sort, f"sort {len(ids)} entries of the knowledge")

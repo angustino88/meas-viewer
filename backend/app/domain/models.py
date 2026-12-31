@@ -1454,3 +1454,66 @@ class HubVote(Base):
     )
     revision: Mapped[str] = mapped_column(String(64), primary_key=True)
     useful: Mapped[bool]
+
+
+class Extraction(Base):
+    """An entry of the knowledge or an answer of the assistant whose facts are in the graph, see
+    services/graph.py. Its row is the queue too: one that is missing or `stale` is read again."""
+
+    __tablename__ = "knowledge_extractions"
+
+    source: Mapped[str] = mapped_column(String(32), primary_key=True)  # its ID
+    origin: Mapped[str] = mapped_column(String(8))  # entry or session
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    seen: Mapped[datetime | None] = mapped_column(UtcDateTime)  # `updated_at` of the entry
+    stale: Mapped[bool] = mapped_column(default=False)
+    # How it is still to be compared with other entries: rules, ai, or None when it is done. See
+    # services/comparing.py
+    compare: Mapped[str | None] = mapped_column(String(8), index=True)
+    asked_by: Mapped[str | None] = mapped_column(String(32))  # who wants it. None: who wrote it
+
+
+class Fact(Base):
+    """What an entry or an answer says about one thing, such as a cause or a signal."""
+
+    __tablename__ = "knowledge_facts"
+    __table_args__ = (Index("ix_fact_node", "kind", "key"),)
+
+    source: Mapped[str] = mapped_column(
+        ForeignKey("knowledge_extractions.source", ondelete="CASCADE"), primary_key=True
+    )
+    number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(12))  # of the thing: cause, signal, code, ...
+    key: Mapped[str] = mapped_column(String(200))  # the same for all ways to write it
+    name: Mapped[str] = mapped_column(String(200))
+    trust: Mapped[str] = mapped_column(String(10))  # confirmed, written, proposed or ruled_out
+    cause: Mapped[str | None] = mapped_column(String(200))  # the key of the cause that it shows
+    # Whether the text of the entry says it. The rest is from the recording, so that it stays in the
+    # workspace when the entry is published
+    in_text: Mapped[bool] = mapped_column(default=True)
+
+
+class Conflict(Base):
+    """Two entries of the knowledge that do not fit together. See services/conflicts.py"""
+
+    __tablename__ = "knowledge_conflicts"
+    __table_args__ = (UniqueConstraint("workspace_id", "a_id", "b_id", name="uq_conflict"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    a_id: Mapped[str] = mapped_column(ForeignKey("knowledge.id", ondelete="CASCADE"), index=True)
+    b_id: Mapped[str] = mapped_column(ForeignKey("knowledge.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))  # see services/conflicts.py
+    why: Mapped[str] = mapped_column(Text)
+    a_says: Mapped[str] = mapped_column(Text)  # the words of each that do not fit
+    b_says: Mapped[str] = mapped_column(Text)
+    texts: Mapped[str] = mapped_column(String(64))  # of both, to see that nothing has changed
+    checked_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    # A person has said that both are right, and why. None: nobody has decided it yet
+    note: Mapped[str | None] = mapped_column(Text)
+    by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    decided_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+    by: Mapped[User | None] = relationship()

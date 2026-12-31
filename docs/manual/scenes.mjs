@@ -1527,6 +1527,7 @@ export const SCENES = {
     await knowledge(t, 1180)
     await t.page.locator('.knowledge-dialog .entry', { hasText: 'only one sensor has failed' }).click()
     await t.page.waitForSelector('.proof')
+    await t.page.waitForSelector('.related li') // it comes a moment later, and the dialog grows
     return t.around('.knowledge-dialog[open]', 0)
   },
   'case-form': async (t) => {
@@ -1609,9 +1610,10 @@ export const SCENES = {
     return t.around('.knowledge-dialog', 0)
   },
   'knowledge-case': async ({ page, around, ...t }) => {
-    await knowledge({ page, ...t }, 1100)
+    await knowledge({ page, ...t }, 1220)
     await page.locator('.knowledge-dialog .entry', { hasText: 'One front wheel locks' }).click()
     await page.waitForSelector('.sightings')
+    await page.waitForSelector('.related li')
     return around('.knowledge-dialog', 0)
   },
   'knowledge-domains': async (t) => {
@@ -1639,6 +1641,21 @@ export const SCENES = {
     await button('Overview').click()
     await page.waitForSelector('.knowledge-overview')
     return around('.knowledge-dialog', 0)
+  },
+  'knowledge-graph': async (t) => {
+    await knowledge(t, 1060)
+    await t.button('Connections').click()
+    await t.page.getByLabel('Search the connections').fill('tire')
+    await t.page.locator('.connections .entry', { hasText: 'The tire of this wheel was worn' }).click()
+    await t.page.waitForSelector('.knowledge-graph')
+    return t.around('.knowledge-dialog', 0)
+  },
+  'knowledge-conflicts': async (t) => {
+    await t.page.route(/\/graph\/conflicts\?workspace=\w+$/, (route) => route.fulfill({ json: t.conflicts }))
+    await knowledge(t, 640)
+    await t.button(/^Contradictions/, false).click()
+    await t.page.waitForSelector('.conflict')
+    return t.around('.knowledge-dialog', 0)
   },
   'knowledge-archive': async ({ page, around, button, ...t }) => {
     await knowledge({ page, button, ...t }, 800)

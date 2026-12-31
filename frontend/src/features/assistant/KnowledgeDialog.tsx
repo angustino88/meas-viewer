@@ -19,6 +19,8 @@ import { SomethingElse, useConfirm } from './Collect'
 import { DomainField, Domains, DomainSelect, useDomains, useSummary } from './Domains'
 import { KnowledgeCenter } from './KnowledgeCenter'
 import { Overview } from './Overview'
+import { Connections, Related } from './Connections'
+import { ConflictNotes, Conflicts, useConflicts } from './Conflicts'
 import { BuiltIn, OwnSkill, type Looks, SkillList, SkillText, useTry, WrongAnswers } from './SkillPages'
 import { Standard, StandardForm, TestResult } from './Standard'
 import { byDomain, choices, closeSending, type Filter, filtered, foldersOf, isUnsorted, sendDocuments, stopSending, tagsIn, TYPES, usable, useSending } from './documents'
@@ -31,6 +33,8 @@ export type KnowledgeView =
   | { show: 'domains'; sort?: boolean }
   | { show: 'center' }
   | { show: 'overview' }
+  | { show: 'graph'; kind?: string; key?: string }
+  | { show: 'conflicts' }
   | { show: 'archive' }
   | { show: 'archived'; id: string }
   | { show: 'entry'; id: string; part?: number; skill?: boolean; others?: number } // skill: from the list of the skills. others: files that a new meaning of the status counts for too
@@ -111,6 +115,8 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
         : view.show === 'status' ? <RequirementStatus id={view.id} touched={touched} leave={cancel} done={(others) => setView({ show: 'entry', id: view.id, others })} />
         : view.show === 'center' ? <KnowledgeCenter space={space} edit={edit} />
         : view.show === 'entry' && view.id.startsWith('hub-') ? <KnowledgeCenter space={space} edit={edit} initial={view.id.slice(4)} part={view.part} />
+        : view.show === 'graph' ? <Connections space={space} at={view.key !== undefined ? { kind: view.kind!, key: view.key } : null} recording={recording} go={setView} close={close} />
+        : view.show === 'conflicts' ? <Conflicts space={space} edit={edit} go={setView} />
         : view.show === 'overview' ? <Overview space={space} edit={edit} recording={recording} go={setView} close={close} />
         : view.show === 'skills' ? <SkillList space={space} edit={edit} looks={looks} setLooks={setLooks} go={setView} />
         : view.show === 'wrong' ? <WrongAnswers space={space} go={setView} />
@@ -144,6 +150,7 @@ function List({ space, edit, kind = null, domain = null, text, setText, go }: { 
   useEffect(() => { if (!busy) void client.invalidateQueries({ queryKey: ['knowledge', space, 'list'] }) }, [busy, client, space])
   const { data: questions } = useQuestions(space)
   const { data: overview } = useOverview(space)
+  const undecided = useConflicts(space).data?.filter((x) => x.note === null).length ?? 0
   const sending = useSending((s) => s.now?.running)
   const error = all.error ?? (wanted ? found.error : null)
   const searching = !!text.trim()
@@ -182,6 +189,8 @@ function List({ space, edit, kind = null, domain = null, text, setText, go }: { 
       <p className="knowledge-more">
         <button type="button" className="link" onClick={() => go({ show: 'center' })}>Knowledge Center</button>
         <button type="button" className="link" title="What to read first, which problems happen often, and what was learned" onClick={() => go({ show: 'overview' })}>Overview</button>
+        <button type="button" className="link" title="Which causes, signals and trouble codes belong together, in all entries and answers" onClick={() => go({ show: 'graph' })}>Connections</button>
+        <button type="button" className="link" title="Entries that do not fit together" onClick={() => go({ show: 'conflicts' })}>Contradictions{undecided > 0 && ` · ${formatCount(undecided)}`}</button>
         {!!overview?.archived && <button type="button" className="link" title="Answers of the assistant whose recording was deleted" onClick={() => go({ show: 'archive' })}>Archive · {formatCount(overview.archived)}</button>}
         <button type="button" className="link" title="How the assistant finds the reason for a kind of problem. You can write your own" onClick={() => go({ show: 'skills' })}>Skills</button>
         {!!questions?.length && <button type="button" className="link" title="Questions to the assistant that this knowledge could not answer" onClick={() => go({ show: 'questions' })}>Open questions · {formatCount(questions.length)}</button>}
@@ -451,6 +460,7 @@ function Entry({ space, id, part, others = 0, edit, go, search, groups, close, t
       {(remove.error ?? right.error) && <Notice tone="error">{(remove.error ?? right.error)!.message}</Notice>}
       {x.unread && <Notice tone="warning">Somebody has said that this was the cause. The text is from the answer of the AI, and nobody has checked it yet.{edit && <> <button type="button" className="link" disabled={right.isPending} onClick={() => right.mutate({ read: true })}>The text is right</button> · <button type="button" className="link" onClick={change}>Correct it</button></>}</Notice>}
       {x.error && <Notice tone="error">{x.error}</Notice>}
+      <ConflictNotes space={space} entry={id} go={go} />
       {edit && x.kind === 'case' && recording && x.recording_there && <p><button type="button" className="link small" title="To test whether the assistant finds this cause by itself" onClick={() => go({ show: 'standard-form', fill: { measurement_id: recording.id, question: of.symptom ?? '', expected: of.cause ?? '', tags: x.tags } })}>Use as standard question</button></p>}
       {x.kind === 'skill' && <OwnSkill space={space} id={id} edit={edit} go={go} test={test} />}
       <div className={x.kind === 'skill' ? '' : 'text'}>
@@ -481,6 +491,7 @@ function Entry({ space, id, part, others = 0, edit, go, search, groups, close, t
             {x.seen_in > x.sightings.length && <p className="muted small">and {formatCount(x.seen_in - x.sightings.length)} more</p>}
           </section>
         )}
+        {x.kind !== 'skill' && <Related space={space} source={id} go={go} close={close} />}
       </div>
     </article>
   )

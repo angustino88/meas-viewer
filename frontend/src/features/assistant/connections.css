@@ -1,0 +1,37 @@
+.connections input[type=search] { width: 100%; }
+.knowledge-graph { margin: 8px 0 12px; }
+.knowledge-graph > div { position: relative; min-height: 120px; padding: 0; }
+.knowledge-graph svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.knowledge-graph path { fill: none; stroke: var(--grid-dot); vector-effect: non-scaling-stroke; }
+.knowledge-graph path.confirmed { stroke: var(--good); }
+.knowledge-graph path.proposed { stroke-dasharray: 6 5; }
+.knowledge-graph path.ruled_out { stroke: var(--critical); stroke-dasharray: 2 4; }
+.knowledge-graph strong, .knowledge-graph button { position: absolute; transform: translateY(-50%); display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-content: center; justify-content: stretch; justify-items: start; height: 36px; margin: 0; padding: 0 9px; background: var(--plot); border: 1px solid var(--edge); border-radius: 6px; line-height: 16px; white-space: normal; font-weight: 400; text-align: left; }
+.knowledge-graph strong { left: 38.75%; width: 22.5%; height: auto; padding: 8px 10px; background: var(--on-soft); border-color: var(--on-text); font-weight: 600; overflow-wrap: anywhere; }
+.knowledge-graph button { width: 31.25%; }
+.knowledge-graph button:hover { background: var(--raised); }
+.knowledge-graph button.left { left: 0; }
+.knowledge-graph button.right { right: 0; }
+.knowledge-graph button.confirmed { border-color: var(--good); }
+.knowledge-graph button.proposed { border-style: dashed; }
+.knowledge-graph button.ruled_out { border: 1px dotted var(--critical); }
+.knowledge-graph button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.knowledge-graph small { color: var(--text-2); font-size: 11px; font-weight: 400; line-height: 14px; }
+.knowledge-graph figcaption { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; }
+.knowledge-graph figcaption i { display: inline-block; width: 22px; margin-right: 6px; border-top: 2px solid var(--grid-dot); vertical-align: middle; }
+.knowledge-graph figcaption i.confirmed { border-color: var(--good); }
+.knowledge-graph figcaption i.proposed { border-top-style: dashed; }
+.knowledge-graph figcaption i.ruled_out { border-top: 2px dotted var(--critical); }
+.tag.trust { margin-left: 6px; }
+.tag.trust.confirmed { background: var(--good-soft); color: var(--good); }
+.tag.trust.ruled_out { background: var(--critical-soft); color: var(--critical); }
+.related ul { margin: 4px 0; padding-left: 18px; }
+.conflict { margin: 10px 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; }
+.conflict > p { margin: 0 0 8px; }
+.conflict .tag.contradiction { background: var(--critical-soft); color: var(--critical); }
+.conflict .tag.unclear, .conflict .tag.possible { background: var(--warning-soft); color: var(--warning); }
+.conflict-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 8px; }
+.conflict blockquote { margin: 4px 0; padding: 4px 10px; border-left: 3px solid var(--line); white-space: pre-line; overflow-wrap: anywhere; }
+.conflict form { display: flex; flex-wrap: wrap; gap: 6px; }
+.conflict form input { flex: 1 1 260px; }
+.conflicts summary { cursor: pointer; }

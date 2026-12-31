@@ -26,6 +26,12 @@ celery_app.conf.update(
             "schedule": 30.0,
             "options": {"expires": 30},
         },
+        "learn": {
+            "task": "learn",
+            "schedule": 60.0,
+            # The AI can take long, so it waits behind the recordings and not behind the mails.
+            "options": {"queue": "checks", "expires": 60},
+        },
         "mail": {"task": "mail", "schedule": 60.0},
         "cleanup": {"task": "cleanup", "schedule": crontab(minute=20)},
         "examples": {"task": "examples", "schedule": crontab(minute=40)},
@@ -94,3 +100,11 @@ def embed_knowledge() -> None:
     from app.services.hybrid import fill
 
     fill()
+
+
+@celery_app.task(name="learn")
+def learn_task() -> None:
+    from app.services import comparing, extraction
+
+    extraction.fill()
+    comparing.fill()

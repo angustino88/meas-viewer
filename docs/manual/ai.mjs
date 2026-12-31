@@ -337,6 +337,12 @@ const sorted = (question) => ({
   entries: question.split('\n\n').filter((x) => /^K\d+: /.test(x)).map((x) => ({ entry: x.split(':')[0], domain: [x.split('\n')[0], x].map((text) => DOMAINS.find(([words]) => words.test(text))?.[1]).find(Boolean) ?? 'General' })),
 })
 
+/** Only the two rules of the picture about contradictions do not fit together. */
+const compared = (question) => {
+  const other = question.match(/^(K\d+): rule “Supply voltage”/m)
+  return { pairs: other && question.includes('must stay above 9 V') ? [{ entry: other[1], verdict: 'unclear', new_says: 'BatteryVoltage must stay above 9 V.', entry_says: 'BatteryVoltage must stay between 11.5 V and 15 V while the engine runs.', why: 'One limit is 9 V and the other one is 11.5 V. The new rule does not say when it counts.' }] : [] }
+}
+
 /** What is wrong according to BRAKE-152 of backend/tests/fake_jira.py */
 const ISSUES = [
   ['The front left wheel locks in a hard stop from about 70 km/h'],
@@ -348,6 +354,7 @@ const ISSUES = [
 function answer(question, instructions) {
   if (instructions.includes('List the separate')) return { issues: ISSUES }
   if (instructions.includes('to which domain it')) return sorted(question)
+  if (instructions.includes('`new_says`')) return compared(question)
   if (instructions.startsWith('You compare the answer')) return judge(question)
   if (instructions.includes('Write the case.')) return numbered(question.includes('ever report') ? { ...RULE_DRAFT, more: RULE_LESSONS } : { ...DRAFT, more: LESSONS }, question)
   if (instructions.includes('Say what is worth keeping.')) return numbered({ more: LESSONS }, question)
