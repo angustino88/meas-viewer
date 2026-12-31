@@ -3005,7 +3005,7 @@ You need no token for this, and your administrator does not have to connect Jira
 - **To find a ticket,** type its key into the search, such as `VEH-101`, or say in your own words what is wrong.
 - **What the assistant does with it:** it reads the tickets that fit your question, and checks with your recording whether it is the same problem. It knows which tickets were never solved.
 - **Export again** when there are new tickets. If you use the same name and tags and the file has the older tickets too, Meadas marks the older file as **Outdated** by itself. A file with only the newest tickets is added to the others.
-- **Links** in the texts of a ticket stay, for example to an analysis, or to the change on GitHub or Bitbucket. Meadas does not open them. What Jira shows under **Web links** and **Development** is not in its export. Write such a link into a comment if it is important.
+- **Links** in the texts of a ticket stay, for example to an analysis, or to the change on GitHub or Bitbucket. Meadas can [read the change](#knowledge-ticket-changes) for you. What Jira shows under **Web links** and **Development** is not in its export. Write such a link into a comment if it is important.
 - **A ticket is no case.** It has no pattern, so Meadas does not look for it in new recordings. [Find cases in the tickets](#knowledge-ticket-cases), or write a [case](#knowledge-case).
 - Tickets of the type `Requirement` stay [requirements](#knowledge-requirements).
 
@@ -3031,10 +3031,32 @@ You need to be a [member](#membership) who can edit the workspace.
 - **Change in the source code** has the links of the tickets to GitHub or Bitbucket. Click one to see how the problem was solved. You need access there. **Links in the tickets** has the others, such as an analysis.
 - **No ticket has …** means that the AI has written the name of a signal or a trouble code that is not in the tickets. Check the text first.
 - **Similar in the knowledge** shows cases with the same symptom. Is it the same problem? Then click **No**.
-- **No clear cause** lists problems whose tickets do not say the cause. They are still found by the search.
+- **No clear cause** lists problems whose tickets do not say the cause. They are still found by the search. When such a ticket has a link to a change, [the AI can read it](#knowledge-ticket-changes).
 - **Which tickets belong together** is decided by the words that they have in common. So one problem can be there twice, and you see that by **Similar in the knowledge**.
 - **After the next export,** only new problems are read. What you have decided stays.
 - The assistant knows that such a case is from old tickets, and that no recording has proved it.
+
+## Read the change in the source code for a case {#knowledge-ticket-changes}
+
+Often a ticket only says “fixed”, with a link to the change on GitHub or Bitbucket. The AI can read this change too. Then the case also says what was changed, and sometimes the cause, because somebody has written it into the commit.
+
+You need a [token](#my-tokens) that can read the repository, if it is private. You only see the check mark and the button when an administrator allows that the AI reads source code.
+
+1. Open **Find cases in tickets**.
+2. Set the check mark at **Also read the changes in the source code**.
+3. Click **Find cases**. Each problem takes some seconds longer.
+
+Has the AI read a problem before? Then click **Read the change** below the case, or below the problem in **No clear cause**.
+
+![A case with the change in the source code](ticket-changes.png)
+
+- Under **Fix**, the text after **In the source code** says what was changed.
+- Words from the message of a commit have the name of the change in front of them, such as `front-radar #212`.
+- **Not read** says why a change is missing. Often your token cannot read this repository, or has expired.
+
+::: note
+Everybody in the workspace can read the case, also people who cannot open the repository. The case has no lines of the code, but it can have names of functions and values. The change is sent to the AI of your server. Read the case before you click **Keep**.
+:::
 
 ## Add many documents {#knowledge-many}
 

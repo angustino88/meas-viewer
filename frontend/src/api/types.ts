@@ -646,15 +646,15 @@ export interface CaseTexts { symptom?: string; cause?: string; proof?: string; n
 export interface TicketLink { url: string; key: string; code: boolean }
 /** Of a case that somebody has kept from the tickets of an export. keys: the first ones of `count` */
 export interface FromTickets { keys: string[]; count: number; links: TicketLink[]; document: string }
-/** Tickets about one problem, and the case that the AI proposes. says: the words of the tickets, unknown: names that no ticket has, why_not: there is no case, alike: cases that are there already, case_id: the one that was written */
+/** Tickets about one problem, and the case that the AI proposes. says: the words of the tickets, unknown: names that no ticket has, changes: of the source code, and why one could not be read, why_not: there is no case, alike: cases that are there already, case_id: the one that was written */
 export interface TicketCase {
   id: string; state: 'nothing' | 'proposed' | 'kept' | 'declined'; count: number; keys: string[]; read: string[]; title: string
   case: CaseTexts; domain: string | null; says: { what: 'cause' | 'fix'; key: string; text: string }[]
-  unknown: string[]; why_not: string; links: TicketLink[]; alike: { id: string; title: string }[]; case_id: string | null
+  unknown: string[]; changes: { url: string; name: string; files: number; why_not: string }[]; why_not: string; links: TicketLink[]; alike: { id: string; title: string }[]; case_id: string | null
 }
 export type LeftOut = 'open' | 'refused' | 'no_problem' | 'short' | 'known'
-/** left_out: tickets that nobody can learn from. waiting: problems that the AI has not read yet */
-export interface TicketCases { tickets: number; left_out: Partial<Record<LeftOut, number>>; problems: number; waiting: number; nothing: number; groups: TicketCase[] }
+/** left_out: tickets that nobody can learn from. code: changes of the source code can be read too. waiting: problems that the AI has not read yet */
+export interface TicketCases { tickets: number; left_out: Partial<Record<LeftOut, number>>; code: boolean; problems: number; waiting: number; nothing: number; groups: TicketCase[] }
 export interface KnowledgeEntry {
   id: string
   kind: KnowledgeKind

@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import type { FromTickets as From, TicketCase, TicketLink } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { Icon, Notice, Spinner } from '../../shared/ui'
+import { openTokens } from '../account/MyTokens'
 import { useAi } from '../analysis/ai'
 import { CASE } from './EntryForm'
 import { count, type KnowledgeView } from './KnowledgeDialog'
@@ -18,6 +19,7 @@ const KEYS = 8
 export function TicketCases({ space, id, edit, go }: { space: string; id: string; edit: boolean; go: Go }) {
   const ai = useAi()
   const [most, setMost] = useState(10)
+  const [code, setCode] = useState(false)
   const finding = useFinding((s) => s.now)
   const { data: x, error } = useQuery({ queryKey: ['ticket-cases', id], queryFn: () => api.ticketCases(id), staleTime: 0 })
   if (error) return <Notice tone="error">{error.message}</Notice>
@@ -35,22 +37,37 @@ export function TicketCases({ space, id, edit, go }: { space: string; id: string
       {edit && ai && x.waiting > 0 && !here?.running && (
         <p className="ticket-find">
           <label>Read the next <select value={most} onChange={(e) => setMost(Number(e.target.value))}>{HOW_MANY.map((n) => <option key={n} value={n}>{count(n, 'problem')}</option>)}</select></label>
-          <button type="button" className="primary" title="One question to the AI for each problem. The tokens count for you" disabled={finding?.running} onClick={() => void findCases(id, most)}><Icon name="spark" /> Find cases</button>
+          {x.code && <label className="check" title="The change on GitHub or Bitbucket that a ticket has a link to is read with your token, and sent to the AI. The case says in words what was changed"><input type="checkbox" checked={code} onChange={(e) => setCode(e.target.checked)} /> Also read the changes in the source code</label>}
+          <button type="button" className="primary" title="One question to the AI for each problem. The tokens count for you" disabled={finding?.running} onClick={() => void findCases(id, most, x.code && code)}><Icon name="spark" /> Find cases</button>
         </p>
       )}
       {here?.running && <p className="small" role="status"><progress max={here.most} value={here.read} /> {formatCount(here.read)} of {count(here.most, 'problem')} read, {count(here.found, 'case')} found. Keep this page open. <button type="button" className="link" onClick={stopFinding}>Stop</button></p>}
       {here && !here.running && here.read > 0 && <p className="small" role="status">{count(here.read, 'problem')} read, {count(here.found, 'case')} found.</p>}
       {here?.error && <Notice tone="error">{here.error}</Notice>}
-      {open.map((y) => <Proposal key={y.id} space={space} entry={id} of={y} edit={edit} go={go} />)}
-      {decided.length > 0 && <details><summary>Decided · {formatCount(decided.length)}</summary>{decided.map((y) => <Proposal key={y.id} space={space} entry={id} of={y} edit={edit} go={go} />)}</details>}
-      {x.nothing > 0 && <details><summary>No clear cause · {formatCount(x.nothing)}</summary><ul>{nothing.map((y) => <li key={y.id}>{y.title} <span className="muted small">{keysOf(y.keys, y.count)}. {y.why_not}</span></li>)}</ul></details>}
+      {open.map((y) => <Proposal key={y.id} space={space} entry={id} of={y} edit={edit} code={x.code && ai} go={go} />)}
+      {decided.length > 0 && <details><summary>Decided · {formatCount(decided.length)}</summary>{decided.map((y) => <Proposal key={y.id} space={space} entry={id} of={y} edit={edit} code={false} go={go} />)}</details>}
+      {x.nothing > 0 && <details><summary>No clear cause · {formatCount(x.nothing)}</summary><ul>{nothing.map((y) => <li key={y.id}>{y.title} <span className="muted small">{keysOf(y.keys, y.count)}. {y.why_not}</span><Changes entry={id} of={y} may={edit && ai && x.code} /></li>)}</ul></details>}
     </div>
   )
 }
 
 const keysOf = (keys: string[], all: number) => `${keys.slice(0, KEYS).join(', ')}${all > KEYS ? ` and ${formatCount(all - KEYS)} more` : ''}`
 
-function Proposal({ space, entry, of, edit, go }: { space: string; entry: string; of: TicketCase; edit: boolean; go: Go }) {
+/** The changes of the source code that were read for a case, and the button to read them */
+function Changes({ entry, of, may }: { entry: string; of: TicketCase; may: boolean }) {
+  const client = useQueryClient()
+  const read = useMutation({ mutationFn: () => api.readChanges(entry, of.id), onSuccess: () => client.invalidateQueries({ queryKey: ['ticket-cases', entry] }) })
+  const again = !of.changes.some((x) => x.files) && of.links.some((x) => x.code)
+  return (
+    <>
+      {of.changes.map((x) => <p key={x.url} className="small">{x.why_not ? <>Not read: {shown(x.url)}. {x.why_not}</> : <>The AI has read the change {x.name}, {count(x.files, 'file')}.</>}</p>)}
+      {read.error && <Notice tone="error">{read.error.message} <button type="button" className="link" onClick={() => openTokens()}>My tokens</button></Notice>}
+      {may && again && <p><button type="button" title="Meadas reads the change on GitHub or Bitbucket with your token, and the AI reads the tickets again together with it" disabled={read.isPending} onClick={() => read.mutate()}>{read.isPending ? 'Reading…' : 'Read the change'}</button></p>}
+    </>
+  )
+}
+
+function Proposal({ space, entry, of, edit, code, go }: { space: string; entry: string; of: TicketCase; edit: boolean; code: boolean; go: Go }) {
   const client = useQueryClient()
   const decide = useMutation({
     mutationFn: (keep: boolean | null) => api.decideCase(entry, of.id, keep),
@@ -71,9 +88,10 @@ function Proposal({ space, entry, of, edit, go }: { space: string; entry: string
             ))}
           </dl>
           {!of.case.fix && <p className="muted small">The tickets do not say what has helped.</p>}
-          {of.unknown.length > 0 && <Notice tone="warning">No ticket has {of.unknown.map((y) => `“${y}”`).join(', ')}. Check the text before you use it.</Notice>}
+          {of.unknown.length > 0 && <Notice tone="warning">{of.changes.some((y) => y.files) ? 'No ticket and no change has' : 'No ticket has'} {of.unknown.map((y) => `“${y}”`).join(', ')}. Check the text before you use it.</Notice>}
           {of.alike.length > 0 && <Notice tone="warning">Similar in the knowledge: {of.alike.map((y, i) => <span key={y.id}>{i > 0 && ', '}<button type="button" className="link" onClick={() => go({ show: 'entry', id: y.id })}>{y.title}</button></span>)}</Notice>}
           <Sources keys={of.keys} all={of.count} links={of.links} />
+          <Changes entry={entry} of={of} may={edit && code} />
         </>
       )}
       {decide.error && <Notice tone="error">{decide.error.message}</Notice>}

@@ -227,8 +227,8 @@ def _commit(refs: Refs, name: str) -> str | None:
 
 
 @contextmanager
-def _open(source: Repository, token: str, tmp: Path) -> Iterator[Git]:
-    if not _turns.acquire(blocking=False):
+def _open(source: Repository, token: str, tmp: Path, wait: float = 0) -> Iterator[Git]:
+    if not _turns.acquire(timeout=wait):
         raise ServiceError(429, "Other repositories are being read. Try again in a minute.")
     try:
         with tempfile.TemporaryDirectory(dir=tmp, ignore_cleanup_errors=True) as work:
@@ -378,6 +378,16 @@ def _said_of_saved(source: Repository, token: str, saved: Mapping[str, str]) -> 
             raise
         raise NoAccess(400, f"There is no such repository, or your saved token for {source.host} "
                             "may not read it, or has expired.") from e  # fmt: skip
+
+
+@contextmanager
+def opened(
+    source: Repository, tmp: Path, saved: Mapping[str, str], wait: float
+) -> Iterator[Git]:  # fmt: skip
+    """For services/ticket_changes.py. `wait`: seconds, when others are being read"""
+    token = _token_for(source, "", saved)
+    with _said_of_saved(source, token, saved), _open(source, token, tmp, wait) as git:
+        yield git
 
 
 def folders(

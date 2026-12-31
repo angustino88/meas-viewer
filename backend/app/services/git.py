@@ -68,9 +68,9 @@ class Git:
         self._run("init", "--quiet", "--bare", str(self.repository), there=False)
         self._run("remote", "add", "origin", address)
 
-    def refs(self) -> Refs:
+    def refs(self, *more: str) -> Refs:
         found = Refs()
-        names = ("HEAD", "refs/heads/*", "refs/tags/*")
+        names = ("HEAD", "refs/heads/*", "refs/tags/*", *more)
         with self._output("ls-remote", "--symref", "origin", *names, seconds=FIRST_ANSWER) as out:
             for line in out.read().decode("utf-8", "replace").splitlines():
                 commit, _, name = line.partition("\t")
@@ -81,11 +81,42 @@ class Git:
                     found.commits[name.removesuffix("^{}")] = commit
         return found
 
-    def fetch(self, commit: str) -> None:
+    def fetch(self, commit: str, depth: int = 1) -> None:
         """The commit with its folders, without what is in the files"""
-        said = self._run("fetch", "--quiet", "--no-tags", "--depth=1", "--filter=blob:none",
+        said = self._run("fetch", "--quiet", "--no-tags", f"--depth={depth}", "--filter=blob:none",
                          "origin", commit)  # fmt: skip
         self.complete = "filtering not recognized" in said
+
+    def fetch_history(self, *names: str) -> None:
+        """Only the commits of all branches and of these references, without their folders"""
+        same = [f"+{x}:{x}" for x in ("refs/heads/*", *names)]
+        said = self._run("fetch", "--quiet", "--no-tags", "--filter=tree:0", "origin", *same)
+        self.complete = "filtering not recognized" in said
+
+    def ask(self, *words: str) -> str:
+        """What git says about what is loaded"""
+        with self._output(*words) as out:
+            return out.read().decode("utf-8", "replace").strip()
+
+    def changed(self, old: str, new: str) -> list[tuple[str, str, str, str]]:
+        """Between the folders of two commits: what (A, D or M), the path, and the numbers of the
+        old and the new file"""
+        words = ("diff-tree", "-r", "-z", "--raw", "--no-renames", "--no-abbrev", old, new)
+        with self._output(*words) as out:
+            about, *rest = out.read().split(b"\0")
+        found = []
+        while about:
+            (path, *rest), (was, now, a, b, what) = rest, about.decode().lstrip(":").split()
+            if "100" in (was[:3], now[:3]):  # no links and no submodules
+                found.append((what[0], path.decode("utf-8", "replace"), a, b))
+            about, *rest = rest
+        return found
+
+    def difference(self, old: str, new: str, around: int) -> bytes:
+        """The lines that are different in two files that are loaded, with their numbers"""
+        words = ("diff", "--no-ext-diff", "--no-textconv", "--no-color", "--text")
+        with self._output(*words, f"--unified={around}", old, new) as out:
+            return out.read()
 
     def day(self, commit: str) -> str:
         """2026-12-29, when it was committed"""

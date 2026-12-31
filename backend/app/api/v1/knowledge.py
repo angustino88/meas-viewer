@@ -68,6 +68,7 @@ from app.domain.models import (
     Workspace,
 )
 from app.services import (
+    access_tokens,
     ai,
     auto_checks,
     case_draft,
@@ -83,6 +84,7 @@ from app.services import (
     roles,
     skills,
     sorting,
+    source_code,
     ticket_cases,
     workspaces,
 )
@@ -500,14 +502,33 @@ def _tickets(s: Db, user: User, entry_id: str, needs: Role) -> Knowledge:
 
 @router.get("/{entry_id}/cases")
 def cases_of(entry_id: str, s: Db, user: CurrentUser) -> TicketCases:
-    return TicketCases(**ticket_cases.listed(s, _tickets(s, user, entry_id, Role.VIEW)))
+    return TicketCases(**ticket_cases.listed(s, user, _tickets(s, user, entry_id, Role.VIEW)))
 
 
 @router.post("/{entry_id}/cases", dependencies=[needs(roles.Feature.AI)])
-def find_case(entry_id: str, s: Db, user: CurrentUser) -> TicketCase | None:
-    """The AI reads the most frequent problem that nobody has read yet. None: there is no more"""
-    found = ticket_cases.next_one(s, user, _tickets(s, user, entry_id, Role.EDIT))
+def find_case(
+    entry_id: str, s: Db, user: CurrentUser, storage: Storage, code: bool = False
+) -> TicketCase | None:
+    """The AI reads the most frequent problem that nobody has read yet. None: there is no more.
+    `code`: also the changes of the source code that its tickets have a link to"""
+    x = _tickets(s, user, entry_id, Role.EDIT)
+    found = ticket_cases.next_one(s, user, x, _code(s, user, storage) if code else None)
     return found and TicketCase(**found)
+
+
+@router.post("/{entry_id}/cases/{group_id}/changes", dependencies=[needs(roles.Feature.AI)])
+def read_changes(
+    entry_id: str, group_id: str, s: Db, user: CurrentUser, storage: Storage
+) -> TicketCase:
+    """The AI reads this problem again, with the changes of the source code"""
+    x = _tickets(s, user, entry_id, Role.EDIT)
+    code = _code(s, user, storage)
+    return TicketCase(**ticket_cases.with_changes(s, user, x, group_id, code))
+
+
+def _code(s: Db, user: User, storage: Storage) -> ticket_cases.Code:
+    source_code.check_for_ai(user)
+    return ticket_cases.Code(storage.tmp, access_tokens.for_git(s, user))
 
 
 @router.put("/{entry_id}/cases/{group_id}")

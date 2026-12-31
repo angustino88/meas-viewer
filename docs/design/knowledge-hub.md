@@ -96,9 +96,20 @@ flowchart LR
 | Better two groups for one problem than two problems in one | A wrong group hides a problem. A second case is shown beside the similar one |
 | Quotes for the cause and the fix | An AI can make up a cause that sounds right |
 | The browser asks for each problem | It works with the own token of a person, and ends when the page is closed |
-| Links are kept, and not opened | Each server decides who may read there. Reading the change itself is the next step, see below |
+| Links are kept, and only opened when somebody wants it | Each server decides who may read there |
 
-**Reading the change of a fix (not built):** Meadas already has the tokens of a person for GitHub and Bitbucket, and git. `git fetch` of `refs/pull/<n>/head` (GitHub) or `refs/pull-requests/<n>/from` (Bitbucket Data Center), or of the commit, without the files, and then only the changed files, needs just the right to read contents. Bitbucket Cloud has no such refs, so a pull request there needs its API and one more scope. If the link is missing, the key of the ticket in the messages of the commits finds most changes. Because everybody in the workspace can read a case, the case must only say in words what was changed, and `AI_SOURCE_CODE` has to allow that the change is sent to the AI. The web links of a ticket are at `/rest/api/2/issue/<key>/remotelink`. The development panel has no public API.
+**Reading the change of a fix** (`services/ticket_changes.py`):
+
+| Decision | Reason |
+|---|---|
+| Only git, no API of GitHub or Bitbucket | The saved tokens can only read contents. An API needs one more scope, and is different on each server |
+| What belongs to a pull request comes from the history: the merge with exactly its last commit, else where it has left the closest lasting branch | git knows no pull requests. Other feature branches can begin at this one, so they do not count |
+| Bitbucket Cloud: the message of the merge | It has no references to pull requests |
+| The token of who clicks | The other server decides what this person can read |
+| The case has words, and no lines of the code | Everybody in the workspace reads it |
+| The words for the cause can be from a commit, not from the code | A change shows what is different, not what was wrong |
+
+**Not built:** finding the change by the key of the ticket in the messages of the commits, when there is no link. Jira does not say in which repository it is. The web links of a ticket are at `/rest/api/2/issue/<key>/remotelink`, and need the token of a person for Jira. Its development panel has no public API. Pages of Confluence need an own access.
 
 Workspace search, requirement validation, executable skills and automatic checks retain their local semantics. The assistant's knowledge search supplements local evidence with organization passages. Selected knowledge tags apply to shared search as well. Up to three external passages are appended after local hits. A shared case is a lead to verify on the current recording. The source workspace does not grant access to its recordings. No external embedding service or new environment variables are needed.
 

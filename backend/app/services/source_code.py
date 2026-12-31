@@ -297,7 +297,7 @@ def _clean(path: str) -> str:
     return "".join(x for x in "/".join(parts) if x.isprintable())[-400:]
 
 
-def _text(content: bytes) -> str | None:
+def text_of(content: bytes) -> str | None:
     if b"\0" in content[:8000]:
         return None
     try:
@@ -322,7 +322,7 @@ def add_files(
             if why := why_not(path, size):
                 skipped[why] += 1
                 continue
-            text = _text(b"".join(blocks))
+            text = text_of(b"".join(blocks))
             if text is None:
                 skipped["no text"] += 1
                 continue
@@ -414,7 +414,7 @@ def is_like(storage: LocalStorage, x: CodeVersion, folder: Path) -> bool:
     path = storage.code_path(x.id)
     if not path.exists():
         return False
-    wanted = {p: _text(data) for p, data in _files_of(folder) if not why_not(p, len(data))}
+    wanted = {p: text_of(data) for p, data in _files_of(folder) if not why_not(p, len(data))}
     with _open(path) as db:
         return dict(db.execute("SELECT path, text FROM files")) == wanted
 
@@ -517,6 +517,11 @@ def hidden(s: Session, user: User, a: Analysis) -> str:
 
 def for_ai(s: Session, user: User, version_id: str) -> CodeVersion:
     """Checked again with each step, because parts of it are sent to the AI."""
+    check_for_ai(user)
+    return find(s, user, version_id)
+
+
+def check_for_ai(user: User) -> None:
     allowed = get_settings().ai_source_code
     if allowed == "off":
         raise ServiceError(
@@ -528,7 +533,6 @@ def for_ai(s: Session, user: User, version_id: str) -> CodeVersion:
             "Source code is only sent with the token of the server. Choose it under your name, "
             "AI, or ask without source code.",
         )
-    return find(s, user, version_id)
 
 
 def still_there(s: Session, user: User, context: dict) -> list[str]:

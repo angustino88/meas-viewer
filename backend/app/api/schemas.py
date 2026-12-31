@@ -1577,8 +1577,17 @@ class TicketLink(BaseModel):
 
 class TicketQuote(BaseModel):
     what: Literal["cause", "fix"]
-    key: str
-    text: str  # exactly as it is in the ticket
+    key: str  # of the ticket, or the name of the change whose commits say it
+    text: str  # exactly as it is there
+
+
+class TicketChange(BaseModel):
+    """A change of the source code that was read for a case, or not"""
+
+    url: str
+    name: str  # such as front-radar #212
+    files: int
+    why_not: str
 
 
 class TicketCase(BaseModel):
@@ -1594,6 +1603,7 @@ class TicketCase(BaseModel):
     domain: str | None
     says: list[TicketQuote]
     unknown: list[str]  # names in the case that no ticket has
+    changes: list[TicketChange]
     why_not: str  # there is no case
     links: list[TicketLink]
     alike: list[EntryName]  # cases that are there already
@@ -1603,6 +1613,7 @@ class TicketCase(BaseModel):
 class TicketCases(BaseModel):
     tickets: int
     left_out: dict[str, int]  # by the reason, see services/ticket_groups.py
+    code: bool  # changes of the source code can be read too
     problems: int
     waiting: int  # that the AI has not read yet
     nothing: int

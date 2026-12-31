@@ -369,7 +369,9 @@ export const api = {
   /** Cases that the AI proposes from the tickets of an export */
   ticketCases: (entry: string) => request<TicketCases>(`/knowledge/${entry}/cases`),
   /** The AI reads the next problem. null: there is no more */
-  findCase: (entry: string) => send<TicketCase | null>('POST', `/knowledge/${entry}/cases`),
+  findCase: (entry: string, code: boolean) => send<TicketCase | null>('POST', `/knowledge/${entry}/cases?code=${code}`),
+  /** It reads a problem again, with the changes of the source code */
+  readChanges: (entry: string, group: string) => send<TicketCase>('POST', `/knowledge/${entry}/cases/${group}/changes`),
   decideCase: (entry: string, group: string, keep: boolean | null) => send<{ case_id: string | null }>('PUT', `/knowledge/${entry}/cases/${group}`, { keep }),
   readKnowledge: (entry: string) => request<KnowledgeText>(`/knowledge/${entry}`),
   /** Which columns of a file with requirements can be their status, with all values */

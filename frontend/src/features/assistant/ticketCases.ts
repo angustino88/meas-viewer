@@ -11,14 +11,14 @@ const change = (to: (x: Finding) => Partial<Finding>) => useFinding.setState(({ 
 
 let turn = 0 // so that one that was stopped does not go on with the next one
 
-export async function findCases(entry: string, most: number) {
+export async function findCases(entry: string, most: number, code: boolean) {
   if (useFinding.getState().now?.running) return
   const mine = ++turn
   const goesOn = () => mine === turn && !!useFinding.getState().now?.running
   useFinding.setState({ now: { entry, most, read: 0, found: 0, running: true, error: null } })
   try {
     for (let n = 0; n < most && goesOn(); n++) {
-      const x = await api.findCase(entry)
+      const x = await api.findCase(entry, code)
       if (!x) break
       if (mine === turn) change((now) => ({ read: now.read + 1, found: now.found + (x.state === 'proposed' ? 1 : 0) }))
       void queryClient.invalidateQueries({ queryKey: ['ticket-cases', entry] })

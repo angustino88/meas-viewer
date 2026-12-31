@@ -1307,6 +1307,26 @@ export const SCENES = {
     await t.page.locator('.conflict').nth(1).waitFor()
     return t.around('.knowledge-dialog[open]', 0)
   },
+  // The repository of the ticket is invented, so what the server says about its change is too.
+  'ticket-changes': async (t) => {
+    await t.page.route('**/api/v1/knowledge/*/cases', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue()
+      const x = await (await route.fetch()).json()
+      const radar = x.groups.find((y) => y.title.startsWith('Radar'))
+      if (radar) {
+        radar.changes = [{ url: radar.links[0].url, name: 'front-radar #212', files: 3, why_not: '' }]
+        radar.case.fix += '\nIn the source code: Radome_Run now switches the heater on when Temp_Valid is false. Before, it waited for the first message of the outside temperature.'
+      }
+      return route.fulfill({ json: { ...x, code: true, waiting: Math.max(x.waiting, 1), groups: radar ? [radar] : x.groups } })
+    })
+    await knowledge(t, 1000, 'supplier')
+    await t.page.locator('.knowledge-dialog .entry', { hasText: 'Jira tickets 2026' }).click()
+    await t.button('Find cases in tickets').click()
+    await t.page.locator('.ticket-find input').check()
+    await t.page.getByText('The AI has read the change').waitFor()
+    await t.page.getByText('The AI has read the change').scrollIntoViewIfNeeded()
+    return t.around('.knowledge-dialog[open]', 0)
+  },
   'requirement-status': async (t) => {
     await knowledge(t, 900, 'supplier')
     await t.page.locator('.knowledge-dialog .entry', { hasText: 'Sensor requirements' }).click()

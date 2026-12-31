@@ -44,7 +44,7 @@ CASE = {
 
 @pytest.fixture
 def tickets(client):
-    return add(client, "Jira.csv", table(*RADAR, *OTHERS), tag=["Model A"])
+    return add(client, "Jira.csv", table(*RADAR, *OTHERS), tag=["Model A"], domain="ADAS")
 
 
 def cases(client, x):
@@ -111,7 +111,7 @@ def test_from_tickets_to_a_case(client, tickets, endpoint):  # noqa: F811
 
     # The next export has the same tickets. What was decided is not asked again.
     more = row("VEH-9", "Horn silent", "The contact ring in the steering wheel is broken. " * 3)
-    new = add(client, "Jira.csv", table(*RADAR, *OTHERS, more), tag=["Model A"])
+    new = add(client, "Jira.csv", table(*RADAR, *OTHERS, more), tag=["Model A"], domain="ADAS")
     assert cases(client, new)["left_out"]["known"] == 2 and cases(client, new)["problems"] == 3
     find(client, tickets, 409)  # outdated
 
@@ -126,7 +126,7 @@ def test_what_the_ai_makes_up_is_no_case(client, tickets, endpoint):  # noqa: F8
     assert (x["state"], x["why_not"]) == ("nothing", "Nobody has written the cause.")
     assert find(client, tickets) is None and len(endpoint.asked) == 2, "all were read"
     # The same tickets again do not cost tokens again.
-    new = add(client, "Jira.csv", table(*RADAR, *OTHERS, OTHERS[0]), tag=["Model A"])
+    new = add(client, "Jira.csv", table(*RADAR, *OTHERS, OTHERS[0]), tag=["Model A"], domain="ADAS")
     assert cases(client, new)["waiting"] == 0
 
 
@@ -162,7 +162,7 @@ def test_only_for_tickets_and_for_who_may_edit(client, entra):  # noqa: F811
 def test_a_long_group_is_told_in_short(client, endpoint):  # noqa: F811
     many = [row(f"R-{i}", f"Radome radar blind {i}", "FrntRdr_Blind, frost, heater, radome, radar. "
                 * 4, "The heater of the radome was off") for i in range(1, 51)]  # fmt: skip
-    x = add(client, "Jira.csv", table(*many))
+    x = add(client, "Jira.csv", table(*many), domain="ADAS")
     assert cases(client, x)["problems"] == 1
     endpoint.says({**CASE, "fix_says": "", "tickets": [f"T{i}" for i in range(1, 34)]})
     found = find(client, x)
