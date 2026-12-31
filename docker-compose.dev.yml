@@ -24,6 +24,7 @@ x-backend: &backend
     REDIS_URL: redis://redis:6379/0
     JOB_BACKEND: celery
     DATA_DIR: /data
+    MODELS_URL: http://models:8080 # when it is away, the search uses words only
     EXAMPLES: ${EXAMPLES:-true}
     TOOL_AUTHOR: ${TOOL_AUTHOR:-}
     EXPIRE_DAYS: ${EXPIRE_DAYS:-14}
@@ -66,6 +67,7 @@ x-backend: &backend
     AI_TIMEOUT: ${AI_TIMEOUT:-90}
     AI_DAY_TOKENS: ${AI_DAY_TOKENS:-0}
     AI_BACKGROUND: ${AI_BACKGROUND:-4}
+    ASSISTANT_CONTAINERS: ${ASSISTANT_CONTAINERS:-2}
     AI_FIRST_LOOK: ${AI_FIRST_LOOK:-true}
     AI_CORRECTIONS: ${AI_CORRECTIONS:-2}
     AI_SOURCE_CODE: ${AI_SOURCE_CODE:-off}
@@ -137,7 +139,7 @@ services:
       postgres:
         condition: service_healthy
 
-  # The memory limits are for a PC with 64 GB: 56 GB together, the rest is for the system and its cache of
+  # The memory limits are for a PC with 64 GB: 57 GB together, the rest is for the system and its cache of
   # files. Nothing is taken before it is needed. See "Many people at once" in README.md for a smaller one.
   backend:
     container_name: meadas-backend
@@ -145,18 +147,47 @@ services:
     environment:
       <<: *environment
       WEB_CONCURRENCY: ${API_PROCESSES:-4}
-      # Of each process, which also has 3 GB for long time ranges and 1 GB for all else
-      DUCKDB_MEMORY: 3GB
+      # Of each process, which also has 3 GB for long time ranges and half a GB for all else
+      DUCKDB_MEMORY: 2500MB
       # On the disk. Linux keeps them in the memory below as long as nothing else needs it
       SAMPLE_CACHE_BYTES: ${SAMPLE_CACHE_BYTES:-8000000000}
     depends_on: *after-migration
-    mem_limit: ${BACKEND_MEMORY:-28g}
+    mem_limit: ${BACKEND_MEMORY:-24g}
     healthcheck:
       # Not with urllib: behind a proxy, Docker sets http_proxy in the containers, and
       # urllib would then ask the proxy for localhost.
       test: ["CMD", "python", "-c", "import http.client as h; c = h.HTTPConnection('127.0.0.1', 8000, timeout=5); c.request('GET', '/api/health'); assert c.getresponse().status == 200"]
       interval: 10s
       start_period: 120s # a slow disk needs longer for the first start; ready earlier is healthy earlier
+
+  assistant: # the steps of the AI Assistant. Without a container_name, so that there can be several
+    <<: *backend
+    command: ["python", "-m", "app.agent.runner"]
+    environment:
+      <<: *environment
+      DUCKDB_MEMORY: 1GB
+    depends_on: *after-migration
+    deploy:
+      replicas: ${ASSISTANT_CONTAINERS:-2} # 0: the processes of the backend do it
+    mem_limit: ${ASSISTANT_MEMORY:-2500m} # each
+    cpu_shares: 512 # half of the others, when all cores are busy: a question can wait better than a person who zooms
+    healthcheck:
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/assistant-alive -mmin -1)\""]
+      interval: 10s
+      start_period: 60s
+
+  models: # the two models of the search. It has no settings, because it knows no database and no users
+    container_name: meadas-models
+    <<: *backend
+    environment:
+      NO_PROXY: "*"
+    command: ["python", "-m", "uvicorn", "app.processing.model_service:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "1", "--no-access-log"]
+    volumes: []
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import http.client as h; c = h.HTTPConnection('127.0.0.1', 8080, timeout=5); c.request('GET', '/health'); assert c.getresponse().status == 200"]
+      interval: 10s
+      start_period: 60s
 
   worker-heavy: # unpacking, MF4 conversion, BLF/ASC indexing, and automatic checks when nothing else waits
     container_name: meadas-worker-heavy
@@ -171,7 +202,7 @@ services:
     <<: *backend
     command: ["python", "-m", "celery", "-A", "app.workers.celery_app", "worker", "-Q", "light", "-c", "2", "-n", "light@%h", "-l", "info"]
     depends_on: *after-migration
-    mem_limit: 8g
+    mem_limit: 6g
 
   beat:
     container_name: meadas-beat

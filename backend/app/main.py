@@ -98,7 +98,7 @@ async def lifespan(app: FastAPI):
     stop = threading.Event()
     if get_settings().job_backend == "thread":
         threading.Thread(target=_development_loop, args=(stop,), daemon=True).start()
-    if get_settings().ai_background:
+    if runner.here():
         threading.Thread(target=runner.run, args=(stop,), daemon=True).start()
     yield
     stop.set()

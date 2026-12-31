@@ -365,7 +365,7 @@ or `settled` (nothing to confirm).
 
 ### Who does the steps
 
-- **The server**, in up to `AI_BACKGROUND` threads for each process. The table `analyses` is the queue, so a restart loses nothing: every 15 s, `pick_up` looks for
+- **The server**, in containers of its own (`python -m app.agent.runner`), each with up to `AI_BACKGROUND` threads. With `ASSISTANT_CONTAINERS=0`, such as during development, the threads are in the processes of the API. The table `analyses` is the queue, so a restart loses nothing: every second (15 s in the API), `pick_up` looks for
   questions on which nobody works. `busy_until` makes sure that only one process does a step.
 - **The browser**, when the person uses an own token. The token is encrypted with the cookie of the person, so the server cannot open it alone. The same function
   `advance` does the step, called by `POST …/next`.

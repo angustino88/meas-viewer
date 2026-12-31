@@ -141,3 +141,19 @@ def test_groups():
     assert found(pair("a", "b", kind=None, same=True)) == [["a", "b"]]
     kept = pair("a", "c", same=False, kind="same")
     assert found(pair("a", "b", score=9), pair("b", "c"), kept) == [["a", "b"]]
+
+
+def test_cases_wait_for_the_model(model, monkeypatch):
+    """What is compared by vectors only would stay like this."""
+    a, _ = person("Waits")
+    one, two = case(a, "Lamp", "Osmium gap large"), case(a, "Light", "Osmium gap too large")
+
+    def away(_):
+        reranking.missed += 1
+
+    with monkeypatch.context() as x:
+        x.setattr(reranking, "scores", away)
+        model()
+    assert of(a, one) is None
+    model()
+    assert ids(of(a, one)) == {one, two}

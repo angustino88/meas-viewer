@@ -70,7 +70,8 @@ def fill(seconds: float = 20) -> int:
             break
         for entry in waiting:
             with session_scope() as s:
-                _compare(s, entry)
+                if not _compare(s, entry):
+                    return done
             done += 1
             if time.monotonic() > end:
                 break
@@ -97,15 +98,19 @@ def _waiting(s: Session) -> list[str]:
     return list(s.scalars(rows.order_by(k.updated_at, k.id).limit(20)))
 
 
-def _compare(s: Session, entry: str) -> None:
+def _compare(s: Session, entry: str) -> bool:
+    """False: it has to be done again"""
     x = s.get(Knowledge, entry)
     part = s.get(KnowledgePart, (entry, 0))
     if x is None or part is None or part.embedding is None:
-        return
+        return True
     pair = HubPair
     s.execute(delete(pair).where(or_(pair.a_id == entry, pair.b_id == entry), pair.same.is_(None)))
-    near = _near(s, x, part)
+    near, missed = _near(s, x, part), reranking.missed
     said = _causes(x, near)
+    if reranking.missed != missed:  # the model is away for a moment: later, and not by the vectors
+        s.rollback()
+        return False
     for (other, text), cause in zip(near, said, strict=True):
         kind = None
         if cause is not None and cause[0]:
@@ -119,6 +124,7 @@ def _compare(s: Session, entry: str) -> None:
         elif there is not None:
             there.kind, there.score = kind, cause and cause[1]
     s.merge(HubCompared(entry_id=entry, seen=x.updated_at, version=_version()))
+    return True
 
 
 def _near(s: Session, x: Knowledge, part: KnowledgePart) -> list[tuple[Knowledge, float]]:

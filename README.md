@@ -89,13 +89,16 @@ The settings are for a PC with 64 GB and 8 CPU cores or more. For another one, c
 
 | Memory of the PC | `API_PROCESSES` | `BACKEND_MEMORY` |
 |---|---|---|
-| 64 GB | 4 | 28g |
-| 48 GB | 2 | 14g |
+| 64 GB | 4 | 24g |
+| 48 GB | 2 | 12g |
 
-- Allow 7 GB for each process: 3 GB for long time ranges, 3 GB for DuckDB, and 1 GB for all else. More processes than half
+- Allow 6 GB for each process: 3 GB for long time ranges, 2.5 GB for DuckDB, and half a GB for all else. More processes than half
   of the CPU cores do not help.
-- The limits of all containers together are 56 GB, or 42 GB with two processes. They are not taken before they are needed.
+- The limits of all containers together are 57 GB, or 45 GB with two processes. They are not taken before they are needed.
 - The unpacked samples need nothing on top: they only use what is free within `BACKEND_MEMORY`.
+- The questions to [the assistant](#the-assistant) have containers of their own, so that they do not make the recordings slow: `ASSISTANT_CONTAINERS`, 2 if not set, each
+  with up to `ASSISTANT_MEMORY`, 2500m if not set. A PC with more CPU cores can have more of them.
+- The two models of the [search](#knowledge) are only loaded once, in the container `models`. When it is away, everything else goes on, and the search uses words only.
 - **On Windows**, Docker with WSL2 only gets half of the memory. Write `[wsl2]` and `memory=58GB` into `%UserProfile%\.wslconfig`, then run
   `wsl --shutdown` and start Docker Desktop again. `docker info` shows what it has as **Total Memory**.
 
@@ -113,9 +116,12 @@ docker compose up -d
 ```
 
 `load-test.md` is the report: the PC, the time of each kind of request, and the CPU cores and memory that the server needed for 10 to 200 people.
-Put `--processes 2` after `loadtest` for another number of `API_PROCESSES`. Allow 7 GB for each, and not more than 4 without a higher `mem_limit` in
+Put `--processes 2` after `loadtest` for another number of `API_PROCESSES`. Allow 6 GB for each, and not more than 4 without a higher `mem_limit` in
 `docker-compose.loadtest.yml`. The browser, Nginx and the network are not part of it. **Memory** is without the files that Linux keeps in it, such as the unpacked samples.
 The test itself is in `backend/tests/load.py`.
+
+With `--questions 8`, it measures something else in about 4 minutes: whether 8 questions to the assistant at once make the work of 10 people slow, without questions, with the
+questions in the processes of the API, and with two containers for them. The AI is replaced by one that answers at once, so this is much more than 8 real questions need.
 
 #### Big files
 
@@ -2003,7 +2009,8 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `AI_MAX_TOKENS` | Most tokens of one answer, 4,000 if not set. More for a model that thinks before it answers. 0: no limit |
 | `AI_TIMEOUT` | Seconds that one answer may take, 90 if not set, 10 to 270. More for a slow model. The report of the assistant is much longer than all other answers, so it always has 270 |
 | `AI_DAY_TOKENS` | Tokens that each member can use in a day with `AI_API_KEY`, questions and answers together. 0, if not set: no limit |
-| `AI_BACKGROUND` | Questions to [the assistant](#the-assistant) that each of the `API_PROCESSES` works on at once, also when the browser is closed: 4 if not set, 8 at most. 0: only while the person who asked has the recording open, so a closed browser costs no tokens |
+| `ASSISTANT_CONTAINERS` | Containers that only work on the questions to [the assistant](#the-assistant), so that they do not make the recordings of others slow: 2 if not set. More of them answer more people at once. `ASSISTANT_MEMORY` is what each may take, `2500m` if not set. 0: no such container, and the processes of the API do it |
+| `AI_BACKGROUND` | Questions to [the assistant](#the-assistant) that each of these containers works on at once, also when the browser is closed: 4 if not set, 8 at most. 0: only while the person who asked has the recording open, so a closed browser costs no tokens |
 | `AI_FIRST_LOOK` | Whether the server looks at the time of the question, the trouble codes and the bus health before [the assistant](#the-assistant) begins: `true` if not set |
 | `AI_CORRECTIONS` | How often the assistant may correct an answer in which the server has found something wrong: 2 if not set, 0 to 5. 0: the first answer counts. More is better and costs more |
 | `JIRA_URL` | The names of the Jira servers, such as `["example.atlassian.net", "jira.example.com"]`, if people can ask the assistant [about a ticket](#jira-tickets). Its text goes to `AI_BASE_URL`. Empty, if not set: no tickets |
@@ -2334,7 +2341,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 - **Report** opens the answer as one page, to read, **Print** or save with **Save report**: what people have confirmed, the causes, curves, fixes and all steps. The file is HTML with its pictures inside,
   without scripts and without anything from other servers. Its only link to a server is the one that opens the recording in Meadas. The curves are up to 4 pictures with up to 8 signals each: first the signals that the AI wants to show,
   then the events that a cause relies on, if they are not visible yet. They are read when the report is opened, for at most 60 s, and the AI does not get them. If they cannot be read, the report says why.
-- **It works without the browser:** the server does the steps, so people can close the recording or the browser. The processes of the API share the questions, and each works on `AI_BACKGROUND` of them at once, 4 if not set, with the steps in turn. More questions wait. After a restart, they go on within a minute, or within 5 minutes when the server was not stopped as planned. A question during which the server has stopped 3 times ends with a message.
+- **It works without the browser:** the server does the steps, so people can close the recording or the browser. Two containers of their own (`assistant`) share the questions, and each works on `AI_BACKGROUND` of them at once, 4 if not set, with the steps in turn. More questions wait, and so do all of them while no container runs. After a restart, they go on within seconds, or within 5 minutes when the container was not stopped as planned. A question during which the server has stopped 3 times ends with a message.
   The access is checked before each step: when the person who asked cannot open the recording any more, is no member any more, or the recording is deleted, it ends and nothing more is sent.
 - **With an own token, the browser asks for each step**, because the server alone cannot open the token. So the assistant works while the recording is open in a tab, and else waits as **Paused** until the person who asked opens it. The token that was chosen when the question was asked, or at **Continue**, counts. The same holds for all questions with `AI_BACKGROUND=0`, for questions from before this version, and for the test of the standard questions.
 - **The list of files** says next to a recording who has asked and at which step the assistant is, or that it waits for an answer, for everybody who can open the workspace. Administrators see it in each workspace that they open.
@@ -2580,7 +2587,7 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   and parts of long words. It uses the same words in English and German for common parts, such as `brake` and `bremse`.
 - Search also compares meanings on the CPU with the quantized ONNX export of `intfloat/multilingual-e5-small` (MIT, Xenova revision `761b726d`).
   The backend build downloads the two files from `researchbook-e5-multi@1.0.0` on registry.npmjs.org and verifies their SHA-256 hashes. In local development run
-  `python install_models.py` in `backend` and restart the server. No additional service, API key or setting is needed.
+  `python install_models.py` in `backend` and restart the server. No API key or setting is needed. Compose runs the models once for all, in the container `models`.
   The model reads up to 512 tokens of the title, the heading and the passage together. A periodic job fills missing vectors.
   Word search works immediately and remains available if the model cannot run. Only the original passages go to the assistant.
 - PostgreSQL 18 needs pgvector. Compose includes it. For an external server install the extension and have an administrator run

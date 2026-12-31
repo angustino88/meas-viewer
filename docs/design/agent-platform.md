@@ -18,8 +18,8 @@ Contents: [In short](#in-short) · [Today](#today) · [The parts](#the-parts) ·
 | Stage | What is separated | State |
 |---|---|---|
 | 1 | The code: `llm`, `knowledge`, `agent`, with checked borders | Built |
-| 2 | The agent runs in a container of its own | Proposed |
-| 3 | The two search models run once, in a small service | Proposed |
+| 2 | The agent runs in a container of its own | Built |
+| 3 | The two search models run once, in a small service | Built |
 | 4 | The knowledge is a service of its own | Prepared, needs a [reason](#stage-4-the-knowledge-as-a-service) |
 | 5 | Several agents with one coordinator | Prepared, needs a [proof](#several-agents) |
 | 6 | Several sites, and other programs that ask | Prepared, needs a [decision](#other-programs-and-several-sites) |
@@ -124,28 +124,41 @@ The test also has a short list of imports (`KNOWN`) that still go back, such as 
 
 ### Stage 2: the agent in its own container
 
+**Built.**
+
 | | |
 |---|---|
 | Reason | Questions must not make recordings slow, and more questions at once |
-| How | The same image with another command, `python -m app.agent.runner`. The API gets `AI_BACKGROUND=0` |
-| Queue | The table `analyses`, as today. `busy_until` already makes sure that only one process does a step, so there can be several containers |
+| How | The same image with another command, `python -m app.agent.runner`, as the service `assistant`. `ASSISTANT_CONTAINERS` says how many of it there are, 2 if not set. With it, the API only writes questions down |
+| Queue | The table `analyses`, as before. Each container looks for new questions once a second. `busy_until` makes sure that only one of them does a step |
 | Stays in the API | Questions with an **own token**: only the browser of this person can open the token |
-| Memory | The containers may use 56 GB of a PC with 64 GB already. So the new one gets its part from the `backend` |
-| Back | `AI_BACKGROUND=4`, and no new container |
+| Memory and CPU | Its memory comes from the `backend`. When all cores are busy, it gets half as much as the others |
+| Back | `ASSISTANT_CONTAINERS=0`: the processes of the API do it, as before |
 
-**Proof:** the load test with and without questions at the same time: the time to show signals must not rise.
+**Proof:** `python -m tests.load --questions 6` has 6 people who zoom and scroll, and 6 questions that ask for heavy steps without a pause, because the AI is replaced by one that answers at once. On 4 cores, with 2 processes of the API:
+
+| The assistant works | Zoom, typical | Zoom, 95 % | Steps per second |
+|---|---|---|---|
+| Nobody asks | 40 ms | 73 ms | |
+| In the processes of the API | 156 ms | 367 ms | 2.6 |
+| In 2 containers | 79 ms | 140 ms | 3.1 |
+
+The time does rise, because all 4 cores are busy. But it rises by less than half as much, and the questions are faster too. With a real AI, a step mostly waits for the answer.
 
 ### Stage 3: the search models once
+
+**Built.**
 
 | | |
 |---|---|
 | Reason | Less memory, and no search that gives up when many people ask |
-| How | A small service in the inner network: `POST /embed` and `POST /rank`, texts in, numbers out |
+| How | A small service in the inner network, `models` (`processing/model_service.py`): `POST /embed` and `POST /rank`, texts in, numbers out. `MODELS_URL` is its address. Without it, such as during development, each process loads the models itself |
 | Why this one early | It has no users, no rights and no data, so nothing can get out through it, and it can stop and start at any time |
-| When it is away | Search by words only, as today without the files of the models |
+| When it is away | Search by words only, as without the files of the models. It is asked again after 5 s. New cases wait with their comparison until it is there |
+| Memory | 0.9 GB once, and not in each process |
 | Later | A GPU or a larger model changes only this service. `bge-reranker-v2-m3` was better and three times slower, see [the search](knowledge-hub.md#retrieval-and-scaling) |
 
-**Proof:** `python -m app.benchmark_search` gives the same results, and 8 searches at once keep their order.
+**Proof:** `tests/test_model_service.py`: the numbers are the same as without the service, and 8 searches at once keep their order.
 
 ### Stage 4: the knowledge as a service
 

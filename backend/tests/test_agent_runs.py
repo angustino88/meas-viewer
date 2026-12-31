@@ -1,5 +1,7 @@
 """The assistant works without a browser."""
 
+import signal
+import threading
 import time
 from datetime import timedelta
 
@@ -231,3 +233,35 @@ def test_the_number_of_the_step():
 
     assert (at(), at("waiting"), at("done"), at("done", "waiting")) == (1, 1, 2, 2)
     assert at(*["done"] * 12) == 12
+
+
+def test_in_a_container_of_its_own(ann, server, monkeypatch):
+    b, _, mid = ann
+    monkeypatch.setattr(get_settings(), "assistant_containers", 2)
+    server.says(FINISH, report())
+    a = ask(b, mid)
+    assert a["background"] and not a["paused"], "nobody has to keep the browser open"
+    runner.pick_up(timedelta(0))
+    assert not runner.here() and not runner._here, "the API does not work on it"
+    assert read(b, mid, a)["state"] == "running" and not server.asked
+    monkeypatch.setattr(runner, "_alone", True)  # from here on, this is the container
+    runner.pick_up()
+    assert not runner._here, "it can also be that somebody works on it"
+    runner.pick_up(timedelta(0))
+    until(b, mid, a)
+
+
+def test_the_program(monkeypatch, tmp_path):
+    """It stops when it is asked to, and says that it lives as long as it does not."""
+    monkeypatch.setattr(runner, "ALIVE", tmp_path / "alive")
+    monkeypatch.setattr(runner, "_alone", False)
+    monkeypatch.setattr(runner, "NOW", 0.01)
+    handlers = {}
+    monkeypatch.setattr(runner.signal, "signal", handlers.__setitem__)
+    program = threading.Thread(target=runner.main)
+    program.start()
+    wait_for(runner.ALIVE.exists)
+    assert program.is_alive()
+    handlers[signal.SIGTERM]()
+    program.join(10)
+    assert not program.is_alive()

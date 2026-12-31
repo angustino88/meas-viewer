@@ -21,6 +21,7 @@ import uuid
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import numpy as np
@@ -134,11 +135,22 @@ class Browser:
 
 
 class Server:
-    def __init__(self, processes: int, log: Path):
-        self.log = log.open("w")
+    def __init__(self, processes: int, log: Path, containers: int = 0):
+        """`containers`: programs of their own for the questions to the assistant"""
+        self.log = log.open("a")
+        env = os.environ | {"ASSISTANT_CONTAINERS": str(containers)}
+        # With the share of the PC that they have in docker-compose.dev.yml
+        apart = env | {"DUCKDB_MEMORY": "1GB"}
+        self.beside = [
+            subprocess.Popen([sys.executable, "-m", "app.agent.runner"], cwd=BACKEND, env=apart,
+                             stdout=self.log, stderr=self.log)
+            for _ in range(containers)
+        ]  # fmt: skip
         command = [sys.executable, "-m", "uvicorn", "app.main:app", "--host", HOST]
         command += ["--port", str(PORT), "--no-access-log", "--workers", str(processes)]
-        self.process = subprocess.Popen(command, cwd=BACKEND, stdout=self.log, stderr=self.log)
+        self.process = subprocess.Popen(
+            command, cwd=BACKEND, env=env, stdout=self.log, stderr=self.log
+        )
         for _ in range(300):
             try:
                 if Browser("").ask("GET", "/auth/config")[0] == 200:
@@ -151,7 +163,7 @@ class Server:
         raise RuntimeError(f"The server did not start: {log.read_text()[-2000:]}")
 
     def _each(self) -> list[int]:
-        found = [self.process.pid]
+        found = [self.process.pid, *(x.pid for x in self.beside)]
         for folder in Path("/proc").glob("[0-9]*"):
             try:
                 if int((folder / "stat").read_text().rsplit(")", 1)[1].split()[1]) == found[0]:
@@ -178,8 +190,12 @@ class Server:
         return total / 1e6
 
     def stop(self) -> None:
-        self.process.terminate()
-        self.process.wait(30)
+        if self.log.closed:
+            return
+        for x in (self.process, *self.beside):
+            x.terminate()
+        for x in (self.process, *self.beside):
+            x.wait(30)
         self.log.close()
 
 
@@ -451,6 +467,101 @@ def at_once(x: Setup, server: Server, tokens: list[str]) -> list[str]:
     return lines
 
 
+class FakeAi(ThreadingHTTPServer):
+    """Answers at once, so what is measured is the work of the server for each step"""
+
+    daemon_threads = True
+
+    def __init__(self):
+        super().__init__((HOST, 0), _Answers)
+        self.steps, self.lock = 0, threading.Lock()
+        self.address = f"http://{HOST}:{self.server_port}/v1"
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    def next(self, asked: str) -> dict:
+        """Steps that look at the whole recording, and after three of them the answer"""
+        if '"summary"' in asked:
+            return {"summary": "Nothing is wrong."}
+        with self.lock:
+            self.steps += 1
+            n = self.steps
+        moment = random.Random(n).randrange(100, 3400)
+        return {"why": "To load the server"} | (
+            {"action": "finish"} if n % 4 == 0
+            else {"action": "what_changed", "start_s": moment} if n % 2
+            else {"action": "what_goes_with", "start_s": moment, "end_s": moment + 30}
+        )  # fmt: skip
+
+
+class _Answers(BaseHTTPRequestHandler):
+    def do_POST(self) -> None:
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        form = json.dumps(body.get("response_format") or body["messages"][0])
+        message = {"role": "assistant", "content": json.dumps(self.server.next(form))}
+        tokens = {"prompt_tokens": 1, "completion_tokens": 1}
+        answer = {"choices": [{"message": message, "finish_reason": "stop"}], "usage": tokens}
+        data = json.dumps(answer).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *_) -> None:
+        pass
+
+
+def asking(x: Setup, token: str, end: float, done: list[int]) -> None:
+    """One question after the other, as somebody who does not wait"""
+    b = Browser(token)
+    url = f"{x.mf4}/ai/analyses"
+    while time.monotonic() < end:
+        a = b.json("POST", url, {"question": "Why?"})
+        while time.monotonic() < end and a["state"] == "running":
+            time.sleep(0.5)
+            a = b.json("GET", f"{url}/{a['id']}")
+        done.append(len(a["steps"]))
+    b.close()
+
+
+def questions(x: Setup, options: argparse.Namespace, log: Path, ai: FakeAi, tokens: list[str]):
+    """Whether questions to the assistant make the work of others slow, and what a program of its
+    own changes about it"""
+    head = ["The assistant works", "Zoom, typical", "Zoom, 95%", "All requests, 95%",
+            "Steps per second", "CPU cores", "Memory", "Failed"]  # fmt: skip
+    lines = [f"| {' | '.join(head)} |", "|" + " --- |" * len(head)]
+    people, asked, seconds = options.users[0], options.questions, max(options.seconds, 30)
+    cases = [("Nobody asks", 0, 0), ("In the processes of the API", 0, asked),
+             ("In 2 containers", 2, asked)]  # fmt: skip
+    for name, containers, count in cases:
+        say(f"{people} people, and {count} questions at once: {name} …")
+        server = Server(options.processes, log, containers)
+        try:
+            times, done = Times(), []
+            before, end = ai.steps, time.monotonic() + seconds
+            threads = [
+                threading.Thread(target=work, args=(x, times, tokens[i], 7000 + i, end))
+                for i in range(people)
+            ]
+            threads += [
+                threading.Thread(target=asking, args=(x, tokens[people + i], end, done))
+                for i in range(count)
+            ]
+            with Watch(server) as seen:
+                for t in threads:
+                    t.start()
+                for t in threads:
+                    t.join()
+        finally:
+            server.stop()
+        every = [ms for some in times.ms.values() for ms in some]
+        cells = [name, in_ms(part(times.ms["Zoom"], 0.5)), in_ms(part(times.ms["Zoom"], 0.95)),
+                 in_ms(part(every, 0.95)), f"{(ai.steps - before) / seconds:.1f}",
+                 f"{seen.cores:.1f}", f"{seen.peak:.1f} GB", len(times.errors)]  # fmt: skip
+        lines.append(f"| {' | '.join(map(str, cells))} |")
+    return lines
+
+
 def machine() -> list[str]:
     def find(path: str, key: str) -> str:
         for line in Path(path).read_text().splitlines():
@@ -483,6 +594,8 @@ def main() -> None:
     parser.add_argument("--processes", type=int, default=4, help="of the API")
     parser.add_argument("--seconds", type=int, default=20, help="for each number of people")
     parser.add_argument("--users", type=int, nargs="+", default=LEVELS)
+    parser.add_argument("--questions", type=int, default=0,
+                        help="to the assistant at once. Then only this is measured")  # fmt: skip
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=os.environ.get("DATA_DIR"), prefix="load-") as name:
         # Settings are read when the app is imported, so the environment comes first.
@@ -491,11 +604,14 @@ def main() -> None:
             "AAD_TENANT_ID": str(uuid.uuid4()), "AAD_CLIENT_ID": "load",
             "AI_BASE_URL": "", "AI_MODEL": "", "EMAIL_HOST": "",
         }  # fmt: skip
+        if options.questions:
+            ai = FakeAi()
+            os.environ |= {"AI_BASE_URL": ai.address, "AI_MODEL": "none"}
         check_empty()
-        run(options, Path(name))
+        run(options, Path(name), ai if options.questions else None)
 
 
-def run(options: argparse.Namespace, folder: Path) -> None:
+def run(options: argparse.Namespace, folder: Path, ai: FakeAi | None) -> None:
     began = time.monotonic()
     subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", "head"],
@@ -504,11 +620,15 @@ def run(options: argparse.Namespace, folder: Path) -> None:
     say("Making the recordings, about a minute …")
     write_mf4(folder / "load.mf4")
     write_log(folder)
-    tokens = add_people(max(*options.users, 50))
+    tokens = add_people(max(*options.users, 50) + options.questions)
     server = Server(options.processes, folder / "server.log")
     try:
         say("Uploading and converting them …")
         x = Setup(Browser(tokens[0]), folder)
+        if ai:
+            server.stop()
+            found = questions(x, options, folder / "server.log", ai, tokens)
+            return report(options, began, [("Questions to the assistant", found)])
         say("Each request alone …")
         parts = [
             ("One request at a time", alone(x, server, tokens[0])),
@@ -520,6 +640,10 @@ def run(options: argparse.Namespace, folder: Path) -> None:
         raise
     finally:
         server.stop()
+    report(options, began, parts)
+
+
+def report(options: argparse.Namespace, began: float, parts: list[tuple[str, list[str]]]) -> None:
     from app.core.config import get_settings
 
     s = get_settings()
