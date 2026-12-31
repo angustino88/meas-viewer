@@ -151,7 +151,7 @@ def tables_in(name: str) -> set[str]:
     """Which tables of the knowledge a module names"""
     tables = {
         "CaseFix", "Conflict", "Extraction", "Fact", "HubCheck", "HubCompared", "HubDecision",
-        "HubOpinion", "HubOutcome", "HubPair", "HubPolicy", "HubVote", "Knowledge",
+        "HubOpinion", "HubPair", "HubPolicy", "HubVote", "Knowledge",
         "KnowledgePart", "KnowledgeWord",
     }  # fmt: skip
     path = ROOT / f"{name.replace('.', '/')}.py"

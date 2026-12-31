@@ -43,7 +43,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.knowledge import ticket_groups
-from app.knowledge.contract import NOT_CONFIRMED
+from app.knowledge.contract import CODE, NOT_CONFIRMED
 from app.processing import passages
 from app.services import code_in_answers, evidence
 from app.services.workspaces import EXAMPLES
@@ -57,7 +57,6 @@ LONGEST = 200  # letters of a name
 # The AI only compares what was written lately. Else it would be asked again
 # about an old entry whose text is the same, for example when only its answer has changed.
 NEW = timedelta(days=1)
-_CODE = re.compile(r"\b[PCBU][0-3][0-9A-F]{3}(?:-?[0-9A-F]{2})?\b")
 # What can be the name of a signal or the ID of a requirement: BrakePressure, BMS_Volt, BRK-12
 _NAME = re.compile(r"[^\W_][\w.\-]{2,}[^\W_]")
 _LIKE_A_NAME = re.compile(r"_|\d|[a-zäöü][A-ZÄÖÜ]")
@@ -127,7 +126,7 @@ def again(s: Session, sources: Iterable[str]) -> None:
 
 
 def _codes(text: str) -> list[Found]:
-    codes = dict.fromkeys(_CODE.findall(text))
+    codes = dict.fromkeys(CODE.findall(text))
     return [Found(Thing.CODE, x, Trust.WRITTEN) for x in codes]
 
 
@@ -135,7 +134,7 @@ def _names(text: str) -> list[Found]:
     """Words that look like the name of a signal or the ID of a requirement"""
     words = Counter(
         x for x in _NAME.findall(text)
-        if _LIKE_A_NAME.search(x) and _LETTER.search(x) and not _CODE.fullmatch(x)
+        if _LIKE_A_NAME.search(x) and _LETTER.search(x) and not CODE.fullmatch(x)
     )  # fmt: skip
     return [Found(Thing.NAME, x, Trust.WRITTEN) for x, _ in words.most_common(MOST_FACTS // 2)]
 

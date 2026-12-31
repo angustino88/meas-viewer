@@ -27,7 +27,9 @@ def model(monkeypatch):
     monkeypatch.setattr(embedding, "encode", lambda texts, **_: np.array([flat] * len(texts)))
     monkeypatch.setattr(reranking, "there", lambda: True)
     monkeypatch.setattr(reranking, "scores", scores)
+    # The cases of other tests have the same symptoms.
     monkeypatch.setattr(issues, "NEAREST", 1000)
+    monkeypatch.setattr(issues, "MOST_TOLD", 1000)
     with session_scope() as s:
         s.query(HubPair).delete()
         s.query(HubCompared).delete()

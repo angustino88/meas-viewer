@@ -23,6 +23,7 @@ from app.domain.models import (
     Workspace,
     utcnow,
 )
+from app.knowledge import experience
 from app.processing.series import remove_group_files
 from app.query import unpacked
 from app.services import (
@@ -58,6 +59,7 @@ def run() -> dict[str, int]:
         s.execute(delete(UserSession).where(UserSession.expires_at < now))
         s.execute(delete(LoginNonce).where(LoginNonce.expires_at < now))
         access_tokens.forget_old(s)
+        experience.forget(s)
         live.forget_ended(s)
         workspaces.forget_old_requests(s)
         notifications.forget_old(s)

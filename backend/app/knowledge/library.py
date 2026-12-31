@@ -17,9 +17,11 @@ from sqlalchemy.orm import Session
 
 from app.domain.models import Knowledge, KnowledgeKind, KnowledgeState, User, Workspace
 from app.knowledge import (
+    attempts,
     conflicts,
     domains,
     entries,
+    experience,
     fixes,
     graph,
     hub,
@@ -97,6 +99,16 @@ class Library:
         view = graph.View(self.s, self.user, self.workspace_id, self._shared())
         return view.told(question, scope.tags, scope.without)
 
+    def experience(self, cases: Collection[str], scope: Scope) -> list[str]:
+        """What these and other cases about the same problem teach together, if an expert has
+        checked it"""
+        if not cases or not self.workspace_id:
+            return []
+        ids = [x.removeprefix(PREFIX) for x in cases]
+        return experience.told(
+            self.s, ids, self.workspace_id, self._shared(), scope.tags, scope.without
+        )
+
     def read(self, name: str, scope: Scope) -> Read:
         """All of a solved case, by its title or its ID. One of this workspace goes before those of
         others with the same title. If none has it, it is the one that a search finds first."""
@@ -119,8 +131,15 @@ class Library:
             changes=[y["url"] for y in of["links"] if y["code"]] if of else (),
             doubts=conflicts.told(self.s, self.workspace_id, shared, [x.id]).get(x.id, ()),
             alike=issues.told(self.s, x.id, shared, self.workspace_id, scope.tags, scope.without),
+            **self._fix(x),
             code=fixes.told(self.s, self.user, x),
         )
+
+    def _fix(self, x: Knowledge) -> dict:
+        return {
+            "attempts": attempts.listed(self.s, x, self.workspace_id)[: attempts.MOST_TOLD],
+            "came_back": x.id in attempts.came_back(self.s, [x.id]),
+        }
 
     def _published(self, title: str, scope: Scope) -> dict[str, Team]:
         """The cases of other teams with this title, which the person may use"""
@@ -150,6 +169,7 @@ class Library:
             passages=[p.text for p in hub.passages_of(self.s, entry, MOST_SHARED)],
             doubts=doubts.get(entry, ()),
             alike=issues.told(self.s, entry, shared, self.workspace_id, scope.tags, scope.without),
+            **self._fix(x),
             team=_team(item),
         )
         return Read(case)
@@ -162,6 +182,12 @@ class Library:
             x.outdated.is_(False),
         )  # fmt: skip
         return {x.id: _case(x) for x in self.s.scalars(rows)}
+
+    def case(self, entry: str) -> Case | None:
+        """By its ID, also one of another team that this person may read"""
+        if entry.startswith(PREFIX):
+            return self._of_team(entry, EVERYWHERE).case
+        return self.cases([entry]).get(entry)
 
     def titles(self, wanted: Collection[str]) -> set[str]:
         """Which of these an entry has already, in small letters"""
@@ -258,6 +284,7 @@ def _passage(hit: entries.Hit, team: Team | None = None) -> Passage:
 def _case(x: Knowledge) -> Case:
     return Case(
         x.id, x.title, made_for=entries.made_for(x), trust=entries.trust(x), tags=x.tags,
-        domain=x.domain, changed=x.updated_at, pattern=x.pattern, evidence=x.evidence,
+        domain=x.domain, changed=x.updated_at, recording=entries.found_in(x.details),
+        pattern=x.pattern, evidence=x.evidence,
         texts={k: y for k in FIELDS[KnowledgeKind.CASE] if (y := x.details.get(k))},
     )  # fmt: skip

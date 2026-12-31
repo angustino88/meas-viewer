@@ -22,6 +22,8 @@ import { Overview } from './Overview'
 import { Connections, Related } from './Connections'
 import { ConflictNotes, Conflicts, useConflicts } from './Conflicts'
 import { FromTickets, TicketCases } from './TicketCases'
+import { Attempts } from './Attempts'
+import { Fit } from './Fit'
 import { BuiltIn, OwnSkill, type Looks, SkillList, SkillText, useTry, WrongAnswers } from './SkillPages'
 import { Standard, StandardForm, TestResult } from './Standard'
 import { byDomain, choices, closeSending, type Filter, filtered, foldersOf, isUnsorted, sendDocuments, stopSending, tagsIn, TYPES, usable, useSending } from './documents'
@@ -117,7 +119,7 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
         : view.show === 'status' ? <RequirementStatus id={view.id} touched={touched} leave={cancel} done={(others) => setView({ show: 'entry', id: view.id, others })} />
         : view.show === 'tickets' ? <TicketCases space={space} id={view.id} edit={edit} go={setView} />
         : view.show === 'center' ? <KnowledgeCenter space={space} edit={edit} />
-        : view.show === 'entry' && view.id.startsWith('hub-') ? <KnowledgeCenter space={space} edit={edit} initial={view.id.slice(4)} part={view.part} />
+        : view.show === 'entry' && view.id.startsWith('hub-') ? <KnowledgeCenter space={space} edit={edit} initial={view.id.slice(4)} part={view.part} recording={recording} />
         : view.show === 'graph' ? <Connections space={space} at={view.key !== undefined ? { kind: view.kind!, key: view.key } : null} recording={recording} go={setView} close={close} />
         : view.show === 'conflicts' ? <Conflicts space={space} edit={edit} go={setView} />
         : view.show === 'overview' ? <Overview space={space} edit={edit} recording={recording} go={setView} close={close} />
@@ -126,7 +128,7 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
         : view.show === 'skill' ? <BuiltIn key={view.id} space={space} id={view.id} edit={edit} go={setView} test={test} />
         : view.show === 'archive' ? <Archive space={space} search={searched} setSearch={setSearched} go={setView} />
         : view.show === 'archived' ? <Archived key={view.id} space={space} id={view.id} edit={edit} go={setView} />
-        : view.show === 'entry' ? <Entry key={view.id} space={space} id={view.id} part={view.part} others={view.others} edit={edit} go={setView} groups={groups} close={close} test={test} search={recording ? (pattern) => { close(); showPattern(pattern, groups) } : null} />
+        : view.show === 'entry' ? <Entry key={view.id} space={space} id={view.id} part={view.part} others={view.others} edit={edit} go={setView} groups={groups} close={close} test={test} recording={recording} search={recording ? (pattern) => { close(); showPattern(pattern, groups) } : null} />
           : view.show === 'add' ? <Add space={space} files={view.files} done={back} />
             : view.show === 'questions' ? <Questions space={space} edit={edit} go={setView} />
               : view.show === 'standard' ? <Standard space={space} edit={edit} recording={recording} go={setView} />
@@ -431,7 +433,7 @@ function Proof({ of, groups, close }: { of: Evidence; groups: Group[]; close: ()
 }
 
 /** `search`: looks for the pattern in the open recording */
-function Entry({ space, id, part, others = 0, edit, go, search, groups, close, test }: { space: string; id: string; part?: number; others?: number; edit: boolean; go: (view: KnowledgeView) => void; search: ((pattern: NamedSearch) => void) | null; groups: Group[]; close: () => void; test: ((id: string) => void) | null }) {
+function Entry({ space, id, part, others = 0, edit, go, search, groups, close, test, recording: open }: { recording?: string; space: string; id: string; part?: number; others?: number; edit: boolean; go: (view: KnowledgeView) => void; search: ((pattern: NamedSearch) => void) | null; groups: Group[]; close: () => void; test: ((id: string) => void) | null }) {
   const client = useQueryClient()
   const wanted = useRef<HTMLElement>(null)
   const ai = useAi()
@@ -480,6 +482,8 @@ function Entry({ space, id, part, others = 0, edit, go, search, groups, close, t
           : x.kind === 'skill' ? <SkillText of={of} />
           : x.kind !== 'case' ? <p className="lines">{text}</p>
           : CASE.filter(([key]) => of[key]).map(([key, name]) => <section key={key}><h4 className="muted small">{name}</h4><p className="lines">{of[key]}</p></section>)}
+        {open && x.kind === 'case' && !x.outdated && open !== recording?.id && <Fit recording={open} entry={id} />}
+        {x.kind === 'case' && !x.outdated && <Attempts space={space} id={id} edit={edit} />}
         {tickets && <FromTickets id={id} of={tickets} edit={edit} />}
         {!!x.evidence?.steps.length && <Proof of={x.evidence} groups={groups} close={close} />}
         {x.pattern && (

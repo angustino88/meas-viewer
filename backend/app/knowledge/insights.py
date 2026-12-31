@@ -11,7 +11,7 @@ from collections.abc import Collection, Iterable
 from datetime import datetime, timedelta
 from statistics import median
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.domain.models import (
@@ -19,7 +19,6 @@ from app.domain.models import (
     AnalysisState,
     Conflict,
     Gap,
-    HubOutcome,
     HubVote,
     KeptAnalysis,
     Knowledge,
@@ -31,7 +30,7 @@ from app.domain.models import (
     Workspace,
     utcnow,
 )
-from app.knowledge import conflicts, entries, hub
+from app.knowledge import attempts, conflicts, entries, hub
 from app.knowledge.contract import GENERAL
 
 OLD = timedelta(days=730)  # an entry that nobody has changed since should be read again
@@ -156,11 +155,8 @@ def _entries(s: Session, spaces: Collection[str]) -> tuple[dict[str, dict], dict
         ).where(k.id.in_(here))
     ).all()  # fmt: skip
     recordings = hub.confirmed_in(s, here)
-    tried: dict[str, list[bool]] = defaultdict(list)
-    o, v = HubOutcome, HubVote
-    now = select(o.entry_id, o.solved).join(k, and_(k.id == o.entry_id, k.updated_at == o.seen))
-    for i, solved in s.execute(now.where(o.entry_id.in_(here))):
-        tried[i].append(solved)
+    tried = attempts.of_these(s, here)
+    v = HubVote
     # A vote of the own team is no reuse, but nobody can tell from a vote where it came from.
     voted = set(s.scalars(select(v.entry_id).where(v.entry_id.in_(here), v.useful).distinct()))
     names = ("entries", "cases", "proved", "reproduced", "unread", "old", "shared", "used",
@@ -169,13 +165,13 @@ def _entries(s: Session, spaces: Collection[str]) -> tuple[dict[str, dict], dict
     whole = dict.fromkeys(names, 0)
     old = utcnow() - OLD
     for x in rows:
-        n = len(recordings.get(x.id, ()))
+        n, became = len(recordings.get(x.id, ())), tried.get(x.id, attempts.Became())
         one = {
             "entries": 1, "cases": x.kind == KnowledgeKind.CASE, "proved": bool(x.shown or n),
             "reproduced": n > 1, "unread": bool(x.unread), "old": x.updated_at < old,
-            "shared": x.sharing != "local", "used": x.id in tried or x.id in voted,
-            "solved": sum(tried[x.id]) if x.id in tried else 0,
-            "unsolved": sum(not y for y in tried[x.id]) if x.id in tried else 0,
+            "shared": x.sharing != "local",
+            "used": became.solved + became.unsolved > 0 or x.id in voted,
+            "solved": became.solved, "unsolved": became.unsolved,
         }  # fmt: skip
         for of in (whole, found.setdefault(x.domain or GENERAL, dict.fromkeys(names, 0))):
             for name, value in one.items():

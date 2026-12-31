@@ -97,7 +97,7 @@ def test_the_benchmark_with_own_questions(capsys, monkeypatch):
             ))  # fmt: skip
         s.flush()
         assert [x for x in benchmark_search.questions(s) if x[2] == case] == [
-            (uid, x, case) for x in texts[1:]
+            (uid, x, case, None) for x in texts[1:]
         ], "the case was written for the first one"
     assert benchmark_search.main([]) == 0
     out = capsys.readouterr().out

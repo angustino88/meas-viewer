@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { request } from '../../api/client'
 import { Notice, Spinner } from '../../shared/ui'
+import { Attempts } from './Attempts'
+import { Fit } from './Fit'
 import { KnowledgeNumbers } from './KnowledgeNumbers'
 import { RecurringProblems } from './RecurringProblems'
 import { about, type Finding, partOf, stateOf, type Term, triedOf, trustOf, WORD_MODES } from './sharing'
@@ -15,7 +17,7 @@ type Item = {
   id: string; title: string; kind: string; state: string; validation: string; labels: string[]
   useful: number; failed: number; vote: boolean | null; revision: string; local: boolean
   snippet?: string; part?: number; findings?: Finding[]
-  solved: number; unsolved: number; right: boolean | null; scope: string
+  solved: number; unsolved: number; own: string | null; back: boolean; right: boolean | null; scope: string
 }
 type Page = {
   admin: boolean; policy: Policy | null; items: Item[]; total: number; labels: string[]
@@ -24,7 +26,7 @@ type Page = {
 type Detail = Item & {
   parts: { number: number; heading: string; text: string; state: string | null }[]
   related: { id: string; title: string; via: string[] }[]; more: boolean; reason: string
-  tried: boolean | null; expert: boolean; checked: boolean | null
+  expert: boolean; checked: boolean | null
 }
 type Change = { path: string; body: unknown }
 const tabs = { published: 'Organization', source: 'This workspace', review: 'Awaiting review', rejected: 'Rejected' }
@@ -117,18 +119,12 @@ function Findings({ of, state, show }: { of: Finding[]; state: string; show: (pa
   </Notice>
 }
 
-/** What others have found out with this entry: another team that has tried the fix, and an expert who has read it */
-function Said({ of: x, edit, busy, act }: { of: Detail; edit: boolean; busy: boolean; act: (path: string, value: boolean | null, why?: string) => void }) {
+/** What an expert says who has read this entry */
+function Said({ of: x, busy, act }: { of: Detail; busy: boolean; act: (path: string, value: boolean | null, why?: string) => void }) {
   const [why, setWhy] = useState(x.checked === null ? '' : x.scope)
-  const can = x.kind === 'case' && !x.local && edit
   return <>
     {x.right === false && <Notice tone="warning"><b>An expert says that this is wrong:</b> {x.scope}</Notice>}
     {x.right && <p className="hub-said"><b>An expert has checked this. It is right for:</b> {x.scope}</p>}
-    {can && <div className="hub-said hub-row">
-      <span>Did this fix solve the problem in your workspace too?</span>
-      <button aria-pressed={x.tried === true} disabled={busy} onClick={() => act('outcome', x.tried === true ? null : true)}>It helped</button>
-      <button aria-pressed={x.tried === false} disabled={busy} onClick={() => act('outcome', x.tried === false ? null : false)}>It did not help</button>
-    </div>}
     {x.expert && <div className="hub-said hub-row">
       <span>You are an expert. Is this right?</span>
       <input aria-label="For which vehicles and versions it is right, or what is wrong" placeholder="For which vehicles and versions, or what is wrong" maxLength={500} value={why} onChange={e => setWhy(e.target.value)} />
@@ -139,7 +135,7 @@ function Said({ of: x, edit, busy, act }: { of: Detail; edit: boolean; busy: boo
   </>
 }
 
-export function KnowledgeCenter({ space, edit, initial = '', part = 0 }: { space: string; edit: boolean; initial?: string; part?: number }) {
+export function KnowledgeCenter({ space, edit, initial = '', part = 0, recording }: { space: string; edit: boolean; initial?: string; part?: number; recording?: string }) {
   const client = useQueryClient()
   const [tab, setTab] = useState<Tab>('published')
   const [term, setTerm] = useState('')
@@ -193,8 +189,10 @@ export function KnowledgeCenter({ space, edit, initial = '', part = 0 }: { space
       </div>
       {x.state === 'rejected' && x.reason && <Notice tone="warning"><b>Rejected:</b> {x.reason}</Notice>}
       {!!x.findings?.length && <Findings of={x.findings} state={x.state} show={setStart} />}
-      {x.state === 'published' && <Said key={`${x.id} ${x.revision} ${x.checked}`} of={x} edit={edit} busy={change.isPending} act={say} />}
+      {x.state === 'published' && <Said key={`${x.id} ${x.revision} ${x.checked}`} of={x} busy={change.isPending} act={say} />}
       {x.parts.map(p => <div key={p.number} className="hub-passage"><strong>{p.heading} {p.state}</strong><p className="lines">{p.text}</p></div>)}
+      {recording && x.kind === 'case' && <Fit recording={recording} entry={`hub-${x.id}`} />}
+      {x.kind === 'case' && <Attempts space={space} id={x.id} edit={edit} />}
       {start > 0 && <button onClick={() => setStart(Math.max(0, start - 50))}>Earlier passages</button>}
       {x.more && <button onClick={() => setStart(start + 50)}>More passages</button>}
       {x.related.length > 0 && <h4>Related knowledge</h4>}

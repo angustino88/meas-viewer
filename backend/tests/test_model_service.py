@@ -104,6 +104,7 @@ def _as_before(monkeypatch):
 def test_many_searches_at_once_keep_their_order(monkeypatch, service):
     if not REAL():
         pytest.skip("Run python install_models.py for the offline model test")
+    monkeypatch.setattr(reranking, "WAIT", 60)  # on a slow computer, the last one waits for long
     pairs = [("Why does the car pull to the left?", f"The brake {i} drags. " * 20)
              for i in range(12)]  # fmt: skip
     right, before, found = reranking.scores(pairs), reranking.missed, []

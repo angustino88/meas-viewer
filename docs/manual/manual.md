@@ -2655,12 +2655,7 @@ Below the title of each entry you see how well it is proved. The search shows en
 | **Confirmed in 3 recordings** | People have confirmed the same cause in three different recordings |
 | **Checked by an expert** | An expert has read it, and says for which vehicles and versions it is right |
 
-![A case of another team, with the question whether its fix has helped](knowledge-tried.png)
-
-**Have you tried the fix of another team?** Then tell it:
-
-1. Open the case in the **Knowledge Center**.
-2. Click **It helped** or **It did not help**. This counts once for your workspace. Click the same button again to take it back.
+**Have you tried the fix of a case?** Then [say what became of it](#knowledge-attempts). This makes the case worth more, or less.
 
 **Are you an expert?** Administrators choose the experts. Then you see **You are an expert. Is this right?** in each shared entry that somebody else has written:
 
@@ -2668,6 +2663,33 @@ Below the title of each entry you see how well it is proved. The search shows en
 2. Click **Right** or **Wrong**. Everybody can read what you have written. **Take back** deletes it.
 
 When somebody changes the text of the entry, the results of the fix and the checks of the experts do not count any more, because they were about the old text.
+
+## What became of the fix? {#knowledge-attempts}
+
+A cause can be right, and its fix still not enough. So say below each case whether the fix has worked. You can do this for the cases of your team, and for those of other teams.
+
+![A case of another team, with what became of its fix](knowledge-tried.png)
+
+1. Open the case in **Knowledge**, or in the **Knowledge Center** when it is from another team.
+2. Go to **What became of the fix**.
+3. Write the vehicle, the version and the conditions into the first field, for example “Release 4, below 0 °C”. A fix can work in one version and not in another, so this helps most.
+4. Have you done something else than the case says? Write it into the second field. If not, leave it empty.
+5. Click one of these:
+
+| Button | Click it when |
+|---|---|
+| **It worked** | The problem has not come back |
+| **It did not work** | The problem was still there |
+| **The problem came back** | It seemed to work at first, and then the problem was there again |
+
+- You can say it several times, for example once for each version. **Take back** deletes what your workspace has said.
+- Other teams see the result and the conditions of a shared case, but never who has written them. When there is a [confidential word](#knowledge-policy) in them, others only see the result.
+- The assistant reads this too. It does not propose what has not worked under the same conditions.
+
+**When the problem came back,** the fix does not count any more. The case is under **Came back** in the [overview](#knowledge-overview) of its team. Look at it, then do one of these:
+
+- Correct the case with the pencil: what is the right cause, or the better fix?
+- Or say again what became of the fix, for example **It worked** in another version.
 
 ## Recurring problems: the same problem in several teams {#knowledge-issues}
 
@@ -2685,6 +2707,30 @@ Two teams often write a case about the same problem, in other words or in anothe
 - **Another problem** takes one case out. Meadas does not put it back.
 
 This never changes or deletes a case. You only see cases of your workspace, and those that other teams have shared.
+
+## Experience: what several cases teach together {#knowledge-experience}
+
+One case says what it was once. Three cases about the same problem say more: what they have in common, how to look for it, and which fix helps. The AI can write this down, and an expert checks it.
+
+![An experience that the AI proposes, before an expert has checked it](knowledge-experience.png)
+
+**For experts and administrators**
+
+1. Open **Recurring problems** in the **Knowledge Center**.
+2. Choose a problem with at least 3 cases. It must be confirmed: click **All of these are the same problem** first, if that is true.
+3. Click **Propose an experience**. The AI reads the cases, and what people have said about [their fixes](#knowledge-attempts). This can take a minute.
+4. Compare each point with the cases that are named below it. Correct the text, or take a point out with the cross.
+5. Click **It is right**. Or click **Delete the experience** when it does not help.
+
+**For everybody**
+
+- You see an experience in **Recurring problems** after an expert has checked it.
+- The assistant uses it too, when it finds one of the cases. It still has to show the cause in your recording.
+- You only see an experience when you can open all of its cases.
+
+**When one of the cases changes,** the experience does not count any more, because it was about the old text. Then only experts and administrators see it. **Propose the experience again** makes a new one. When a case is deleted, its experiences are deleted too.
+
+When there is something [confidential](#knowledge-policy) in the text, Meadas does not save it. Write it in another way.
 
 ## Numbers: how well does it work? {#knowledge-numbers}
 
@@ -2766,6 +2812,7 @@ Are you new in the team, or new to a vehicle? Click **Overview** above the entri
 | Part | What it shows |
 |---|---|
 | **Start here** | What your colleagues have chosen for you to read first |
+| **Came back** | Cases whose fix was not enough: somebody has seen the problem again, see [What became of the fix?](#knowledge-attempts) Without such a case, this part is not there |
 | **Frequent problems** | Solved cases whose [pattern](#knowledge-pattern) was found in the most recordings. Recordings that are deleted now count too |
 | **Lessons learned** | What to do better the next time, from the newest cases |
 | **Proposed by the assistant** | Rules and terms from its answers that nobody has decided on. **Keep** saves one, **No** takes it off the list |
@@ -2800,7 +2847,7 @@ A case helps most when it also says how you know it. Then others can trust it, a
 | **Cause** | What was really wrong, and how it led to the symptom |
 | **How it was proved** | The measurement or test that shows it, with values |
 | **What it was not** | What else you checked, and why it was not the cause |
-| **Fix** | What has helped |
+| **Fix** | What has helped. Later, say below the case [what became of it](#knowledge-attempts) |
 | **Lesson learned** | What to look at first the next time, or how to avoid the problem |
 
 Only the title, the symptom and the cause are needed. You can add the other fields later with the pencil. The fields grow with your text.
@@ -2982,6 +3029,7 @@ If the [assistant](#assistant-answer) has found the cause, click **This was it**
 
 - The list of files says **1 known problem**. When you open the recording, the case is above the graph.
 - **Show** finds the places in **Events**. **Read case** opens the whole case. **Ask the assistant** writes a question for you: does the same cause fit here?
+- **Does it fit?** says in one line whether the case is about the same vehicle, control unit, version, signals and trouble codes, see [below](#knowledge-fit).
 - The cross hides the known problems of this recording, and **Show a known problem** brings them back.
 
 ::: note
@@ -2995,6 +3043,29 @@ The same pattern can have another cause. The case is a suggestion, so check it b
 - Signals are found by their names. A recording without these names cannot be searched, and Meadas does not compare the shape of curves.
 
 To change the pattern of a case, open a recording, search in **Events** for the new one, open the case under **Knowledge** in **AI Assistant**, and click the pencil. Recordings that are already there are searched when you click **Check all recordings again** in [Checks](#checks). A workspace can have 200 cases with a pattern. A case that is **Outdated** is not suggested.
+
+## How well does a case fit to my recording? {#knowledge-fit}
+
+Two problems can look the same, and still have another cause: in another vehicle, or with another version of the software. So Meadas compares the case with the recording that you have open. This needs no AI.
+
+![A case, compared with the open recording](knowledge-fit.png)
+
+1. Open a recording, and open a case there: with **Read case** above the graph, or under **Knowledge** in **AI Assistant**.
+2. Look at **How well it fits to this recording**. Each line has its reason.
+
+| Line | What Meadas compares |
+|---|---|
+| **Vehicle** | The VIN that a tester has read in both recordings. Without it, the folders of both recordings and their tags |
+| **Control unit** | Which control unit has sent the signals. Not every file says this |
+| **Version** | The version numbers that a tester has read in both recordings, or the version of the source code |
+| **Signals** | Whether the signals that have proved the case are in this recording too |
+| **Trouble codes** | Whether the codes in the text of the case were read in this recording. Open **Diagnostics** once before, so that Meadas knows them |
+
+- **the same** and **partly the same** speak for the case.
+- **different** does not mean that the case is wrong. But check first whether the difference matters, for example with the team of the case.
+- **not known** does not speak for the case, and not against it. Nobody knows it yet.
+
+The assistant gets the same lines when it reads a case. This comparison is no proof: only the values in your recording show the cause.
 
 ## Write entries without Meadas {#knowledge-template}
 

@@ -13,10 +13,10 @@ from sqlalchemy.orm import Session
 
 from app.domain.models import (
     Analysis,
+    FixResult,
     HubCheck,
     HubDecision,
     HubOpinion,
-    HubOutcome,
     HubPolicy,
     HubVote,
     KeptAnalysis,
@@ -30,7 +30,7 @@ from app.domain.models import (
     User,
     Workspace,
 )
-from app.knowledge import entries, publication
+from app.knowledge import attempts, entries, publication
 from app.processing import reranking
 from app.services import roles
 
@@ -72,6 +72,8 @@ class Item:
     level: int = 1  # how well it is proved, see LEVELS
     solved: int = 0  # other teams whose problem the fix has solved, and where it has not
     unsolved: int = 0
+    own: str | None = None  # what became of it in the team that has written the case
+    back: bool = False  # the problem came back, and nobody has looked at the case since
     right: bool | None = None  # what an expert says about this text, and None without one
     scope: str = ""  # where it is right, or what is wrong
     # What limits the sharing, see publication.py. Only for those who can change or approve it
@@ -87,10 +89,14 @@ class Item:
     def priority(self, context):
         """Votes say that a text was useful, not that it is true. So they can bring an entry before
         others with the same evidence, but never one that nobody has confirmed before one with a
-        confirmed cause. Whether a fix has helped another team says more than a vote."""
+        confirmed cause. Whether a fix has helped says more than a vote. When the problem came
+        back, it does not count for the case any more."""
         overlap = sum(matches(self.labels, [x]) for x in context)
         votes = _share(self.useful, self.failed)
-        fixes = _share(self.solved, self.unsolved)
+        own = self.own is not None, self.own == FixResult.WORKED
+        fixes = _share(self.solved + all(own), self.unsolved + (own == (True, False)))
+        if self.back:
+            fixes = min(fixes, 0)
         doubt = WRONG if self.right is False else 0
         return min(overlap, 4) + EVIDENCE[self.level] + FIXES * fixes + VOTES * votes - doubt
 
@@ -216,7 +222,7 @@ def _reads(tenant: str, one: str | None, manage: bool) -> dict[str, Select]:
         k.details[entries.UNREAD].as_boolean().label("unread"), k.workspace_id,
         c.seen, c.version, c.found, k.evidence.is_not(None).label("shown"),
     )  # fmt: skip
-    p, o, e = HubPolicy, HubOutcome, HubOpinion
+    p, e = HubPolicy, HubOpinion
     spaces = select(w.id, w.hub_context).join(User, w.owner_id == User.id)
     here, gone = _confirmations(mine)
     useful = func.sum(case((v.useful, 1), else_=0)).label("useful")
@@ -232,7 +238,7 @@ def _reads(tenant: str, one: str | None, manage: bool) -> dict[str, Select]:
         "here": here,
         "gone": gone,
         "votes": votes.where(v.entry_id.in_(mine)).group_by(v.entry_id, v.revision),
-        "outcomes": select(o.entry_id, o.seen, o.solved).where(o.entry_id.in_(mine)),
+        "attempts": attempts.reads(mine),
         "opinions": select(e.entry_id, e.seen, e.right, e.why, e.user_id, e.at)
         .where(e.entry_id.in_(mine))
         .order_by(e.at),
@@ -334,10 +340,14 @@ def _what_people_say(
     s: Session, items: dict[str, Item], reads: dict[str, Select], experts: Collection[str]
 ) -> None:
     """Of the text as it is now: the fixes that others have tried, and those who are experts now"""
-    for i, seen, solved in s.execute(reads["outcomes"]):
-        if (item := items.get(i)) and item.seen == seen:
-            item.solved += solved
-            item.unsolved += not solved
+    tried = defaultdict(list)
+    for x in s.execute(reads["attempts"]):
+        tried[x.entry_id].append(x)
+    for i, rows in tried.items():
+        if item := items.get(i):
+            found = attempts.became(rows, item.space, item.seen)
+            item.solved, item.unsolved = found.solved, found.unsolved
+            item.own, item.back = found.own, found.back
     for i, seen, right, why, by, _ in s.execute(reads["opinions"]):
         # When two experts do not agree, nobody has settled it.
         if by in experts and (item := items.get(i)) and item.seen == seen:

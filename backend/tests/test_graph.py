@@ -211,6 +211,13 @@ def test_entries_are_connected_by_what_they_name(two):
         space = s.get_one(Knowledge, case).workspace_id
         (line,) = View(s, None, space).told("What does U0100 mean?", (), None)
         assert line.startswith("- U0100 shows “Bad ground of the BMS”, solved by “Clean the")
+    # After the problem came back, this fix is no solution until somebody has looked at it.
+    fix = f"{API}/hub/{case}/attempts?workspace={me(ann)}"
+    seen = ann.get(fix).json()["seen"]
+    assert ann.post(fix, json={"seen": seen, "result": "back"}).status_code == 204
+    with session_scope() as s:
+        (line,) = View(s, None, space).told("What does U0100 mean?", (), None)
+        assert "came back after its fix" in line and "solved by" not in line
     dtc = get(ann, "/thing", kind="code", key="u0100")
     assert {y["id"] for y in dtc["sources"]} == {code, case}
     assert [y["id"] for y in get(ann, f"/related/{code}")] == [case]

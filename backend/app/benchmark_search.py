@@ -8,7 +8,8 @@ it. It prints numbers only, no texts.
 It also tries whether an order that is learned from these questions is better than the fixed one, on
 questions about other cases than those it has learned from. It does not use such an order: that is a
 decision for people, with these numbers. And it says whether there is enough to train a model at
-all.
+all. In the same way, it counts whether cases that fit better to the recording should come first,
+see services/fit.py.
 """
 
 import argparse
@@ -19,14 +20,16 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
-from sqlalchemy import select
+from sqlalchemy import null, select
 from sqlalchemy.orm import Session, defer
 
 from app.core.db import session_scope
 from app.domain.models import Analysis, KeptAnalysis, Knowledge, Measurement, Outcome
 from app.knowledge import entries, hybrid
+from app.knowledge.library import Library
 from app.processing import reranking
-from app.services import kept_analyses
+from app.services import fit, kept_analyses
+from app.storage.local import get_storage
 
 ENOUGH = 200  # questions to learn an order from
 ENOUGH_CASES = 50  # and so many different cases, because else it learns these cases
@@ -107,36 +110,60 @@ def learned(every: Sequence[Judged], seed: int = 0) -> tuple[float, float, float
                 order = np.argsort(-((f - middle) / wide @ weights), kind="stable")
                 fixed.append(before)
                 better.append(_worth(order.tolist(), x.right) - before)
-    gains = [np.mean(rng.choice(better, len(better))) for _ in range(1000)]
-    low, high = np.percentile(gains, [2.5, 97.5])
-    return float(np.mean(fixed)), float(np.mean(better)), float(low), float(high)
+    return float(np.mean(fixed)), float(np.mean(better)), *_surely(better, seed)
+
+
+def _surely(gains: Sequence[float], seed: int = 0) -> tuple[float, float]:
+    """Between which values the mean is with a chance of 95 %"""
+    rng = np.random.default_rng(seed)
+    low, high = np.percentile([np.mean(rng.choice(gains, len(gains))) for _ in range(1000)],
+                              [2.5, 97.5])  # fmt: skip
+    return float(low), float(high)
+
+
+def by_fit(order: Sequence[int], worth: Sequence[float]) -> list[int]:
+    """A case goes up one place for each thing that is the same as in the recording, and down for
+    each that is different"""
+    return [i for _, i in sorted(enumerate(order), key=lambda x: x[0] - worth[x[1]])]
+
+
+def fitting(
+    s: Session, space: str, recording: str | None, ids: Sequence[str]
+) -> list[float] | None:
+    """How well these entries fit to the recording of a question. None: it was deleted"""
+    m = s.get(Measurement, recording) if recording else None
+    if m is None or m.workspace_id != space:
+        return None
+    cases, storage = Library(s, None, space).cases(set(ids)), get_storage()
+    worth = {i: fit.worth(fit.reasons(s, x, m, storage)) for i, x in cases.items()}
+    return [worth.get(i, 0.0) for i in ids]
 
 
 # ---------------------------------------------------------------- the own questions
 
 
-def questions(s: Session) -> list[tuple[str, str, str]]:
-    """The workspace, the question and the case that was the answer"""
+def questions(s: Session) -> list[tuple[str, str, str, str | None]]:
+    """The workspace, the question, the case that was the answer, and the recording"""
     a, k, m = Analysis, KeptAnalysis, Measurement
-    live = select(a, m.workspace_id).join(m, m.id == a.measurement_id)
+    live = select(a, m.workspace_id, m.id).join(m, m.id == a.measurement_id)
     live = live.where(a.outcome == Outcome.CONFIRMED, a.test_id.is_(None), a.case_id.is_not(None))
-    kept = select(k, k.workspace_id).where(
+    kept = select(k, k.workspace_id, null()).where(
         k.outcome == Outcome.CONFIRMED, k.case_id.is_not(None), k.outdated.is_(False)
     )
     of_case = defaultdict(list)
     for rows, table in ((live, a), (kept, k)):
         light = defer(table.steps), defer(table.signals), defer(table.result)
-        for x, space in s.execute(rows.options(*light)):
-            of_case[x.case_id].append((x.created_at, space, kept_analyses.asked(x)))
+        for x, space, recording in s.execute(rows.options(*light)):
+            of_case[x.case_id].append((x.created_at, space, kept_analyses.asked(x), recording))
     there = dict(s.execute(select(Knowledge.id, Knowledge.workspace_id)).all())
     found = []
     for case, asked in of_case.items():
-        first, *later = sorted(asked)
+        first, *later = sorted(asked, key=lambda x: x[0])
         texts = {first[2]}
-        for _, space, text in later:
+        for _, space, text, recording in later:
             if text not in texts and there.get(case) == space:
                 texts.add(text)
-                found.append((space, text, case))
+                found.append((space, text, case, recording))
     return found
 
 
@@ -147,10 +174,10 @@ def main(given: list[str] | None = None) -> int:
         "question. It asks no AI and changes nothing.",
     )
     p.parse_args(given)
-    every, places = [], []
+    every, places, before, gains = [], [], [], []
     with session_scope() as s:
         asked = questions(s)
-        for space, text, case in asked:
+        for space, text, case, recording in asked:
             hits = entries.search(s, space, text, hybrid.AGAIN, for_ai=True)
             right = [x.entry.id == case for x in hits]
             texts = [hybrid.told(x.entry.title, x.part.heading, x.part.text) for x in hits]
@@ -159,7 +186,11 @@ def main(given: list[str] | None = None) -> int:
             places.append(next((n for n, i in enumerate(order, 1) if right[i]), 0))
             if x:
                 every.append(x)
-    n, cases = len(places), len({case for *_, case in asked})
+            worth = fitting(s, space, recording, [x.entry.id for x in hits])
+            if worth is not None:
+                before.append(_worth(order, right))
+                gains.append(_worth(by_fit(order, worth), right) - before[-1])
+    n, cases = len(places), len({x[2] for x in asked})
     print(f"{n} questions about {cases} cases that were there before")
     if not n:
         print("Confirm the causes of answers with a case that you have already. Then there is "
@@ -176,6 +207,17 @@ def main(given: list[str] | None = None) -> int:
         print(f"  mean reciprocal rank {fixed:.3f}. A learned order: {more:+.3f}, with a chance of "
               f"95 % between {low:+.3f} and {high:+.3f}")  # fmt: skip
         print("  It is better." if low > 0 else "  That can be chance, so keep the fixed one.")
+    if len(gains) >= ENOUGH:
+        low, high = _surely(gains)
+        print(f"  {len(gains)} questions with their recording: mean reciprocal rank "
+              f"{np.mean(before):.3f}. With what fits to the recording first: "
+              f"{np.mean(gains):+.3f}, with a chance of 95 % between {low:+.3f} and "
+              f"{high:+.3f}")  # fmt: skip
+        print("  It is better." if low > 0 else "  That can be chance, so keep the order.")
+    else:
+        print(f"Too few to say whether what fits to the recording should come first: {ENOUGH} "
+              "questions are needed whose recording is still there. "
+              f"Here are {len(gains)}.")  # fmt: skip
     missed = sum(not x for x in places) / n
     if n < TO_TRAIN or missed < MISSED:
         print(f"Training a model makes no sense: {TO_TRAIN} questions are needed, and {MISSED:.0%} "

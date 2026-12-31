@@ -29,7 +29,7 @@ from app.domain.models import (
     Status,
     User,
 )
-from app.knowledge import conflicts, entries, hub
+from app.knowledge import attempts, conflicts, entries, hub
 from app.knowledge.contract import PREFIX
 from app.knowledge.extraction import Thing, Trust, key_of
 from app.processing import passages
@@ -384,12 +384,23 @@ class View:
             of = "" if x.workspace_id == self.space else f" ({PREFIX}{x.id})"
             found[name, why].append((x.id, f"“{x.title}”{of}"))
         best = sorted(found.items(), key=lambda x: -len({i for i, _ in x[1]}))[:MOST_TOLD]
+        named = {i for _, cases in best for i, _ in cases}
         more = self._further({(i, why) for (_, why), cases in best for i, _ in cases})
+        back = attempts.came_back(self.s, named)
         lines = []
         for (name, why), cases in best:
             line = f"- {name} shows “{why}”"
+            if any(i in back for i, _ in cases):
+                line += ", the problem came back after its fix"
             for kind, word in ((Thing.FIX, "solved by"), (Thing.VERSION, "it was in")):
-                if said := list(dict.fromkeys(y for i, _ in cases for y in more[i, why, kind])):
+                if said := list(
+                    dict.fromkeys(
+                        y
+                        for i, _ in cases
+                        for y in more[i, why, kind]
+                        if kind != Thing.FIX or i not in back
+                    )
+                ):
                     line += f", {word} {', '.join(f'“{y}”' for y in said[:2])}"
             titles = list(dict.fromkeys(title for _, title in cases))[:3]
             lines.append(f"{line}, in {', '.join(titles)}")

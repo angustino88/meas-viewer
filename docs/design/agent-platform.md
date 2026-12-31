@@ -197,7 +197,7 @@ This is all that others may use. It is the same as Python functions in stage 1 a
 | `methods(who, scope)` | The skills that can be chosen |
 | `propose(who, draft, evidence)` | A new entry. It is a proposal, until a person has confirmed it |
 | `confirm(who, id, cause, evidence)` | A person says that it was this |
-| `tried(who, id, result, where)` | What became of a fix, and in which vehicle and version. Until L1 only whether it has helped |
+| `tried(who, id, result, where)` | What became of a fix, and in which vehicle and version |
 
 - **`who`** is the person who asks, with organization and workspace. Every call needs it. There is no call "as the system" that returns texts.
 - **`scope`** says where to look: workspace, vehicle, versions, domain, and which recording has to be left out in a test.
@@ -214,14 +214,14 @@ The [proposal of a knowledge platform](https://github.com/angustino88/meas-viewe
 | Technique | Part | State | What is missing |
 |---|---|---|---|
 | RAG: find passages for a question | `knowledge.search` | Built: words and meanings together, then a second model reads the best 12 again | – |
-| Case-Based Reasoning | `knowledge` and `agent` | Mostly built, see [below](#case-based-reasoning) | How well a case fits to this vehicle, and what became of its fix |
-| Feedback learning | `knowledge.confirm`, `knowledge.tried` | Built: confirmed cause, ruled-out cause, corrected answer, result of a shared fix | The own team cannot say that a fix has worked. A failed fix has no conditions. Nothing happens when a problem comes back |
+| Case-Based Reasoning | `knowledge` and `agent` | Built, see [below](#case-based-reasoning) | – |
+| Feedback learning | `knowledge.confirm`, `knowledge.tried` | Built: confirmed cause, ruled-out cause, corrected answer, and [what became of a fix](#what-to-build) with its conditions | – |
 | Evidence-based ranking | `knowledge` | Built: six levels, all votes together count less than one level | The version of the software does not count |
-| Consolidation | `knowledge`, in the background | Half built: the same problem of several teams is grouped | One text that says what the cases of a group have in common |
+| Consolidation | `knowledge`, in the background | Built: the same problem of several teams is grouped, and [one text](#what-to-build) says what its cases teach together | – |
 | Knowledge graph | `knowledge` | Built: facts of cases with their trust. The assistant gets two steps | – |
 | Learning to rank | `knowledge` | Tried, and not better for sure (0.010 of the mean reciprocal rank, between -0.014 and +0.036). Not used | Confirmed questions of real users. `benchmark_search` measures it again |
 
-All of it belongs to `knowledge`, so it moves with it in stage 4. The proposal has a “Learning Agent”. Here it is a job in the background of `knowledge` that asks the AI for a text and saves a proposal. It has no loop and chooses no tools, so it needs no agent.
+All of it belongs to `knowledge`, so it moves with it in stage 4. The proposal has a “Learning Agent”. Here it is one question to the AI in `knowledge/experience.py`, when an expert asks for it, and its answer is saved as a proposal. It has no loop and chooses no tools, so it needs no agent.
 
 ### Case-Based Reasoning
 
@@ -235,10 +235,10 @@ flowchart LR
 
 | Step | Built | Missing |
 |---|---|---|
-| Retrieve | The pattern of each case is looked for in new recordings. Search by words and meaning. Facts about the same signal, trouble code or requirement | **Fit:** a comparison of the case with this recording by vehicle, control unit, version, signals and trouble codes |
-| Reuse | `read_case` gives cause, proof, fix, contradictions, and cases with the same symptoms and another cause | The fit, in words: “same control unit, other version, 2 of 3 signals are here” |
+| Retrieve | The pattern of each case is looked for in new recordings. Search by words and meaning. Facts about the same signal, trouble code or requirement | – |
+| Reuse | `read_case` gives cause, proof, fix, contradictions, cases with the same symptoms and another cause, and how well it fits to this recording, with reasons (`services/fit.py`) | – |
 | Revise | The AI has to test the cause in this recording. What people have ruled out is not proposed again | – |
-| Retain | One click saves the case with its evidence. Nothing is learned without a person | **Result of the fix:** worked, did not work, came back |
+| Retain | One click saves the case with its evidence. Nothing is learned without a person. Later, a person says [what became of the fix](#what-to-build) | – |
 
 ### What to build
 
@@ -246,9 +246,9 @@ It is independent of the stages above. Each step helps users at once, and none n
 
 | Step | What | Rules |
 |---|---|---|
-| L1 | **What became of the fix.** A case has attempts: what was done, in which version, and whether it worked, did not work or the problem came back. The cause and the fix are confirmed separately | Only a person says it. “Came back” takes the case out of the confirmed fixes until a person has looked at it. The assistant is told what has failed, and under which conditions |
-| L2 | **How well a case fits.** Computed without an AI from vehicle, control unit, version, signals and trouble codes, and shown with its reasons | What is not known is said, and never counts as fitting. It changes the order only when `benchmark_search` shows that this is better |
-| L3 | **Experience from several cases.** For a group that a person has confirmed, with at least three cases, the AI proposes one text: what is common, where it holds, how to look for it | It stays a proposal until an expert has checked it. It names its cases. When one of them is withdrawn, it has to be checked again. Nobody sees through it a case that they may not open |
+| L1, built | **What became of the fix.** A case has attempts: what was done, in which version, and whether it worked, did not work or the problem came back. The cause and the fix are confirmed separately | Only a person says it. “Came back” takes the case out of the confirmed fixes until a person has looked at it. The assistant is told what has failed, and under which conditions |
+| L2, built | **How well a case fits.** Computed without an AI from vehicle, control unit, version, signals and trouble codes, and shown with its reasons | What is not known is said, and never counts as fitting. It changes the order only when `benchmark_search` shows that this is better |
+| L3, built | **Experience from several cases.** For a group that a person has confirmed, with at least three cases, the AI proposes one text: what is common, where it holds, how to look for it | It stays a proposal until an expert has checked it. It names its cases. When one of them is withdrawn, it has to be checked again. Nobody sees through it a case that they may not open |
 
 L1 comes first, because L2 and L3 need its data: without the results of fixes, an experience can only repeat what a cause was, and not what helps.
 
@@ -258,7 +258,7 @@ L1 comes first, because L2 and L3 need its data: without the results of fixes, a
 
 | Part | Tables |
 |---|---|
-| `knowledge` | `knowledge`, `knowledge_parts`, `knowledge_words`, `knowledge_facts`, `knowledge_extractions`, `knowledge_conflicts`, `case_fixes`, `ticket_groups`, `status_rules`, `hub_*` |
+| `knowledge` | `knowledge`, `knowledge_parts`, `knowledge_words`, `knowledge_facts`, `knowledge_extractions`, `knowledge_conflicts`, `case_fixes`, `fix_attempts`, `experiences`, `experience_cases`, `ticket_groups`, `status_rules`, `hub_*` |
 | `agent` | `analyses`, `kept_analyses`, `standard_questions`, `standard_tests` |
 | `llm` | `ai_tokens`, `ai_usage_days` |
 | `measurements` | All others, with `users` and `workspaces` |
@@ -269,7 +269,7 @@ These links go across the border of the knowledge. Until stage 4 b they are fore
 |---|---|---|
 | `analyses.case_id`, `kept_analyses.case_id` | The case that was written for an answer | Event *entry deleted* |
 | `case_sightings.knowledge_id` | Where automatic checks have seen the pattern of a case | Event *entry deleted* |
-| `knowledge.workspace_id`, `knowledge_extractions`, `knowledge_conflicts`, `hub_outcomes` | Whose it is. A deleted workspace takes it along | Event *workspace deleted* |
+| `knowledge.workspace_id`, `knowledge_extractions`, `knowledge_conflicts`, `fix_attempts` | Whose it is. A deleted workspace takes it along | Event *workspace deleted* |
 | `knowledge.added_by_id`, `knowledge_conflicts.by_id`, `hub_votes`, `hub_opinions` | Who has said it | The ID, and event *person deleted* |
 
 The facts (`knowledge_facts`) are the one place that reads the answers of the agent directly. In stage 1, `knowledge` still does this through one function. In stage 4, the agent sends each finished answer as an event.

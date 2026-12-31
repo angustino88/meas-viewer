@@ -1822,6 +1822,14 @@ class KnownProblem(BaseModel):
     first_ns: int
 
 
+class FitReason(BaseModel):
+    """See services/fit.py"""
+
+    about: str
+    says: Literal["same", "partly", "other", "unknown"]
+    text: str
+
+
 class KnownProblems(BaseModel):
     checking: bool  # the recording is still searched
     found: list[KnownProblem]
@@ -2269,6 +2277,7 @@ class Overview(BaseModel):
     proved: int  # cases that have the steps which prove them
     answers: int  # of the assistant, whose recording is still there
     start: list[KnowledgeOut]
+    back: list[KnowledgeOut]  # the problem came back after the fix of these cases
     frequent: list[FrequentCase]
     lessons: list[KnowledgeOut]
     learned: list[OpenLesson]  # the first ones

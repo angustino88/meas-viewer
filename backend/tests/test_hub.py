@@ -15,6 +15,7 @@ from app.domain.models import (
     HubCheck,
     KeptAnalysis,
     Knowledge,
+    Measurement,
     SystemRole,
     User,
     Workspace,
@@ -79,7 +80,9 @@ def tools_of(s, uid):
     tools = Context.__new__(Context)
     tools.s, tools.workspace_id, tools.hub_user = s, uid, s.get_one(User, uid)
     tools.tags, tools.domains, tools.without = [], [], None
-    tools.where, tools.may_see = "", lambda _: True
+    tools.where, tools.may_see = "", lambda *_: True
+    tools.m, tools.storage = Measurement(id="none", workspace_id=uid), None
+    tools.versions = ()
     return tools
 
 
@@ -307,6 +310,18 @@ def test_evidence_counts_more_than_votes():
     assert item(5) == item(2), "the same evidence, however popular"
 
 
+def became(by, entry):
+    r = by.get(f"{H}/{entry}/attempts")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def tried(by, entry, result, status=204, **more):
+    body = {"seen": became(by, entry)["seen"], "result": result} | more
+    r = by.post(f"{H}/{entry}/attempts", json=body)
+    assert r.status_code == status, r.text
+
+
 def test_a_fix_that_helped_and_an_expert():
     a, _ = person("Has the case")
     b, _ = person("Tries the fix")
@@ -321,14 +336,17 @@ def test_a_fix_that_helped_and_an_expert():
         body = {"revision": seen(by)["revision"], "value": value} | more
         return by.put(f"{H}/{entry}/{what}", json=body).status_code
 
-    assert (seen()["level"], seen()["solved"], seen()["tried"]) == (1, 0, None)
-    assert say(a, "outcome", True) == 400, "its own team has already said it"
-    assert say(b, "outcome", True) == say(b, "outcome", True) == 204
-    assert (seen()["solved"], seen()["unsolved"], seen()["tried"]) == (1, 0, True)
-    assert say(b, "outcome", False) == 204
+    assert (seen()["level"], seen()["solved"], seen()["own"]) == (1, 0, None)
+    tried(b, entry, "worked")
+    tried(b, entry, "worked", where="Release 4")
+    assert (seen()["solved"], seen()["unsolved"]) == (1, 0)
+    tried(b, entry, "failed")
     assert (seen()["solved"], seen()["unsolved"]) == (0, 1), "one voice for each team"
-    assert say(b, "outcome", None) == 204
-    assert (seen()["unsolved"], seen()["tried"]) == (0, None)
+    tried(b, entry, "worked", done="A new cable")
+    assert (seen()["solved"], seen()["unsolved"]) == (0, 1), "that was not this fix"
+    for x in became(b, entry)["attempts"]:
+        assert b.delete(f"{H}/{entry}/attempts/{x['id']}").status_code == 204
+    assert (seen()["solved"], seen()["unsolved"], became(b, entry)["attempts"]) == (0, 0, [])
 
     assert say(c, "opinion", True, why="Up to version 5") == 403
     assert boss.put(f"{H}/experts", json={"names": ["nobody@x.example"]}).status_code == 400
@@ -342,10 +360,13 @@ def test_a_fix_that_helped_and_an_expert():
     assert say(c, "opinion", True, why="Up to version 5") == 204
     assert (seen()["level"], seen()["right"], seen()["scope"]) == (5, True, "Up to version 5")
     assert seen()["validation"].startswith("Checked by an expert")
-    assert say(b, "outcome", True) == 204
+    tried(b, entry, "worked")
     with session_scope() as s:
         told = read_case(tools_of(s, me(b)), "hub-" + entry).text
-        assert "It is right for: Up to version 5" in told and "of 1 other team," in told
+        assert (
+            "It is right for: Up to version 5" in told
+            and "It worked, nobody has said where" in told
+        )
     # It was about the text as it was.
     details = CASE | dict(title="Tried", tags=["component=Gateway"], sharing="auto")
     assert a.put(f"{K}/{entry}", json=details | {"cause": "Another one"}).status_code == 200

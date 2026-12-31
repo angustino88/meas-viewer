@@ -22,6 +22,7 @@ from app.api.schemas import (
     DomainsIn,
     DraftIn,
     DraftOut,
+    FitReason,
     FixPart,
     FrequentCase,
     KnowledgeAbout,
@@ -80,11 +81,13 @@ from app.knowledge import (
     sorting,
 )
 from app.knowledge.contract import FIELDS
+from app.knowledge.library import Library
 from app.llm import ai
 from app.services import (
     access_tokens,
     auto_checks,
     evidence,
+    fit,
     jobs,
     kept_analyses,
     open_questions,
@@ -202,7 +205,8 @@ def show_overview(s: Db, w: OpenWorkspace) -> Overview:
     """What new colleagues read first, which problems happen often, and what is still to do"""
     x = overview.of(s, w.id)
     entries = {
-        k: [KnowledgeOut(**_out(y)) for y in x.pop(k)] for k in ("start", "lessons", "unread")
+        k: [KnowledgeOut(**_out(y)) for y in x.pop(k)]
+        for k in ("start", "back", "lessons", "unread")
     }
     frequent = [
         FrequentCase(entry=KnowledgeOut(**_out(y)), recordings=n, last_at=at)
@@ -447,6 +451,21 @@ def found_in(measurement_id: str, s: Db, user: CurrentUser) -> KnownProblems:
             for x, found in auto_checks.known_problems(s, m)
         ],
     )
+
+
+@router.get("/found/{measurement_id}/{entry_id}")
+def how_it_fits(
+    measurement_id: str, entry_id: str, s: Db, user: CurrentUser, storage: Storage
+) -> list[FitReason]:
+    """Whether a solved case is about the same vehicle, control unit, version, signals and trouble
+    codes. `entry_id`: one of another team begins with hub-"""
+    m = ready_measurement(s, measurement_id, user)
+    if not workspaces.Access(s, user).memory(m):
+        raise HTTPException(404, "This recording is in no workspace that you can open.")
+    if not (x := Library(s, user, m.workspace_id).case(entry_id)):
+        raise HTTPException(404, "This case does not exist, or not any more.")
+    return [FitReason(about=y.about, says=y.says, text=y.text)
+            for y in fit.reasons(s, x, m, storage)]  # fmt: skip
 
 
 @router.get("/{entry_id}")

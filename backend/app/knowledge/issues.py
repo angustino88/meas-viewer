@@ -252,6 +252,7 @@ def groups(s: Session, user: User, space: str) -> list[dict]:
             "level": item.level if item else None,
             "recordings": len(recordings.get(i, ())),
             "solved": item.solved if item else 0, "unsolved": item.unsolved if item else 0,
+            "own": item.own if item else None, "back": bool(item and item.back),
         }  # fmt: skip
 
     result = []

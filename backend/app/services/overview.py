@@ -18,7 +18,7 @@ from app.domain.models import (
     Outcome,
     Status,
 )
-from app.knowledge import contract, domains, entries
+from app.knowledge import attempts, contract, domains, entries
 from app.services import kept_analyses
 
 MOST_START = 50
@@ -46,6 +46,7 @@ def of(s: Session, workspace_id: str) -> dict:
     archive = kept_analyses.counts(s, workspace_id)
     answered, named = _answers(s, workspace_id)
     learned, learned_total = open_lessons(s, workspace_id)
+    back = attempts.came_back(s, [x.id for x in cases])
     unread = [x for x in cases if x.details.get(entries.UNREAD)]
     letters = s.scalar(select(func.sum(Knowledge.size)).where(here)) or 0
     asked = (
@@ -68,6 +69,7 @@ def of(s: Session, workspace_id: str) -> dict:
         "start": list(s.scalars(start.limit(MOST_START))),
         "frequent": _frequent(s, cases),
         "lessons": [x for x in cases if x.details.get("lesson")][:MOST_LESSONS],
+        "back": [x for x in cases if x.id in back],
         "learned": learned,
         "learned_total": learned_total,
         "unread": unread[:MOST_UNREAD],

@@ -1,6 +1,7 @@
 """Skills, and what the team and other teams know"""
 
 from collections.abc import Callable, Collection, Iterable, Mapping
+from dataclasses import replace
 
 from app.agent.context import Context
 from app.agent.forms import AnyAction
@@ -8,11 +9,11 @@ from app.agent.results import Result
 from app.agent.tools.tool import Given, Needs, Tool, the_text
 from app.agent.words import counted, standing, told_of
 from app.core.config import get_settings
-from app.domain.models import Check, KnowledgeKind
+from app.domain.models import Check, FixResult, KnowledgeKind
 from app.knowledge import skill_texts
-from app.knowledge.contract import FIELDS, GENERAL, Case, Passage, Team, known
+from app.knowledge.contract import BECAME, FIELDS, GENERAL, Case, Passage, Team, known
 from app.processing.passages import words_of
-from app.services import auto_checks, evidence
+from app.services import auto_checks, evidence, fit
 from app.services.errors import ServiceError
 
 OF_SKILLS = 2  # and all skills together this one
@@ -89,6 +90,8 @@ def search_knowledge(ctx: Context, text: str, domain: str = "") -> Result:
         line = _of_team(x, line) if x.team else line
         lines.append(line + "".join(f"\nAttention: {said}" for said in x.doubts))
         sources.append(source)
+    cases = [x.id for x in found if x.kind == KnowledgeKind.CASE]
+    lines += ctx.library.experience(cases, ctx.scope())
     if causes := ctx.library.similar(text, ctx.scope()):
         lines.append("Causes that people have confirmed in solved cases with these signals or "
                      "codes. Read the case before you rely on one:")  # fmt: skip
@@ -138,7 +141,7 @@ def read_case(ctx: Context, title: str) -> Result:
         raise ServiceError(403, "The user cannot open the knowledge of this workspace.")
     found = ctx.library.read(title, ctx.scope())
     if x := found.case:
-        return _shared_case(x) if x.team else _own_case(ctx, x, found.others)
+        return _shared_case(ctx, x) if x.team else _own_case(ctx, x, found.others)
     if found.withdrawn:
         return Result("This case of another team cannot be read, or not any more. Search "
                       "again, and do not use what it said.")  # fmt: skip
@@ -165,7 +168,7 @@ def _own_case(ctx: Context, x: Case, others: Mapping[str, Team]) -> Result:
         lines.append(f"Its tickets: {', '.join(x.tickets)}")
     if x.changes:
         lines.append(f"The change in the source code: {' '.join(x.changes)}")
-    if x.pattern and told_of(x.pattern, ctx.where, ctx.may_see):
+    if of_pattern := x.pattern and told_of(x.pattern, ctx.where, ctx.may_see):
         count = len(auto_checks.sightings(ctx.s, x.id))
         lines.append(f"Its pattern: {auto_checks.described(x.pattern)}. "
                      f"{counted(count, 'recording')} of the team had it so far.")  # fmt: skip
@@ -175,6 +178,11 @@ def _own_case(ctx: Context, x: Case, others: Mapping[str, Team]) -> Result:
         signals = _proved_with(ctx, told, lines)
         if len(told["steps"]) < len(proof["steps"]):
             lines.append("Some steps are left out, because of “Look only in”.")
+    lines += _of_the_fix(x)
+    lines += ctx.library.experience([x.id], ctx.scope())
+    seen = replace(x, evidence=told if x.evidence else None,
+                   pattern=x.pattern if of_pattern else None)  # fmt: skip
+    lines += _how_it_fits(ctx, seen)
     lines += [f"Attention: {said}" for said in x.doubts]
     lines += x.alike
     if others:
@@ -185,7 +193,7 @@ def _own_case(ctx: Context, x: Case, others: Mapping[str, Team]) -> Result:
     return Result("\n".join(lines), signals, sources=[_source(x)], fix=x.id if x.code else None)
 
 
-def _shared_case(x: Case) -> Result:
+def _shared_case(ctx: Context, x: Case) -> Result:
     """Only its published passages. Its recording and its steps stay with its team."""
     of = x.team
     lines = [f"The solved case “{x.title}” of another team ({of.validation}, "
@@ -203,8 +211,42 @@ def _shared_case(x: Case) -> Result:
                  "Its cause is only an idea until this recording shows it. When a "
                  "requirement of this workspace says something else, it counts: "
                  "name both.")  # fmt: skip
+    lines += _of_the_fix(x)
+    lines += ctx.library.experience([x.id], ctx.scope())
+    lines += _how_it_fits(ctx, x)
     lines += [f"Attention: {said}" for said in x.doubts]
     return Result("\n".join([*lines, *x.alike]), sources=[_source(x)])
+
+
+def _of_the_fix(x: Case) -> list[str]:
+    """What people have reported about it, with the conditions: a fix can work in one version and
+    not in another."""
+    if not x.attempts:
+        return []
+    lines = ["What people have reported about the fix:"]
+    for y in x.attempts:
+        line = f"- {f'Another fix ({y.done})' if y.done else 'It'} {BECAME[y.result]}"
+        line += f", {y.where}" if y.where else ", nobody has said where"
+        line += "" if y.mine else ", in another team"
+        lines.append(line + (", about an earlier text of this case" if y.earlier else ""))
+    if x.came_back:
+        lines.append("Attention: the problem came back after this fix, and nobody has looked at "
+                     "the case since. Do not propose this fix as the solution. Say that it was "
+                     "not enough, and look for what it has missed.")  # fmt: skip
+    elif any(y.result != FixResult.WORKED for y in x.attempts):
+        lines.append("Do not propose what has not worked, unless the conditions are different "
+                     "here. Then say what is different.")  # fmt: skip
+    return lines
+
+
+def _how_it_fits(ctx: Context, x: Case) -> list[str]:
+    """Counted by the server, so that a similar text is not taken for a similar case"""
+    chosen = [(y.project, y.version) for _, y in ctx.versions]
+    found = fit.reasons(ctx.s, x, ctx.m, ctx.storage, chosen, ctx.may_see)
+    return ["How well it fits to this recording:",
+            *(f"- {y.about}: {y.says}, {y.text}" for y in found),
+            "What is unknown does not speak for this case. Name what is different when you rely "
+            "on it."]  # fmt: skip
 
 
 def _proved_with(ctx: Context, proof: dict, lines: list[str]) -> list[str]:

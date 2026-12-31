@@ -126,6 +126,14 @@ class Outcome(StrEnum):
     SETTLED = "settled"  # there is nothing to confirm
 
 
+class FixResult(StrEnum):
+    """What became of a fix"""
+
+    WORKED = "worked"
+    FAILED = "failed"
+    BACK = "back"  # it seemed to work, and then the problem came back
+
+
 class FeedbackKind(StrEnum):
     BUG = "bug"
     FEATURE = "feature"
@@ -1544,20 +1552,23 @@ class HubVote(Base):
     useful: Mapped[bool]
 
 
-class HubOutcome(Base):
-    """Whether the fix of a shared case has also solved the problem of another team. One for each
-    workspace, because five reports about the same vehicle are no five confirmations."""
+class FixAttempt(Base):
+    """What became of the fix of a case in one workspace, see knowledge/attempts.py"""
 
-    __tablename__ = "hub_outcomes"
+    __tablename__ = "fix_attempts"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     entry_id: Mapped[str] = mapped_column(
-        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+        ForeignKey("knowledge.id", ondelete="CASCADE"), index=True
     )
     workspace_id: Mapped[str] = mapped_column(
-        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
     user_id: Mapped[str] = mapped_column(String(32))
     seen: Mapped[datetime] = mapped_column(UtcDateTime)  # `updated_at` of the entry
-    solved: Mapped[bool]
+    result: Mapped[str] = mapped_column(String(10))  # see FixResult
+    # The vehicle, the version and the conditions, and what was done if it was something else
+    where: Mapped[str] = mapped_column(String(300), default="")
+    done: Mapped[str] = mapped_column(String(300), default="")
     at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
@@ -1596,6 +1607,37 @@ class HubPair(Base):
     same: Mapped[bool | None]  # what a person has said
     user_id: Mapped[str | None] = mapped_column(String(32))
     at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class Experience(Base):
+    """What several cases about the same problem teach together. A proposal until somebody has
+    checked it, see knowledge/experience.py"""
+
+    __tablename__ = "experiences"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    tenant: Mapped[str] = mapped_column(String(36), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    points: Mapped[list] = mapped_column(JSON)  # each with `about`, `text` and the IDs of `cases`
+    total: Mapped[int]  # cases. When there are less, one of them was deleted
+    by_id: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    checked_by_id: Mapped[str | None] = mapped_column(String(32))
+    checked_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+    cases: Mapped[list[ExperienceCase]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True, order_by="ExperienceCase.case_id"
+    )
+
+
+class ExperienceCase(Base):
+    __tablename__ = "experience_cases"
+    experience_id: Mapped[str] = mapped_column(
+        ForeignKey("experiences.id", ondelete="CASCADE"), primary_key=True
+    )
+    case_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    seen: Mapped[datetime] = mapped_column(UtcDateTime)  # `updated_at` of the text that was read
 
 
 class HubCompared(Base):
