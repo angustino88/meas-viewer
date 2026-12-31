@@ -313,7 +313,7 @@ def explain(text: str, host: str, token: str) -> ServiceError:
                        "“Proxy” in README.md.")  # fmt: skip
     if "certificate" in text.lower():
         return problem(f"The certificate of {host} is not trusted. An administrator has to set "
-                       "EXTRA_CA_FILE, see “Proxy” in README.md.")  # fmt: skip
+                       "ROOT_CA_FILE, see “Proxy” in README.md.")  # fmt: skip
     if re.search(r"(?:response |code )(407|403) from proxy|CONNECT.*?(407|403)", text):
         return problem(f"The proxy does not allow {host}.")
     if re.search(r"too slow|timed out|timeout", text, re.IGNORECASE):

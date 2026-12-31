@@ -8,9 +8,9 @@ from fake_smtp import FakeSmtp
 from pydantic import SecretStr
 from test_admin import ADMIN, give, root  # noqa: F401
 from test_auth import entra, sign_in  # noqa: F401
-from test_extra_ca import PEM, signed  # noqa: F401
 from test_feedback import change, say, write
 from test_membership import answer, ask, visitor, waiting
+from test_root_ca import PEM, signed  # noqa: F401
 from test_workspaces import WS, add, create, me, person, share
 
 from app.core.config import Settings
@@ -414,7 +414,7 @@ def test_encrypted_from_the_start(smtp, entra, monkeypatch, signed, tmp_path):  
     with pytest.raises(mail.MailFailed, match="(?i)certificate"):
         mail.send(test)  # nobody trusts this server
     assert not smtp.mails
-    file = tmp_path / "extra.crt"
+    file = tmp_path / "root.crt"
     file.write_bytes(root_certificate.public_bytes(PEM))
     monkeypatch.setattr(entra, "ca_file", file)
     mail.send(test)

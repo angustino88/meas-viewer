@@ -5,7 +5,7 @@ from app.core.config import get_settings
 
 
 def tls_context() -> ssl.SSLContext:
-    """For requests to Microsoft. Trusts the extra certificate in addition to the public ones."""
+    """For requests to Microsoft. Trusts the root certificate in addition to the public ones."""
     context = ssl.create_default_context()
     path = get_settings().ca_file
     try:
@@ -19,7 +19,7 @@ def tls_context() -> ssl.SSLContext:
             context.verify_flags &= ~ssl.VERIFY_X509_STRICT
     except (OSError, ValueError) as exc:  # ssl.SSLError is an OSError
         raise RuntimeError(
-            f"The extra certificate {path} cannot be used: {exc}. See “Proxy” in README.md."
+            f"The root certificate {path} cannot be used: {exc}. See “Proxy” in README.md."
         ) from exc
     return context
 

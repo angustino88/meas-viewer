@@ -104,8 +104,8 @@ def test_unknown_certificate_is_refused(load_keys, tmp_path):
 
 
 @pytest.mark.parametrize("encoding", [PEM, DER])
-def test_extra_certificate_is_trusted(load_keys, proxy, tmp_path, encoding):
-    file = tmp_path / "extra.crt"
+def test_root_certificate_is_trusted(load_keys, proxy, tmp_path, encoding):
+    file = tmp_path / "root.crt"
     file.write_bytes(proxy[1].public_bytes(encoding))
     assert [k.key_id for k in load_keys(file)] == ["1"]
     with pytest.raises(jwt.PyJWKClientConnectionError, match="(?i)mismatch"):
@@ -115,17 +115,17 @@ def test_extra_certificate_is_trusted(load_keys, proxy, tmp_path, encoding):
 def test_public_certificates_stay_trusted(monkeypatch, proxy, tmp_path):
     monkeypatch.setattr(get_settings(), "ca_file", None)
     before = auth.tls_context().cert_store_stats()["x509_ca"]
-    file = tmp_path / "extra.crt"
+    file = tmp_path / "root.crt"
     file.write_bytes(proxy[1].public_bytes(PEM))
     monkeypatch.setattr(get_settings(), "ca_file", file)
     assert auth.tls_context().cert_store_stats()["x509_ca"] == before + 1
 
 
 @pytest.mark.parametrize("content", [b"<html>", b"-----BEGIN CERTIFICATE-----\nx", None])
-def test_unusable_extra_certificate_is_explained(monkeypatch, tmp_path, content):
-    file = tmp_path / "extra.crt"
+def test_unusable_root_certificate_is_explained(monkeypatch, tmp_path, content):
+    file = tmp_path / "root.crt"
     if content:
         file.write_bytes(content)
     monkeypatch.setattr(get_settings(), "ca_file", file)
-    with pytest.raises(RuntimeError, match="extra certificate"):
+    with pytest.raises(RuntimeError, match="root certificate"):
         auth.tls_context()

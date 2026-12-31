@@ -189,9 +189,9 @@ The backend does not use the proxy settings of your PC or your terminal, nor tho
   `localhost` is the container itself there. For a proxy on the server, use the address that containers reach it at, often `http://172.17.0.1:3128`.
 - **`BACKEND_NO_PROXY`**: hosts that are reached without it, with commas between them. `example.com` includes `ai.example.com`, and `*.example.com` does not work.
   Leave it empty if there are none.
-- **`EXTRA_CA_FILE`**: only if the log says `CERTIFICATE_VERIFY_FAILED`. The proxy then inspects HTTPS and replaces the certificate
+- **`ROOT_CA_FILE`**: only if the log says `CERTIFICATE_VERIFY_FAILED`. The proxy then inspects HTTPS and replaces the certificate
   of Microsoft with its own. Put its **root certificate** into the folder `certs`, which Git ignores, and set
-  `EXTRA_CA_FILE=./certs/extra-ca.crt`. Get the file from your IT department, because the server trusts everything it signs.
+  `ROOT_CA_FILE=./certs/root-ca.crt`. Get the file from your IT department, because the server trusts everything it signs.
 
 Who can do what:
 
@@ -242,7 +242,7 @@ work meanwhile. MinIO has to run on **another machine**: on the same disk, both 
 - **In the bucket:** `database/` has a dump for each backup, `files/` the present files, and `deleted/` what was deleted or replaced since then. Only new and changed files are sent.
   After `BACKUP_KEEP_DAYS`, old dumps and deleted files are removed. A recording that somebody deletes for good is therefore still in the backup for this time.
 - **Not in the backup:** unfinished uploads and `.env`. Keep a copy of `.env` in a safe place, because without it a new server has no settings.
-- **HTTPS:** if an own certificate authority has signed the certificate of MinIO, set [`EXTRA_CA_FILE`](#proxy) to its root certificate.
+- **HTTPS:** if an own certificate authority has signed the certificate of MinIO, set [`ROOT_CA_FILE`](#proxy) to its root certificate.
   With `http://`, recordings and the key go through the network unencrypted. The proxy is not used.
 
 The schedule has five fields: minute, hour, day of the month, month, and day of the week (0 or 7 is Sunday). `*` is each one, `*/2` every second one, `1-5` from
@@ -614,7 +614,7 @@ in `.env`, then run `docker compose up -d`:
 |---|---|---|
 | `EMAIL_HOST` | The mail server (SMTP). Empty: no e-mails | empty |
 | `EMAIL_PORT` | Its port | `25` |
-| `EMAIL_USE_TLS` | Encrypts with STARTTLS, usually on port 587 or 25. The certificate of the server is checked, also against `EXTRA_CA_FILE` | `true` |
+| `EMAIL_USE_TLS` | Encrypts with STARTTLS, usually on port 587 or 25. The certificate of the server is checked, also against `ROOT_CA_FILE` | `true` |
 | `EMAIL_USE_SSL` | Encrypts from the start, usually on port 465, with the same check. Then set `EMAIL_USE_TLS=false`, because only one of the two can be `true` | `false` |
 | `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | Only if the mail server wants a login. This needs encryption | empty |
 | `DEFAULT_FROM_EMAIL` | The sender, for example `Meadas <meadas@example.com>` | needed with a host |
@@ -1952,7 +1952,7 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `BACKEND_NO_PROXY` | Host of the endpoint, if it is reached without the [proxy](#proxy) but `BACKEND_HTTPS_PROXY` is set |
 
 Then run `docker compose up -d`. `localhost` is the container itself there: for a server on the same PC, use the name of the PC, or
-`host.docker.internal` with Docker Desktop. A certificate of an own authority is trusted with [`EXTRA_CA_FILE`](#proxy).
+`host.docker.internal` with Docker Desktop. A certificate of an own authority is trusted with [`ROOT_CA_FILE`](#proxy).
 
 **A limit for each member:** with `AI_DAY_TOKENS`, one person cannot use up the budget of all. One question to the assistant about a cause needs about 200,000 tokens, as measured with a small model, so 1,000,000 are about 5 questions. The
 day begins at 00:00 UTC. A question to the AI that has begun is finished, so somebody can get a bit over the limit. The assistant then stops, says why, and goes on with **Continue** the next day or
@@ -1978,7 +1978,7 @@ an endpoint that wants a key then refuses everybody without an own one.
 
 ```
 BACKEND_HTTPS_PROXY=http://proxy.example.com:8080
-EXTRA_CA_FILE=./certs/extra-ca.crt
+ROOT_CA_FILE=./certs/root-ca.crt
 AI_BASE_URL=https://router.example.com/api/v3
 AI_MODEL=name-of-the-model
 AI_API_KEY=the token
@@ -2313,7 +2313,7 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
   - `GITHUB_HOSTS` in `.env` has the servers that are allowed, `["github.com", "bitbucket.org"]` if not set. For GitHub Enterprise, add its name. `[]` switches it off. All others are refused, so that nobody can reach addresses in the own network with it.
   - **Bitbucket Data Center,** on an own server: add its name, for example `GITHUB_HOSTS=["github.com", "bitbucket.org", "bitbucket.example.com"]`, with the port if the address of its web pages has one other than 443 (`"bitbucket.example.com:8443"`). It needs HTTPS. Meadas takes the address to
     clone (`https://bitbucket.example.com/scm/project/name.git`, also `ssh://git@...:7999/project/name.git`, which it then reads with HTTPS) and the links of the browser (`/projects/PROJECT/repos/name/browse/folder?at=branch`), also when the server has a path before them. Versions before 7.13, and those where an
-    administrator has switched partial clones off, send all files of the commit. These have to fit into the 500 MB below. The server is usually in the own network, see `BACKEND_NO_PROXY` below and [`EXTRA_CA_FILE`](#proxy) for its certificate.
+    administrator has switched partial clones off, send all files of the commit. These have to fit into the 500 MB below. The server is usually in the own network, see `BACKEND_NO_PROXY` below and [`ROOT_CA_FILE`](#proxy) for its certificate.
   - The last 100 addresses and versions that somebody has listed are in a dropdown list of the two fields. The server keeps them with the settings of the user, for this user only. A name or token inside an address is taken out before.
   - A private repository needs a token that can read its contents: for GitHub a fine-grained one with **Contents: Read-only**, for Bitbucket an API token with the scope `read:repository:bitbucket`, or an access token of the repository, and for Bitbucket Data Center an HTTP access token with **Repository read**. When the organization uses single sign-on, a classic token
     of GitHub has to be allowed for it. A token that is entered here is only in the memory for the two requests, never on the disk, in the log or in a command, and it does not follow a redirect to another address.
