@@ -260,6 +260,7 @@ def add_document(
     x = Knowledge(
         workspace_id=workspace_id,
         kind=KnowledgeKind.DOCUMENT,
+        sharing="review",
         title=re.sub(r"\.\w+$", "", filename)[:200] or filename[:200],
         filename=filename[:255],
         checksum=checksum,
@@ -497,7 +498,7 @@ def save(
     if x is None:
         _check_count(s, workspace_id)
         _check_size(s, workspace_id, size)
-        x = Knowledge(workspace_id=workspace_id, kind=kind, added_by_id=user_id)
+        x = Knowledge(workspace_id=workspace_id, kind=kind, added_by_id=user_id, sharing="auto")
         s.add(x)
     else:
         if x.kind != kind:
@@ -664,6 +665,8 @@ def search(
     without: str | None = None,
     domain: str | None = None,
     only: bool = False,
+    *,
+    eligible: Collection[str] | None = None,
 ) -> list[Hit]:
     """The passages that fit best, at most two of each entry. The requirements whose IDs are in the
     text come first. With `tags` only entries that have all of them: with a vehicle and a version,
@@ -676,9 +679,10 @@ def search(
     if not workspace_id or not wanted:
         return []
     x = Knowledge
+    scope = x.workspace_id == workspace_id if eligible is None else x.id.in_(eligible)
     rows = s.execute(
         select(x.id, x.kind, x.tags, x.outdated, x.lengths, x.domain, _count_of(x).label("table"))
-        .where(Knowledge.workspace_id == workspace_id, Knowledge.state == KnowledgeState.READY)
+        .where(scope, Knowledge.state == KnowledgeState.READY)
         .order_by(Knowledge.updated_at.desc(), Knowledge.id)
     ).all()
     entries = [
@@ -690,7 +694,7 @@ def search(
     ]
     if without:
         details = select(Knowledge.id, Knowledge.details).where(
-            Knowledge.workspace_id == workspace_id, Knowledge.kind == KnowledgeKind.CASE
+            scope, Knowledge.kind == KnowledgeKind.CASE
         )
         own = {i for i, x in s.execute(details) if _found_in(x) == without}
         entries = [x for x in entries if x.id not in own]
@@ -699,7 +703,7 @@ def search(
     for word, entry_id, at in s.execute(
         select(KnowledgeWord.word, KnowledgeWord.knowledge_id, KnowledgeWord.found)
         .join(Knowledge)
-        .where(KnowledgeWord.word.in_(wanted), Knowledge.workspace_id == workspace_id)
+        .where(KnowledgeWord.word.in_(wanted), scope)
     ):
         if (i := place.get(entry_id)) is not None:
             found[word].append((i, at))

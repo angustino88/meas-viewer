@@ -34,6 +34,7 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
   const [heir, setHeir] = useState('')
   const [listing, setListing] = useState(false)
   const [knowing, setKnowing] = useState(false)
+  const [center, setCenter] = useState(false)
   const members = useQuery({ queryKey: ['members', space.id], queryFn: () => api.members(space.id), staleTime: 0 })
   const refreshAll = (...kinds: string[]) => Promise.all(kinds.map((kind) => client.invalidateQueries({ queryKey: [kind] })))
   const refresh = () => refreshAll('members', 'workspaces', 'report')
@@ -129,6 +130,8 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
       )}
       <div className="space-lists">
         <button type="button" title="Documents, solved cases and rules. Everybody here can search them, and the assistant uses them" onClick={() => setKnowing(true)}>Knowledge</button>
+        {me && me.role !== 'visitor' && <button type="button" onClick={() => setCenter(true)}>Knowledge Center</button>}
+        {center && <KnowledgeDialog space={space} edit={canEdit(space)} open start={{ show: 'center' }} onClose={() => setCenter(false)} />}
         <KnowledgeDialog space={space} edit={canEdit(space)} open={knowing} onClose={() => setKnowing(false)} />
         <button type="button" title="What people here have confirmed about signals, and what is suggested to everybody" onClick={() => setListing(true)}>Learned signals</button>
         <LearnedDialog space={space} open={listing} onClose={() => setListing(false)} />

@@ -278,6 +278,7 @@ class Workspace(Base):
     """
 
     __tablename__ = "workspaces"
+    hub_context: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
 
     # The first workspace of a user has the ID of the user, so it always exists exactly once.
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
@@ -1084,6 +1085,7 @@ class Knowledge(Base):
     rule, a term, or a skill of the assistant. See services/knowledge.py"""
 
     __tablename__ = "knowledge"
+    sharing: Mapped[str | None] = mapped_column(String(12))
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     workspace_id: Mapped[str] = mapped_column(
@@ -1421,3 +1423,33 @@ class Job(Base):
     dispatched_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     heartbeat_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class HubPolicy(Base):
+    __tablename__ = "hub_policies"
+    tenant: Mapped[str] = mapped_column(String(36), primary_key=True)
+    version: Mapped[str] = mapped_column(String(32), default=new_id)
+    rules: Mapped[list] = mapped_column(JSON)
+
+
+class HubDecision(Base):
+    __tablename__ = "hub_decisions"
+    entry_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision: Mapped[str] = mapped_column(String(64), primary_key=True)
+    reviewer: Mapped[str] = mapped_column(String(32))
+    approved: Mapped[bool]
+    decided_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class HubVote(Base):
+    __tablename__ = "hub_votes"
+    entry_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision: Mapped[str] = mapped_column(String(64), primary_key=True)
+    useful: Mapped[bool]

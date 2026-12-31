@@ -2576,6 +2576,21 @@ Not sure which one? See [Case, rule or skill](#knowledge-which).
 - The pencil in an entry changes it, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
 - While you write, **Cancel** goes back without saving. Meadas asks before something that you have typed is lost.
 
+## Knowledge Center {#knowledge-center}
+
+1. Open **Share** in a workspace and click **Knowledge Center**. Members and administrators can also open it from **Knowledge**.
+2. Choose **Organization** for contributions across projects. Search by words or meaning, or select a label. **This workspace** also shows local entries. The totals count entries, cases, confirmed causes and votes for the selected scope and label, before text search.
+3. Open a result to read its passages and follow **Related knowledge**. Mark **Useful** or **Did not help**. Each person has one vote per revision and can change it. A vote does not prove a diagnosis.
+4. Check the vehicle and software version before applying a solution. The assistant can include up to three organization passages alongside the knowledge of this workspace.
+
+![Knowledge Center with contributions from across the organization](knowledge-center.png)
+
+**Before saving**, check **Sharing**. New cases, rules and terms normally share their title, tags and text with organization members. Keep confidential text and pattern descriptions in **Workspace only**. Documents and unchecked AI text need approval. Existing entries stay local until an editor chooses **Change sharing…** under **This workspace**. Changing sharing affects future searches. People may still have copies of earlier answers.
+
+Under **Workspace context and sharing**, enter labels separated by commas. For example, use `product=Commercial/Truck` and `component=Gateway`. The settings apply to all contributions from this workspace.
+
+Administrators can lock the context and set rules under **Organization policy**. Each rule matches all its labels, including descendants. An empty rule applies to everyone in the organization. The strictest limit wins. In **Awaiting review**, open an entry and read all its passages before clicking **Approve** or **Reject**. Approval permits sharing. It does not certify the technical content.
+
 ## Case, rule or skill: which one? {#knowledge-which}
 
 | | Case | Rule | Skill |

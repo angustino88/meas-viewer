@@ -261,6 +261,8 @@ def add_document(
         megabytes = knowledge.MOST_BYTES // 1_000_000
         raise HTTPException(413, f"A document can have {megabytes} MB.")
     x, new = knowledge.add_document(s, storage, w.id, user.id, name, content, tag or (), domain)
+    if new and not roles.may(user, roles.Feature.SHARE):
+        x.sharing = "local"
     s.commit()
     if new:
         knowledge.send()
@@ -302,6 +304,10 @@ def _save(
         body.tags, body.outdated, body.pattern and body.pattern.model_dump(), body.start_here,
         _proof(s, workspace_id, body, x), unread, body.domain, more,
     )  # fmt: skip
+    if not roles.may(user, roles.Feature.SHARE):
+        x.sharing = "local"
+    elif body.sharing is not None:
+        x.sharing = body.sharing
     if body.analysis_id:
         open_questions.close(s, workspace_id, body.analysis_id)
         if x.kind == KnowledgeKind.CASE:

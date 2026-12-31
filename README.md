@@ -2226,7 +2226,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 | **Read the ticket** | Only for a question about a [Jira ticket](#jira-tickets): its text. Each ticket is a step at the beginning, and does not count as one of the 12 |
 | **Search the requirements** | Only when the knowledge has [requirements](#requirements) with the tags under **Knowledge for**: those that fit the question. The server does it by itself before the first step of the AI, and it does not count as one of the 12 |
 | **Use a skill** | The whole text of one [skill](#skills), which says how to work on this kind of question. It does not count as one of the steps. Up to 3 for a question, or only the one that a person has chosen |
-| **Search the knowledge** | The 6 best passages of the documents, cases and rules with the tags under **Knowledge for**, those of the [domain](#knowledge) of the problem first, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
+| **Search the knowledge** | Up to 6 workspace passages and 3 published organization passages matching **Knowledge for**, those of the [domain](#knowledge) of the problem first, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
 | **Read a solved case** | One case of the knowledge with all its texts, the steps that have proved it, and which of its signals this recording has too, so that the same can be checked here |
 | **Check a requirement** | One [requirement](#requirements) of the knowledge, on the whole recording or a part of it: whether something is always true when its situation is there. Needs no source code |
 | **Find signals** | Up to 30 signals by their names, messages and comments, also with [learned signals](#learned-signals) |
@@ -2460,6 +2460,8 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
 
 ### Knowledge
 
+See the [organization knowledge architecture](docs/design/knowledge-hub.md) for publication, classification, access checks, feedback and retrieval. Migration 0014 preserves existing entries as workspace-only. Before adding new content, administrators should configure **Knowledge Center** → **Organization policy** and lock sensitive workspace contexts. No new environment settings are needed.
+
 Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It works without an AI.
 
 | Kind | Content |
@@ -2537,7 +2539,7 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   The top 100 results per ranking contribute to reciprocal rank fusion (RRF, k = 60). Semantic candidates need cosine similarity of at least 0.80.
   Exact requirement IDs still come first.
 - Chinese and Japanese have no spaces between words. There, each two letters next to each other are a word of the index, and each single one too, so `制动灯` is found inside of a sentence. Word search uses the original language. The local model can also find text in another language. The assistant is told to try the language of the team.
-- Everybody in the workspace can search and read it. Who can edit the workspace can add, change and delete. Workspaces do not share it, and it is deleted with the workspace.
+- Everybody in the workspace can search and read it. Who can edit the workspace can add, change and delete. The source stays in its workspace. The Knowledge Center shares eligible text with organization members. Deleting a workspace removes its contributions.
 - A workspace has up to 5,000 entries with 150 million letters together, about 60,000 pages. The same document is only added once.
 - The browser sends the files, and the page has to stay open until then. A worker reads them (`checks`, when no recording is waiting) and goes on
   after a restart. A file waits in `DATA_DIR/knowledge` until it was read. **Not readable** lists what had a problem. A folder that is chosen again

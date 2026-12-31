@@ -17,6 +17,7 @@ import { Archive, Archived, type ArchiveSearch } from './Archive'
 import { draw } from './assistant'
 import { SomethingElse, useConfirm } from './Collect'
 import { DomainField, Domains, DomainSelect, useDomains, useSummary } from './Domains'
+import { KnowledgeCenter } from './KnowledgeCenter'
 import { Overview } from './Overview'
 import { BuiltIn, OwnSkill, type Looks, SkillList, SkillText, useTry, WrongAnswers } from './SkillPages'
 import { Standard, StandardForm, TestResult } from './Standard'
@@ -28,6 +29,7 @@ import template from './knowledge-template.docx?url'
 export type KnowledgeView =
   | { show: 'list'; kind?: KnowledgeKind; domain?: string }
   | { show: 'domains'; sort?: boolean }
+  | { show: 'center' }
   | { show: 'overview' }
   | { show: 'archive' }
   | { show: 'archived'; id: string }
@@ -107,6 +109,8 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
       {view.show === 'list' ? <List space={space} edit={edit} kind={view.kind} domain={view.domain} text={text} setText={setText} go={setView} />
         : view.show === 'domains' ? <Domains space={space} edit={edit} sort={view.sort} touched={touched} go={(to) => { if (mayLeave()) setView(to) }} />
         : view.show === 'status' ? <RequirementStatus id={view.id} touched={touched} leave={cancel} done={(others) => setView({ show: 'entry', id: view.id, others })} />
+        : view.show === 'center' ? <KnowledgeCenter space={space} edit={edit} />
+        : view.show === 'entry' && view.id.startsWith('hub-') ? <KnowledgeCenter space={space} edit={edit} initial={view.id.slice(4)} part={view.part} />
         : view.show === 'overview' ? <Overview space={space} edit={edit} recording={recording} go={setView} close={close} />
         : view.show === 'skills' ? <SkillList space={space} edit={edit} looks={looks} setLooks={setLooks} go={setView} />
         : view.show === 'wrong' ? <WrongAnswers space={space} go={setView} />
@@ -176,6 +180,7 @@ function List({ space, edit, kind = null, domain = null, text, setText, go }: { 
         )}
       </div>
       <p className="knowledge-more">
+        <button type="button" className="link" onClick={() => go({ show: 'center' })}>Knowledge Center</button>
         <button type="button" className="link" title="What to read first, which problems happen often, and what was learned" onClick={() => go({ show: 'overview' })}>Overview</button>
         {!!overview?.archived && <button type="button" className="link" title="Answers of the assistant whose recording was deleted" onClick={() => go({ show: 'archive' })}>Archive · {formatCount(overview.archived)}</button>}
         <button type="button" className="link" title="How the assistant finds the reason for a kind of problem. You can write your own" onClick={() => go({ show: 'skills' })}>Skills</button>

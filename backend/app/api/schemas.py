@@ -1277,6 +1277,7 @@ class KnowledgeIn(BaseModel):
 
     kind: Literal[KnowledgeKind.CASE, KnowledgeKind.RULE, KnowledgeKind.TERM, KnowledgeKind.SKILL]
     title: str = Field(max_length=200)
+    sharing: Literal["local", "review", "auto"] | None = None
     symptom: Paragraphs = ""  # of a case
     cause: Paragraphs = ""
     proof: Paragraphs = ""  # how the cause was proved
