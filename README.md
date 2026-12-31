@@ -180,7 +180,7 @@ The certificate has to be for the domain name. Its file begins with the certific
 
 With `SERVER_NAME`, the old name and the IP address lead to the new one, so old links still work. With HTTPS, a browser warns before that if the new certificate is not for the old name too. Everybody signs in again at the new address, and what a browser itself keeps, such as an upload that is not finished, stays at the old one.
 
-### Company proxy
+### Proxy
 
 If signing in ends with "The server cannot reach Microsoft to check the login", the reason is in `docker compose logs backend`.
 The backend does not use the proxy settings of your PC or your terminal, nor those of Docker in `~/.docker/config.json`, so set them in `.env`, then run `docker compose up --build -d`:
@@ -189,9 +189,9 @@ The backend does not use the proxy settings of your PC or your terminal, nor tho
   `localhost` is the container itself there. For a proxy on the server, use the address that containers reach it at, often `http://172.17.0.1:3128`.
 - **`BACKEND_NO_PROXY`**: hosts that are reached without it, with commas between them. `example.com` includes `ai.example.com`, and `*.example.com` does not work.
   Leave it empty if there are none.
-- **`COMPANY_CA_FILE`**: only if the log says `CERTIFICATE_VERIFY_FAILED`. The proxy then inspects HTTPS and replaces the certificate
-  of Microsoft with one of the company. Put the **root certificate** of the company into the folder `certs`, which Git ignores, and set
-  `COMPANY_CA_FILE=./certs/company-ca.crt`. Get the file from your IT department, because the server trusts everything it signs.
+- **`EXTRA_CA_FILE`**: only if the log says `CERTIFICATE_VERIFY_FAILED`. The proxy then inspects HTTPS and replaces the certificate
+  of Microsoft with its own. Put its **root certificate** into the folder `certs`, which Git ignores, and set
+  `EXTRA_CA_FILE=./certs/extra-ca.crt`. Get the file from your IT department, because the server trusts everything it signs.
 
 Who can do what:
 
@@ -242,8 +242,8 @@ work meanwhile. MinIO has to run on **another machine**: on the same disk, both 
 - **In the bucket:** `database/` has a dump for each backup, `files/` the present files, and `deleted/` what was deleted or replaced since then. Only new and changed files are sent.
   After `BACKUP_KEEP_DAYS`, old dumps and deleted files are removed. A recording that somebody deletes for good is therefore still in the backup for this time.
 - **Not in the backup:** unfinished uploads and `.env`. Keep a copy of `.env` in a safe place, because without it a new server has no settings.
-- **HTTPS:** if a certificate authority of the company has signed the certificate of MinIO, set [`COMPANY_CA_FILE`](#company-proxy) to its root certificate.
-  With `http://`, recordings and the key go through the network unencrypted. The proxy of the company is not used.
+- **HTTPS:** if an own certificate authority has signed the certificate of MinIO, set [`EXTRA_CA_FILE`](#proxy) to its root certificate.
+  With `http://`, recordings and the key go through the network unencrypted. The proxy is not used.
 
 The schedule has five fields: minute, hour, day of the month, month, and day of the week (0 or 7 is Sunday). `*` is each one, `*/2` every second one, `1-5` from
 1 to 5, and `8,12` both. The time zone is `BACKUP_TIMEZONE`. The log shows the time of the next backup.
@@ -606,14 +606,14 @@ The **bell** at the top of every page has a number when there is something new. 
 - When one administrator has answered, the notification is read for the others too. Nobody is told what they did themselves.
 - The list shows the last 50. They are deleted after 90 days.
 
-**E-mails** are optional and go through the mail server of the company. The settings have the names that Lab Mango uses, so its values can be copied. Set them
+**E-mails** are optional and go through the mail server. The settings have the names that Lab Mango uses, so its values can be copied. Set them
 in `.env`, then run `docker compose up -d`:
 
 | Setting | Meaning | Standard |
 |---|---|---|
 | `EMAIL_HOST` | The mail server (SMTP). Empty: no e-mails | empty |
 | `EMAIL_PORT` | Its port | `25` |
-| `EMAIL_USE_TLS` | Encrypts with STARTTLS, usually on port 587 or 25. The certificate of the server is checked, also against `COMPANY_CA_FILE` | `true` |
+| `EMAIL_USE_TLS` | Encrypts with STARTTLS, usually on port 587 or 25. The certificate of the server is checked, also against `EXTRA_CA_FILE` | `true` |
 | `EMAIL_USE_SSL` | Encrypts from the start, usually on port 465, with the same check. Then set `EMAIL_USE_TLS=false`, because only one of the two can be `true` | `false` |
 | `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | Only if the mail server wants a login. This needs encryption | empty |
 | `DEFAULT_FROM_EMAIL` | The sender, for example `Meadas <meadas@example.com>` | needed with a host |
@@ -629,7 +629,7 @@ and says which one is wrong.
 - The subject of each e-mail starts with `[MEADAS]`, for example `[MEADAS] Test of Meadas`.
 - What happened before the mail server was set up is not sent later. It is only behind the bell.
 - Everyone chooses in the menu behind the own name about what to get e-mails.
-- The address is the user name of the login. When these are no mailboxes in your company, add the optional claim `email` for ID tokens to the app registration in Entra ID
+- The address is the user name of the login. When these are no mailboxes, add the optional claim `email` for ID tokens to the app registration in Entra ID
   (**Token configuration**). It is then used first, from the next sign-in on.
 - When the mail server is down, the e-mail is tried again after 2 and 10 minutes, and after 1, 4 and 12 hours. An address that does not exist is not tried again. **Administration**
   shows how many have not arrived in the last 7 days. The log of the server has the reason, but no addresses.
@@ -638,7 +638,7 @@ and says which one is wrong.
   about a private recording.
 - Exchange Online: Microsoft plans to switch off passwords for sending by SMTP, for existing organizations at the end of December 2026
   ([plan of Microsoft](https://techcommunity.microsoft.com/blog/exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835)). Use a mail server
-  inside the company that takes e-mails from this server without a login, as Lab Mango can.
+  inside your network that takes e-mails from this server without a login, as Lab Mango can.
 
 ### Automatic checks
 
@@ -1934,7 +1934,7 @@ file has. Point at a cell to see the signal, its place and the kind of checksum.
 
 The viewer can ask an AI for signals whose names its own rules do not know, such as `PsiPunkt` for the yaw rate. This is off until
 an administrator of the server enters the address of an **own AI endpoint** in `.env`. It has to understand the chat completions of
-OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gateways of companies do.
+OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gateways do.
 
 | In `.env` | |
 |---|---|
@@ -1948,10 +1948,10 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `AI_BACKGROUND` | Questions to [the assistant](#the-assistant) that each of the `API_PROCESSES` works on at once, also when the browser is closed: 4 if not set, 8 at most. 0: only while the person who asked has the recording open, so a closed browser costs no tokens |
 | `JIRA_URL` | The names of the Jira servers, such as `["example.atlassian.net", "jira.example.com"]`, if people can ask the assistant [about a ticket](#jira-tickets). Its text goes to `AI_BASE_URL`. Empty, if not set: no tickets |
 | `AI_SOURCE_CODE` | Whether [the assistant may read source code](#source-code) and send parts of it to `AI_BASE_URL`: `off` (if not set), `server` only with `AI_API_KEY`, or `all` also with the own token of a member |
-| `BACKEND_NO_PROXY` | Host of the endpoint, if it is reached without the [proxy](#company-proxy) but `BACKEND_HTTPS_PROXY` is set |
+| `BACKEND_NO_PROXY` | Host of the endpoint, if it is reached without the [proxy](#proxy) but `BACKEND_HTTPS_PROXY` is set |
 
 Then run `docker compose up -d`. `localhost` is the container itself there: for a server on the same PC, use the name of the PC, or
-`host.docker.internal` with Docker Desktop. A certificate of the company is trusted with [`COMPANY_CA_FILE`](#company-proxy).
+`host.docker.internal` with Docker Desktop. A certificate of an own authority is trusted with [`EXTRA_CA_FILE`](#proxy).
 
 **A limit for each member:** with `AI_DAY_TOKENS`, one person cannot use up the budget of all. One question to the assistant about a cause needs about 200,000 tokens, as measured with a small model, so 1,000,000 are about 5 questions. The
 day begins at 00:00 UTC. A question to the AI that has begun is finished, so somebody can get a bit over the limit. The assistant then stops, says why, and goes on with **Continue** the next day or
@@ -1970,14 +1970,14 @@ an endpoint that wants a key then refuses everybody without an own one.
 - It is not in the log, and no copy of the memory is written after a crash.
 - When a token fails, the person is told. The key of the server is never used instead.
 - The report in **Administration** shows these questions as `<model> (own token)`.
-- **Which tokens:** they should belong to the company. With a token of a private account, names of signals and passages of the knowledge go to the AI under a private contract. A separate token for this
+- **Which tokens:** they should be for work. With a token of a private account, names of signals and passages of the knowledge go to the AI under a private contract. A separate token for this
   tool with a spending limit keeps the damage small if it is stolen.
 
-**A model router** works too. If it is only reached through the proxy, and needs the certificate of the company:
+**A model router** works too. If it is only reached through the proxy, and needs its certificate:
 
 ```
 BACKEND_HTTPS_PROXY=http://proxy.example.com:8080
-COMPANY_CA_FILE=./certs/company-ca.crt
+EXTRA_CA_FILE=./certs/extra-ca.crt
 AI_BASE_URL=https://router.example.com/api/v3
 AI_MODEL=name-of-the-model
 AI_API_KEY=the token
@@ -1987,7 +1987,7 @@ AI_MAX_TOKENS=16000
 - The viewer runs in a container, so it does not see the certificates of Windows. It needs the file.
 - Models that think before they answer need more than 4,000 tokens, because the thinking counts too.
 - All users share the token on the server. Ask for one that belongs to the service: a personal one is charged to that person, and ends with it.
-- A router can pass the names of the signals on to a provider outside of the company. Check that this is allowed, and use **Look only in** for what must stay inside.
+- A router can pass the names of the signals on to an outside provider. Check that this is allowed, and use **Look only in** for what must stay inside.
 
 **To check it**, run this on the server. It asks two questions with made-up signals, a short one and one of full length:
 
@@ -2093,7 +2093,7 @@ clicks **Keep these signals**. When somebody else opens a recording of that work
 | When | What happens |
 |---|---|
 | The recording has a signal that was confirmed | **Vehicle → Signals** suggests it, says how many people have confirmed it, and also takes over what its numbers mean, such as which side is positive. A search in other recordings puts it first, marked with `confirmed before` |
-| It has none of them, such as a new car | **Ask the AI** gets fitting ones as examples, so it can read the names of your company better. This is up to 4 for each input, about 1,300 tokens in all at most |
+| It has none of them, such as a new car | **Ask the AI** gets fitting ones as examples, so it can read the names of your team better. This is up to 4 for each input, about 1,300 tokens in all at most |
 | Somebody replaced or removed a suggestion, then clicked **Keep these signals** | It is not suggested for this input again, not by the AI either |
 | People do not agree | It is not suggested. What more people say counts |
 
@@ -2242,7 +2242,7 @@ A question to [the assistant](#the-assistant) can begin with up to 3 tickets of 
 - **It is no evidence.** A cause that only the ticket names is never more than **Less likely**, and the ticket is not copied into a case.
 - **On the screen,** the key of a ticket is a badge with a link to Jira: in the question, the answer, its first steps and the archive. In the list of questions it has no link. The color of the status follows its category in Jira, so it also works for the own words of a project. An answer shows the status as it was when the question was asked.
 - **Follow-up questions** know the tickets as they were at the first question. They are not read again.
-- The server has to reach Jira, if needed through the [proxy](#company-proxy). For a server inside of the company, add it to `BACKEND_NO_PROXY`.
+- The server has to reach Jira, if needed through the [proxy](#proxy). For a server inside of your network, add it to `BACKEND_NO_PROXY`.
 
 ### Tokens of people
 
@@ -2276,7 +2276,7 @@ openssl rand -base64 32
 | Jira Data Center | A token has all rights of its owner, and there are none that can only read. So it is never kept for all browsers | |
 
 - **The check with a repository** asks the server for the first step of a `git push`, and sends nothing after it. If the answer is not clear, the token is refused. The same check runs before each import with a saved token, for the repository itself but not for its submodules. If the token can write there, it is not used.
-- **Where they go:** only to their own server, with `https://` (or to a Jira on the same computer), and never to another address by a redirect. Tokens with scopes for Jira Cloud only work at `https://api.atlassian.com`, so the server has to reach it too, if needed through the [proxy](#company-proxy). They are never sent to the AI or a browser, and never in the log.
+- **Where they go:** only to their own server, with `https://` (or to a Jira on the same computer), and never to another address by a redirect. Tokens with scopes for Jira Cloud only work at `https://api.atlassian.com`, so the server has to reach it too, if needed through the [proxy](#proxy). They are never sent to the AI or a browser, and never in the log.
 - **When they are deleted:** with **Delete**, after 90 days without use, and when the account is disabled. The last two happen in the daily cleanup. When a server is taken out of the settings, its tokens are not used any more, and their owners can delete them.
 
 ### Source code
@@ -2310,9 +2310,9 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
   - Rules leave out ticked files: **Include only** and **Exclude** take names with `*`, `?` and `**`. Without a `/`, a rule fits to a file or folder anywhere, else from the top of the repository. Upper and lower case are the same. **Exclude** is stronger.
     The browser applies them (`features/code/patterns.ts`) and sends the list of files. They are not saved: the next version needs them again.
   - `GITHUB_HOSTS` in `.env` has the servers that are allowed, `["github.com", "bitbucket.org"]` if not set. For GitHub Enterprise, add its name. `[]` switches it off. All others are refused, so that nobody can reach addresses in the own network with it.
-  - **Bitbucket Data Center,** on a server of the company: add its name, for example `GITHUB_HOSTS=["github.com", "bitbucket.org", "bitbucket.example.com"]`, with the port if the address of its web pages has one other than 443 (`"bitbucket.example.com:8443"`). It needs HTTPS. Meadas takes the address to
+  - **Bitbucket Data Center,** on an own server: add its name, for example `GITHUB_HOSTS=["github.com", "bitbucket.org", "bitbucket.example.com"]`, with the port if the address of its web pages has one other than 443 (`"bitbucket.example.com:8443"`). It needs HTTPS. Meadas takes the address to
     clone (`https://bitbucket.example.com/scm/project/name.git`, also `ssh://git@...:7999/project/name.git`, which it then reads with HTTPS) and the links of the browser (`/projects/PROJECT/repos/name/browse/folder?at=branch`), also when the server has a path before them. Versions before 7.13, and those where an
-    administrator has switched partial clones off, send all files of the commit. These have to fit into the 500 MB below. The server is usually in the own network, see `BACKEND_NO_PROXY` below and [`COMPANY_CA_FILE`](#company-proxy) for its certificate.
+    administrator has switched partial clones off, send all files of the commit. These have to fit into the 500 MB below. The server is usually in the own network, see `BACKEND_NO_PROXY` below and [`EXTRA_CA_FILE`](#proxy) for its certificate.
   - The last 100 addresses and versions that somebody has listed are in a dropdown list of the two fields. The server keeps them with the settings of the user, for this user only. A name or token inside an address is taken out before.
   - A private repository needs a token that can read its contents: for GitHub a fine-grained one with **Contents: Read-only**, for Bitbucket an API token with the scope `read:repository:bitbucket`, or an access token of the repository, and for Bitbucket Data Center an HTTP access token with **Repository read**. When the organization uses single sign-on, a classic token
     of GitHub has to be allowed for it. A token that is entered here is only in the memory for the two requests, never on the disk, in the log or in a command, and it does not follow a redirect to another address.
@@ -2322,7 +2322,7 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
     A submodule that could not be read is in the tree without files, and the window says why. If a token can help, it has a field for one, because the token of one repository often cannot read those of another owner. It is used like the first token, for the same commit, and not kept.
     Saved tokens are tried last.
     For each submodule, Meadas first tries the token that was entered for it, then those for the same owner, then the others for this server, and then none. A token is never sent to another server than the one that it was entered for. Up to 100 tokens can be entered.
-  - The server has to reach github.com or bitbucket.org, if needed through the [proxy](#company-proxy). For a server inside of the company, add it to `BACKEND_NO_PROXY`.
+  - The server has to reach github.com or bitbucket.org, if needed through the [proxy](#proxy). For a server inside of your network, add it to `BACKEND_NO_PROXY`.
 - **In an answer:** lines of code have the colors of the viewer, and lead to their file. A step keeps its result as the text that the AI has got, and the browser finds the code in it again by the places and numbers of the lines (`features/code/blocks.ts`). So old answers have the colors too.
   In its own texts, the AI can write a place such as `Fcw.c:10`. It becomes a link when a step has found this file, and only one file has this name. Lines of an old version have no link. Colors are only for C and C++.
 - **Reading:** the page only has the lines that are in view, so files with thousands of lines are fast. Meadas therefore has its own search in a file (`Ctrl` `F`, a text or `:120` for a line) and its own way to copy, which also takes the lines that are not in view.
@@ -2406,7 +2406,7 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   begin again when the pattern of the case is changed.
 - **Archive:** when a recording is deleted for good, its finished answers are kept as text in the table `kept_analyses`: the question with its tags, who asked and when, name, format, start and length of the
   recording, the answer, all steps with their results, causes that were ruled out, and the names, units and messages of the signals. Not kept are the recording, curves, frames, videos, bookmarks,
-  questions without an answer, and questions that somebody has deleted. One answer with 6 steps needs about 30 kB. There is no limit of time. If your company has a rule about this, for example for
+  questions without an answer, and questions that somebody has deleted. One answer with 6 steps needs about 30 kB. There is no limit of time. If you have a rule about this, for example for
   names of people, set `ARCHIVE_DAYS`. The archive is deleted with its workspace. The assistant never reads it, so that it does not take its own mistakes for facts.
   Everybody in the workspace can read it. Who can edit can mark an answer as outdated, and say what it was. Who asked, and who can edit, can delete it.
 - **Download template** gives a Word file with the fields of cases, rules and terms, for people who write without Meadas. Its texts are copied into the forms by hand:

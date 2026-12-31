@@ -99,14 +99,14 @@ jobs:
           AAD_TENANT_ID: 00000000-0000-0000-0000-000000000001
           AAD_CLIENT_ID: 00000000-0000-0000-0000-000000000002
           CERTS_PATH: ./certs
-          CERT_FILE: company.pem
-          CERT_KEY_FILE: company.key
+          CERT_FILE: server.pem
+          CERT_KEY_FILE: server.key
           SERVER_NAME: localhost
           COMPOSE_FILE: docker-compose.prod.yml
         run: |
           mkdir certs
-          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout certs/company.key -out certs/company.pem
-          chmod 644 certs/company.key
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout certs/server.key -out certs/server.pem
+          chmod 644 certs/server.key
           docker compose up --detach --wait --wait-timeout 300 web
           curl -k --retry 10 --retry-delay 1 --retry-all-errors --fail --silent --show-error https://localhost/ > /dev/null # as above
           test "$(curl -k -s -o /dev/null -w '%{http_code}' https://localhost/api/v1/measurements)" = 401

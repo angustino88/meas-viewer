@@ -310,10 +310,10 @@ def explain(text: str, host: str, token: str) -> ServiceError:
     if found := re.search(r"Could not resolve (proxy|host): ([^\s;]+)", text):
         what = "The proxy" if found[1] == "proxy" else "The server"
         return problem(f"{what} “{found[2]}” cannot be found. An administrator has to check "
-                       "“Company proxy” in README.md.")  # fmt: skip
+                       "“Proxy” in README.md.")  # fmt: skip
     if "certificate" in text.lower():
         return problem(f"The certificate of {host} is not trusted. An administrator has to set "
-                       "COMPANY_CA_FILE, see “Company proxy” in README.md.")  # fmt: skip
+                       "EXTRA_CA_FILE, see “Proxy” in README.md.")  # fmt: skip
     if re.search(r"(?:response |code )(407|403) from proxy|CONNECT.*?(407|403)", text):
         return problem(f"The proxy does not allow {host}.")
     if re.search(r"too slow|timed out|timeout", text, re.IGNORECASE):

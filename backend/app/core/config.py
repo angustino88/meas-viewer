@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     aad_tenant_id: str = ""
     aad_client_id: str = ""
     aad_authority: str = "https://login.microsoftonline.com"
-    # Root certificate of a company proxy that inspects HTTPS. No file or an empty one: only the
+    # Root certificate of a proxy that inspects HTTPS. No file or an empty one: only the
     # usual public certificates are trusted.
     ca_file: Path | None = None
     # Optional: only these user name domains may sign in, e.g. '["example.com"]'.
@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     # Signals that a visitor can show at once in the graph, and read or export in one request.
     visitor_signals: int = Field(default=10, ge=1)
 
-    # E-mails go through the mail server of the company, see “Notifications and e-mail” in
+    # E-mails go through the mail server, see “Notifications and e-mail” in
     # README.md. The names are those of Lab Mango. Without a host there are no e-mails.
     email_host: str = ""
     email_port: int = Field(default=25, ge=1, le=65535)
@@ -128,7 +128,7 @@ class Settings(BaseSettings):
     # has a port. Empty: none. The name is that of doc-parse.
     github_hosts: list[str] = ["github.com", "bitbucket.org"]
 
-    # Every Jira of the company, from which the assistant can read a ticket: Jira Cloud, such as
+    # Every Jira from which the assistant can read a ticket: Jira Cloud, such as
     # "example.atlassian.net", or Jira Data Center, such as "jira.example.com", also with a path
     # behind it. A list, as github_hosts, or only one. https:// is added. http:// has to be written,
     # and only works for a Jira on this computer. Each person enters an own token. Empty: there are

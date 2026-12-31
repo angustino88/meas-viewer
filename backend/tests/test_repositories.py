@@ -232,7 +232,7 @@ def test_addresses_of_bitbucket(text, rest):
     assert found.user == "x-token-auth"
 
 
-OWN = "bitbucket.example.com"  # Bitbucket Data Center, on a server of the company
+OWN = "bitbucket.example.com"  # Bitbucket Data Center, on an own server
 
 
 @pytest.fixture
@@ -554,7 +554,7 @@ def test_the_token_goes_to_one_address_only(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("text, meaning", [
     ("fatal: Could not resolve host: github.com", "cannot be found"),
-    ("server certificate verification failed", "COMPANY_CA_FILE"),
+    ("server certificate verification failed", "EXTRA_CA_FILE"),
     ("CONNECT tunnel failed, response 403", "The proxy does not allow"),
     ("Operation too slow", "in time"), ("The requested URL returned error: 429", "too many"),
     ("one\nfatal: something else", "something else"),

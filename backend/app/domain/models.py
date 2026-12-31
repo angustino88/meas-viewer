@@ -172,7 +172,7 @@ class Base(DeclarativeBase):
 
 
 class User(Base):
-    """A person from the company directory, created at the first login."""
+    """A person from the directory in Entra ID, created at the first login."""
 
     __tablename__ = "users"
     __table_args__ = (UniqueConstraint("tenant_id", "object_id", name="uq_user_identity"),)

@@ -38,15 +38,15 @@ def _certificate(name, key, issuer, issuer_key, extension, critical):
 
 
 @pytest.fixture(scope="module")
-def company(tmp_path_factory):
-    """For a server on localhost, and the root certificate of the company that signed it."""
-    folder = tmp_path_factory.mktemp("company")
+def signed(tmp_path_factory):
+    """For a server on localhost, and the root certificate that signed it."""
+    folder = tmp_path_factory.mktemp("own")
     root_key, key = (rsa.generate_private_key(public_exponent=65537, key_size=2048) for _ in "ab")
-    # Like many company certificates: "CA" is not critical, and there are no key identifiers.
+    # Like many own certificates: "CA" is not critical, and there are no key identifiers.
     ca = x509.BasicConstraints(ca=True, path_length=None)
-    root = _certificate("Company", root_key, "Company", root_key, ca, False)
+    root = _certificate("Own CA", root_key, "Own CA", root_key, ca, False)
     host = x509.SubjectAlternativeName([x509.DNSName("localhost")])
-    leaf = _certificate("localhost", key, "Company", root_key, host, False)
+    leaf = _certificate("localhost", key, "Own CA", root_key, host, False)
     (folder / "chain.pem").write_bytes(leaf.public_bytes(PEM) + root.public_bytes(PEM))
     (folder / "key.pem").write_bytes(
         key.private_bytes(PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
@@ -57,9 +57,9 @@ def company(tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
-def proxy(company):
-    """Address of the server, and the root certificate of the company."""
-    context, root = company
+def proxy(signed):
+    """Address of the server, and its root certificate."""
+    context, root = signed
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     public = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key()))
     body = json.dumps({"keys": [{**public, "kid": "1", "use": "sig"}]}).encode()
@@ -95,7 +95,7 @@ def load_keys(monkeypatch, proxy):
     auth._keys.cache_clear()
 
 
-def test_unknown_company_certificate_is_refused(load_keys, tmp_path):
+def test_unknown_certificate_is_refused(load_keys, tmp_path):
     empty = tmp_path / "empty.crt"
     empty.touch()
     for ca_file in (None, empty):
@@ -104,8 +104,8 @@ def test_unknown_company_certificate_is_refused(load_keys, tmp_path):
 
 
 @pytest.mark.parametrize("encoding", [PEM, DER])
-def test_company_certificate_is_trusted(load_keys, proxy, tmp_path, encoding):
-    file = tmp_path / "company.crt"
+def test_extra_certificate_is_trusted(load_keys, proxy, tmp_path, encoding):
+    file = tmp_path / "extra.crt"
     file.write_bytes(proxy[1].public_bytes(encoding))
     assert [k.key_id for k in load_keys(file)] == ["1"]
     with pytest.raises(jwt.PyJWKClientConnectionError, match="(?i)mismatch"):
@@ -115,17 +115,17 @@ def test_company_certificate_is_trusted(load_keys, proxy, tmp_path, encoding):
 def test_public_certificates_stay_trusted(monkeypatch, proxy, tmp_path):
     monkeypatch.setattr(get_settings(), "ca_file", None)
     before = auth.tls_context().cert_store_stats()["x509_ca"]
-    file = tmp_path / "company.crt"
+    file = tmp_path / "extra.crt"
     file.write_bytes(proxy[1].public_bytes(PEM))
     monkeypatch.setattr(get_settings(), "ca_file", file)
     assert auth.tls_context().cert_store_stats()["x509_ca"] == before + 1
 
 
 @pytest.mark.parametrize("content", [b"<html>", b"-----BEGIN CERTIFICATE-----\nx", None])
-def test_unusable_company_certificate_is_explained(monkeypatch, tmp_path, content):
-    file = tmp_path / "company.crt"
+def test_unusable_extra_certificate_is_explained(monkeypatch, tmp_path, content):
+    file = tmp_path / "extra.crt"
     if content:
         file.write_bytes(content)
     monkeypatch.setattr(get_settings(), "ca_file", file)
-    with pytest.raises(RuntimeError, match="company certificate"):
+    with pytest.raises(RuntimeError, match="extra certificate"):
         auth.tls_context()

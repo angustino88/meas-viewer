@@ -8,7 +8,7 @@ from fake_smtp import FakeSmtp
 from pydantic import SecretStr
 from test_admin import ADMIN, give, root  # noqa: F401
 from test_auth import entra, sign_in  # noqa: F401
-from test_company_ca import PEM, company  # noqa: F401
+from test_extra_ca import PEM, signed  # noqa: F401
 from test_feedback import change, say, write
 from test_membership import answer, ask, visitor, waiting
 from test_workspaces import WS, add, create, me, person, share
@@ -405,8 +405,8 @@ def test_the_test_of_an_administrator(smtp, root):  # noqa: F811
     assert ann.post(f"{ADMIN}/mail/test").status_code == 403
 
 
-def test_encrypted_from_the_start(smtp, entra, monkeypatch, company, tmp_path):  # noqa: F811
-    context, root_certificate = company
+def test_encrypted_from_the_start(smtp, entra, monkeypatch, signed, tmp_path):  # noqa: F811
+    context, root_certificate = signed
     smtp.socket = context.wrap_socket(smtp.socket, server_side=True)
     monkeypatch.setattr(entra, "email_host", "localhost")
     monkeypatch.setattr(entra, "email_use_ssl", True)
@@ -414,7 +414,7 @@ def test_encrypted_from_the_start(smtp, entra, monkeypatch, company, tmp_path): 
     with pytest.raises(mail.MailFailed, match="(?i)certificate"):
         mail.send(test)  # nobody trusts this server
     assert not smtp.mails
-    file = tmp_path / "company.crt"
+    file = tmp_path / "extra.crt"
     file.write_bytes(root_certificate.public_bytes(PEM))
     monkeypatch.setattr(entra, "ca_file", file)
     mail.send(test)

@@ -30,8 +30,8 @@ setup() {
   [[ "$KEEP_DAYS" =~ ^[1-9][0-9]*$ ]] || fail "BACKUP_KEEP_DAYS has to be a number of days from 1."
   [[ -z "${TZ:-}" || -f "/usr/share/zoneinfo/$TZ" ]] || fail "BACKUP_TIMEZONE is not known: $TZ. An example is Europe/Berlin."
 
-  # The usual certificates, and that of the company
-  cat /etc/ssl/certs/ca-certificates.crt /etc/company-ca.crt > /tmp/ca.crt
+  # The usual certificates, and the extra one
+  cat /etc/ssl/certs/ca-certificates.crt /etc/extra-ca.crt > /tmp/ca.crt
   export SSL_CERT_FILE=/tmp/ca.crt
 
   # rclone without a file for its settings, so the keys are never on a disk
