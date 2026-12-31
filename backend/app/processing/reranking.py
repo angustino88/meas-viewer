@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from app.core.config import get_settings
-from app.processing import model_service
+from app.processing import model_client
 
 MODEL = Path(__file__).resolve().parents[2] / "reranker"
 VERSION = "mmarco-mMiniLMv2-L12-H384-v1"
@@ -59,7 +59,7 @@ def scores(pairs: Sequence[tuple[str, str]]) -> list[float] | None:
     if not pairs or not there():
         return None
     if get_settings().models_url:
-        data = model_service.ask("/rank", {"pairs": list(pairs)})
+        data = model_client.ask("/rank", {"pairs": list(pairs)})
         missed += data is None
         return None if data is None else json.loads(data)
     if not _lock.acquire(timeout=WAIT):

@@ -12,7 +12,7 @@ import uvicorn
 from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
-from app.processing import embedding, model_service, reranking
+from app.processing import embedding, model_client, model_service, reranking
 
 REAL = reranking.there  # before conftest.py replaces it
 VECTORS = np.arange(6, dtype=np.float32).reshape(2, 3)
@@ -21,7 +21,7 @@ VECTORS = np.arange(6, dtype=np.float32).reshape(2, 3)
 @pytest.fixture
 def service(monkeypatch):
     """On a port of its own, without loading the models. The address is not set yet"""
-    monkeypatch.setattr(model_service, "_away_until", 0.0)
+    monkeypatch.setattr(model_client, "_away_until", 0.0)
     monkeypatch.setattr(reranking, "there", lambda: True)
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
@@ -67,12 +67,12 @@ def test_busy_is_not_away(monkeypatch, service):
     before = reranking.missed
     assert reranking.scores([("q", "a")]) is None
     assert reranking.missed == before + 1, "so that this order is not kept"
-    assert model_service._away_until == 0
+    assert model_client._away_until == 0
 
 
 def test_away(monkeypatch, caplog):
     """The search goes on with words, and does not try it for each request."""
-    monkeypatch.setattr(model_service, "_away_until", 0.0)
+    monkeypatch.setattr(model_client, "_away_until", 0.0)
     monkeypatch.setattr(reranking, "there", lambda: True)
     with socket.socket() as nobody:  # has a port, and does not listen
         nobody.bind(("127.0.0.1", 0))

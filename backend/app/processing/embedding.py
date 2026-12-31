@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from app.core.config import get_settings
-from app.processing import model_service
+from app.processing import model_client
 
 MODEL = Path(__file__).resolve().parents[2] / "e5"
 _lock = threading.Lock()
@@ -52,8 +52,8 @@ def of_question(text: str) -> np.ndarray | None:
 def encode(texts: list[str], *, query: bool = False) -> np.ndarray | None:
     """Use the E5 prefixes and average the tokens other than padding."""
     if get_settings().models_url:
-        patience = model_service.SOON if query else model_service.LONGEST
-        data = model_service.ask("/embed", {"texts": texts, "query": query}, patience)
+        patience = model_client.SOON if query else model_client.LONGEST
+        data = model_client.ask("/embed", {"texts": texts, "query": query}, patience)
         return None if data is None else np.frombuffer(data, "<f4").reshape(len(texts), -1)
     try:
         with _lock:
