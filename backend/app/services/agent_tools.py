@@ -40,7 +40,7 @@ from app.domain.models import (
     Signal,
     Status,
 )
-from app.processing import agreement, code_rule, findings, requirement, units
+from app.processing import agreement, code_rule, findings, requirement, sensor_check, units, wheels
 from app.processing.compute import read_series
 from app.processing.formula import FUNCTIONS, Formula, FormulaError, Series, held
 from app.processing.names import same_state
@@ -70,6 +70,7 @@ from app.services import (
     requirement_status,
     skills,
     source_code,
+    vehicle,
 )
 from app.services.ai_signals import Text
 from app.services.code_files import Code, Several
@@ -80,6 +81,7 @@ MOST_SIGNALS = 10  # in one step
 MOST_FOUND = 30  # signals of one search
 MOST_CONDITIONS = 5
 MOST_EVENTS = 20
+MOST_TIMES = 5  # of a sensor that does not fit
 MOST_MEASURED = 10  # events for which the values of other signals are told
 MOST_COURSES = 4  # events for which it is also told how the values go
 SHORT = 30_000_000_000  # ns. Of a longer time, how a value goes says little about a moment
@@ -105,6 +107,10 @@ MOST_CHANGES = 30  # of one state
 MOST_COMPARED = 2000  # signals, for what has changed
 MOST_BY_WORDS = 300  # of them, if there are more and it has said what to look for
 MOST_CHANGED = 15  # states, and as many values
+MOST_ORDERED = 60  # signals that go with something, for which it is looked at how they begin
+MOST_BEFORE = 8  # of them that begin before it, and as many at the same time
+MOST_OTHERS = 5  # that begin after it, or are less clear
+CLEAR = 0.6  # of `Difference.score`. With less, it is more often chance than a cause
 MOST_READ = 400_000_000  # values of all signals that are compared, in the whole recording
 MOST_NOT_ALWAYS = 0.9  # of the recording. What is true longer cannot be compared with the rest
 FEW_EVENTS = 3  # with less, much is there by chance
@@ -152,6 +158,7 @@ class Result:
     requirement: dict | None = None  # and whether it is met, see `check_requirement`
     compared: dict | None = None  # the other version of the source code
     cause: dict | None = None  # and how it goes together with its effect, see `test_cause`
+    goes: dict | None = None  # what begins before something, see `what_goes_with`
 
 
 @dataclass
@@ -700,7 +707,7 @@ class Tools:
             states = {x.column for x in some if x.value_table}
             different = contrast.compare(self.folder / file, list(by_column), states, at)
             rows += [(-d.score, by_column[c], d) for c, d in different.items()]
-        parts = len(starts)
+        parts, first_seen = len(starts), int(starts[0])
         starts, ends = contrast.joined(starts, ends)
         count = len(starts)
         near = f" (those less than {seconds(contrast.JOINED)} apart count as one)"
@@ -711,11 +718,32 @@ class Tools:
             f"{len(good)} signals."
         ]
         best = _first_of_each(rows)
-        for x, d, alike in best[:MOST_CHANGED]:
-            lines.append(f"{self.named(x)} ({x.group.name}): "
-                         f"{self._goes_with(x, d, starts, ends)}{alike}")  # fmt: skip
-        if len(best) > MOST_CHANGED:
-            lines.append(f"… and {len(best) - MOST_CHANGED} more")
+        cycle = self._cycle(self._real([c.signal for c in conditions if c.signal]) if given else [])
+        found_at: dict[str, list[_Goes]] = {k: [] for k in _GO_WITH}
+        slots = Counter(_without_numbers(x) for x in signals)
+        for x, d, alike in best[:MOST_ORDERED]:
+            order = contrast.order(
+                self.folder / (x.file or ""), x.column, d.rule, starts, ends, length
+            )
+            place = contrast.place(order.after, cycle, order.cycle)
+            goes = _Goes(x, d, alike, order, place)
+            # The objects of a camera come and go all the time. Else they take all places.
+            in_list = slots[_without_numbers(x)] >= OF_A_LIST
+            clear = place in ("before", "together") and goes.score(count) >= CLEAR
+            found_at["numbered" if in_list else place if clear else "others"].append(goes)
+        for some in found_at.values():
+            # At one moment, each value that moves slowly is in a band of its own. A state, or a
+            # value above a limit, says more.
+            some.sort(key=lambda g: (count < FEW_EVENTS and g.d.rule.band, -g.score(count)))
+        told = []
+        for kind, (title, most) in _GO_WITH.items():
+            if some := found_at[kind]:
+                lines.append(title)
+                lines += [f"{self.named(g.x)} ({g.x.group.name}): {_goes_with(g, count)}{g.alike}"
+                          for g in some[:most]]  # fmt: skip
+                told += some[:most]
+        if left := len(best) - len(told):
+            lines.append(f"… and {left} more, which are less clear")
         if not best:
             lines.append("No other signal is clearly different during it.")
         elif count < FEW_EVENTS:
@@ -723,9 +751,24 @@ class Tools:
         if best:
             lines.append("What goes with it is no proof. What begins before it can be a cause, and "
                          "what begins after it is rather an effect.")  # fmt: skip
+        if best and not given:
+            lines.append(f"The time was given and not measured: what begins shortly before "
+                         f"{seconds(first_seen)} can also be an effect. `conditions` are more "
+                         "exact.")  # fmt: skip
         first = zip(starts[:MOST_EVENTS].tolist(), ends[:MOST_EVENTS].tolist(), strict=True)
         ranges = [{"start_ns": a, "end_ns": b} for a, b in first]
-        return Result("\n".join(lines), [x.id for x, *_ in best[:MOST_CHANGED]], ranges)
+        earlier = [{"id": g.x.id, "name": g.x.name, "before_ns": -int(np.median(g.order.after)),
+                    "events": g.order.count} for g in found_at["before"]]  # fmt: skip
+        goes_row = {"effect": about, "events": count, "before": earlier[:MOST_BEFORE]}
+        goes_row |= {k: [g.x.name for g in found_at[k][: _GO_WITH[k][1]]] for k in _GO_WITH
+                     if k != "before"}  # fmt: skip
+        return Result("\n".join(lines), [g.x.id for g in told], ranges,
+                      goes=goes_row if given else None)  # fmt: skip
+
+    def _cycle(self, signals: list[Signal]) -> int:
+        """Of the one that is sent most seldom"""
+        files = {x.file for x in signals if x.file}
+        return max((contrast.cycle(_times(self.folder / f)) for f in files), default=0)
 
     def test_cause(
         self, given: list[Condition], match: str, least_ns: int, cause: str, start: int, end: int
@@ -752,7 +795,8 @@ class Tools:
         )
         found = cause_test.test(
             (effects.starts, effects.ends), (causes.starts, causes.ends), length, start,
-            None if end >= END else end,
+            None if end >= END else end, (self._cycle(self._real(effect)),
+                                          self._cycle(self._real([shown]))),
         )  # fmt: skip
         row = asdict(found) | {
             "cause": shown.name, "effect": self.told(conditions, match),
@@ -760,28 +804,6 @@ class Tools:
         }  # fmt: skip
         signals = list(dict.fromkeys(x.id for x in self._real(used)))
         return Result(_cause_told(row), signals, row["missed"], cause=row)
-
-    def _goes_with(
-        self, x: Signal, d: contrast.Difference, starts: np.ndarray, ends: np.ndarray
-    ) -> str:
-        text = f"{_rule_of_values(x, d.rule)} {d.inside:.0%} of the time during it, {d.outside:.0%}"
-        text += " else"
-        if d.rule.value is None and not d.rule.invalid:
-            low, high = (f"{_number(a)} to {_number(b)}" if a != b else _number(a)
-                         for a, b in d.usually)  # fmt: skip
-            text += f" (mostly {low}, else {high})"
-        if d.rule.invalid or not x.file:
-            return text
-        count, after = contrast.order(self.folder / x.file, x.column, d.rule, starts, ends)
-        if len(starts) > 1:
-            text += f"; in {count} of {len(starts)} events"
-        if after:
-            middle = int(np.median(after))
-            when = "at the same time" if abs(middle) < contrast.SHORTEST else (
-                f"{seconds(abs(middle))} {'before' if middle < 0 else 'after'} it"
-            )  # fmt: skip
-            text += f"; begins {when}" + " (median)" * (len(after) > 1)
-        return text
 
     def usual_values(self, texts: list[str]) -> Result:
         """The same signals in other recordings, to see whether values are normal. When enough of
@@ -895,6 +917,64 @@ class Tools:
         last = min(end, self.m.duration_ns or end)
         ranges = [{"start_ns": start, "end_ns": last}] if (start, end) != (0, END) else []
         return Result("\n".join(lines), [x.id for x in self._real(signals)], ranges)
+
+    def check_sensor(self, texts: list[str], start: int, end: int) -> Result:
+        """Physics and the other sensors of the movement say whether one can be right. Without
+        `texts`, all of them."""
+        roles = {
+            r: i for r, i in vehicle.suggest(self.s, self.m.id, self.workspace_id).signals.items()
+            if r in _MOVES or r == "brake"
+        }  # fmt: skip
+        rows = self.s.scalars(
+            select(Signal).where(Signal.id.in_(roles.values())).options(joinedload(Signal.group))
+        )
+        by_id = {x.id: x for x in rows if self.may_see(x.group.name, x.group.source, x.origin)}
+        there = {r: by_id[i] for r, i in roles.items() if i in by_id}
+        asked = {x.id: x for x in self.signals(texts)} if texts else {}
+        others = [x for i, x in asked.items() if i not in {y.id for y in there.values()}]
+        if not {*there} - {"brake"}:
+            raise ServiceError(404, f"There are no sensors of the movement here. {_ONLY_MOVES}")
+        if others and len(others) == len(asked):
+            some = ", ".join(map(self.named, others))
+            raise ServiceError(400, f"This cannot be checked of {some}. {_ONLY_MOVES}")
+        problems = self._read(list(there.values()))
+        braked = None
+        read, scales = {}, {}
+        for role, x in there.items():
+            if x.id in problems:
+                continue
+            series = read_series(self.folder / x.file, x.column, start, end)
+            if role == "brake":
+                # A sensor for the pressure never says exactly 0.
+                bar = units.convert(x.unit, "bar")
+                braked = Series(series.t, (series.v * bar[0] > PRESSED).astype(float)
+                                if bar else (series.v > 0).astype(float))  # fmt: skip
+            elif scale := _to_si(role, x.unit):
+                scales[role] = scale
+                read[role] = Series(series.t, series.v * scale[0] + scale[1])
+        found = sensor_check.check(read, braked)
+        called = {r: self.named(x) for r, x in there.items()}
+
+        def value(role: str, si: float) -> str:
+            factor, offset = scales[role]
+            return f"{(si - offset) / factor:.4g}{f' {x}' if (x := there[role].unit) else ''}"
+
+        lines, ranges, wrong = [], [], []
+        for x in found:
+            if asked and there[x.role].id not in asked:
+                continue
+            line = f"{called[x.role]}: {_sensor_told(x, called, value)}"
+            lines.insert(len(wrong), line) if x.parts else lines.append(line)
+            if x.parts:
+                wrong.append(there[x.role].id)
+                ranges += [{"start_ns": p.start_ns, "end_ns": p.end_ns} for p in x.parts]
+        if left := [called[r] for r in there if r not in {x.role for x in found} and r != "brake"]:
+            lines.append(f"Nothing to compare with: {', '.join(left)}")
+        lines += [f"{self.named(x)}: cannot be checked here. {_ONLY_MOVES}" for x in others]
+        used = [x.id for r, x in there.items() if x.id not in problems and r != "brake"]
+        ids = list(dict.fromkeys([*wrong, *used]))
+        ranges.sort(key=lambda x: x["start_ns"])
+        return Result("\n".join(lines), ids, ranges[:MOST_EVENTS])
 
     # ------------------------------------------------------------ the files of the window
 
@@ -2152,6 +2232,18 @@ _TESTED = {
 }
 
 
+_ORDERS = {
+    "before": " This is clearly before, as a cause does.",
+    "together": " The bus sends one after the other, so nobody can tell which was first. It can "
+    "also be another effect of the same cause: “What goes with it” lists what begins before the "
+    "effect.",
+    "after": " This is clearly after, so it is rather an effect too. “What goes with it” lists "
+    "what begins before the effect.",
+    "mixed": " It is not the same each time, so the order says nothing.",
+    "": "",
+}
+
+
 def _cause_told(x: dict) -> str:
     lines = [f"Cause: {x['cause']}", f"Effect: {x['effect']}"]
     if x["state"] == "never":
@@ -2167,7 +2259,8 @@ def _cause_told(x: dict) -> str:
     if (at := x["begins_ns"]) is not None:
         when = "at the same time as" if abs(at) < contrast.SHORTEST else (
             f"{seconds(abs(at))} {'before' if at < 0 else 'after'}")  # fmt: skip
-        lines.append(f"It begins {when} the effect{' (median)' * (x['met'] > 1)}.")
+        lines.append(f"It begins {when} the effect{' (median)' * (x['met'] > 1)}."
+                     f"{_ORDERS[x['order']]}")  # fmt: skip
     if x["alone"]:
         lines.append(f"It was there {x['alone']} of {x['causes']} times without the effect. Then "
                      "something else must be needed too.")  # fmt: skip
@@ -2348,6 +2441,84 @@ def _number_of(x: Signal, text: str) -> float | None:
     return value if math.isfinite(value) else None
 
 
+# What is calculated with, and what a signal without a unit is taken for
+_MOVES = {
+    **dict.fromkeys(("speed", *wheels.WHEELS), ("m/s", "km/h")), "yaw_rate": ("rad/s", "deg/s"),
+    **dict.fromkeys(("acceleration_x", "acceleration_y"), ("m/s2", "m/s2")),
+    "steering": ("rad", "deg"),
+}  # fmt: skip
+RADIUS = 0.32  # m, of a wheel that is sent in turns
+PRESSED = 2  # bar
+_ONLY_MOVES = (
+    "Only the speeds of the wheels and the car, the accelerations, the yaw rate and the steering "
+    "can be checked with each other. For others, compare two that must fit, with a formula in "
+    "find_events."
+)
+
+
+def _to_si(role: str, unit: str) -> tuple[float, float] | None:
+    wanted, usual = _MOVES[role]
+    if role in wheels.WHEELS:
+        for turns, factor in (("rpm", 2 * math.pi / 60 * RADIUS), ("rad/s", RADIUS)):
+            if found := units.convert(unit.strip(), turns):
+                return found[0] * factor, found[1] * factor
+    return units.convert(unit.strip() or usual, wanted)
+
+
+def wrong_sensor(told: str) -> bool:
+    """Whether a check of the sensors has found one that cannot be right"""
+    return "IMPOSSIBLE for" in told or "DOES NOT FIT" in told
+
+
+def _sensor_told(
+    x: sensor_check.Checked, names: Mapping[str, str], value: Callable[[str, float], str]
+) -> str:
+    of_wheels = "the other wheels" if x.role in wheels.WHEELS else "the wheels"
+    by = of_wheels if {*x.by} <= {*wheels.WHEELS} else " and ".join(names[y] for y in x.by)
+    if x.state == "unknown":
+        return "not known, the car has not moved enough here, or not all of them have values"
+    if x.state == "fits":
+        return f"fits to {by}"
+    if x.state == "turned":
+        return (f"fits to {by}, but with the other sign. It is defined like this, or the sign in "
+                "the DBC file is wrong")  # fmt: skip
+    if x.state == "size":
+        return (f"moves like {by}, but is {x.scale:.2f} times as large as it must be, the whole "
+                "time. A factor or a unit can be wrong, of one of them")  # fmt: skip
+    worst = max(x.parts, key=lambda p: abs(p.own - p.others))
+    # Those for how the car turns were compared as an acceleration to the side.
+    turns = x.role in ("yaw_rate", "steering", "acceleration_y")
+    own, others = (f"{y:.3g} m/s2 to the side" if turns else value(x.role, y)
+                   for y in (worst.own, worst.others))  # fmt: skip
+    some = ", ".join(_span(p.start_ns, p.end_ns) for p in x.parts[:MOST_TIMES])
+    more = f" and {len(x.parts) - MOST_TIMES} more" if len(x.parts) > MOST_TIMES else ""
+    when = f"{_count(len(x.parts), 'time')}, {x.share:.0%} of the drive: {some}{more}."
+    apart = f"Where they are most apart, it says {own} and they say {others}."
+    if x.state == "impossible":
+        before, after, took = x.of_jump
+        why = (
+            "The brake was not used, and nothing else can stop a wheel so fast."
+            if x.braked is False and x.jump <= sensor_check.IMPOSSIBLE
+            else "Not even a brake on ice can do this, which is up to about 50 g."
+        )
+        return (
+            f"IMPOSSIBLE for a real wheel. At {seconds(x.jump_ns)} it goes from "
+            f"{value(x.role, before)} to {value(x.role, after)} within {took * 1000:.3g} ms, which "
+            f"is {x.jump / sensor_check.G:.0f} g. {why} So the sensor, its wiring or its message "
+            f"is wrong there, and not the wheel. Different from {by}: {when} {apart}"
+        )
+    if x.role in wheels.WHEELS:
+        return (
+            f"DIFFERENT from {by}: {when} {apart} Its fastest change is "
+            f"{x.jump / sensor_check.G:.0f} g, which a wheel can do. So it can be real, such as a "
+            "wheel that locks or spins: look at the brake, ABS and ESC then."
+        )
+    if x.state == "one_of":
+        return (f"DOES NOT FIT to {by}: {when} {apart} One of both is wrong, and nothing else here "
+                "says which one.")  # fmt: skip
+    return f"DOES NOT FIT to {by}, which agree with each other: {when} {apart}"
+
+
 def _unit(x: Signal) -> str:
     return f" [{x.unit}]" if x.unit.strip() else ""
 
@@ -2407,9 +2578,62 @@ def _rule_of_values(x: Signal, rule: contrast.Rule) -> str:
     return f"above {rule.low:.4g}" if low else f"below {rule.high:.4g}"
 
 
+@dataclass
+class _Goes:
+    """A signal that goes with something, and when it begins"""
+
+    x: Signal
+    d: contrast.Difference
+    alike: str
+    order: contrast.Order
+    place: contrast.Place
+
+    def score(self, events: int) -> float:
+        """How well it goes with them. What begins first can also end first, so of a cause only
+        counts whether it is there each time, and how seldom without them."""
+        if self.place != "before":
+            return self.d.score
+        return (self.order.count / events - self.order.alone) * (1 - (self.d.usual or 0))
+
+
+# In this order: what the AI reads first, it looks at first. Each with its title and how many
+_GO_WITH = {
+    "before": ("Begins clearly before it, so one of these can be the cause. First what is there "
+               "most seldom without it:",
+               MOST_BEFORE),
+    "together": ("Begins at the same time. The bus sends one after the other, so nobody can tell "
+                 "which was first:", MOST_BEFORE),
+    "others": ("Begins after it, not each time in the same order, or is less clear:", MOST_OTHERS),
+    "numbered": ("Of numbered signals, such as a list of objects:", MOST_NUMBERED),
+}  # fmt: skip
+
+
+def _goes_with(g: _Goes, events: int) -> str:
+    x, d = g.x, g.d
+    text = f"{_rule_of_values(x, d.rule)} {d.inside:.0%} of the time during it, {d.outside:.0%}"
+    text += " else"
+    if d.rule.value is None and not d.rule.invalid:
+        low, high = (f"{_number(a)} to {_number(b)}" if a != b else _number(a)
+                     for a, b in d.usually)  # fmt: skip
+        text += f" (mostly {low}, else {high})"
+    if events > 1:
+        text += f"; in {g.order.count} of {events} events"
+    if after := g.order.after:
+        middle = int(np.median(after))
+        when = "at the same time" if abs(middle) < contrast.SHORTEST else (
+            f"{seconds(abs(middle))} {'before' if middle < 0 else 'after'} it"
+        )  # fmt: skip
+        text += f"; begins {when}" + " (median)" * (len(after) > 1)
+    return text
+
+
+def _times(path: Path) -> np.ndarray:
+    return pq.read_table(path, columns=["t_ns"])["t_ns"].to_numpy()
+
+
 def _last_time(path: Path) -> int:
-    t = pq.read_table(path, columns=["t_ns"])["t_ns"]
-    return t[-1].as_py() if len(t) else 0
+    t = _times(path)
+    return int(t[-1]) if len(t) else 0
 
 
 def _values_of(path: Path, x: Signal) -> dict:

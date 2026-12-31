@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from app import benchmark_ai, benchmark_faults
+from app import benchmark_ai, benchmark_causes, benchmark_faults
 from app.benchmark_ai import QUESTIONS, is_right
 
 BACKEND = Path(__file__).parents[1]
@@ -192,9 +192,10 @@ def knows(endpoint):
         name = next(q.name for q in QUESTIONS if q.text == text)
         steps = STEPS[name]
         done = len(re.findall(r"^E\d+: ", told, re.MULTILINE))
-        if "Now write the report" not in rules:
+        if "Now write the report" not in told:
             return steps[done] if done < len(steps) else action("finish")
-        lines = told.split("Result:\n")[-1].splitlines()
+        results = told.split("\n\nNow write the report")[0]
+        lines = results.split("Result:\n")[-1].splitlines()
         if name in PROOF:
             shown, title = PROOF[name]
             assert re.search(shown, "\n".join(lines)), (name, lines)
@@ -375,7 +376,7 @@ def finds_made_faults(endpoint, count, right=True):
             action("test_cause", conditions=[effect], text=other),
             action("finish"),
         ]
-        if "Now write the report" not in rules:
+        if "Now write the report" not in told:
             return steps[len(re.findall(r"^E\d+: ", told, re.MULTILINE))]
         _, fits, wrong = re.split(r"^E\d+: ", told, flags=re.MULTILINE)[1:]
         assert "FITS: " in fits and "There at 3 of 3 effects" in fits, told
@@ -416,6 +417,39 @@ def test_made_faults_are_the_same_each_time():
         assert not any(benchmark_ai._has(name, q.cause) for name in other.cause)
 
 
+def test_hard_faults_have_a_known_answer_too():
+    hard = benchmark_faults.hard(25)
+    assert hard[:7] == benchmark_faults.hard(7) and len({x.name for x in hard}) == 25
+    assert {x.kind for x in hard} == {*benchmark_faults.HARD}
+    assert max(b for x in hard for _, b, _ in x.changes) < 119
+    for x, q in zip(hard, benchmark_ai.made_questions(hard), strict=True):
+        assert q.made == x.kind and q.unknown == (x.kind == "hidden")
+        there = {name for *_, values in x.changes for name in values}
+        if x.kind == "hidden":
+            assert x.source is None and there.isdisjoint(benchmark_faults.FAULTS[x.fault].cause)
+        else:
+            assert x.source.cause.keys() <= there
+
+
+def test_the_benchmark_of_the_causes(capfd):
+    """It has a database and processes of its own, and never asks an AI."""
+    given = ["--each", "1", "--kind", "innocent", "--least", "1"]
+    assert benchmark_causes.main(given) == 0
+    said = capfd.readouterr().out
+    assert "or one of the first 3" in said and "1 of 1" in said, said
+
+
+def test_a_cause_that_nobody_sees_is_reported():
+    (made,) = benchmark_faults.hard(1)
+    good = benchmark_causes.Looked(made, ("before", 2), 1, "fits", "together", ["together"], "no")
+    bad = benchmark_causes.Looked(made, ("others", 1), None, "partly", "after", ["before"], "fits")
+    assert good.first and good.fits and not bad.first and not bad.fits
+    assert list(benchmark_causes.missed([good])) == []
+    (line,) = benchmark_causes.missed([bad])
+    assert "others 1, and its test says partly, after" in line
+    assert sum(" 1 of 2 " in x for x in benchmark_causes.told([good, bad])) == 5
+
+
 def test_what_is_luck():
     assert benchmark_ai.by_luck(0, 0) == benchmark_ai.by_luck(3, 3) == 1
     assert benchmark_ai.by_luck(5, 0) == 0.0625 and benchmark_ai.by_luck(0, 6) == 0.03125
@@ -426,7 +460,7 @@ def test_what_is_luck():
 def test_options_that_are_wrong():
     for given, why in (
         (["--only", "nothing"], "there is no question nothing"),
-        (["--kind", "made"], "without --made"),
+        (["--kind", "made"], "without --made or --hard"),
         (["--compare", "/nowhere.json"], "there is no file"),
     ):
         code, said = run(None, *given)

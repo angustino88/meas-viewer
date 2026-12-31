@@ -553,8 +553,8 @@ def test_the_answer_has_the_last_check_of_each_one(client, blf, brake_file, endp
     assert a["result"]["causes"][0]["evidence"] == ["E5"]
     assert "requirement “BRK-REQ-1”" in a["steps"][1]["text"]
     assert a["steps"][4]["sources"][0]["title"] == "Brake"
-    rules = [x["messages"][0]["content"] for x in endpoint.asked]
-    assert "check_requirement: `text`" in rules[0] and "with its ID whether" in rules[-1]
+    assert "check_requirement: `text`" in endpoint.asked[0]["messages"][0]["content"]
+    assert "with its ID whether" in endpoint.question()
     assert "must" in str(endpoint.asked[0])
 
 

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { CaseTexts, Draft, DraftEntry, Evidence, Group, KnowledgeEntry, KnowledgeInput, KnowledgeKind, KnowledgeText, NamedSearch, PatternChoice, SkillTexts } from '../../api/types'
+import type { CaseTexts, Draft, DraftEntry, Evidence, Group, KnowledgeEntry, KnowledgeInput, KnowledgeKind, KnowledgeText, NamedSearch, PatternChoice, SkillDraft, SkillTexts } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useAi } from '../analysis/ai'
@@ -156,6 +156,15 @@ function SkillFields({ space, now, change }: { space: string; now: Fill; change:
   )
 }
 
+/** Above a skill that the AI has written from wrong answers */
+const Proposed = ({ of: { missed, improves } }: { of: Pick<SkillDraft, 'missed' | 'improves'> }) => (
+  <Notice tone="warning">
+    <span className="lines">The AI has written this skill. Read it, correct it and save it as a draft. Then try it with a recording whose cause you know.</span>
+    {missed && <span className="lines"><b>What went wrong</b> {missed}</span>}
+    {improves && <span className="lines">It improves “{improves.title}”. {improves.builtin ? 'When it is no draft any more, the assistant uses it instead of that one.' : 'When you use it for everybody, mark the old one as outdated.'}</span>}
+  </Notice>
+)
+
 type Link = Pick<Fill, 'measurement_id' | 'analysis_id'>
 /** One after the other. Each leaves the list when it is saved, so that nothing is there twice after an error. */
 async function saveProposals(space: string, list: Proposal[], link: Link, tags: string[], saved: (id: number) => void) {
@@ -169,7 +178,7 @@ const complete = (list: Proposal[]) => list.every((x) => !x.keep || (x.title.tri
 const TITLES: Record<KnowledgeKind, string> = { rule: 'Voltage of the 12 V system', term: 'BMS', case: 'Engine stalls at a cold start, because the battery is weak', skill: 'Find out why the pedal feels soft', document: '' }
 
 /** `leave`: without saving. `touched`: something was typed, which would be lost. */
-export function EntryForm({ space, old, fill, patterns = [], recording, groups, done, leave, touched }: { space: string; old?: Old; fill: Fill; patterns?: PatternChoice[]; recording: string; groups: Group[]; done: (x: KnowledgeEntry) => void; leave: () => void; touched: (on: boolean) => void }) {
+export function EntryForm({ space, old, fill, proposal, patterns = [], recording, groups, done, leave, touched }: { space: string; old?: Old; fill: Fill; proposal?: Pick<SkillDraft, 'missed' | 'improves'>; patterns?: PatternChoice[]; recording: string; groups: Group[]; done: (x: KnowledgeEntry) => void; leave: () => void; touched: (on: boolean) => void }) {
   const client = useQueryClient()
   const ai = useAi()
   const [now, setNow] = useState(fill)
@@ -240,6 +249,7 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
       </header>
       {draft.isPending && <Spinner label="The AI reads the whole conversation. This can take a minute or two" />}
       {draft.error && <Notice tone="error">{draft.error.message}</Notice>}
+      {proposal && <Proposed of={proposal} />}
       {before ? <Notice tone="warning">The AI has written this from the whole conversation. Please read and correct it: the next analysis relies on it. <button type="button" className="link" onClick={undo}>Undo</button></Notice>
         : old?.unread && !draft.isPending && <p className="muted small">Nobody has checked this text yet. Correct what is wrong, or empty a field, and save it: the next analysis relies on it.</p>}
       <fieldset className="plain" disabled={busy}>

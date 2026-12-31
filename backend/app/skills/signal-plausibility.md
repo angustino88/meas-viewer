@@ -14,12 +14,12 @@ The signal in question, and at least one other that measures the same or must fi
 3. **Search events** with "invalid" for the signal, and with its status.
 4. Check for the usual faults:
    - frozen: it does not change while others that must move with it do. **Search events** with "true_for(delta(S1) == 0)" above 1, and with the other one moving, such as the speed above 10 km/h
-   - jump: it changes faster than the thing itself can, such as a car that changes its speed by 30 km/h in 0.1 s. Ask how heavy the thing is: a wheel is much lighter than the car. When it locks or slips, it can change its speed by 100 km/h per second and more, and it is back just as fast
+   - jump: it changes faster than the thing itself can, such as a car that changes its speed by 30 km/h in 0.1 s. Ask how heavy the thing is: a wheel is much lighter than the car. When it locks or slips, it can change its speed by 100 km/h per second and more, and it is back just as fast. But not from one sample to the next
    - offset: the difference to a second signal is always the same
    - wrong factor: the ratio to a second signal is always the same. **Statistics** of "S1 / S2" shows it: its deviation is small, and its mean is not 1
    - drift: the difference grows slowly, often with the temperature
    - noise: **Frequencies**, or a large deviation while the thing is at rest
-5. Compare it with a second source, with a formula such as "S1 - S2". Good pairs are the four wheel speeds, wheel speed and acceleration, two channels of a pedal, a temperature and its neighbor after a cold start.
+5. Compare it with a second source. For the speeds of the wheels and the car, the accelerations, the yaw rate and the steering, **Check a sensor** does this, also with what is possible for a real wheel. For others, use a formula such as "S1 - S2". Good pairs are two channels of a pedal, or a temperature and its neighbor after a cold start.
 6. When only one of several equal parts is different, such as one wheel, ask what could do this to it for real. Look at what works on this part at this moment, for example the pressure of its brake, a torque, a load or the road. **Statistics** for a short time around the moment, or **Search events** with these signals, say whether they rise or fall there.
 7. **Search events** for the same thing in the whole recording. A loose contact or a broken sensor does not wait for hard braking. So look whether it also happens when nothing works on this part.
 8. **Usual values** to see whether it looks the same in other recordings.

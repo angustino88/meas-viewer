@@ -1,5 +1,5 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Fragment, type ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Fragment, type ReactNode, useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import type { Skill, SkillTexts } from '../../api/types'
 import { Choice } from '../../shared/Choice'
@@ -34,6 +34,7 @@ const authorOf = (x: Skill) => (x.builtin ? 'Comes with Meadas' : [x.domain, x.b
 /** All skills that the assistant has in this workspace, and those that it does not use now. */
 export function SkillList({ space, edit, looks, setLooks, go }: { space: string; edit: boolean; looks: Looks; setLooks: (looks: Looks) => void; go: Go }) {
   const client = useQueryClient()
+  const ai = useAi()
   const { data: x, error } = useSkills(space)
   const add = useMutation({ mutationFn: (files: File[]) => importSkills(space, files), onSuccess: ({ added }) => refreshSkills(client, added[0]?.id) })
   const all = x?.skills ?? [], own = skillsWith(all, '', 'own').length
@@ -51,6 +52,7 @@ export function SkillList({ space, edit, looks, setLooks, go }: { space: string;
           <>
             <button type="button" title="A Markdown file with all parts of a skill and what to write into each, to write one in an editor. Then import it" onClick={() => download(new Blob([template], { type: 'text/markdown' }), 'Meadas skill template.md')}><Icon name="download" /> Download template</button>
             <button type="button" title="Markdown files (.md) of another workspace, or in the format SKILL.md of other tools. Each becomes a draft" disabled={add.isPending} onClick={choose}><Icon name="upload" /> Import files</button>
+            {ai && <button type="button" title="The AI compares answers that were wrong with what it really was, and proposes a skill that helps the next time" onClick={() => go({ show: 'wrong' })}><Icon name="spark" /> Learn from wrong answers</button>}
             <button type="button" className="primary" onClick={() => go({ show: 'form', fill: { kind: 'skill', title: '', area: 'recording', draft: true } })}><Icon name="plus" /> New skill</button>
           </>
         )}
@@ -89,6 +91,52 @@ export function SkillList({ space, edit, looks, setLooks, go }: { space: string;
       ))}
       {x && own > 0 && <p className="muted small">{formatCount(own)} of at most {count(x.most, 'own skill')}.</p>}
     </div>
+  )
+}
+
+const MOST_AT_ONCE = 5 // answers that the AI reads for one skill
+
+/** Answers that did not name the cause, now that people know it. From some of them the AI writes a skill, which a person reads, corrects and saves. */
+export function WrongAnswers({ space, go }: { space: string; go: Go }) {
+  const [chosen, setChosen] = useState<string[]>([])
+  const { data, error } = useQuery({ queryKey: ['knowledge', space, 'wrong'], queryFn: () => api.wrongAnswers(space), staleTime: 0 })
+  const write = useMutation({ mutationFn: () => api.draftSkill(space, chosen) })
+  const { data: found } = write
+  useEffect(() => {
+    if (!found) return
+    const { missed, improves, ...fill } = found
+    go({ show: 'form', fill: { kind: 'skill', ...fill, replaces: improves?.builtin ? improves.id : undefined, draft: true }, proposal: { missed, improves } })
+  }, [found]) // eslint-disable-line react-hooks/exhaustive-deps
+  const failed = error ?? write.error
+  const turn = (id: string, on: boolean) => setChosen(on ? [...chosen, id] : chosen.filter((x) => x !== id))
+  return (
+    <>
+      <h3>Learn from wrong answers</h3>
+      <p className="muted small">The assistant did not name the cause of these problems, or named a wrong one too, and somebody has written down what it really was. Choose answers about the same kind of problem. The AI compares them with the real cause and proposes a skill, so that the assistant looks at the right place the next time. Nothing is saved before you have read it.</p>
+      {failed && <Notice tone="error">{failed.message}</Notice>}
+      {!data && !error && <Spinner label="Loading" />}
+      {data?.length === 0 && <p className="empty">There is no such answer. An answer comes here when its causes were wrong and somebody has said what it was.</p>}
+      {!!data?.length && (
+        <>
+          <ul className="knowledge-list questions">
+            {data.map((x) => (
+              <li key={x.id}>
+                <label className="check"><input type="checkbox" checked={chosen.includes(x.id)} disabled={write.isPending || (!chosen.includes(x.id) && chosen.length >= MOST_AT_ONCE)} onChange={(e) => turn(x.id, e.target.checked)} /> <b className="lines">{x.question}</b></label>
+                <span className="muted small">{x.filename} · {x.by} · {formatWhen(x.created_at)}</span>
+                <span className="small">{x.said.length ? <>The assistant said{x.named && ' too'}: {x.said.join('; ')}</> : 'The assistant named no cause'}</span>
+                <span className="small">What it was: <button type="button" className="link small" onClick={() => go({ show: 'entry', id: x.case.id })}>{x.case.title}</button></span>
+                {x.skills.length > 0 && <span className="small">Skill from it: {x.skills.map((s, i) => <Fragment key={s.id}>{i > 0 && ', '}<button type="button" className="link small" onClick={() => go({ show: 'entry', id: s.id, skill: true })}>{s.title}</button></Fragment>)}</span>}
+              </li>
+            ))}
+          </ul>
+          <p className="question-actions">
+            <button type="button" className="primary" disabled={!chosen.length || write.isPending} onClick={() => write.mutate()}><Icon name="spark" /> Propose a skill</button>
+            <span className="muted small">{chosen.length ? `${count(chosen.length, 'answer')} chosen, at most ${MOST_AT_ONCE}` : `Choose 1 to ${MOST_AT_ONCE} answers`}</span>
+          </p>
+          {write.isPending && <Spinner label="The AI reads these conversations. This can take a minute or two" />}
+        </>
+      )}
+    </>
   )
 }
 

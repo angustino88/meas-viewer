@@ -3,9 +3,18 @@ are entries of its knowledge, so they are written and deleted there. See service
 
 from fastapi import APIRouter, HTTPException
 
-from app.api.deps import Db, EditWorkspace, OpenWorkspace
-from app.api.schemas import SkillAction, SkillFile, SkillOut, SkillsOut, SkillSwitch
-from app.services import agent, skills, source_code
+from app.api.deps import CurrentUser, Db, EditWorkspace, OpenWorkspace, needs
+from app.api.schemas import (
+    SkillAction,
+    SkillDraft,
+    SkillDraftIn,
+    SkillFile,
+    SkillOut,
+    SkillsOut,
+    SkillSwitch,
+    WrongAnswer,
+)
+from app.services import agent, roles, skill_draft, skills, source_code
 
 router = APIRouter(prefix="/skills", tags=["skills"])
 
@@ -36,6 +45,18 @@ def list_skills(s: Db, w: OpenWorkspace) -> SkillsOut:
         most_letters=skills.MOST_LETTERS,
         most_when=skills.MOST_WHEN,
     )
+
+
+@router.get("/wrong-answers")
+def list_wrong_answers(s: Db, w: EditWorkspace) -> list[WrongAnswer]:
+    """Those whose real cause is known now, to make a skill from them"""
+    return [WrongAnswer(**x) for x in skill_draft.wrong(s, w.id)]
+
+
+# The proxy in front waits longer for this one, because the AI has to read a lot.
+@router.post("/draft", dependencies=[needs(roles.Feature.AI)])
+def draft(body: SkillDraftIn, s: Db, w: EditWorkspace, user: CurrentUser) -> SkillDraft:
+    return SkillDraft(**skill_draft.write(s, user, w.id, body.answers))
 
 
 @router.put("/{name}", status_code=204)

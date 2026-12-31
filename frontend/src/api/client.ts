@@ -2,7 +2,7 @@ import type {
   Aligned, CodeChange, CodeDifferenceLine, CodeFile, CodeFound, CodeLink, CodeName, CodeRepository, CodeToken, CodeVersion,
   AccessRequest, AiFoundList, AiOwnUsage, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, KnownProblems, OpenQuestion, Skills, StandardInput, StandardQuestion, StatusChoices, StatusMeaning, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, Change, ChangeableMessage, Changes, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, FittingDatabases, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, AccessTokens, TokenInput, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
-  NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, Ticket, TicketIssue, VideoState,
+  NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, Ticket, TicketIssue, VideoState, SkillDraft, WrongAnswer,
 } from './types'
 
 const BASE = '/api/v1'
@@ -376,6 +376,8 @@ export const api = {
   /** Methods of the assistant: those that come with Meadas, and the own ones, which are entries of the knowledge */
   skills: (workspace: string) => request<Skills>(at('/skills', workspace)),
   switchSkill: (workspace: string, name: string, on: boolean) => send<void>('PUT', at(`/skills/${name}`, workspace), { on }),
+  wrongAnswers: (workspace: string) => request<WrongAnswer[]>(at('/skills/wrong-answers', workspace)),
+  draftSkill: (workspace: string, answers: string[]) => send<SkillDraft>('POST', at('/skills/draft', workspace), { answers }),
   skillFile: (workspace: string, id: string) => request<{ name: string; text: string }>(at(`/skills/${id}/file`, workspace)),
   addSkill: (workspace: string, file: File) => {
     const body = new FormData()

@@ -27,7 +27,8 @@ tags: []
 # The steps of the assistant. Write their names in bold below, so that it knows what you mean.
 # For all skills: Search the knowledge, Read a solved case, Check a requirement, Find signals,
 #   Statistics, Changes of states, What changed, What goes with it, Search events, Test a cause,
-#   Search other recordings, Usual values, Frequencies, Compare the files, Bus health, Trouble codes
+#   Search other recordings, Usual values, Frequencies, Check a sensor, Compare the files,
+#   Bus health, Trouble codes
 # Only for source code: Search the code, Read the code, Check the logic, Where it is set,
 #   Who has set it, Check a rule, Compare the versions
 #

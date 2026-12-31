@@ -27,7 +27,7 @@ location /api/ {
     proxy_http_version 1.1;
 
     # Also the assistant, in ai/analyses and ai/standard, and what the AI writes for the knowledge. Each question to the AI can be asked twice, for up to AI_TIMEOUT each, and for up to 270 s when it writes a report.
-    location ~ ^/api/v1/(measurements/[^/]+/ai/|ai/standard/tests/|knowledge/(answers/[^/]+/draft|domains/propose)$) {
+    location ~ ^/api/v1/(measurements/[^/]+/ai/|ai/standard/tests/|skills/draft$|knowledge/(answers/[^/]+/draft|domains/propose)$) {
         proxy_read_timeout 600s;
         proxy_pass http://backend:8000;
     }

@@ -598,7 +598,7 @@ def test_the_assistant_begins_with_the_ticket(signed_in, blf, endpoint, jira):
     for x in endpoint.asked:
         said = x["messages"][1]["content"]
         assert said.count("The wheel speed sensor was replaced") == 1
-        assert "The ticket, from E1:\nTicket BRAKE-147" in said
+        assert "E1: read_ticket (BRAKE-147)" in said and "Result:\nTicket BRAKE-147" in said
         assert "Actions left before the report: 13" not in said
         assert "belongs to a ticket in Jira" in x["messages"][0]["content"]
         assert "several problems" in x["messages"][0]["content"]
