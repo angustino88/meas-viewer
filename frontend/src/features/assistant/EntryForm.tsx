@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { CaseTexts, Draft, DraftEntry, Evidence, Group, KnowledgeEntry, KnowledgeInput, KnowledgeKind, KnowledgeText, NamedSearch, PatternChoice, SkillArea, SkillTexts } from '../../api/types'
+import type { CaseTexts, Draft, DraftEntry, Evidence, Group, KnowledgeEntry, KnowledgeInput, KnowledgeKind, KnowledgeText, NamedSearch, PatternChoice, SkillTexts } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useAi } from '../analysis/ai'
@@ -47,6 +47,7 @@ function LongText({ label, hint, value, set, least = 2, needed, most = 10_000, b
   return (
     <div className="long-text">
       <label htmlFor={id}>{label}{needed && <span className="muted"> (needed)</span>}</label>
+      {most < 10_000 && <span className="muted small">{formatCount(value.length)} of {formatCount(most)} letters</span>}
       <p id={`${id}h`} className="muted small">{hint}</p>
       <textarea ref={box} id={id} aria-describedby={`${id}h`} rows={linesOf(value, least)} maxLength={most} value={value} onChange={(e) => set(e.target.value)} />
     </div>
@@ -127,8 +128,7 @@ const OF_SKILL: Partial<Record<keyof SkillTexts, number>> = { steps: 8, decide: 
 /** How the assistant finds the reason for one kind of problem. */
 function SkillFields({ space, now, change }: { space: string; now: Fill; change: (what: Partial<Fill>) => void }) {
   const steps = useRef<HTMLTextAreaElement>(null)
-  const { told, over } = useLetters(space, now)
-  const area = now.area ?? 'recording'
+    const area = now.area ?? 'recording'
   const add = (name: string) => {
     const field = steps.current, text = now.steps ?? ''
     // Before somebody has clicked into the field, the end of the text is the right place.
@@ -138,18 +138,19 @@ function SkillFields({ space, now, change }: { space: string; now: Fill; change:
   }
   return (
     <>
-      <div className="long-text skill-text">
-        <label htmlFor="skill-area">What it is for</label>
-        <p id="skill-area-hint" className="muted small">{AREAS[area].about}</p>
-        <select id="skill-area" aria-describedby="skill-area-hint" value={area} onChange={(e) => change({ area: e.target.value as SkillArea })}>{AREA_NAMES.map((x) => <option key={x} value={x}>{AREAS[x].title}</option>)}</select>
-      </div>
+      <fieldset className="skill-areas">
+        <legend>What it is for</legend>
+        {AREA_NAMES.map((x) => (
+          <label key={x}><input type="radio" name="skill-area" checked={area === x} onChange={() => change({ area: x })} /> <span><b>{AREAS[x].title}</b><span className="muted small">{AREAS[x].about}</span></span></label>
+        ))}
+      </fieldset>
       {SKILL.map(([key, label, hint]) => (
         <div key={key} className="skill-text">
           <LongText label={label} hint={hint} least={OF_SKILL[key]} needed={key === 'when' || key === 'steps'} most={key === 'when' ? MOST_WHEN : undefined} box={key === 'steps' ? steps : undefined} value={now[key] ?? ''} set={(value) => change({ [key]: value })} />
           {key === 'steps' && <StepNames space={space} code={area === 'code'} add={add} />}
         </div>
       ))}
-      <p className={over ? 'error-text small' : 'muted small'}>{told && `${told}. The AI reads all of it again and again, so short skills work better.`}</p>
+      <p className="muted small">The AI reads all of it again and again, so short skills work better.</p>
       <label className="check"><input type="checkbox" checked={now.draft ?? false} onChange={(e) => change({ draft: e.target.checked })} /> <span>Draft: the assistant only uses it when somebody chooses it for a question</span></label>
     </>
   )
@@ -179,7 +180,7 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
   const saved = useRef(old?.id) // the case, when only one of the proposals could not be saved
   const [here] = useState((): PatternChoice[] => [...(old?.pattern ? [{ why: 'As it is now', pattern: old.pattern }] : []), ...patterns, ...(recording && fill.kind === 'case' ? patternOfEvents(groups) : [])])
   const isCase = now.kind === 'case', isSkill = now.kind === 'skill'
-  const { over } = useLetters(space, isSkill ? now : null)
+  const { told, share, over } = useLetters(space, isSkill ? now : null)
   const answer = isCase ? ((old ? old.answer : now.analysis_id) ?? undefined) : undefined
   const which = (old ? old.cause : now.cause_number) ?? null // of its causes
   const change = (what: Partial<Fill>) => { touched(true); setNow((x) => ({ ...x, ...what })) }
@@ -283,6 +284,7 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
             : over ? <span className="error-text">To save it, write it shorter, or make two skills of it.</span>
             : <span className="muted">{[now.measurement_id ? `Linked to ${recording === now.measurement_id ? 'this recording' : 'the recording of the question'}.` : !old && answer && 'Linked to the answer in the archive.', keeps && `Saved with ${keeps}.`].filter(Boolean).join(' ')}</span>}
         </p>
+        {told && <span className="letters small"><span className={`meter ${over ? 'critical' : ''}`}><i style={{ width: `${Math.min(share, 1) * 100}%` }} /></span> <span className={over ? 'error-text' : 'muted'}>{told}</span></span>}
         <button type="button" disabled={save.isPending} onClick={leave}>Cancel</button>
         <button type="submit" className="primary" disabled={!!missing || over || busy}>Save</button>
       </footer>

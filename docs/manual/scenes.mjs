@@ -1093,6 +1093,8 @@ export const SCENES = {
     await withoutCode(t.page)
     await t.page.getByRole('button', { name: 'Skill The assistant chooses' }).click()
     await t.page.locator('.choice-list:popover-open .at').waitFor()
+    await t.page.getByRole('option', { name: /^Find out who brakes the car/ }).hover()
+    await t.page.locator('.choice-details ol').waitFor()
     return t.around(['.ask-settings', '.choice-list:popover-open'], 12)
   },
   'assistant-ticket': async (t) => {
@@ -1517,7 +1519,7 @@ export const SCENES = {
     await t.button('New question').click()
     await choose(t.page, /^Skill/, /^Find out who brakes the car/)
     await t.button('What it says').click()
-    await t.page.waitForSelector('.knowledge-entry .text h4')
+    await t.page.waitForSelector('.skill-state')
     return t.around('.knowledge-dialog[open]', 0)
   },
   'skill-form': async (t) => {

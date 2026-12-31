@@ -1,8 +1,9 @@
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { groupsIn, type Option, optionsWith } from './options'
 import { Icon, type IconName } from './ui'
 
 const WIDTH = 340 // px at least, so that the texts below the names can be read
+const BOTH = 700 // px, for the list with the details beside it
 const MANY = 7 // With more, a search is above them
 
 interface Props {
@@ -16,23 +17,29 @@ interface Props {
   adds?: boolean // It adds one more each time, so it looks like a button and not like a field.
   disabled?: boolean
   actions?: { label: string; icon: IconName; onClick: () => void }[] // below the list
+  details?: (id: string) => ReactNode // all about the option under the pointer, beside the list. In a narrow window, the texts below the names have to do
   onPick: (id: string) => void
 }
 
 /** A field that shows what is chosen, and opens a list with headings, a text for each option and a search. Above everything, because a panel would cut the list off. */
-export function Choice({ label, title, options, chosen, now, empty = '', icon, adds = false, disabled, actions = [], onPick }: Props) {
+export function Choice({ label, title, options, chosen, now, empty = '', icon, adds = false, disabled, actions = [], details, onPick }: Props) {
   const id = useId()
   const [open, setOpen] = useState(false)
+  const [both, setBoth] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
 
   function place() {
     const at = button.current!.getBoundingClientRect()
-    const width = Math.min(Math.max(at.width, WIDTH), innerWidth - 16)
+    const wide = !!details && innerWidth >= BOTH + 16
+    setBoth(wide)
+    const width = Math.min(Math.max(at.width, wide ? BOTH : WIDTH), innerWidth - 16)
     const under = innerHeight - at.bottom - 12, over = at.top - 12
     const below = under >= Math.min(320, over) // the panel is at the bottom of the window, so there is often only room above
+    const height = `${Math.min(below ? under : over, 420)}px`
     Object.assign(box.current!.style, {
-      width: `${width}px`, maxHeight: `${Math.min(below ? under : over, 420)}px`, left: `${Math.max(Math.min(at.left, innerWidth - width - 8), 8)}px`,
+      width: `${width}px`, maxHeight: height, height: wide ? height : 'auto', // the same for each option, so that nothing jumps
+      left: `${Math.max(Math.min(at.left, innerWidth - width - 8), 8)}px`,
       top: below ? `${at.bottom + 4}px` : 'auto', bottom: below ? 'auto' : `${innerHeight - at.top + 4}px`,
     })
   }
@@ -54,7 +61,7 @@ export function Choice({ label, title, options, chosen, now, empty = '', icon, a
         onBlur={(e) => { if (e.relatedTarget && e.relatedTarget !== button.current && !e.currentTarget.contains(e.relatedTarget)) close() } /* a click on the button closes it by itself */}>
         {open && (
           <>
-            <Options label={label} options={options} chosen={chosen} onPick={(x) => { back(); onPick(x) }} />
+            <Options label={label} options={options} chosen={chosen} details={both ? details : undefined} onPick={(x) => { back(); onPick(x) }} />
             {actions.length > 0 && <div className="choice-actions">{actions.map((x) => <button key={x.label} type="button" onClick={() => { close(); x.onClick() }}><Icon name={x.icon} /> {x.label}</button>)}</div>}
           </>
         )}
@@ -63,7 +70,7 @@ export function Choice({ label, title, options, chosen, now, empty = '', icon, a
   )
 }
 
-function Options({ label, options, chosen, onPick }: Pick<Props, 'label' | 'options' | 'chosen' | 'onPick'>) {
+function Options({ label, options, chosen, details, onPick }: Pick<Props, 'label' | 'options' | 'chosen' | 'details' | 'onPick'>) {
   const id = useId()
   const [text, setText] = useState('')
   const [at, setAt] = useState(Math.max(options.findIndex((x) => x.id === chosen), 0))
@@ -84,6 +91,22 @@ function Options({ label, options, chosen, onPick }: Pick<Props, 'label' | 'opti
     e.preventDefault()
   }
   const active = found.length ? `${id}-${at}` : undefined
+  const all = (
+    <div ref={list} id={id} role="listbox" aria-label={label} className="choice-options" tabIndex={-1} {...(!searches && { 'aria-activedescendant': active, onKeyDown: onKey })}>
+      {groupsIn(found).map((g) => (
+        <div key={g.first} role="group" aria-label={g.name || undefined}>
+          {g.name && <p>{g.name}</p>}
+          {g.some.map((x, n) => (
+            <div key={x.id} id={`${id}-${g.first + n}`} role="option" aria-selected={x.id === chosen} aria-description={details && x.about} className={g.first + n === at ? 'at' : ''} title={details ? undefined : x.about} onPointerMove={() => setAt(g.first + n)} onClick={() => onPick(x.id)}>
+              <span><b>{x.title}</b>{x.tag && <span className="tag">{x.tag}</span>}{x.about && !details && <small>{x.about}</small>}</span>
+              {x.id === chosen && <Icon name="check" />}
+            </div>
+          ))}
+        </div>
+      ))}
+      {!found.length && <p className="muted">Nothing matches “{text}”.</p>}
+    </div>
+  )
   return (
     <>
       {searches && (
@@ -91,20 +114,7 @@ function Options({ label, options, chosen, onPick }: Pick<Props, 'label' | 'opti
           <input ref={input} type="search" role="combobox" placeholder="Search" aria-label={`Search: ${label}`} aria-expanded aria-controls={id} aria-activedescendant={active} autoComplete="off" spellCheck={false} value={text} onChange={(e) => { setText(e.target.value); setAt(0) }} onKeyDown={onKey} />
         </label>
       )}
-      <div ref={list} id={id} role="listbox" aria-label={label} className="choice-options" tabIndex={-1} {...(!searches && { 'aria-activedescendant': active, onKeyDown: onKey })}>
-        {groupsIn(found).map((g) => (
-          <div key={g.first} role="group" aria-label={g.name || undefined}>
-            {g.name && <p>{g.name}</p>}
-            {g.some.map((x, n) => (
-              <div key={x.id} id={`${id}-${g.first + n}`} role="option" aria-selected={x.id === chosen} className={g.first + n === at ? 'at' : ''} title={x.about} onPointerMove={() => setAt(g.first + n)} onClick={() => onPick(x.id)}>
-                <span><b>{x.title}</b>{x.tag && <span className="tag">{x.tag}</span>}{x.about && <small>{x.about}</small>}</span>
-                {x.id === chosen && <Icon name="check" />}
-              </div>
-            ))}
-          </div>
-        ))}
-        {!found.length && <p className="muted">Nothing matches “{text}”.</p>}
-      </div>
+      {details ? <div className="choice-both">{all}<div key={found[at]?.id} className="choice-details">{found[at] && details(found[at].id)}</div></div> : all}
     </>
   )
 }

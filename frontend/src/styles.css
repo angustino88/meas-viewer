@@ -1060,11 +1060,57 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .question-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .skills .knowledge-list { max-height: none; }
 .skills { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 8px; }
-.skills > :is(h3, p) { margin: 0; }
+.skills > p, .skills > header h3 { margin: 0; }
+.skills > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.skills > header h3 { flex: 1; }
+@media (max-width: 600px) { .skills > header h3 { flex-basis: 100%; } }
 .skills section { margin-top: 10px; }
 .skills h4 { margin: 0; }
 .skills h4 + p { margin: 2px 0 8px; }
-.skills .not-used .entry > :is(b, .excerpt) { color: var(--text-2); }
+.skills .not-used .entry :is(b, .excerpt) { color: var(--text-2); }
+.skill-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.skill-tools .search { flex: 1 1 240px; }
+.skill-tools .segmented .muted { margin-left: 2px; font-weight: 400; }
+.skills .knowledge-list { background: var(--plot); border-radius: 8px; }
+.skills .knowledge-list li { position: relative; }
+.skills .knowledge-list .entry { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 2px; padding: 10px 38px 10px 14px; }
+.skills .knowledge-list li > svg { position: absolute; top: calc(50% - 8px); right: 12px; color: var(--text-2); pointer-events: none; }
+.skill-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.skill-head > :last-child:not(:first-child) { flex: none; }
+.skill-state { display: flex; align-items: center; gap: 10px; margin: 10px 0; padding: 8px 8px 8px 12px; background: var(--plot); border: 1px solid var(--line); border-radius: 6px; }
+.skill-state > svg { flex: none; color: var(--text-2); }
+.skill-state.on > svg { color: var(--on-text); }
+.skill-state:is(.draft, .outdated) { background: var(--warning-soft); border-color: transparent; }
+.skill-state:is(.draft, .outdated) > svg { color: var(--warning); }
+.skill-state p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.skill-state b { margin-right: 4px; font-weight: 600; }
+.skill-state > button { flex: none; }
+/* The parts of a skill: their names are beside the texts, or above them where it is narrow. */
+.skill-parts { container-type: inline-size; }
+.skill-parts section { display: grid; gap: 3px 20px; padding: 10px 0; }
+.skill-parts section + section { border-top: 1px solid var(--grid); }
+.skill-parts h4 { margin: 0; color: var(--text-2); font-weight: 600; }
+.skill-parts section > div { display: grid; gap: 6px; min-width: 0; }
+.skill-parts p { margin: 0; }
+.skill-parts :is(ol, ul) { display: grid; gap: 5px; margin: 0; padding: 0 0 0 22px; }
+.skill-parts ol { list-style: decimal; }
+.skill-parts ul { list-style: disc; }
+.skill-parts li { display: list-item; min-height: 0; padding: 0 0 0 4px; border: 0; }
+.skill-parts li::marker { color: var(--text-2); }
+.skill-parts .lines { white-space: pre-line; overflow-wrap: anywhere; }
+.skill-parts b { font-weight: 600; }
+.skill-parts code { font-family: var(--mono); font-size: 0.93em; }
+@container (min-width: 560px) { .skill-parts section { grid-template-columns: 150px minmax(0, 1fr); } }
+.knowledge-entry .skill-parts { padding: 4px 16px; background: var(--plot); border: 1px solid var(--line); border-radius: 8px; }
+.knowledge-dialog .knowledge-form .skill-areas { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.skill-areas legend { margin-bottom: 4px; padding: 0; font-weight: 600; }
+.knowledge-dialog .knowledge-form .skill-areas label { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: 10px; padding: 9px 12px; background: var(--plot); border: 1px solid var(--edge); border-radius: 6px; cursor: pointer; }
+.skill-areas label:hover { border-color: var(--text-2); }
+.skill-areas label:has(:checked) { border-color: var(--on-text); box-shadow: inset 0 0 0 1px var(--on-text); }
+.skill-areas input { width: 16px; height: 16px; margin: 2px 0 0; }
+.skill-areas label > span { display: grid; align-content: start; gap: 1px; }
+.skill-areas b { font-weight: 600; }
+.entry-form footer .letters { display: flex; flex: none; align-items: center; gap: 8px; margin-right: 6px; }
 .knowledge-entry .text code { font-family: var(--mono); font-size: 0.93em; }
 .knowledge-dialog .entry-form .long-text + .folder-tags { max-height: none; }
 .skill-text .long-text > p, .skill-text.long-text > :is(p, select) { flex-basis: 100%; }
@@ -1103,6 +1149,7 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .long-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; }
 .knowledge-dialog .entry-form .long-text label { display: block; }
 .long-text p { margin: 0; }
+.long-text > span { margin-left: auto; }
 .entry-form textarea { width: 100%; max-height: 340px; padding: 7px 9px; line-height: 1.45; resize: vertical; field-sizing: content; }
 .long-text textarea { min-height: 54px; }
 .entry-form footer { position: sticky; z-index: 1; bottom: 0; margin: 4px -20px -20px; padding: 10px 20px; background: var(--chrome); border-top: 1px solid var(--line); }
@@ -1713,6 +1760,12 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .choice-options [role='option'] .tag { margin-left: 6px; }
 .choice-options [role='option'] small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text-2); font-size: 13px; line-height: 17px; }
 .choice-options [role='option'] > svg { flex: none; color: var(--on-text); }
+.choice-both { display: grid; flex: 1; grid-template-columns: minmax(0, 270px) minmax(0, 1fr); min-height: 0; }
+.choice-both > * { min-height: 0; overflow: auto; }
+.choice-details { padding: 10px 16px 14px; background: var(--plot); border-left: 1px solid var(--line); }
+.choice-details > :is(h4, p) { margin: 0 0 6px; overflow-wrap: anywhere; }
+.choice-details h4 { font-weight: 600; }
+.choice-details .skill-parts section:first-child { padding-top: 4px; }
 .choice-actions { flex: none; padding: 4px; border-top: 1px solid var(--line); }
 .choice-actions button { justify-content: flex-start; width: 100%; height: 32px; padding: 0 8px; background: none; border-color: transparent; }
 .choice-actions button:hover:not(:disabled) { background: var(--select); border-color: transparent; }

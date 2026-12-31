@@ -1783,11 +1783,13 @@ The assistant finds signals by their names and comments. When the names say litt
 
 With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your vehicle and its version. The assistant then only uses knowledge that has all of them, and what has no tag at all. This choice stays for your next questions in this workspace. You only see it if the knowledge has tags.
 
-With **Skill** you say how the assistant works. A [skill](#knowledge-skills) is a method for one kind of problem, such as **Faults in the communication on the bus**. You do not have to choose one: with **The assistant chooses**, it takes the skills that fit to your question. Choose one yourself when you know which method is right, or to try a new one. The assistant then only uses this one. **What it says** shows its text. A skill for source code is only in the list when you have chosen a version under **Source code**.
+With **Skill** you say how the assistant works. A [skill](#knowledge-skills) is a method for one kind of problem, such as **Faults in the communication on the bus**. You do not have to choose one: with **The assistant chooses**, it takes the skills that fit to your question. Choose one yourself when you know which method is right, or to try a new one. The assistant then only uses this one. **What it says** shows its text, and the cross next to it goes back to **The assistant chooses**. A skill for source code is only in the list when you have chosen a version under **Source code**.
 
 ![The list of the skills](assistant-skill.png)
 
-The lists of **Skill**, **Source code** and **Add a linked ticket** work in the same way: each entry has a short text that says what it is, and the tick shows what is chosen. When there are many entries, write a part of the name into **Search**. With the keyboard, `↑` and `↓` go through the list, `Enter` chooses, and `Esc` closes it.
+The skills of **Your team** are at the top. Point to a skill, or go to it with `↓`, and you read all of it next to the list: when to use it, what it needs, and its steps. In a narrow window, each name has a short text below it instead.
+
+The lists of **Skill**, **Source code** and **Add a linked ticket** work in the same way: you see what each entry is, and the tick shows what is chosen. When there are many entries, write a part of the name into **Search**. With the keyboard, `↑` and `↓` go through the list, `Enter` chooses, and `Esc` closes it.
 
 ## Ask about a Jira ticket {#assistant-ticket}
 
@@ -2638,12 +2640,15 @@ Click **Skills** above the entries of **Knowledge**. **All skills** at the end o
 
 ![The skills of a workspace](skills.png)
 
-- **Comes with Meadas** is the same in every workspace. The others are from your team.
-- The line below the title says when the assistant uses it. Click a skill to read all of it.
+- Write a word into **Search in the skills** to find one. **Your team** shows only those that your team has written, and **Meadas** only those that come with it. The numbers say how many there are.
+- **Comes with Meadas** is the same in every workspace. The others are from your team, with their domain, who has written them, and the date and time of the last change.
+- The text below the title says when the assistant uses it. Click a skill to read all of it.
 - **used in 1 answer** says how often it was used. In the skill you also see for how many of these answers people have said what the cause was, and how often the assistant had named it.
 - Under **What the assistant did** you see which skills an answer has used, and why. Click the step to read the text, and click the name of the skill to open it.
 
 ![A skill of a team](skill.png)
+
+The box above the text says whether the assistant uses the skill: **In use**, **Draft**, **Outdated**, **Switched off** or **Replaced**. The button that changes this is in the same box.
 
 **Write a skill**
 
@@ -2668,7 +2673,7 @@ Everybody who can edit the workspace can do this.
 | **What to watch out for** | What looks like a fault but is none |
 
 ::: tip
-Keep it short. The AI reads all of it again with each step, so 1,000 to 2,000 letters work better than a long text. 6,000 are the limit. Names of your signals and your limits help most.
+Keep it short. The AI reads all of it again with each step, so 1,000 to 2,000 letters work better than a long text. 6,000 are the limit, and the bar next to **Save** shows how many you have. Names of your signals and your limits help most.
 :::
 
 **Write a skill as a file**
