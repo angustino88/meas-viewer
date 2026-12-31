@@ -84,7 +84,7 @@ function Start({ space, count, cancel, started }: { space: string; count: number
     <form className="knowledge-form" onSubmit={(e: FormEvent) => { e.preventDefault(); start.mutate() }}>
       <label>What is new since the last test?<input autoFocus value={note} maxLength={200} placeholder="200 documents of Release 4 added" onChange={(e) => setNote(e.target.value)} /></label>
       <AiWhere disabled={start.isPending} />
-      <p className="muted small">This asks the AI about {formatCount(count * 6)} to {formatCount(count * 14)} times for {questions(count)}, which costs tokens and can take long. Keep this page open until then. You can go on working.</p>
+      <p className="muted small">This asks the AI about {formatCount(count * 6)} to {formatCount(count * 20)} times for {questions(count)}, which costs tokens and can take long. Keep this page open until then. You can go on working.</p>
       {start.error && <Notice tone="error">{start.error.message}</Notice>}
       <footer><button type="button" onClick={cancel}>Cancel</button><button type="submit" className="primary" disabled={start.isPending}>Start test</button></footer>
     </form>

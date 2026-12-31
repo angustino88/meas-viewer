@@ -1881,6 +1881,8 @@ class AnalysisStep(BaseModel):
     requirement: dict | None = None  # of the knowledge, and whether the recording meets it
     compared: dict | None = None  # the other version of the source code
     ticket: TicketRow | None = None  # that this step has read
+    cause: dict | None = None  # that was tested, and how it goes together with its effect
+    given: bool = False  # that the server has done by itself, before the first step of the AI
     earlier: bool = False  # from an earlier question of the conversation
 
 
@@ -1939,6 +1941,7 @@ class AnalysisOut(AnalysisRow):
     error: str | None
     steps: list[AnalysisStep]
     most_steps: int
+    corrects: bool = False  # the server has found something wrong in a first answer
     result: dict | None  # see agent.py
     ruled_out: dict[int, RuledOut]  # by the number of the cause
     case: CaseLink | None  # that was written for it, if the user can read it

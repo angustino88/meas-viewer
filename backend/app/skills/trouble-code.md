@@ -15,7 +15,7 @@ A recording in which a tester reads trouble codes, or the code from the question
 4. **Find signals** for what the code monitors.
 5. **Search events** with the condition of the code, such as "voltage below 9 V for 0.5 s". This gives the time of the fault. The time when the tester has read it is much later.
 6. **What changed** at this time, to find what has made the condition true.
-7. If several codes are there, order them by the time of their conditions, and begin with the first one. Many others can follow from one cause, such as a low voltage or a control unit that is missing.
+7. If several codes are there, order them by the time of their conditions, and begin with the first one. Many others can follow from one cause, such as a low voltage or a control unit that is missing. **Test a cause** shows whether the first one was there each time when another one began.
 8. If a code comes back after it was cleared, look for what happens between the clearing and its return.
 
 ## How to decide

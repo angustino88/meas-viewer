@@ -11,7 +11,8 @@ import { useAi } from '../analysis/ai'
 import { groupsOf } from './archived'
 import { offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
 import { ConfirmedCase, Lessons, SomethingElse, useConfirm } from './Collect'
-import { EvidenceChip, Head, Likelihood, SourceCounts } from './Evidence'
+import { unprovedText } from './causes'
+import { EvidenceChip, Head, Likelihood, SourceCounts, Tested } from './Evidence'
 import { date, type KnowledgeView } from './KnowledgeDialog'
 import { ReportButton } from './ReportButton'
 import { Requirements } from './Requirements'
@@ -77,7 +78,7 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
   if (!x) return <Spinner label="Loading" />
   const { recording: r, outcome } = x
   const { summary, causes, advice, offers, open: left, logic, setters, rule, requirements, said = '', learned = [] } = x.result!
-  const known = filesOf(x)
+  const known = filesOf(x), unproved = unprovedText(x.result!)
   const say = (text: string) => <Said text={text} known={known} code={x.code} read={null} />
   const toggle = (step: string, on: boolean) => setOpen((now) => { const next = new Set(now); if (on) next.add(step); else next.delete(step); return next })
   const showStep = (step: string) => {
@@ -108,6 +109,7 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
       {x.again && <p className="small">The same file is here again: <a href={`#/m/${x.again.id}`}>{x.again.filename}</a></p>}
       <div className="text answer-report">
         <p className="lines summary">{say(summary)}</p>
+        {unproved && <Notice tone="warning">{unproved}</Notice>}
         {!!causes.length && (
           <section>
             <Head>Possible causes</Head>
@@ -117,7 +119,7 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
                 return (
                   <li key={i} className={out && !was ? 'ruled-out' : ''}>
                     <div>
-                      <Likelihood of={c.likelihood} was={was} out={!!out} /> <b>{say(c.title)}</b> {evidence(c.evidence)}<CausePlaces cause={c} code={x.code} read={null} />
+                      <Likelihood of={c.likelihood} was={was} out={!!out} /> <b>{say(c.title)}</b> {evidence(c.evidence)}<Tested of={c.tested} show={() => showStep(c.test!)} /><CausePlaces cause={c} code={x.code} read={null} />
                       {out && <p className="lines">{ruledOut(out)}</p>}
                       {c.why && <p className="lines">{say(c.why)}</p>}
                       {was && seeCase && <p className="see-case">{seeCase}</p>}

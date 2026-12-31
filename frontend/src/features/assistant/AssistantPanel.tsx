@@ -17,7 +17,8 @@ import { useWorkspace } from '../workspace/store'
 import { SkillChoice, useChosenSkill } from './SkillPages'
 import { accept, askAssistant, askNext, canForget, conversations, forget, goTo, keep, lookingAt, OFFERS, offerText, ruledOut, setAssistantTags, stateOf, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
 import { AskBackCard, ConfirmedCase, Lessons, SomethingElse, useConfirm } from './Collect'
-import { EvidenceChip, Head, Likelihood, SourceCounts, SourceIcon } from './Evidence'
+import { unprovedText } from './causes'
+import { EvidenceChip, Head, Likelihood, SourceCounts, SourceIcon, Tested } from './Evidence'
 import { KnowledgeDialog, type KnowledgeView, TagChips } from './KnowledgeDialog'
 import { ReportButton } from './ReportButton'
 import { Requirements } from './Requirements'
@@ -328,14 +329,14 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
       {x.state === 'failed' && <Notice tone="error">{x.error}</Notice>}
       {running && trouble && <Notice tone="warning">{trouble} It is tried again.</Notice>}
       {!whole ? <p className="answer-short"><span className="lines">{x.result?.summary ?? 'No answer.'}</span> <button type="button" className="link" onClick={unfold}>Show the whole answer</button></p> : <div className={`answer-body ${x.result ? '' : 'alone'}`}>
-        {x.result && <Report x={x} place={place} evidence={evidence} more={last && available && !running} know={know} read={x.code?.hidden ? null : read} />}
+        {x.result && <Report x={x} place={place} evidence={evidence} tested={(c) => <Tested of={c.tested} show={() => showStep(c.test!)} />} more={last && available && !running} know={know} read={x.code?.hidden ? null : read} />}
         <section className="answer-steps" aria-label="What the assistant did">
           <Head>What the assistant did</Head>
           {x.steps.length > 0 && <SourceCounts steps={x.steps} />}
           <div ref={list} className="steps">
             {x.steps.map((s) => <Step key={s.id} step={s} used={used.has(s.id)} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={know} code={x.code} read={x.code?.hidden ? null : read} />)}
             {x.paused && !x.mine && <p className="muted">Paused. It goes on when {x.by} opens this recording.</p>}
-            {running && (x.mine || !x.paused) && <div className="next-step"><AiWaiting timed={false}>{waiting ? `Step ${own} of ${x.most_steps} at most: reading the recording` : own >= x.most_steps ? 'Writing the report' : `Step ${own + 1} of ${x.most_steps} at most: the AI thinks about it`}</AiWaiting></div>}
+            {running && (x.mine || !x.paused) && <div className="next-step"><AiWaiting timed={false}>{waiting ? `Step ${own} of ${x.most_steps} at most: reading the recording` : own >= x.most_steps ? (x.corrects ? 'Correcting the report' : 'Writing the report') : x.corrects ? `Step ${own + 1} of ${x.most_steps} at most: the AI looks again, because something in its answer was not shown` : `Step ${own + 1} of ${x.most_steps} at most: the AI thinks about it`}</AiWaiting></div>}
             {running && x.mine && <p className="muted small">{x.background ? 'You can close Meadas meanwhile. The answer will be here.' : 'Leave this recording open until the answer is there. When you close it, the assistant waits for you.'}</p>}
             {!running && !x.steps.length && <p className="muted">Nothing yet.</p>}
           </div>
@@ -348,9 +349,10 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
 const OFFER_ICONS: Record<Offer['kind'], IconName> = { signals: 'wave', events: 'search', bookmark: 'bookmark', formula: 'formula' }
 
 /** `more`: the next question can be asked */
-function Report({ x, place, evidence, more, know, read }: { x: Analysis; place: Place; evidence: (ids: string[]) => ReactNode; more: boolean; know: OpenKnowledge; read: OpenCode }) {
+function Report({ x, place, evidence, tested, more, know, read }: { x: Analysis; place: Place; tested: (cause: Cause) => ReactNode; evidence: (ids: string[]) => ReactNode; more: boolean; know: OpenKnowledge; read: OpenCode }) {
   const { groups, mine, measurementId, workspace } = place
   const { summary, causes, advice, offers, open, logic, setters, rule, requirements, said = '', learned = [] } = x.result!
+  const unproved = unprovedText(x.result!)
   const edit = mine && know && workspace
   const solve = useConfirm(workspace ?? '', x.id)
   const readEntry = (id: string) => know?.({ show: 'entry', id })
@@ -374,6 +376,7 @@ function Report({ x, place, evidence, more, know, read }: { x: Analysis; place: 
   return (
     <div className="answer-report">
       <p className="lines summary">{say(summary)}</p>
+      {unproved && <Notice tone="warning">{unproved}</Notice>}
       {!!causes.length && (
         <section>
           <Head>Possible causes</Head>
@@ -382,7 +385,7 @@ function Report({ x, place, evidence, more, know, read }: { x: Analysis; place: 
           {(settle.error ?? solve.error) && <Notice tone="error">{(settle.error ?? solve.error)!.message}</Notice>}
           <ul className="causes">
             {causes.map((c, i) => (
-              <CauseRow key={i} cause={c} words={say} number={i} x={x} measurementId={measurementId} evidence={<>{evidence(c.evidence)}<CausePlaces cause={c} code={x.code} read={read} /></>}
+              <CauseRow key={i} cause={c} words={say} number={i} x={x} measurementId={measurementId} evidence={<>{evidence(c.evidence)}<CausePlaces cause={c} code={x.code} read={read} /></>} test={tested(c)}
                 was={confirmed && x.cause === i ? (seeCase ?? true) : false} busy={solve.isPending} save={edit && !confirmed ? () => solve.mutate({ cause: i, said }) : null} />
             ))}
           </ul>
@@ -428,7 +431,7 @@ function Suggestions({ thread, code, causes }: { thread: string; code: boolean; 
 }
 
 /** `was`: a case says that it was this one, and here is the way to it. `save`: makes this case, for people who can edit the workspace. They can also say that it was wrong. */
-function CauseRow({ cause: c, words, number, x, measurementId, evidence, was, busy, save }: { was: ReactNode; busy: boolean; cause: Cause; words: (text: string) => ReactNode; number: number; x: Analysis; measurementId: string; evidence: ReactNode; save: (() => void) | null }) {
+function CauseRow({ cause: c, words, number, x, measurementId, evidence, test, was, busy, save }: { was: ReactNode; busy: boolean; cause: Cause; words: (text: string) => ReactNode; number: number; x: Analysis; measurementId: string; evidence: ReactNode; test: ReactNode; save: (() => void) | null }) {
   const client = useQueryClient()
   const [note, setNote] = useState<string | null>(null) // null: the form is closed
   const out = x.ruled_out[number]
@@ -439,7 +442,7 @@ function CauseRow({ cause: c, words, number, x, measurementId, evidence, was, bu
   return (
     <li className={out && !was ? 'ruled-out' : ''}>
       <div>
-        <Likelihood of={c.likelihood} was={!!was} out={!!out} /> <b>{words(c.title)}</b> {evidence}
+        <Likelihood of={c.likelihood} was={!!was} out={!!out} /> <b>{words(c.title)}</b> {evidence}{test}
         {out && <p className="lines">{ruledOut(out)}</p>}
         {c.why && <p className="lines">{words(c.why)}</p>}
         {!c.evidence.length && <p className="muted small">Nothing in this recording shows it.</p>}

@@ -75,6 +75,7 @@ def _whole(s: Db, m: Measurement, a: Analysis, user: User) -> dict:
         "code": code and {**code, "hidden": why},
         "steps": steps,
         "most_steps": agent.most_steps(a),
+        "corrects": bool(a.context.get("drafts")),
         "result": result,
         "ruled_out": a.ruled_out,
         "case": kept_analyses.case_of(s, Access(s, user).memory(m), a),

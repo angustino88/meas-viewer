@@ -19,13 +19,14 @@ It is **not** a chat about anything, it never changes a recording, and it does n
 
 ## At a glance
 
-What goes in, what is done with it, and what comes out:
+What goes in, what is done with it, and what comes out. The AI and the server take turns: the AI chooses a step, the server calculates it, until the AI can name the causes. Then the
+server checks the answer, and what is not proven goes back to the AI. A person decides, and a confirmed cause becomes knowledge for the next question:
 
 ![Input, processing and output of the AI Assistant](pictures/ai-assistant-simple.png)
 
-Which part of the server does it. [The parts](#the-parts) has all files:
+The main parts, with their files on the server. [One question](#one-question-from-start-to-end) shows it step by step, and [The parts](#the-parts) has all files:
 
-![The architecture of the AI Assistant](pictures/ai-assistant-parts.png)
+![The parts of the AI Assistant and their files](pictures/ai-assistant-parts.png)
 
 Both are drawn with [draw.io](https://app.diagrams.net): [ai-assistant-simple.drawio](pictures/ai-assistant-simple.drawio) and [ai-assistant-parts.drawio](pictures/ai-assistant-parts.drawio).
 To change one, open its file there, or in the draw.io desktop app. Then save it, and export it with **File > Export as > PNG** (zoom 200%, border 40) over the picture with the same name.
@@ -36,6 +37,7 @@ To change one, open its file there, or in the draw.io desktop app. Then save it,
 |---|---|---|
 | The AI chooses, the server calculates | A model cannot read millions of samples, and is bad at counting. Every number comes from the original samples | `agent.py` `_run`, `agent_tools.py` |
 | Each cause names its evidence | An answer that nobody can check is worth nothing in a fault analysis | `agent.py` `_checked` |
+| The server checks what it can calculate, the AI decides the rest | A model does not find its own mistakes by reading its answer again. It can correct one that somebody shows to it | `report_check.py`, `query/cause.py` |
 | It looks for more than one cause | A model stops at the first cause that fits, and calls something missing that it has never looked for | `agent.py`, the rules in `_WORK` and `_WRITE` |
 | It can only read | None of its steps writes anything. A bookmark, a signal or a case is made when a person clicks | `agent.py` `ACTIONS` |
 | It learns only from what people have confirmed | It would take its own mistakes for facts, see [How it learns](#how-it-learns) | `kept_analyses.py`, `evidence.py` |
@@ -55,7 +57,8 @@ flowchart LR
     api["api/v1<br/>analyses, knowledge, skills, kept_analyses, standard"]
     runs["agent_runs.py<br/>threads that do the steps"]
     agent["agent.py<br/>loop, prompts, report"]
-    tools["agent_tools.py<br/>carries out one step"]
+    tools["agent_tools.py, cause.py<br/>carries out one step, tests a cause"]
+    check["report_check.py, said.py<br/>what is wrong in an answer"]
     collect["collecting.py<br/>a case with one click, asks back"]
     draft["case_draft.py<br/>writes a case, rules, terms"]
     know["knowledge.py, evidence.py, domains.py<br/>entries, search, proof"]
@@ -74,7 +77,8 @@ flowchart LR
   api --> runs --> agent
   api --> agent
   api -->|"with the token of the person"| ticket --> jira
-  agent -->|"first the requirements, then what the AI chooses"| tools --> files
+  agent -->|"first the requirements and the obvious places, then what the AI chooses"| tools --> files
+  agent -->|"the answer, again when something is wrong"| check
   tools --> know --> db
   tools --> required
   know --> required
@@ -95,6 +99,9 @@ flowchart LR
 | `services/agent_runs.py` | Threads in each process of the API that do one step after the other, also when the browser is closed |
 | `services/agent_tools.py` | One method for each step. It returns a text for the AI, and signals, times and sources for people |
 | `query/contrast.py` | Compares the time of events with the rest of a recording, for all signals |
+| `query/cause.py` | Whether a cause and its effect go together, for **Test a cause** |
+| `services/report_check.py` | What is wrong in an answer, whether another try is worth it, and which try was the best |
+| `processing/said.py`, `processing/said_time.py` | Which numbers and names of a text are in no result, and which moment a question means. Both without an AI |
 | `services/ai_signals.py` | Finds signals by words, and knows what **Look only in** allows |
 | `services/knowledge.py`, `processing/passages.py` | Entries, passages, and the search by words (BM25). `fitting` finds the requirements for a question |
 | `decoders/requirements.py`, `services/requirement_status.py`, `processing/requirement.py` | [Requirements](#requirements): read the Excel or CSV file, know what each status means, and say whether one is met in the recording |
@@ -130,6 +137,10 @@ sequenceDiagram
     R->>T: Which ones fit the question and its tickets?
     T-->>R: Their IDs and texts, saved as the next step. The AI is not asked
   end
+  opt the first question of a conversation
+    R->>T: What changed at the time of the question, trouble codes, bus health
+    T-->>R: Each as a step. The AI is not asked
+  end
   loop up to 12 steps, 16 with source code, and up to 3 skills
     R->>R: Check access again, claim the question
     R->>M: Rules, recording, knowledge, steps so far
@@ -140,7 +151,14 @@ sequenceDiagram
   end
   R->>M: Write the report from these steps
   M-->>R: Summary, causes, advice, offers, what is open
-  R->>R: Check it, save it as done
+  R->>R: Check it, and look for what is wrong
+  opt something is wrong, up to 2 times
+    R->>M: The answer, and what is wrong in it
+    M-->>R: Up to 3 more actions, only the first time
+    M-->>R: The report again
+    R->>R: Check it again
+  end
+  R->>R: Save the best one as done
   P->>A: This was it
   A->>A: Save the case at once
   A-->>P: Confirmed, with the case and Undo
@@ -166,7 +184,7 @@ answer that cannot be read is asked for once more (`ask_twice`). A step that was
 The numbers go on in a conversation, so that an answer can rely on `E4` of the answer before.
 
 **What the server checks in the report** (`_checked`): a step that does not exist is no evidence, and a cause without evidence is never more than *low*. A cause in the software
-needs lines that the AI has really read. A skill or a ticket is no evidence. A requirement can be evidence, like the other entries of the knowledge. A proposed rule or term needs a step that shows it, and a title that the knowledge does not have. An offer with a signal, a formula or a time that does not work is left out. It **cannot** check whether a conclusion is right.
+needs lines that the AI has really read. A skill or a ticket is no evidence. A requirement can be evidence, like the other entries of the knowledge. A proposed rule or term needs a step that shows it, and a title that the knowledge does not have. An offer with a signal, a formula or a time that does not work is left out. A cause whose test does not fit is *low*, and one that fits only partly at most *medium*. It **cannot** check whether a conclusion is right. What it finds wrong goes [back to the AI](#the-answer-is-corrected).
 
 The report may only say that something is not in the recording if a search for it has found nothing.
 
@@ -240,6 +258,37 @@ It cost 10% more tokens and did not give more right answers. To be sure of a dif
 
 Answers from this time still have the step (`check_answer`). It says what the AI has thought, so it is no evidence (`_NO_PROOF`), and is not copied into a case (`evidence.usable`).
 
+### The answer is corrected
+
+The check that was taken out let the AI judge itself. Now the server looks for mistakes that it can calculate, and the AI gets them with its answer (`_next`, `report_check.py`):
+
+| What the server finds | What it means for the answer |
+|---|---|
+| The first cause does not fit, as its test shows | The worst. The AI gets up to 3 more steps, once |
+| The first cause names no step, or was not tested | The same. That it was not tested is said only once, because the recording may not have what the test needs |
+| The first cause fits only partly | The same, also only once |
+| A number, or a name with an underscore, is in no step | Only the text is written again |
+| A number is in a step, but not in one that the cause names | As above, and it counts least |
+
+Each try is kept in `context["drafts"]`, so **Stop**, **Continue** and a restart lose nothing, and each `advance` still asks the AI only once or twice. It ends when nothing is found, after `AI_CORRECTIONS` tries, or when a try is not better than the one before.
+The one with the least mistakes counts, not the last one. If the AI cannot be reached during this, the answer before is taken. What is still in no step is shown to people (`unproved`).
+
+Why a cause is tested by the server: what was wrong in the benchmark was mostly not a missing step, but a cause that sounds right. The warning lamp and the limited power are the example: with the question "was it there each time?", the server says **Fits only partly**, and does not have to understand what a lamp is.
+In 9 questions about the sample recordings, 13 of the 14 wrong causes that were tried did not fit, and the other one only partly. Of the 7 right ones, 4 fit, and one was there the whole time. The last two fit only partly, because the effect was described too broadly: "not available" can have several reasons. So **Fits only partly** does not say that a cause is wrong, and a test can be limited to a part of the time. Side effects always fit: with the radar broken, the fault of the AEB fits to the fault of the ACC.
+
+Whether this gives more right answers with a real model is [open](#open-points). The former check has shown that a good idea is not enough.
+
+### The first look
+
+Before the first step of the AI, the server does what every engineer does first (`_first_look`): **What changed** from 0.5 s before to 1 s after the time in the question, **Trouble codes** and **Bus health**. They are usual steps with `given`, so the AI can name them as evidence, but they do not count.
+
+| Decision | Why |
+|---|---|
+| Not left to the AI | Incomplete looking is one of the two most frequent mistakes of such assistants, see [What was researched](#what-was-researched). Its steps are few, and these are nearly always worth it |
+| The time is read without an AI | "At 60 s", "from 70 to 80 s", "bei 66,5 s" and "在60秒时" are easy to find. "For 3 s" is no moment. Without a time in the text, a part of up to 30 s that the person looks at counts |
+| Only at the beginning of a conversation | A later question has these steps already |
+| Left out when it fails or takes more than a minute | Nobody has asked for it, and the AI can still do it |
+
 ### How a value goes
 
 `query/course.py` finds the points where a value turns, and `told` makes a sentence of them. The assistant gets no curves, and this shall stay so:
@@ -280,7 +329,7 @@ A step mostly waits for the AI, so these are threads in the API and not workers:
 
 | Where it looks | Steps |
 |---|---|
-| Measurement | Find signals, Statistics, Changes of states, What changed, **What goes with it**, Search events, **Frequencies** |
+| Measurement | Find signals, Statistics, Changes of states, What changed, **What goes with it**, Search events, **Test a cause**, **Frequencies** |
 | Other recordings | Search other recordings, **Usual values** |
 | Several files in the window | Compare the files |
 | Bus and diagnostics | Bus health, Trouble codes |
@@ -292,6 +341,7 @@ Bold ones came last. They close these gaps:
 | The assistant could not | Now |
 |---|---|
 | Find what it did not think of when something happens several times. **What changed** looks at one moment only | **What goes with it** compares all events with the rest, for all signals |
+| Say whether a cause that sounds right was there each time | **Test a cause** counts it, see [The answer is corrected](#the-answer-is-corrected) |
 | Say whether a value is normal without a limit in the knowledge | **Usual values** compares it with up to 10 other recordings, [those like this one](#which-other-recordings) first |
 | See that something vibrates | **Frequencies** uses the calculation of **Spectrum** |
 | See how a similar case was proved. It only found passages of its text | **Read a solved case** gives the steps and the signals, and says which this recording has |
@@ -686,7 +736,8 @@ into the proposal of a case is an instruction to the model, and the server does 
 
 | Limit | Value | Why |
 |---|---|---|
-| Steps of a question | 12, with source code 16. Tickets, the first search in the requirements and skills do not count | Time and costs. Code needs some more to follow it |
+| Steps of a question | 12, with source code 16. Tickets, the first look, the first search in the requirements and skills do not count | Time and costs. Code needs some more to follow it |
+| Corrections of an answer | `AI_CORRECTIONS`, 2 if not set, with 3 more steps once | Each costs one more report. After two, what is left is mostly something that the recording does not have |
 | Requirements that a question gets at once | 5 by words, 10 by their IDs | They are sent with each step, so only the best ones. The AI can search for others |
 | One result | `AI_LIST_CHARS` / 5 | One long result would push out all others |
 | Skills of a question | 3, together `AI_LIST_CHARS` / 2 | The AI reads them again in each turn |
@@ -707,7 +758,8 @@ A question about a cause needs about 200,000 tokens, and a proposal, or a case w
 | How | What it shows | Needs an AI |
 |---|---|---|
 | `backend/tests` with a stand-in AI | Each step, the checks, access, and what is sent | No |
-| `python -m app.benchmark_ai` | Right answers to questions about the sample recordings, also with `--without-code` and `--without-skills` | Yes |
+| `python -m app.benchmark_ai` | Right answers to questions about the sample recordings, also with `--without-code`, `--without-skills`, `--without-first-look` and `--without-corrections` | Yes |
+| The same with `--made 60` | The same for recordings with a made fault (`benchmark_faults.py`). Its cause is known for sure, and another part has a problem at the same moment. `--compare` says whether the difference between two runs can be luck | Yes |
 | **Standard questions** in the tool | The same with the recordings and confirmed answers of the team | Yes |
 | **Overview**: how many answers were confirmed, and in how many the cause was named | How good it is in daily work | No |
 
@@ -719,6 +771,7 @@ In a test, the assistant does not get what would tell the answer: cases from the
 |---|---|
 | `AssistantPanel.tsx`, `Step.tsx` | Questions, the answer, its steps, **For the next time** |
 | `sources.ts`, `Evidence.tsx` | Where a step has something from (this recording, knowledge, other recordings, source code) with its color, and the label of the likelihood |
+| `causes.ts` | What the test of a cause means, and the text about numbers that are in no step |
 | `report.ts`, `reportLook.ts` | The report, one file without scripts. It has its own copy of the styles and of the light colors, which a test compares. |
 | `TicketChoice.tsx`, `TicketIssues.tsx`, `TicketBadge.tsx`, `ticket.ts` | The tickets of a question, **Find the issues**, and the badge with the number of a ticket |
 | `Requirements.tsx`, `RequirementStatus.tsx`, `requirements.ts` | Which requirements are met, and what the status in a file means |
@@ -740,6 +793,9 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 - [Memory in LLM agents](https://arxiv.org/abs/2505.16067): unchecked memories repeat mistakes, and choosing what is added helps. That is why people confirm.
 - [Case-based reasoning for LLM agents](https://arxiv.org/pdf/2504.06943): find a similar case, adapt it, and keep the new one. That is why a case has more than its text.
 - [Faults in HiL recordings](https://arxiv.org/pdf/2608.11277): compact evidence and similar cases for the AI instead of raw signals. That is why steps return short texts.
+- [1,675 answers of assistants that look for causes](https://arxiv.org/abs/2602.09937): most mistakes were results that were read wrong (71%) and looking that was not complete (64%), and better instructions alone changed little. That is why the server looks first and tests causes.
+- [OpenRCA 2.0](https://arxiv.org/abs/2606.27154): many answers name the right part without the right way to it. That is why the benchmark also counts whether a step with the signal of the cause is named.
+- [Rules or votes](https://arxiv.org/abs/2608.03506): checks with fixed rules helped more than several answers that vote. That is why the server chooses between tries by what it can calculate.
 - [The status of a DTC](https://uds.readthedocs.io/en/stable/pages/knowledge_base/dtc.html): a stored code is not a fault of now. That is why **Trouble codes** says the status in words.
 
 ## What was not chosen
@@ -767,6 +823,7 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 | Several assistants that work together | More tokens and more places for mistakes. One loop with good steps is easier to check |
 | A second model that judges the report | It has not seen the recording, so it can only say whether the text sounds right. Or it does all steps again, for twice the price |
 | A step that checks the answer before the report | It was there, and [did not give more right answers](#the-check-of-the-answer-was-taken-out) |
+| Several complete answers for each question, and the most frequent one wins | Costs as much as asking several times, and an answer that sounds right can win each time. The tries of [the correction](#the-answer-is-corrected) are compared by what the server can calculate |
 | Keep curves with a case | Large, and the assistant cannot read them. The steps say what the curves have shown, and the pattern finds them again |
 | Let the AI run Python on the samples | Much more is possible, but the server would run code that nobody has read |
 
@@ -775,6 +832,8 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 | Open | What would help |
 |---|---|
 | How much the new steps, the evidence and the proposals improve the answers with a real model. So far they are only tested with a stand-in | Run `benchmark_ai.py` before and after with the `AI_MODEL` of the team, and add a question for each new step |
+| How much the first look, the test of causes and the corrections help with a real model, and whether they are worth their tokens | Run `benchmark_ai.py --made 60 --without-first-look --without-corrections --save before.json`, and again with `--made 60 --compare before.json` |
+| A test of a cause cannot tell a cause from another effect of the same cause | Compare which of several fitting causes begins first, or let people say what depends on what |
 | How much the skills help now. [The first version did not](#what-the-benchmark-has-shown) | Run `benchmark_ai.py --kind why --repeat 3`, and again with `--without-skills` |
 | A question costs much, because each step sends the rules and all results again | Endpoints that keep the beginning of a question for the next one (prompt caching) charge much less for it. It depends on the endpoint |
 | Nobody writes a skill from an empty form | Let the AI propose one from several confirmed cases of the same kind, as a draft |

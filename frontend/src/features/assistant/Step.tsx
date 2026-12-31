@@ -6,10 +6,11 @@ import { otherPlaces } from '../code/blocks'
 import { CodeResult } from '../code/CodeBlock'
 import { Logic, PlaceLinks, RuleCheck, WhoSet } from '../code/Logic'
 import { draw, goTo, OUTCOMES, timeOf } from './assistant'
+import { Tested } from './Evidence'
 import type { KnowledgeView } from './KnowledgeDialog'
 import { Requirements } from './Requirements'
 import { partsOf } from './results'
-import { SOURCES, sourceOf, sourceTitle } from './sources'
+import { GIVEN, SOURCES, sourceOf, sourceTitle } from './sources'
 import { TicketBadge } from './TicketBadge'
 
 export type OpenKnowledge = ((view: KnowledgeView) => void) | null
@@ -24,7 +25,7 @@ export function Step({ step: s, used = false, open, toggle, groups, know, code =
   const few = s.signals.length > 0 && s.signals.length <= 10
   return (
     <details data-step={s.id} open={open} onToggle={(e) => { if (e.currentTarget.open !== open) toggle(e.currentTarget.open) }}>
-      <summary><span className={`step-id evidence from-${source} ${used ? '' : 'unused'}`} title={`${SOURCES[source].label}${used ? ', and the answer relies on it' : ''}`}><Icon name={SOURCES[source].icon} size={12} />{s.id}</span> <span><b>{s.title}</b>{s.ticket ? <> <TicketBadge ticket={s.ticket} /></> : s.detail && ` ${s.detail}`}{s.earlier && <span className="muted small"> · from an earlier question</span>}{s.why && <span className="muted small why">{s.why}</span>}</span></summary>
+      <summary><span className={`step-id evidence from-${source} ${used ? '' : 'unused'}`} title={`${SOURCES[source].label}${used ? ', and the answer relies on it' : ''}`}><Icon name={SOURCES[source].icon} size={12} />{s.id}</span> <span><b>{s.title}</b>{s.ticket ? <> <TicketBadge ticket={s.ticket} /></> : s.detail && ` ${s.detail}`}{s.cause && <> <Tested of={s.cause.state} /></>}{s.earlier && <span className="muted small"> · from an earlier question</span>}{(s.given || s.why) && <span className="muted small why">{s.given ? GIVEN : s.why}</span>}</span></summary>
       {s.state === 'waiting' ? <p className="muted small">The result is not there yet.</p> : open && (code && (s.places?.length || s.compared) ? <div title={EXACT}><CodeResult text={s.text} known={(s.places ?? []).map((p) => p.path)} code={code} read={read} /></div> : <Result text={s.text} />)}
       {open && !!s.logic?.length && <Logic checks={s.logic} code={code} read={read} groups={groups} gone={gone} />}
       {open && s.setters && <WhoSet setters={s.setters} code={code} read={read} groups={groups} gone={gone} />}

@@ -1,5 +1,6 @@
-import type { AnalysisStep, Cause } from '../../api/types'
+import type { AnalysisStep, Cause, TestedState } from '../../api/types'
 import { Icon } from '../../shared/ui'
+import { TESTED } from './causes'
 import { LEVELS, LIKELIHOOD } from './assistant'
 import { counted, type Source, SOURCES, sourceOf } from './sources'
 
@@ -33,6 +34,14 @@ export function Likelihood({ of, was, out }: { of: Cause['likelihood']; was: boo
       {LIKELIHOOD[of]}
     </span>
   )
+}
+
+/** What the test of a cause says. With `show`, a click opens the step */
+export function Tested({ of, show }: { of?: TestedState | ''; show?: () => void }) {
+  if (!of) return null
+  const { label, about, icon, tone } = TESTED[of]
+  const said = <><Icon name={icon} size={12} />{label}</>
+  return show ? <button type="button" className={`tested ${tone}`} title={`Tested on the recording: ${about}`} onClick={show}>{said}</button> : <span className={`tested ${tone}`} title={about}>{said}</span>
 }
 
 /** The heading of a part of the answer. Its color tells it from the titles below, which begin at the same edge. */

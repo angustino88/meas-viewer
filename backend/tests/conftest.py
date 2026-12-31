@@ -15,6 +15,8 @@ os.environ["EXAMPLES"] = "false"  # see test_examples.py
 os.environ["CHUNK_BYTES"] = "100000"
 # The tests must not depend on how full the disk of this computer is.
 os.environ["DISK_WARN_PERCENT"] = os.environ["DISK_BLOCK_PERCENT"] = "100"
+# Most tests say what the AI does in each step. See test_better_answers.py for these two
+os.environ["AI_FIRST_LOOK"], os.environ["AI_CORRECTIONS"] = "false", "0"
 os.environ["AI_BACKGROUND"] = "0"  # the tests ask for each step. See test_agent_runs.py
 os.environ["AI_BASE_URL"] = os.environ["AI_MODEL"] = ""  # never asks a real AI
 os.environ["JIRA_URL"] = ""  # never asks a real Jira, see fake_jira.py

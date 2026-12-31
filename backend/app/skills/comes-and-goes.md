@@ -12,7 +12,7 @@ A signal or a state that says when the problem is there. The longer the recordin
 1. Write the problem as conditions, and use **Search events**. If it finds hundreds of very short events, use a duration or a better limit.
 2. Look at how the events are spread: regular, in groups, only at the beginning, or only later. Regular ones point to a cycle or something that turns, and groups to an operation or a place on the road.
 3. **What goes with it** with the same conditions. Note what begins before the events, and in how many of them it is there.
-4. Take the best candidate, and test the other direction: **Search events** for the candidate alone. How often was it true without the problem?
+4. **Test a cause** for the best two or three candidates. It says in how many events the candidate was there at the beginning, which of both began first, and how often it was there without the problem.
 5. Compare two events that look different. What is the same in both counts, and the rest can be left out.
 6. Check the usual triggers: temperature, voltage, bad road, humidity, steering angle, load, gear, engine start, and time since the start.
 7. **Search other recordings** with the same conditions. In which cars, versions or drives is it there, and in which not?

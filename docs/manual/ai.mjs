@@ -172,7 +172,7 @@ const HARDEST = {
     () => ({ action: 'finish', why: 'The results answer the question.' }),
   ],
   report: {
-    summary: 'At 60.4 s. The car slows down with 8.5 m/s² there, and the brake pressure reaches 88 bar at 60.6 s.',
+    summary: 'At 60.4 s. The car slows down with 8.5 m/s² there, and the brake pressure reaches 88 bar at 60.5 s.',
     causes: [], advice: [], offers: [{ kind: 'signals', title: 'The hardest braking', signals: ['LongAccel', 'BrakePressure'], start_s: 58, end_s: 63 }], open: [],
   },
 }
@@ -183,7 +183,7 @@ const HOW_FAST = {
     () => ({ action: 'finish', why: 'The results answer the question.' }),
   ],
   report: {
-    summary: 'The car drove 30 km/h. It begins to brake at about 59.9 s and stands still at about 61.4 s, so it needed 1.5 s.',
+    summary: 'The car drove 30 km/h until 59.9 s and stands still at 61.3 s, so it needed 1.4 s.',
     causes: [], advice: [], offers: [], open: [],
   },
 }
@@ -247,28 +247,65 @@ const LESSONS = [
   { kind: 'term', title: 'WheelSpeedFL, FR, RL and RR', text: 'The speeds of the four wheels: front left, front right, rear left and rear right.', domain: BRAKES, evidence: ['E2'] },
 ]
 
-/** Those of the AI. The search in the requirements comes before them, and does not count */
-const STEP = /^E\d+: (?!find_requirements)/gm
+/** A question with two causes that sound right. Both are really tested. */
+const TESTED = {
+  steps: [
+    () => ({ action: 'find_signals', text: 'ACC_Status Radar_Fail EngineWarningLamp', why: 'The state of the ACC, and what could be the reason.' }),
+    (S) => ({ action: 'test_cause', conditions: [{ signal: S('ACC_Status'), operator: '=', value: 'Fault' }], text: `${S('Radar_Fail')} == 1`, why: 'Has the radar failed each time when the ACC reports a fault?' }),
+    (S) => ({ action: 'test_cause', conditions: [{ signal: S('ACC_Status'), operator: '=', value: 'Fault' }], text: `${S('EngineWarningLamp')} == 1`, why: 'The engine warning lamp is on in this drive too. Does it have the same reason?' }),
+    () => ({ action: 'finish', why: 'The results answer the question.' }),
+  ],
+  report: {
+    summary: 'The ACC reports a fault from 60 s to 66 s, because the front radar has failed for the same time. The engine warning lamp has nothing to do with it.',
+    causes: [
+      { title: 'The front radar has failed', likelihood: 'high', why: 'It fails at the moment when the fault of the ACC begins, works again when it ends, and never fails without it.', evidence: ['E2'], test: 'E2' },
+      { title: 'A problem with the engine', likelihood: 'low', why: 'The engine warning lamp was off when the ACC reported the fault.', evidence: ['E3'], test: 'E3' },
+    ],
+    advice: [{ kind: 'test', text: 'Read the trouble codes of the radar.', why: 'The recording does not say why it has failed.', evidence: [] }],
+    domain: 'ADAS', offers: [], open: ['Why the radar has failed for 6 s.'],
+  },
+}
 
-function assistant(question, reporting) {
+/** What the server does by itself comes first: the search in the requirements, and then a look at the obvious places. */
+const OF_SERVER = /^E\d+: (what_changed|trouble_codes|bus_findings|What changed|Trouble codes|Bus health)\b/
+const stepsIn = (question) => (question.match(/^E\d+: .*/gm) ?? []).filter((x) => !/^E\d+: (find_requirements|Search the requirements)/.test(x))
+function lookedFirst(question) {
+  const steps = stepsIn(question), other = steps.findIndex((x) => !OF_SERVER.test(x))
+  return other < 0 ? steps.length : other
+}
+/** The numbers of the steps above are those without the first look, which has 2 or 3 steps. */
+const numbered = (report, question) => JSON.parse(JSON.stringify(report).replace(/"E(\d+)"/g, (_, n) => `"E${Number(n) + lookedFirst(question)}"`))
+
+/** `again`: the server has checked the answer and asks for a better one. Those of the pictures are already as they should be. */
+function assistant(question, reporting, again) {
+  if (again && !reporting) return { action: 'finish', why: 'The recording has nothing else for it.' }
+  const said = chosen(question, reporting)
+  return reporting ? numbered(said, question) : said
+}
+
+/** How many steps the AI has chosen */
+const own = (question) => stepsIn(question).length - lookedFirst(question)
+
+function chosen(question, reporting) {
   // After somebody has written a rule about it, the answer is another one.
   if (question.split('\n')[1].includes('vibrate') && question.includes('flat spot')) return reporting ? KNOWN : UNKNOWN.steps[1]
-  if (question.split('\n')[1].includes('vibrate')) return reporting ? UNKNOWN.report : UNKNOWN.steps[question.match(STEP)?.length ?? 0]
+  if (question.split('\n')[1].includes('vibrate')) return reporting ? UNKNOWN.report : UNKNOWN.steps[own(question)]
   const known = question.match(/^Signals so far: (.*)$/m)?.[1] ?? ''
   const S = (name) => known.match(new RegExp(`(S\\d+) ${name}\\b`))?.[1] ?? name
   if (question.split('\n')[1].includes('hardest') || question.includes('The conversation so far:')) {
     const { report, steps } = question.includes('The conversation so far:') ? HOW_FAST : HARDEST
-    const own = question.split('That was before.').at(-1).match(STEP)?.length ?? 0
-    return reporting ? { ...report, offers: report.offers.map((x) => ({ ...x, signals: x.signals.map(S) })) } : steps[own](S)
+    const now = own(question.split('That was before.').at(-1))
+    return reporting ? { ...report, offers: report.offers.map((x) => ({ ...x, signals: x.signals.map(S) })) } : steps[now](S)
   }
-  if (question.split('\n')[1].includes('whenever')) return reporting ? TOGETHER.report : TOGETHER.steps[question.match(STEP)?.length ?? 0](S)
-  if (question.split('\n')[1].includes('BRK-')) return reporting ? REQUIRED.report : REQUIRED.steps[question.match(STEP)?.length ?? 0](S)
-  if (question.split('\n')[1].includes('both files')) return reporting ? BOTH_FILES.report : BOTH_FILES.steps[question.match(STEP)?.length ?? 0](S)
-  if (question.split('\n')[1].includes('Which place')) return reporting ? WHICH_PLACE.report : WHICH_PLACE.steps[question.match(STEP)?.length ?? 0](S)
-  if (question.split('\n')[1].includes('ever report')) return reporting ? ALWAYS.report : ALWAYS.steps[question.match(STEP)?.length ?? 0](S)
-  if (question.split('\n')[1].includes('FCW')) return reporting ? IN_CODE.report : IN_CODE.steps[question.match(STEP)?.length ?? 0](S)
+  if (question.split('\n')[1].includes('whenever')) return reporting ? TOGETHER.report : TOGETHER.steps[own(question)](S)
+  if (question.split('\n')[1].includes('BRK-')) return reporting ? REQUIRED.report : REQUIRED.steps[own(question)](S)
+  if (question.split('\n')[1].includes('both files')) return reporting ? BOTH_FILES.report : BOTH_FILES.steps[own(question)](S)
+  if (question.split('\n')[1].includes('Which place')) return reporting ? WHICH_PLACE.report : WHICH_PLACE.steps[own(question)](S)
+  if (question.split('\n')[1].includes('ever report')) return reporting ? ALWAYS.report : ALWAYS.steps[own(question)](S)
+  if (question.split('\n')[1].includes('ACC report')) return reporting ? TESTED.report : TESTED.steps[own(question)](S)
+  if (question.split('\n')[1].includes('FCW')) return reporting ? IN_CODE.report : IN_CODE.steps[own(question)](S)
   if (reporting) return REPORT(S)
-  return STEPS[question.match(STEP)?.length ?? 0](S)
+  return STEPS[own(question)](S)
 }
 
 /** Words in an entry of the knowledge → its domain. The first one that fits. The title counts more than the text */
@@ -289,9 +326,9 @@ function answer(question, instructions) {
   if (instructions.includes('List the separate')) return { issues: ISSUES }
   if (instructions.includes('to which domain it')) return sorted(question)
   if (instructions.startsWith('You compare the answer')) return judge(question)
-  if (instructions.includes('Write the case.')) return question.includes('ever report') ? { ...RULE_DRAFT, more: RULE_LESSONS } : { ...DRAFT, more: LESSONS }
-  if (instructions.includes('Say what is worth keeping.')) return { more: LESSONS }
-  if (question.startsWith('Question of the user:')) return assistant(question, instructions.includes('Now write the report'))
+  if (instructions.includes('Write the case.')) return numbered(question.includes('ever report') ? { ...RULE_DRAFT, more: RULE_LESSONS } : { ...DRAFT, more: LESSONS }, question)
+  if (instructions.includes('Say what is worth keeping.')) return numbered({ more: LESSONS }, question)
+  if (question.startsWith('Question of the user:')) return assistant(question, instructions.includes('Now write the report'), instructions.includes('You have written an answer already'))
   const list = (question.split('Signals of the recording:')[1] ?? '').split('\n')
   if (question.startsWith('The user looks for:')) {
     const text = question.split('\n')[1]

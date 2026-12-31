@@ -13,7 +13,7 @@ of it happens until a person clicks it.
 import json
 import logging
 import re
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import asdict
 from datetime import datetime, timedelta
 from functools import cache
@@ -41,6 +41,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing import changes as engine
+from app.processing import said_time
 from app.processing.formula import FormulaError
 from app.services import (
     agent_tools,
@@ -52,6 +53,7 @@ from app.services import (
     kept_analyses,
     knowledge,
     open_questions,
+    report_check,
     skills,
     source_code,
 )
@@ -90,6 +92,10 @@ SHORTENED = 600  # letters of an old result, when all together are too long
 OF_TALK = 5  # so much of the question is for earlier answers, and as much for their steps
 OF_ONE = 5  # one result can have this part of the question
 OF_SKILLS = 2  # and all skills together this one
+MORE_TO_CHECK = 3  # steps after a first answer in which the server has found something wrong
+AROUND = 500_000_000, 1_000_000_000  # ns before and after the moment of a question
+MOST_VIEW = 30_000_000_000  # ns. When a person looks at a longer time, it is no moment
+FIRST_WAIT = timedelta(minutes=1)  # for a look that nobody has asked for
 GIVE_UP = timedelta(minutes=10)  # so long a step waits for signals or a job
 PAUSED = timedelta(minutes=1)  # after so long without a step, no browser asks for the next one
 
@@ -104,6 +110,7 @@ ACTIONS = {
     "what_changed": "What changed",
     "what_goes_with": "What goes with it",
     "find_events": "Search events",
+    "test_cause": "Test a cause",
     "other_recordings": "Search other recordings",
     "usual_values": "Usual values",
     "frequencies": "Frequencies",
@@ -129,7 +136,8 @@ READ_TICKET, FIND_REQUIREMENTS = "read_ticket", "find_requirements"
 _AT_FIRST = ("use_skill", READ_TICKET, FIND_REQUIREMENTS)
 # These show nothing about the recording. Older answers have a step that has checked the answer.
 _NO_PROOF = ("use_skill", "check_answer", READ_TICKET)
-_OF_A_TIME = ("statistics", "state_changes", "what_changed", "what_goes_with", "frequencies")
+_OF_A_TIME = ("statistics", "state_changes", "what_changed", "what_goes_with", "frequencies",
+              "test_cause")  # fmt: skip
 AREAS = ("software", "calibration", "vehicle", "bus", "design")  # where a cause is
 
 
@@ -227,6 +235,7 @@ class _Cause(ai.Answer):
     likelihood: Annotated[Text, Field(json_schema_extra={"enum": ["high", "medium", "low"]})]
     why: Text = ""
     evidence: Texts = []
+    test: Text = ""
 
 
 class _Advice(ai.Answer):
@@ -336,6 +345,11 @@ compare.
 whether all or any of them must be true, \
 and `least_s` for how long. With `signals`, it also tells the values of these during each event, \
 and how they rise and fall around the first ones.
+- test_cause: `conditions`, `match` and `least_s` for the effect, as in find_events, and `text` \
+with a formula for the possible cause, such as "S3 == 1" or "S2 > 90 and S4 == 0". `start_s` and \
+`end_s` if only the effects in this time count. The server counts whether the cause was there each \
+time when the effect began, how long, which of both began first, and how often it was there \
+without the effect.
 - other_recordings: the same `conditions`, `match` and `least_s` in other recordings of the team, \
 to see whether something is new or always there. Those of the same folder or tags come first, \
 which are often of the same vehicle.
@@ -367,6 +381,12 @@ before it can be a cause, what begins after it is rather an effect.
 that are unusual, and not only for changes.
 - A cause has to be there each time when its effect is there. If the effect was once there without \
 it, it is another cause. A lamp, a warning or a status is mostly an effect itself.
+- Before you finish, use test_cause for the most likely cause, and for the one that you think is \
+wrong. The conditions have to find only the effect that the question is about: a state such as \
+"not available" can have several reasons, so use `start_s` and `end_s` then. A cause that does not \
+fit is wrong, however good it sounds. One that fits is not proved yet: when several fit, one of \
+them is the cause of the others. Look for the one that explains all of them.
+- Steps that you have not chosen are from the server, which has looked there already.
 - A DTC is set by a condition in a control unit, often long before a tester reads it. Look for the \
 moment when this condition was true, not for the time of the reading.
 - A signal can be wrong itself. Compare it with others that measure the same or must fit to it, \
@@ -395,7 +415,9 @@ results of these steps, in the language of the question and in simple words.
 results do not answer the question, say so.
 - `causes`: possible causes, the most likely one first, at most 5. `likelihood` is high only if \
 the results prove it and nothing speaks against it. `why` says what speaks for and against it. \
-`evidence` lists the steps that show it, such as ["E2", "E5"]. If the question does not ask for a \
+`evidence` lists the steps that show it, such as ["E2", "E5"]: every step from which `why` has a \
+number or a time. `test` is the step with test_cause of exactly this cause, such as "E6", or empty \
+if it was not tested. If the question does not ask for a \
 cause, the list is empty. Leave out what people have ruled out for this recording.
 - The most likely cause is the one that explains most of what the results show: why it happens at \
 these times, why only there, and why not at the other times. That a signal is not recorded, that \
@@ -662,6 +684,26 @@ noticed, the conditions, the vehicles and versions, and the times.
 _WRITE_TICKETS = """
 - There are several tickets. `summary` says for each, with its key, whether this recording shows \
 its problem, and whether they seem to have the same cause, or that this cannot be said."""
+
+
+_AGAIN = """
+
+You have written an answer already, which is below, and the server has checked it. It has found \
+what is listed there. Now do what is still needed: use test_cause for a cause that was not tested, \
+or look for another cause if one does not fit. If the recording does not have what a test needs, \
+or if nothing more would help, use finish at once."""
+
+_WRITE_AGAIN = """
+
+You have written an answer already, which is below, and the server has checked it. It has found \
+what is listed there. Write the whole report again, and correct this.
+- A number or a name that is in no step was never measured: take the right one from the steps, or \
+leave it out. Never look for a step only to have one.
+- A cause that was never there when its effect began is not the cause. If another one fits \
+better, it goes first. If none fits, say in `summary` that the cause was not found, and give \
+`likelihood` "low".
+- Keep what was right. The user only sees the new report, so do not write about the first one, or \
+that something was corrected."""
 
 
 # ---------------------------------------------------------------- questions
@@ -1051,6 +1093,11 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         if required and (step := _requirements_step(a, steps, earlier, look)):
             _save(s, analysis_id, steps=[*steps, step])
             return False
+        form = _form(bool(code), bool(others), bool(offered), False, required)
+        if step := _first_look(a, m, steps, form):
+            looked = [*a.context.get("looked", ()), step["action"]]
+            _save(s, analysis_id, steps=[*steps, step], context=a.context | {"looked": looked})
+            return False
         about = _about(s, m, a, look)
         # The first search stays: open_questions.py needs it to know what the knowledge lacks.
         searched = any(x["action"] == "search_knowledge" for x in steps)
@@ -1062,6 +1109,8 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         if talk:
             before = _told_before(talk, [x for x in earlier if x not in tickets])
             about, room = f"{about}\n\n{before}", room - len(before)
+        drafts = a.context.get("drafts", [])
+        doubts = report_check.told(drafts[-1]) if drafts else ""
         s.commit()  # gives the connection to the database back while the AI thinks
         left = most_steps(a) - len(steps)
         action, again = None, sum(x.get("repeated", False) for x in steps)
@@ -1070,21 +1119,37 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
             question = f"{about}{offer}\n\n{told}"
             rules, answer = _to_choose(bool(code), bool(others), bool(offered), empty, required)
             rules += _TICKET * bool(tickets) + _TICKETS * (len(tickets) > 1)
-            rules += _TALK * bool(talk)
-            action = ask_twice(rules, question, answer, asker)
+            rules += _TALK * bool(talk) + _AGAIN * bool(drafts)
+            question += f"\n\n{doubts}" * bool(drafts)
+            action = _or_finish(drafts, lambda: ask_twice(rules, question, answer, asker))
         if action is None or action.action == "finish":
             question = f"{about}\n\n{_told(steps, room)}"
             rules, form = (_WRITE_CODE, _CodeReport) if code else (_WRITE, _Report)
             rules += _WRITE_TICKET * bool(tickets) + _WRITE_TICKETS * (len(tickets) > 1)
             checked = any(x.get("requirement") for x in [*earlier, *steps])
             rules += _WRITE_REQUIREMENTS * checked + _WRITE_TALK * bool(talk)
+            rules += _WRITE_AGAIN * bool(drafts)
+            question += f"\n\n{doubts}" * bool(drafts)
             _save(s, analysis_id, busy_until=_until(FOR_THE_REPORT))
-            report = ask_twice(rules, question, form, asker, FOR_THE_REPORT)
-            result = _checked(report, steps, tools({}), m, earlier)
+            report = _or_finish(
+                drafts, lambda: ask_twice(rules, question, form, asker, FOR_THE_REPORT)
+            )
+            if report:
+                result = _checked(report, steps, tools({}), m, earlier)
+                found = report_check.check(result, [*earlier, *steps], about)
+                drafts = [*drafts, {"result": result, "found": found}]
+            if report and report_check.again(drafts, get_settings().ai_corrections):
+                # More steps only once. After that, the text is corrected with what is there.
+                more = MORE_TO_CHECK * (len(drafts) == 1 and report_check.needs_steps(found))
+                context = a.context | {"drafts": drafts, "most": len(steps) + more}
+                _save(s, analysis_id, signals=known, context=context)
+                return False
+            result = report_check.best(drafts)
             alone = place and not testing and not talk
             gap = open_questions.gap_of(steps, result) if alone else None
             outcome = None if testing else kept_analyses.at_first(result)
-            context = a.context | ({"skills": used} if (used := skills.used(steps)) else {})
+            context = {k: v for k, v in a.context.items() if k not in ("drafts", "looked")}
+            context |= {"skills": used} if (used := skills.used(steps)) else {}
             _save(
                 s, analysis_id, state=AnalysisState.DONE, result=result, signals=known, gap=gap,
                 outcome=outcome, steps=[*_relied_on(result, earlier), *steps], context=context,
@@ -1095,8 +1160,53 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
     if step["state"] == "waiting":
         _carry_out(step, tools(step["memo"]))
         s.rollback()
+        if step.get("given") and step.pop("failed", False):
+            steps.pop()  # nobody has asked for it, and the AI can still do it
     _save(s, analysis_id, steps=steps, signals=known)
     return step["state"] == "waiting"
+
+
+def _first_look(a: Analysis, m: Measurement, steps: list[dict], form: type[_Action]) -> dict | None:
+    """Where every engineer looks first: what happened at the moment of the question, the trouble
+    codes, and the health of the bus. It does not depend on the AI then, and costs none of its
+    steps. A question that goes on with a conversation has seen it already."""
+    if not get_settings().ai_first_look or "thread" in a.context:
+        return None
+    if any(x["action"] not in _AT_FIRST and not x.get("given") for x in steps):
+        return None
+    why = "The server always looks here first."
+    wanted = [form(action=x, why=why)
+              for x in ("trouble_codes", "bus_findings") if m.frame_count]  # fmt: skip
+    at = _moment(a, m)
+    if at and at[0] >= 2 * AROUND[0]:  # else there is nothing before it to compare with
+        start, end = at[0] - AROUND[0], at[1] + AROUND[1] * (at[0] == at[1])
+        wanted.insert(0, form(action="what_changed", why=why, start_s=start / 1e9, end_s=end / 1e9))
+    done = a.context.get("looked", ())
+    left = next((x for x in wanted if x.action not in done), None)
+    if left is None:
+        return None
+    return _new_step(left, steps, a.context.get("steps_before", 0)) | {"given": True}
+
+
+def _moment(a: Analysis, m: Measurement) -> tuple[int, int] | None:
+    """That the question names, or a short part that the person looks at"""
+    if at := said_time.moment(a.question, m.duration_ns):
+        return at
+    start, end = a.context["start_ns"], a.context["end_ns"]
+    if start is None or end is None or not 0 < end - start <= MOST_VIEW or start <= 0:
+        return None
+    return start, end
+
+
+def _or_finish[T](drafts: list[dict], ask: Callable[[], T]) -> T | None:
+    """An answer that is there already is not lost when the AI cannot correct it."""
+    try:
+        return ask()
+    except ServiceError as e:
+        if e.status == 503 or not drafts:  # 503: too many questions of others, so it waits
+            raise
+        log.info("The AI could not correct its answer: %s", e)
+        return None
 
 
 def _to_choose(
@@ -1110,8 +1220,10 @@ def _to_choose(
 def most_steps(a: Analysis) -> int:
     """To read how to work, or what the problem is, is no work, so it does not cost a step. Neither
     does what the server has looked for by itself."""
+    if "most" in a.context:  # an answer is corrected
+        return a.context["most"]
     most = MOST_STEPS + MORE_FOR_CODE * bool(a.context.get("code"))
-    looked = sum(x.get("action") == FIND_REQUIREMENTS for x in a.steps)
+    looked = sum(x.get("action") == FIND_REQUIREMENTS or x.get("given", False) for x in a.steps)
     return most + len(skills.used(a.steps)) + len(_tickets(a.steps)) + looked
 
 
@@ -1211,14 +1323,17 @@ def _requirements_step(
 
 def _carry_out(step: dict, tools: Tools) -> None:
     x = _AnyAction(**step["asked"])
+    given = step.get("given", False)
     try:
         found = _run(x, tools, step["why"])
     except Waiting:
         since = datetime.fromisoformat(step["since"])
-        if utcnow() - since < GIVE_UP:
+        if utcnow() - since < (FIRST_WAIT if given else GIVE_UP):
             return
+        step |= {"failed": True} if given else {}
         found = Result("This took too long, because the signals or the bus are still being read.")
     except ServiceError as e:
+        step |= {"failed": True} if given else {}
         found = Result(e.message)
     finally:
         tools.close()
@@ -1269,6 +1384,8 @@ def _run(x: _AnyAction, tools: Tools, why: str = "") -> Result:
             return tools.frequencies(x.signals, start, end)
         case "find_events":
             return tools.find_events(x.conditions, x.match, least, x.signals)
+        case "test_cause":
+            return tools.test_cause(x.conditions, x.match, least, x.text, start, end)
         case "other_recordings":
             return tools.other_recordings(x.conditions, x.match, least)
         case "compare_files":
@@ -1330,8 +1447,10 @@ def _detail(x: _AnyAction, tools: Tools) -> str:
     parts = []
     if x.conditions:
         word = " and " if x.match == "all" else " or "
+        of = f"{value(x.text)} as the cause of " if x.action == "test_cause" else ""
         parts.append(
-            word.join(
+            of
+            + word.join(
                 f"{name(c.signal)} {c.operator} {value(c.value)}".strip() for c in x.conditions
             )
         )
@@ -1382,7 +1501,7 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
     if at_first is None:
         at_first = [i for n, i in a.signals.items() if int(n[1:]) <= MOST_SHOWN]
     shown = _signals(s, tools.ids, at_first)
-    begun = any(x["action"] not in _AT_FIRST for x in a.steps)
+    begun = any(x["action"] not in _AT_FIRST and not x.get("given") for x in a.steps)
     if shown and not begun:
         lines.append(f"Signals in the graph of the user: {', '.join(map(tools.named, shown))}")
     checked = s.get(CheckResult, m.id)
@@ -1410,7 +1529,7 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
     if tools.workspace_id and not testing and (wrong := open_questions.told(s, m, a)):
         lines.append("Causes that people have ruled out for this recording:")
         lines += wrong
-    if begun or "thread" in a.context:
+    if begun or "thread" in a.context or any(x.get("given") for x in a.steps):
         named = _signals(s, tools.ids, a.signals.values())
         lines.append(f"Signals so far: {', '.join(map(tools.named, named))[:8000] or 'none'}")
     return "\n".join(lines)
@@ -1653,8 +1772,14 @@ def _checked(
             continue
         evidence = proof(x.evidence)
         likely = x.likelihood if x.likelihood in ("high", "medium") and evidence else "low"
-        cause = {"title": written(x.title), "why": written(x.why),
-                 "likelihood": likely, "evidence": evidence}  # fmt: skip
+        tested = {y["id"]: y["cause"] for y in every if y.get("cause")}
+        test = next((y for y in proof([x.test]) if y in tested), "")
+        if test:
+            likely = report_check.at_most(likely, tested[test]["state"])
+            evidence = list(dict.fromkeys([*evidence, test]))
+        cause = {"title": written(x.title), "why": written(x.why), "likelihood": likely,
+                 "evidence": evidence, "test": test,
+                 "tested": tested[test]["state"] if test else ""}  # fmt: skip
         if isinstance(x, _CodeCause):
             places = _places(x.places, tools)
             area = x.area if x.area in AREAS else ""

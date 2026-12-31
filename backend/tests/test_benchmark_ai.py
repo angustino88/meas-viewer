@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from app import benchmark_ai
+from app import benchmark_ai, benchmark_faults
 from app.benchmark_ai import QUESTIONS, is_right
 
 BACKEND = Path(__file__).parents[1]
@@ -346,3 +346,88 @@ def test_without_an_ai(capsys):
     assert run(None)[0] == 1 and "No AI is set up" in run(None)[1]
     assert benchmark_ai.main(["--list", "--only", "hood"]) == 0
     assert "From when to when is the hood open? Wanted: 107, 117.5" in capsys.readouterr().out
+
+
+# What the conditions of each made fault are, and a formula for its cause
+EFFECTS = {
+    "radar": (while_("FCW_Status", "=", "Fault"), "Radar_Blind == 1"),
+    "camera": (while_("LKA_Status", "=", "Fault"), "Cam_Blocked == 1"),
+    "battery": (while_("PowerLimited", "=", "Yes"), "BatteryTemp > 60"),
+    "coolant": (while_("EngineWarningLamp", "=", "On"), "CoolantTemp > 115"),
+    "wheel": (while_("ABS_Warning", "=", "Fault"), "WheelSpeedRL < 1"),
+    "trunk": (while_("RCW_Status", "=", "Fault"), "TrunkOpen == 1"),
+}
+
+
+def finds_made_faults(endpoint, count, right=True):
+    """It tests the cause, and the fault that is there at the same time."""
+    made = {x.text: x.fault for x in benchmark_faults.plan(count)}
+
+    def answer():
+        rules, told = (x["content"] for x in endpoint.now.body["messages"])
+        fault = made[told.split("Question of the user:\n")[1].split("\n")[0]]
+        effect, cause = EFFECTS[fault]
+        other = EFFECTS[benchmark_faults.FAULTS[fault].beside][1]
+        words = " ".join([effect["signal"], cause.split()[0], other.split()[0]])
+        steps = [
+            action("find_signals", text=words),
+            action("test_cause", conditions=[effect], text=cause),
+            action("test_cause", conditions=[effect], text=other),
+            action("finish"),
+        ]
+        if "Now write the report" not in rules:
+            return steps[len(re.findall(r"^E\d+: ", told, re.MULTILINE))]
+        _, fits, wrong = re.split(r"^E\d+: ", told, flags=re.MULTILINE)[1:]
+        assert "FITS: " in fits and "There at 3 of 3 effects" in fits, told
+        assert "FITS ONLY PARTLY: " in wrong and "There at 1 of 3 effects" in wrong, told
+        title = (cause if right else other).split()[0]
+        title = title.replace("Speed", "").replace("Temp", "")
+        return {"summary": "", "causes": [
+            {"title": title, "likelihood": "high", "why": "", "evidence": ["E2"], "test": "E2"}
+        ]}  # fmt: skip
+
+    endpoint.says(*[answer] * 5 * count)
+
+
+def test_made_faults_and_comparing_two_runs(endpoint, tmp_path):
+    """The cause is there at all three times, and the other fault only at one of them."""
+    file, given = tmp_path / "before.json", ("--made", "6", "--kind", "made")
+    finds_made_faults(endpoint, 6, right=False)
+    code, said = run(endpoint, *given, "--save", str(file), "--without-corrections")
+    assert code == 0 and "Right: 0 of 6 (0%)" in said and file.is_file(), said
+    assert "it would be between 0% and 39%" in said
+    finds_made_faults(endpoint, 6)
+    code, said = run(endpoint, *given, "--compare", str(file))
+    assert code == 0 and "Right: 6 of 6 (100%)" in said, said
+    assert "shown by a step with its signal: 6 of 6" in said, said
+    assert "own-model, without first look, 0 corrections" in said
+    assert "Right: 0 before, 6 now. 6 got better, 0 got worse" in said
+    assert "with 3%. So it is a real difference." in said
+
+
+def test_made_faults_are_the_same_each_time():
+    plan = benchmark_faults.plan(benchmark_faults.MOST)
+    assert plan[:7] == benchmark_faults.plan(7)
+    assert len({x.name for x in plan}) == len(plan)
+    assert max(b for x in plan for _, b, _ in x.changes) < 119
+    for x, q in zip(plan, benchmark_ai.made_questions(plan), strict=True):
+        assert q.kind == "made" and not benchmark_ai._has(q.text, q.cause), q.text
+        other = benchmark_faults.FAULTS[benchmark_faults.FAULTS[x.fault].beside]
+        assert not any(benchmark_ai._has(name, q.cause) for name in other.cause)
+
+
+def test_what_is_luck():
+    assert benchmark_ai.by_luck(0, 0) == benchmark_ai.by_luck(3, 3) == 1
+    assert benchmark_ai.by_luck(5, 0) == 0.0625 and benchmark_ai.by_luck(0, 6) == 0.03125
+    low, high = benchmark_ai.between(80, 100)
+    assert (round(low, 2), round(high, 2)) == (0.71, 0.87)
+
+
+def test_options_that_are_wrong():
+    for given, why in (
+        (["--only", "nothing"], "there is no question nothing"),
+        (["--kind", "made"], "without --made"),
+        (["--compare", "/nowhere.json"], "there is no file"),
+    ):
+        code, said = run(None, *given)
+        assert code == 2 and why in said, said
