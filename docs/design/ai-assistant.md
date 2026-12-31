@@ -801,6 +801,8 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 
 ## What was researched
 
+What could make it better, with measurements and a proposal of what to build next, is in [its own document](ai-assistant-research.md). This here is what the assistant of today is built on:
+
 - [Memory in LLM agents](https://arxiv.org/abs/2505.16067): unchecked memories repeat mistakes, and choosing what is added helps. That is why people confirm.
 - [Case-based reasoning for LLM agents](https://arxiv.org/pdf/2504.06943): find a similar case, adapt it, and keep the new one. That is why a case has more than its text.
 - [Faults in HiL recordings](https://arxiv.org/pdf/2608.11277): compact evidence and similar cases for the AI instead of raw signals. That is why steps return short texts.
@@ -844,15 +846,15 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 |---|---|
 | How much the new steps, the evidence and the proposals improve the answers with a real model. So far they are only tested with a stand-in | Run `benchmark_ai.py` before and after with the `AI_MODEL` of the team, and add a question for each new step |
 | How much the first look, the test of causes and the corrections help with a real model, and whether they are worth their tokens | Run `benchmark_ai.py --made 60 --without-first-look --without-corrections --save before.json`, and again with `--made 60 --compare before.json` |
-| A test of a cause cannot tell a cause from another effect of the same cause | Compare which of several fitting causes begins first, or let people say what depends on what |
+| A test of a cause cannot tell a cause from another effect of the same cause | Compare which of several fitting causes begins first, or let people say what depends on what. [Measured](ai-assistant-research.md#the-order-of-the-causes) with made recordings |
 | How much the skills help now. [The first version did not](#what-the-benchmark-has-shown) | Run `benchmark_ai.py --kind why --repeat 3`, and again with `--without-skills` |
-| A question costs much, because each step sends the rules and all results again | Endpoints that keep the beginning of a question for the next one (prompt caching) charge much less for it. It depends on the endpoint |
+| A question costs much, because each step sends the rules and all results again | Endpoints that keep the beginning of a question for the next one (prompt caching) charge much less for it. It depends on the endpoint, and on [the order of the text](ai-assistant-research.md#what-the-endpoint-reads-again) |
 | Nobody writes a skill from an empty form | Let the AI propose one from several confirmed cases of the same kind, as a draft |
 | A changed skill does not say what it was before | Keep the older versions, and show in the standard test which one was used |
 | A skill for all workspaces | Today: a file in `app/skills`, or the import into each workspace |
 | How often the AI chooses the right domain with a real model, and whether 0.75 and 0.5 are good weights | Look at **Domains** after some weeks. Ask standard questions of two teams in one workspace, with and without domains |
 | Rules that are true everywhere are copied into each workspace | Share entries of one workspace with others, as with the source code |
-| **What goes with it** still finds 2 to 3 of 300 signals by chance | Compare the result with a second recording of the same kind |
+| **What goes with it** still finds 2 to 3 of 300 signals by chance | Set numbered signals apart, as **What changed** does. A comparison with other recordings [did not help](ai-assistant-research.md#faults-that-happen-only-once) with made ones |
 | Two rules that say the opposite in quite other words are not noticed | Let the AI compare a new rule with those of its domain, once when it is saved |
 | A rule is only a text | Offer to make an [automatic check](../../README.md#automatic-checks) of it |
 | Evidence has no link to a software version of the car | Read the DIDs `F189` and `F195`, and keep them with the case |
