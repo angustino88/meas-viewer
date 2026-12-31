@@ -140,6 +140,7 @@ export function Archived({ space, id, edit, go }: { space: string; id: string; e
         {list('Fixes', advice.filter((a) => a.kind === 'fix'))}
         {list('Further tests', advice.filter((a) => a.kind === 'test'))}
         {!!offers.length && <section><Head>What it wanted to show</Head><ul>{offers.map((o, i) => <li key={i}><b>{o.title}</b> <span className="muted small">{offerText(o, groups)}</span></li>)}</ul></section>}
+        {!!x.result!.assumed?.length && <section><Head>What it has assumed</Head><ul>{x.result!.assumed.map((o, i) => <li key={i}>{say(o)}</li>)}</ul></section>}
         {!!left.length && <section><Head>What is still open</Head><ul>{left.map((o, i) => <li key={i}>{say(o)}</li>)}</ul></section>}
         {learned.length > 0 && <section><Head>For the next time</Head><Lessons workspace={space} x={x} edit={edit} open={readEntry} /></section>}
         <section className="answer-steps">

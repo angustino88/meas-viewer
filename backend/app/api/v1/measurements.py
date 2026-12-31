@@ -26,6 +26,7 @@ from app.api.schemas import (
 from app.core.config import get_settings
 from app.domain.models import (
     Analysis,
+    AnalysisState,
     ChannelGroup,
     Job,
     JobState,
@@ -91,6 +92,7 @@ def _working(a: Analysis) -> WorkingOut:
         step=agent.step_now(a),
         most_steps=agent.most_steps(a),
         paused=agent.paused(a),
+        asks=a.state == AnalysisState.ASKING,
     )
 
 

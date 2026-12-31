@@ -18,6 +18,7 @@ from app.api.schemas import (
     AnalysisNext,
     AnalysisOut,
     AnalysisRow,
+    AnswersIn,
     RuleOutIn,
     SettledIn,
 )
@@ -105,7 +106,7 @@ def ask(measurement_id: str, body: AnalysisIn, s: Db, user: CurrentUser) -> Anal
         s, user, m, body.question, body.where, body.tags, body.signals, body.start_ns, body.end_ns,
         [x for x in (body.code, *body.more_code) if x],
         agent.beside(s, user, m, [x.model_dump() for x in body.beside]), after,
-        agent_runs.possible(s, user), body.skill, tickets,
+        agent_runs.possible(s, user), body.skill, tickets, body.asking,
     )  # fmt: skip
     s.commit()
     agent_runs.begin(a)
@@ -145,6 +146,18 @@ def resume(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> A
     a = agent.find(s, user, m, analysis_id, own=True)
     agent.resume(s, user, m, a, agent_runs.possible(s, user))
     s.commit()
+    agent_runs.begin(a)
+    return AnalysisOut(**_whole(s, m, a, user))
+
+
+@router.post("/{analysis_id}/answers", dependencies=[FOR_MEMBERS])
+def answer(
+    measurement_id: str, analysis_id: str, body: AnswersIn, s: Db, user: CurrentUser
+) -> AnalysisOut:
+    """To what the assistant has asked back. Without answers, it goes on without them."""
+    m = ready_measurement(s, measurement_id, user)
+    a = agent.find(s, user, m, analysis_id, own=True)
+    agent.answer(s, a, body.step, body.answers, agent_runs.possible(s, user))
     agent_runs.begin(a)
     return AnalysisOut(**_whole(s, m, a, user))
 

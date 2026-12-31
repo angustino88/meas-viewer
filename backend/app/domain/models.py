@@ -101,6 +101,7 @@ class AnalysisState(StrEnum):
     """Of a question to the assistant, see services/agent.py"""
 
     RUNNING = "running"
+    ASKING = "asking"  # the user back, and waits for the answer. See services/asking.py
     DONE = "done"
     STOPPED = "stopped"
     FAILED = "failed"

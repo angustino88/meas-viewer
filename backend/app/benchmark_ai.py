@@ -17,6 +17,11 @@ the tool, with the same steps and limits. There are three kinds of questions:
   --hard are traps: a cause that is told too late, that happens once, that nobody has recorded, or
   that is not the one that everybody thinks of.
 
+- "ask": only with --asks, which lets the AI ask back. These questions are not clear on purpose:
+  they fit to several events, and the person means one that a guess would hardly find. The benchmark
+  answers for this person. All other questions are clear, so nobody should be asked. There, the
+  person does not know anything more, and it is counted how often the AI asks although.
+
 --save keeps the results, and --compare tells whether another run was really better, or only lucky.
 
 The AI has the skills that come with the tool. --without-skills shows how much they help.
@@ -65,7 +70,7 @@ from app.domain.models import (
     WorkspaceMember,
     new_id,
 )
-from app.services import agent, ai, examples, jobs, skills, source_code
+from app.services import agent, ai, asking, examples, jobs, skills, source_code
 from app.services.errors import ServiceError
 from app.storage.local import get_storage
 
@@ -91,11 +96,14 @@ class Question:
     lines: tuple[int, int] = (1, 1_000_000)  # from and to, in this file
     shown: tuple[str, ...] = ()  # signals of a made fault. The evidence has to have one of them
     made: str = ""  # how the fault was made, see `benchmark_faults`
+    person: str = ""  # what the person means, and says when the AI asks back
 
     @property
     def kind(self) -> str:
         if self.made:
             return "made"
+        if self.person:
+            return "ask"
         if self.file:
             return "code"
         return "why" if self.cause or self.unknown else "find"
@@ -217,8 +225,32 @@ QUESTIONS = (
              lines=(22, 32)),
 )  # fmt: skip
 
+# Each fits to several events. test_benchmark_ai.py checks that `person` says enough for the answer.
+UNCLEAR = (
+    # It is not available from 47 s on, and reports a fault from 60 s on, for another reason.
+    Question("ask-which-acc", "country_road.blf",
+             "Why does the ACC stop working in this drive?",
+             person="The first time, at about 47 s. Not the fault that comes later.",
+             cause="misalign|align|misadjust|adjust|orient|azimuth|elevation|angle|yaw|rotat|tilt|"
+                   "mount|out of spec|out-of-spec|radar_aziout|radar_elevout|radar_orient"),
+    # The AEB brakes at 60 s, which everybody sees first.
+    Question("ask-which-braking", "city.blf",
+             "Something is strange with the brakes. What is the reason?",
+             person="At about 103.5 s I pressed the pedal, but there was almost no pressure.",
+             cause="recuperat|regenerat|regen|motor|electric|energy recovery|motorpower"),
+    Question("ask-what-fails", "roadworks.blf", "Why did it not work?",
+             person="The AEB at about 57.4 s: the FCW warns of a crash, but it does not brake.",
+             cause="AES|steer|evasi|evad|overrid|overrul|driver"),
+    # The ACC is off at several other times.
+    Question("ask-which-time", "vehicle.blf",
+             "Why were the assistance systems limited for a while?",
+             person="I mean the camera between 50 and 54 s: it only works in a reduced way.",
+             cause="hot|heat|overheat|temperature|high temp|cam_hightemp|too warm"),
+)  # fmt: skip
+
 KINDS = {"find": "Finding", "why": "Finding the cause", "code": "Finding it in the code",
-         "made": "Finding the cause of a made fault"}  # fmt: skip
+         "made": "Finding the cause of a made fault",
+         "ask": "Finding out what an unclear question means"}  # fmt: skip
 SOFTWARE = "driver-assistance"  # in docs/example/software
 OLDER = "2.3"  # and the version before
 
@@ -302,6 +334,7 @@ class Tried:
     answered: int = 0
     shown: bool = False  # and the evidence has the signal of the cause
     unproved: int = 0  # numbers and names in the answer that are in no step
+    back: int = 0  # how often it has asked the person back
 
 
 def _add_user() -> str:
@@ -315,7 +348,7 @@ def _add_user() -> str:
         return user.id
 
 
-def ask(q: Question, with_code: bool = True) -> Tried:
+def ask(q: Question, with_code: bool = True, asks: bool = False) -> Tried:
     """As the browser does it, one step after the other"""
     user_id, start = _add_user(), time.monotonic()
     with session_scope() as s:
@@ -323,17 +356,22 @@ def ask(q: Question, with_code: bool = True) -> Tried:
         m = s.scalars(select(Measurement).where(Measurement.filename == q.recording)).one()
         newest = select(CodeVersion.id).where(CodeVersion.version == examples.SOFTWARE_VERSION)
         code = s.scalar(newest) if q.file and with_code else None
-        a = agent.start(s, user, m, q.text, "", [], [], None, None, [code] if code else [])
+        mode = asking.Mode.NEEDED if asks else asking.Mode.NEVER
+        a = agent.start(s, user, m, q.text, "", [], [], None, None, [code] if code else [],
+                        asks=mode)  # fmt: skip
         s.commit()
         analysis_id = a.id
-        while a.state == AnalysisState.RUNNING:
-            if agent.advance(s, user, m, a, get_storage()):
+        while a.state in (AnalysisState.RUNNING, AnalysisState.ASKING):
+            if step := asking.waits(a.steps) if a.state == AnalysisState.ASKING else None:
+                agent.answer(s, a, step["id"], [q.person or None] * len(step["questions"]))
+            elif agent.advance(s, user, m, a, get_storage()):
                 time.sleep(SOON)
             a = s.get_one(Analysis, analysis_id, populate_existing=True)
         said = a.result or {"summary": "", "causes": []}
         answer, causes = said["summary"], said["causes"]
         steps = tuple(f"{x['id']} {x['title']}: {x['detail']}".strip(": ") for x in a.steps)
         problem = a.error or ""
+        back = sum(bool(x.get("questions")) for x in a.steps)
         sums = func.sum(AiUsageDay.prompt_tokens), func.sum(AiUsageDay.answer_tokens)
         tokens = s.execute(select(*sums).where(AiUsageDay.user_id == user_id)).one()
     right = not problem and is_right(q, answer, causes, with_code)
@@ -342,6 +380,7 @@ def ask(q: Question, with_code: bool = True) -> Tried:
     return Tried(
         right, answer, told, problem, steps, seconds, *(int(x or 0) for x in tokens),
         shown=right and is_shown(q, causes, a.steps), unproved=len(said.get("unproved", ())),
+        back=back,
     )  # fmt: skip
 
 
@@ -499,12 +538,13 @@ def run(
     with_code: bool = True,
     save: Path | None = None,
     before: Path | None = None,
+    asks: bool = False,
 ) -> int:
     print(f"Asking {len(questions)} questions{f' {repeat} times' if repeat > 1 else ''}\n")
     tried: dict[str, list[Tried]] = {q.name: [] for q in questions}
     start, in_a_row, every_question = time.monotonic(), 0, questions * repeat
     with ThreadPoolExecutor(at_once) as threads:
-        tries = threads.map(lambda q: ask(q, with_code), every_question)
+        tries = threads.map(lambda q: ask(q, with_code, asks), every_question)
         for q, x in zip(every_question, tries, strict=True):
             tried[q.name].append(x)
             _show(q, x)
@@ -535,13 +575,18 @@ def run(
         for kind, about in benchmark_faults.HARD.items():
             if of := [x for q in questions if q.made == kind for x in tried[q.name]]:
                 print(f"    {kind}, {about}: {sum(x.right for x in of)} of {len(of)}")
+    if asks:
+        for about, unclear in (("Asked back when the question was not clear", True),
+                               ("Asked back although it was clear", False)):  # fmt: skip
+            if of := [x for q in questions if bool(q.person) == unclear for x in tried[q.name]]:
+                print(f"  {about}: {sum(bool(x.back) for x in of)} of {len(of)}")
     if unproved := sum(bool(x.unproved) for x in every):
         print(f"  With numbers or names that are in no step: {unproved} of {len(every)}")
     print(f"In all: {time.monotonic() - start:.0f} s, {_cost(every)}")
     if save:
         s = get_settings()
         about = f"{s.ai_model}, " + ("with" if s.ai_first_look else "without") + " first look, "
-        about += f"{s.ai_corrections} corrections"
+        about += f"{s.ai_corrections} corrections" + ", asks back" * asks
         kept = {name: [asdict(x) for x in of] for name, of in tried.items()}
         save.write_text(json.dumps({"about": about, "tried": kept}, indent=1), encoding="utf-8")
         print(f"Saved in {save}")
@@ -560,8 +605,8 @@ def main(given: list[str] | None = None) -> int:
     p.add_argument("--list", action="store_true", help="show the questions and ask nothing")
     p.add_argument("--only", nargs="+", metavar="NAME", help="ask only these")
     p.add_argument("--kind", choices=KINDS,
-                   help="only when and how much (find), causes (why), source code (code), or made "
-                   "faults (made)",
+                   help="only when and how much (find), causes (why), source code (code), made "
+                   "faults (made), or unclear questions (ask)",
                    )  # fmt: skip
     p.add_argument("--without-code", action="store_true",
                    help="do not give the source code to the AI")  # fmt: skip
@@ -579,6 +624,9 @@ def main(given: list[str] | None = None) -> int:
                    choices=range(benchmark_faults.MOST + 1),
                    help="the same with N harder faults, such as one that happens only once, or "
                    "whose cause is not in the recording")  # fmt: skip
+    p.add_argument("--asks", action="store_true",
+                   help="the AI can ask back. Also asks questions that are not clear, and counts "
+                   "how often it asks back when it should, and when it should not")  # fmt: skip
     p.add_argument("--save", type=Path, metavar="FILE", help="keep the results, to compare them")
     p.add_argument("--compare", type=Path, metavar="FILE", help="with the results of another run")
     p.add_argument(
@@ -595,14 +643,15 @@ def main(given: list[str] | None = None) -> int:
     if x.repeat < 1:
         p.error("--repeat must be at least 1")
     made = [*benchmark_faults.plan(x.made), *benchmark_faults.hard(x.hard)]
-    every = [*QUESTIONS, *made_questions(made)]
+    every = [*QUESTIONS, *made_questions(made), *(UNCLEAR if x.asks else ())]
     if x.only and (wrong := set(x.only) - {q.name for q in every}):
         p.error(f"there is no question {', '.join(sorted(wrong))}. --list shows them")
     if x.compare and not x.compare.is_file():
         p.error(f"there is no file {x.compare}")
     questions = [q for q in every if (not x.only or q.name in x.only) and x.kind in (None, q.kind)]
     if not questions:
-        p.error("no question is of this kind" + " without --made or --hard" * (x.kind == "made"))
+        needs = {"made": " without --made or --hard", "ask": " without --asks"}
+        p.error("no question is of this kind" + needs.get(x.kind, ""))
     asked = {q.recording for q in questions}
     made = [y for y in made if y.name in asked]
     if x.list:
@@ -630,7 +679,8 @@ def main(given: list[str] | None = None) -> int:
             try:
                 prepare(folder, not x.without_skills, made)
                 with_code = not x.without_code
-                return run(questions, x.repeat, x.at_once, with_code, x.save, x.compare)
+                return run(questions, x.repeat, x.at_once, with_code, x.save, x.compare,
+                           x.asks)  # fmt: skip
             finally:
                 stop_jobs()
         except (RuntimeError, ServiceError) as e:

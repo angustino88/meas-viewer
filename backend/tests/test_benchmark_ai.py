@@ -223,6 +223,29 @@ def test_all_answers_are_in_the_recordings(endpoint):
     assert PROOF.keys() == {q.name for q in QUESTIONS if q.cause}
 
 
+def test_questions_that_are_not_clear(endpoint):
+    """The benchmark answers for the person. The cause is the one of a clear question."""
+    same = {"ask-which-acc": "why-acc-off", "ask-which-braking": "why-weak-brakes",
+            "ask-what-fails": "why-no-aeb", "ask-which-time": "why-camera"}  # fmt: skip
+    clear = {q.name: q for q in QUESTIONS}
+    for q in benchmark_ai.UNCLEAR:
+        assert (q.recording, q.kind) == (clear[same[q.name]].recording, "ask")
+        cause = {"title": PROOF[same[q.name]][1], "why": ""}
+        assert is_right(q, "", [cause]) and not benchmark_ai._has(q.text + q.person, q.cause), q
+    back = action("ask_user", questions=[{"question": "Which one?", "why": "", "choices": []}])
+    title = "Front radar is misaligned"
+    cause = {"title": title, "likelihood": "high", "why": "", "evidence": []}
+    endpoint.says(back, action("finish"), {"summary": "It changes at 14 s.", "causes": []})
+    endpoint.says(back, action("finish"), {"summary": title, "causes": [cause]})
+    given = ("--only", "acc-active", "ask-which-acc", "--at-once", "1", "--asks")
+    code, said = run(endpoint, *given, "--without-corrections")
+    assert code == 0 and "Right: 1 of 2" in said, said
+    assert "Asked back when the question was not clear: 1 of 1" in said, said
+    assert "Asked back although it was clear: 1 of 1" in said, said
+    after = [endpoint.question(n) for n in (1, 4)]
+    assert "They do not know." in after[0] and "Not the fault that comes later." in after[1]
+
+
 def test_wrong_answers_and_no_answers(endpoint, tmp_path):
     data = tmp_path / "of the server"
     data.mkdir()

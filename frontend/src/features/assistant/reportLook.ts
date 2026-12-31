@@ -10,7 +10,7 @@ import { counted, SOURCES, sourceOf } from './sources'
 export const COLORS = {
   text: '#141b22', 'text-2': '#55616d', raised: '#e9edf0', chrome: '#f4f6f8', edge: '#84909b', grid: '#e6eaee', strong: '#1c2630',
   on: '#087c88', 'on-text': '#0b6e78', 'on-soft': '#cbe7ea', good: '#12703a', 'good-soft': '#e3f1e7', critical: '#b3261e', 'critical-soft': '#fbe3e1',
-  'from-recording': '#0c7d87', 'from-recording-soft': '#e4f1f2', 'from-team': '#7444b4', 'from-team-soft': '#f0eaf7', 'from-others': '#9c1854', 'from-others-soft': '#f4e6ec', 'from-code': '#7e6f08', 'from-code-soft': '#f1efe4',
+  'from-recording': '#0c7d87', 'from-recording-soft': '#e4f1f2', 'from-team': '#7444b4', 'from-team-soft': '#f0eaf7', 'from-others': '#9c1854', 'from-others-soft': '#f4e6ec', 'from-code': '#7e6f08', 'from-code-soft': '#f1efe4', 'from-person': '#55606b', 'from-person-soft': '#e9ecef',
 }
 
 export const STYLE = `:root{color-scheme:light;${Object.entries(COLORS).map(([name, color]) => `--${name}:${color}`).join(';')}}*{box-sizing:border-box}

@@ -14,6 +14,7 @@ import { comparedSources, signalsOf } from '../workspace/compare'
 import { type FormulaDraft, useLayout } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
 import { openWith } from '../workspace/session'
+import { useAskBackMode } from './back'
 import { draftOf } from './pattern'
 
 /** The assistant answers a question about a recording in steps. The server does them by itself, and this page looks how far it is. With an own token, this page asks for each step. */
@@ -50,7 +51,7 @@ export function setAssistantTags(workspace: string, tags: string[]) {
 }
 
 /** My own questions with an own token go on here. All others go on elsewhere, so this page looks for news. */
-export const isElsewhere = (x?: AnalysisRow) => x?.state === 'running' && (x.background || !x.mine)
+export const isElsewhere = (x?: AnalysisRow) => (x?.state === 'running' || x?.state === 'asking') && (x.background || !x.mine)
 export const useAnalyses = (measurementId: string) => useQuery({
   queryKey: listKey(measurementId), queryFn: () => api.analyses(measurementId), staleTime: 0,
   refetchInterval: (q) => (q.state.data?.some(isElsewhere) ? 5000 : 15_000), // others can ask something at any time
@@ -103,6 +104,7 @@ export async function forget(measurementId: string, x: AnalysisRow, whole = fals
 
 const SOON = 1500 // ms, while signals are read or the AI is busy
 const LATER = 10_000 // after an error of the connection
+const NO_ANSWER = 10 * 60_000 + 2000 // as on the server, see WAIT in asking.py
 
 /** Goes on with my running analysis that the server cannot do alone, for as long as the recording is open, also when another panel is shown. */
 export function useAssistantSteps(measurementId: string, enabled: boolean) {
@@ -129,6 +131,15 @@ export function useAssistantSteps(measurementId: string, enabled: boolean) {
     void step()
     return () => { ended = true; clearTimeout(timer); useAssistant.setState({ problem: null }) }
   }, [measurementId, running, enabled])
+
+  // It asks me something. The time begins when I can see the question: else it would be over when I open the recording the next day.
+  const asking = useAnalyses(measurementId).data?.find((x) => x.state === 'asking' && !isElsewhere(x))?.id
+  useEffect(() => {
+    if (!asking || !enabled) return
+    const goOn = () => void api.nextStep(measurementId, asking).then(({ wait: _, ...now }) => { if (!ended) keep(measurementId, now) }).catch(() => { if (!ended) timer = setTimeout(goOn, LATER) })
+    let ended = false, timer = setTimeout(goOn, NO_ANSWER)
+    return () => { ended = true; clearTimeout(timer) }
+  }, [measurementId, asking, enabled])
 }
 
 /** What the user looks at: the signals in the graph, the other files of the window, and the time, if only a part is shown. */
@@ -145,7 +156,7 @@ export function lookingAt(): Pick<AnalysisInput, 'signals' | 'beside' | 'start_n
 
 export async function askAssistant(measurementId: string, workspace: string | null, question: string, code: string[] = [], skill?: string, tickets: string[] = []) {
   const tags = (workspace && useAssistantTags.getState()[workspace]) || []
-  const now = await api.startAnalysis(measurementId, { question: question.trim(), where: useAiWhere.getState().where, tags, ...(code.length > 0 && { code: code[0], more_code: code.slice(1) }), ...(skill && { skill }), ...(tickets.length > 0 && { tickets }), ...lookingAt() })
+  const now = await api.startAnalysis(measurementId, { question: question.trim(), where: useAiWhere.getState().where, asking: useAskBackMode.getState().mode, tags, ...(code.length > 0 && { code: code[0], more_code: code.slice(1) }), ...(skill && { skill }), ...(tickets.length > 0 && { tickets }), ...lookingAt() })
   keep(measurementId, now)
   useAssistant.setState({ shown: now.id, question: '', skill: null, tickets: [], ticket: '', issues: null })
 }
@@ -154,13 +165,14 @@ export async function askAssistant(measurementId: string, workspace: string | nu
 export async function askNext(measurementId: string, after: AnalysisRow, question: string) {
   const now = await api.startAnalysis(measurementId, { after: after.id, question: question.trim(), where: '', tags: [], ...lookingAt() })
   keep(measurementId, now)
-  useAssistant.setState(({ next: { [after.thread]: _, ...next } }) => ({ shown: now.id, next }))
+  // What somebody has typed meanwhile for another question stays.
+  useAssistant.setState(({ next: { [after.thread]: typed = '', ...next } }) => ({ shown: now.id, next: typed === question ? next : { ...next, [after.thread]: typed } }))
 }
 
 export const LIKELIHOOD: Record<'high' | 'medium' | 'low', string> = { high: 'Likely', medium: 'Possible', low: 'Less likely' }
 /** The bars before the word */
 export const LEVELS = { high: 3, medium: 2, low: 1 }
-export const STATES: Record<AnalysisRow['state'], string> = { running: 'Working', done: 'Done', stopped: 'Stopped', failed: 'Not finished' }
+export const STATES: Record<AnalysisRow['state'], string> = { running: 'Working', asking: 'Waits for an answer', done: 'Done', stopped: 'Stopped', failed: 'Not finished' }
 
 export const timeOf = ({ start, end }: Range) => (end > start ? `${formatSeconds(start, 3)} to ${formatSeconds(end, 3)} s` : `${formatSeconds(start, 3)} s`)
 

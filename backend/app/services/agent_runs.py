@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Analysis, AnalysisState, Measurement, Status, User, utcnow
-from app.services import agent, ai_tokens, roles
+from app.services import agent, ai_tokens, asking, roles
 from app.services.errors import ServiceError
 from app.services.workspaces import Access
 from app.storage.local import get_storage
@@ -120,7 +120,8 @@ def _allowed(s: Session, a: Analysis) -> tuple[User, Measurement]:
 
 
 def pick_up() -> None:
-    """Goes on with questions on which nobody works, such as after a restart."""
+    """Goes on with questions on which nobody works, such as after a restart, or when nobody has
+    answered what the assistant wanted to know."""
     if not get_settings().ai_background:
         return
     now = utcnow()
@@ -137,6 +138,21 @@ def pick_up() -> None:
             .limit(100)
         ).all()
         found = [i for i, busy, context in rows if busy is None or _after_a_stop(s, i, context)]
+        waiting = s.scalars(
+            select(Analysis)
+            .where(
+                Analysis.state == AnalysisState.ASKING,
+                Analysis.context["background"].as_boolean(),
+                Analysis.updated_at < now - asking.WAIT,
+            )
+            .limit(100)
+        ).all()
+        for a in waiting:
+            try:
+                if agent.not_answered(s, a):
+                    found.append(a.id)
+            except ServiceError:  # just now, somebody has answered
+                s.rollback()
     for i in found:
         _take(i)
 
