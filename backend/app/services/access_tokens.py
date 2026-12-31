@@ -9,10 +9,10 @@ A token is kept in one of two ways:
 - Until the sign-out: encrypted with the cookie of the sign-in, as the own tokens for the AI, see
   ai_tokens.py. Only a request of this browser can open it.
 - For all browsers of its owner, until its owner deletes it. This needs TOKEN_KEY, the agreement of
-  its owner, and a token that can only read. Those of Jira Data Center can always write, so they
-  also need JIRA_KEEP_TOKENS. It is encrypted with a key that is made from TOKEN_KEY, the owner and
-  the server, so that a line of the table is worth nothing for somebody else, or for another server.
-  TOKEN_KEY is not in the database, so a backup of it opens no token.
+  its owner, and a token that can only read. Those of Jira Data Center can always write, so their
+  owners have to confirm that they know it. It is encrypted with a key that is made from TOKEN_KEY,
+  the owner and the server, so that a line of the table is worth nothing for somebody else, or for
+  another server. TOKEN_KEY is not in the database, so a backup of it opens no token.
 
 Whether a token can only read is asked of the other server as far as it says that, see
 `repositories.check_token` and `jira.check`. For the rest, its owner has to confirm it.
@@ -78,10 +78,7 @@ class Server:
     @property
     def can_keep(self) -> bool:
         """For all browsers"""
-        s = get_settings()
-        return bool(s.token_key.get_secret_value()) and (
-            not self.always_writes or s.jira_keep_tokens
-        )
+        return bool(get_settings().token_key.get_secret_value())
 
 
 @dataclass(frozen=True)
@@ -143,12 +140,11 @@ def _cipher(user: User, x: Server, kept: bool) -> Fernet:
 
 
 def _open(user: User, row: AccessToken) -> str | None:
-    """None: TOKEN_KEY is another one now, there is another agreement, or such a token is not kept
-    for all browsers any more."""
+    """None: TOKEN_KEY is another one now, or there is another agreement."""
     kept = row.session_hash is None
-    x = Server(row.service, row.address)
-    if kept and (row.terms != TERMS or not x.can_keep):
+    if kept and row.terms != TERMS:
         return None
+    x = Server(row.service, row.address)
     try:
         return _cipher(user, x, kept).decrypt(row.token.encode()).decode()
     except InvalidToken:
@@ -280,13 +276,8 @@ def entered(x: Server, token: str, email: str) -> Login:
 
 def check_agreement(x: Server, agreed: bool) -> None:
     """Before one is kept for all browsers"""
-    if not get_settings().token_key.get_secret_value():
-        raise ServiceError(403, "This server only keeps tokens until the sign-out.")
     if not x.can_keep:
-        raise ServiceError(
-            403,
-            "A token of this Jira can always write, so it is only kept until the sign-out.",
-        )
+        raise ServiceError(403, "This server only keeps tokens until the sign-out.")
     if not agreed:
         what = "can also write" if x.always_writes else "can only read"
         raise ServiceError(

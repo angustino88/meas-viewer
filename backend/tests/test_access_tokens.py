@@ -202,34 +202,24 @@ def test_what_nobody_uses_is_deleted(root, key, rights):  # noqa: F811
 # ---------------------------------------------------------------- Jira
 
 
-def test_a_jira_that_has_no_read_only_tokens(client, endpoint, jira, key):
-    enter(client, 403, **KEEP)
-    assert jira.asked == [] and list(own(client).values()) == [None]
-    enter(client)
-    assert next(iter(own(client).values()))["kept"] is False
-
-
-def test_it_is_kept_if_the_settings_allow_it(entra, client, endpoint, jira, key, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(get_settings(), "jira_keep_tokens", True)
+def test_a_jira_that_has_no_read_only_tokens(entra, client, endpoint, jira, key, monkeypatch):  # noqa: F811
     address = get_settings().jira_url.rstrip("/")
     assert of(client, address)["can_keep"] is True
     assert "can also write" in enter(client, 400, keep=True)["detail"]
-    assert jira.asked == []
+    assert jira.asked == [] and own(client)[address] is None
+    enter(client)
+    assert own(client)[address]["kept"] is False
     enter(client, **KEEP)
     x = own(client)[address]
     assert (x["kept"], x["until"], x["works"]) == (True, None, True)
     ticket(client)
-    # When it is not allowed any more, those of before are not used either.
-    monkeypatch.setattr(get_settings(), "jira_keep_tokens", False)
-    asked = len(jira.asked)
-    assert own(client)[address]["works"] is False
-    ticket(client, status=409)
-    assert len(jira.asked) == asked
-    # Without the key, the setting alone keeps nothing.
-    monkeypatch.setattr(get_settings(), "jira_keep_tokens", True)
+    # Without the key, those of before are not used, and nothing is kept.
     monkeypatch.setattr(get_settings(), "token_key", SecretStr(""))
-    assert of(client, address)["can_keep"] is False
+    asked = len(jira.asked)
+    assert own(client)[address]["works"] is False and of(client, address)["can_keep"] is False
+    ticket(client, status=409)
     enter(client, 403, **KEEP)
+    assert len(jira.asked) == asked
 
 
 def test_only_scoped_tokens_of_the_cloud_are_kept(client, endpoint, jira, key, cloud, monkeypatch):  # noqa: F811

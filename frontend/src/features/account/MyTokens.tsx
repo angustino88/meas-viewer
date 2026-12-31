@@ -112,7 +112,7 @@ function TokenForm({ x, hours, days }: { x: TokenServer; hours: number; days: nu
           <label className="check"><input type="radio" name="keep" checked={keep} onChange={() => choose(true)} /> <span>For all my browsers, until I delete it</span></label>
           <label className="check"><input type="radio" name="keep" checked={!keep} onChange={() => choose(false)} /> <span>Only in this browser, until I sign out, at most {hours} hours</span></label>
         </fieldset>
-      ) : <p className="muted small">Meadas keeps it only in this browser, until you sign out, at most {hours} hours.{writes && ' This Jira has no tokens that can only read.'}</p>}
+      ) : <p className="muted small">Meadas keeps it only in this browser, until you sign out, at most {hours} hours.</p>}
       <p className="small"><b>How to make one:</b> <HowTo x={x} keep={keep} /> Give it an end date.</p>
       {x.cloud && <label>E-mail address in Jira<input type="email" autoComplete="off" spellCheck={false} required maxLength={255} value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
       <label>Token<input type="password" autoComplete="new-password" spellCheck={false} required value={token} onChange={(e) => setToken(e.target.value)} /></label>

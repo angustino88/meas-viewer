@@ -1909,7 +1909,7 @@ You only have this choice when your administrator has switched it on. Without it
 
 - **GitHub and Bitbucket:** Meadas refuses a token that can also write into the repository that you have entered. It cannot check your other repositories, so choose only the right to read.
 - **Jira Cloud:** Meadas only keeps a token with scopes for all your browsers. It cannot see which scopes you have chosen, so check them yourself. Until you sign out, a token without scopes works too.
-- **Jira Data Center** has no tokens that can only read. So Meadas keeps such a token only until you sign out, if your administrator has not [allowed more](#jira-token-kept).
+- **Jira Data Center** has no tokens that can only read. You can still [keep one for all your browsers](#jira-token-kept), but it is safer to keep it only until you sign out.
 
 ::: tip
 Give each token an end date. Take a token only for Meadas, so that you can revoke it without a problem for other tools.
@@ -1917,7 +1917,7 @@ Give each token an end date. Take a token only for Meadas, so that you can revok
 
 ## Keep a token for Jira Data Center {#jira-token-kept}
 
-A token for Jira Data Center can do everything that you can do there, also change tickets. So Meadas only keeps it for all your browsers when your administrator has allowed this. If not, you do not see the choice.
+A token for Jira Data Center can do everything that you can do there, also change tickets. You can keep it for all your browsers, but first you have to confirm that you know this. You only have this choice when your administrator has switched it on, as for the other servers.
 
 1. In **My tokens**, click **Enter** next to your Jira.
 2. Choose **For all my browsers, until I delete it**. At first, the other choice is ticked, because it is safer.
@@ -1927,7 +1927,7 @@ A token for Jira Data Center can do everything that you can do there, also chang
 
 ![A token for Jira Data Center that Meadas keeps](jira-token-kept.png)
 
-Meadas only reads with this token. But somebody who controls the whole server could change tickets in your name. If you do not want this, choose **Only in this browser, until I sign out**. When your administrator does not allow it any more, you see **Enter it again** next to this Jira.
+Meadas only reads with this token. But somebody who controls the whole server could change tickets in your name. If you do not want this, choose **Only in this browser, until I sign out**.
 
 ## How your tokens are protected {#my-tokens-safe}
 

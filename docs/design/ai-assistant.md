@@ -712,7 +712,7 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | A formula as an attack | `processing/formula.py` takes only the operators and functions of its list. Nothing is given to `eval` |
 | Source code | `AI_SOURCE_CODE` is `off` at first. Only who can edit sees it. Lines are taken out of the steps for all others, and are never in a case |
 | A ticket of Jira | Only with the token of the person, only from the servers in `JIRA_URL`, and only by its key. Comments for some people are left out. What is in it is data, as a document |
-| Tokens for Jira and repositories | Until the sign-out like the own token below. For all browsers only with `TOKEN_KEY`, the agreement of the person and a token that can only read, or `JIRA_KEEP_TOKENS` for Jira Data Center, see “Tokens of people” in the README |
+| Tokens for Jira and repositories | Until the sign-out like the own token below. For all browsers only with `TOKEN_KEY`, the agreement of the person and a token that can only read, or for Jira Data Center that its owner knows that it can write, see “Tokens of people” in the README |
 | Own token for the AI | Encrypted with the cookie of the person, deleted when they sign out, never replaced by the key of the server when it fails |
 | Costs | `AI_DAY_TOKENS` for each person. The administration sees numbers, but not the questions |
 | A wrong text gets into the knowledge with one click | The case is marked as *not checked* for people and for the AI, and the overview lists it. Its steps are copies of real results. **Undo** and the bin take it out, and the answer is open again |

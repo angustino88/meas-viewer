@@ -23,7 +23,7 @@ def list_tokens(s: Db, user: CurrentUser) -> AccessTokens:
 def save_token(body: AccessTokenIn, s: Db, user: CurrentUser) -> AccessTokens:
     """Only if the other server takes it. One that can write is refused, as far as this can be
     found out: always for repositories, and for Jira Cloud if it is kept for all browsers. All of
-    Jira Data Center can write, so these are only kept if the settings allow it."""
+    Jira Data Center can write, so its owner has to know that."""
     x = access_tokens.server(body.service, body.address)
     if x.service == "jira":
         roles.need(user, roles.Feature.AI)
