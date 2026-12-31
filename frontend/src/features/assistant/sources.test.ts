@@ -5,7 +5,7 @@ import { counted, reliedOn, sourceOf, sourceTitle } from './sources'
 const step = (id: string, action: string) => ({ id, action }) as AnalysisStep
 
 it('says where a step has something from', () => {
-  expect(['search_knowledge', 'read_ticket', 'find_requirements', 'other_recordings', 'check_rule', 'find_events', 'check_requirement'].map((action) => sourceOf({ action, title: '' }))).toEqual(['team', 'team', 'team', 'others', 'code', 'recording', 'recording'])
+  expect(['ask_user', 'search_knowledge', 'read_ticket', 'find_requirements', 'other_recordings', 'check_rule', 'find_events', 'check_requirement'].map((action) => sourceOf({ action, title: '' }))).toEqual(['person', 'team', 'team', 'team', 'others', 'code', 'recording', 'recording'])
   expect(['Search the knowledge', 'Search the requirements', 'Statistics'].map((title) => sourceOf({ title }))).toEqual(['team', 'team', 'recording']) // an older answer of the archive
   expect(counted([step('E1', 'read_code'), step('E2', 'statistics'), step('E3', 'find_events')])).toEqual([{ source: 'recording', count: 2 }, { source: 'code', count: 1 }])
 })

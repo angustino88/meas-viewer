@@ -27,7 +27,7 @@ const SERIES = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `series-${n}`)
 const PEOPLE = [1, 2, 3, 4, 5, 6].map((n) => `person-${n}`)
 const FOLDERS = ['grey', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'].map((x) => `folder-${x}`)
 const TYPES = ['grey', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'].map((x) => `type-${x}`)
-const SOURCES = ['recording', 'team', 'others', 'code'].map((x) => `from-${x}`)
+const SOURCES = ['recording', 'team', 'others', 'code', 'person'].map((x) => `from-${x}`)
 /** [color, on what] */
 const TEXT: [string, string][] = [
   ...['text', 'text-2'].flatMap((x) => ['plot', 'chrome', 'raised', 'page', 'select'].map((on): [string, string] => [x, on])),

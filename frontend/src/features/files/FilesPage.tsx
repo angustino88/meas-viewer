@@ -267,7 +267,7 @@ function CopyLink({ hash }: { hash: string }) {
   return <><IconButton icon="copy" label="Copy a link to this folder" onClick={() => void copy()} />{copied && <span className="muted" role="status">Link copied</span>}</>
 }
 
-const working = ({ by, step, paused }: Measurement['working'][number]) => `AI Assistant: ${paused ? 'paused' : `step ${step}`}, ${by}`
+const working = ({ by, step, paused, asks }: Measurement['working'][number]) => asks ? `AI Assistant asks ${by}` : `AI Assistant: ${paused ? 'paused' : `step ${step}`}, ${by}`
 const unconfirmed = (n: number) => `${formatCount(n)} answer${n === 1 ? '' : 's'} not confirmed`
 
 function offerRestore(files: Measurement[]) {
@@ -439,7 +439,7 @@ function StatusCell({ m, refresh }: { m: Measurement; refresh: () => void }) {
         <>
           {notes > 0 ? <span className="status notes" title={m.warnings.join('\n')}><Icon name="warning" size={14} /> Ready, {notes} note{notes > 1 ? 's' : ''}</span> : <span className="status good"><Icon name="check" size={14} /> Ready</span>}
           {m.checks && <CheckCell m={m} result={m.checks} refresh={refresh} />}
-          {m.working.map((x) => <button key={x.id} type="button" className="check-result" title={`${x.by} has asked: ${x.question}\n${x.paused ? `It goes on when ${x.by} opens the recording.` : `After ${x.most_steps} steps at most, the assistant writes the answer.`} Click to open it`} onClick={() => openAnswer(m.id, x.id, '')}>{working(x)}</button>)}
+          {m.working.map((x) => <button key={x.id} type="button" className="check-result" title={`${x.by} has asked: ${x.question}\n${x.asks ? `The assistant waits for an answer of ${x.by}.` : x.paused ? `It goes on when ${x.by} opens the recording.` : `After ${x.most_steps} steps at most, the assistant writes the answer.`} Click to open it`} onClick={() => openAnswer(m.id, x.id, '')}>{working(x)}</button>)}
           {m.unconfirmed > 0 && <button type="button" className="check-result" title="The assistant has proposed causes, and nobody has said yet which one it was. Click to open the answers" onClick={() => openAnswer(m.id, null, '')}>{unconfirmed(m.unconfirmed)}</button>}
         </>
       )

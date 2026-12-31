@@ -33,7 +33,7 @@ export interface Measurement {
   expires_at: string | null
   live: string[] // names of the people who look at it together now. Only in the list of recordings
   unconfirmed: number // answers of the assistant that nobody has confirmed. Only in the list, for people who can edit
-  working: { id: string; question: string; by: string; step: number; most_steps: number; paused: boolean }[] // questions that the assistant works on. Only in the list
+  working: { id: string; question: string; by: string; step: number; most_steps: number; paused: boolean; asks: boolean }[] // asks: it waits for an answer of this person. questions that the assistant works on. Only in the list
 }
 
 export type ChangeKind = 'set' | 'ramp' | 'add' | 'multiply' | 'freeze' | 'invert' | 'remove' | 'delay' | 'insert'
@@ -719,7 +719,8 @@ export interface StandardAnswer { id: string; measurement_id: string; filename: 
 export interface StandardTest extends StandardTestRow { answers: StandardAnswer[]; problem: string | null }
 
 /** A question to the assistant about a recording. The server works on it, or the browser asks for each step. */
-export type AnalysisState = 'running' | 'done' | 'stopped' | 'failed'
+/** `asking`: the assistant waits for an answer of who has asked */
+export type AnalysisState = 'running' | 'asking' | 'done' | 'stopped' | 'failed'
 /** What people have said about the causes of an answer. settled: there is nothing to confirm */
 export type Outcome = 'open' | 'confirmed' | 'wrong' | 'settled'
 /** `thread`: of its conversation, the ID of the first question. `begins`: the first question, if it is not this one */
@@ -747,6 +748,9 @@ export interface AnalysisStep {
   rule?: Rule | null
   requirement?: RequirementCheck | null
   cause?: TestedCause | null // that it has tested
+  questions?: { question: string; why: string; choices: string[]; answer: string | null }[] // that the assistant has asked the user. answer: null until it is there, empty: they do not know
+  until?: string | null // after this time, it goes on without the answer
+  skipped?: boolean // nobody has answered
   given?: boolean // that the server has done by itself, before the first step of the AI
   earlier?: boolean // from an earlier question of the conversation
   compared?: { id: string; version: string; of?: string } | null // the other version of the source code, and the ID of the chosen one
@@ -822,7 +826,7 @@ export interface RequirementCheck {
   times: { start_ns: number; end_ns: number; values: { signal: string; name: string; value: string }[] }[]
   step?: string // of an answer: which one has checked it
 }
-export interface AnalysisResult { requirements?: RequirementCheck[]; summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; domain?: string | null; logic?: LogicCheck[]; setters?: Setters | null; rule?: Rule | null; learned?: Lesson[]; said?: string; unproved?: string[] } // unproved: numbers and names that are in no step
+export interface AnalysisResult { requirements?: RequirementCheck[]; summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; assumed?: string[]; domain?: string | null; logic?: LogicCheck[]; setters?: Setters | null; rule?: Rule | null; learned?: Lesson[]; said?: string; unproved?: string[] } // unproved: numbers and names that are in no step
 /** One version of the source code that a question has used. `folder`: with several of them, the paths of its files begin with it */
 export interface AnalysisCode { id: string; project: string; version: string; folder?: string }
 /** code.hidden: why this user cannot see it, or nothing. `corrects`: the server has found something wrong in a first answer */
@@ -866,7 +870,9 @@ export interface KnowledgeOverview {
   named: number // in how many of them the assistant had named the cause
 }
 /** `after`: goes on with the conversation of this question, and with its settings */
-export interface AnalysisInput { after?: string; question: string; where: string; skill?: string; tickets?: string[]; code?: string; more_code?: string[]; tags: string[]; signals: string[]; beside?: { id: string; letter: string; offset_ns: number }[]; start_ns?: number; end_ns?: number }
+/** When the assistant asks the user back. first: until the problem is clear */
+export type AskBackMode = 'needed' | 'first' | 'never'
+export interface AnalysisInput { after?: string; question: string; where: string; asking?: AskBackMode; skill?: string; tickets?: string[]; code?: string; more_code?: string[]; tags: string[]; signals: string[]; beside?: { id: string; letter: string; offset_ns: number }[]; start_ns?: number; end_ns?: number }
 export type Match =
   | { status: 'found'; how: 'same' | 'link'; signal: MatchedSignal }
   | { status: 'question'; suggestions: MatchedSignal[]; likely?: boolean }

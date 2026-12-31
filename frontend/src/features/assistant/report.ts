@@ -106,6 +106,7 @@ ${part('Logic in the code', result.logic?.length ? [logicOf(result.logic)] : [])
 ${part('Curves', curves)}
 ${list('Fixes', advice('fix'))}
 ${list('Further tests', advice('test'))}
+${list('What it has assumed', (result.assumed ?? []).map((o) => `<li>${e(o)}</li>`))}
 ${list('What is still open', result.open.map((o) => `<li>${e(o)}</li>`))}
 ${list('To look at in Meadas', result.offers.map((o) => `<li><h3>${e(o.title)}</h3><p class="muted">${OFFERS[o.kind]}: ${e(offerText(o, groups))}</p></li>`))}` : ''}
 ${part('What the assistant did', steps.length ? [sourceCounts(steps), ...steps.map((s) => `<section class="step" id="${e(s.id)}"><h3>${stepChip(s, used.has(s.id))} ${e(s.title)}${s.detail && ` <span>${e(s.detail)}</span>`}</h3>${s.given || s.why ? `<p class="muted small lines">${s.given ? GIVEN : e(s.why)}</p>` : ''}${s.cause ? `<p>${tested({ tested: s.cause.state, order: s.cause.order })}</p>` : ''}${stepResult(s)}${s.sources.length ? `<p class="muted small">Sources: ${s.sources.map((k) => `${e(k.name)} ${e(sourceTitle(k))}${k.page ? `, page ${k.page}` : ''}`).join('; ')}</p>` : ''}</section>`)] : [])}

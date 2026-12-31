@@ -17,6 +17,8 @@ import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { useReadsCode, useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
+import { AskBackChoice, AskedBack, OpenPoints } from './AskedBack'
+import { askingStep } from './back'
 import { SkillChoice, useChosenSkill } from './SkillPages'
 import { accept, askAssistant, askNext, canForget, conversations, forget, goTo, keep, lookingAt, OFFERS, offerText, ruledOut, setAssistantTags, stateOf, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
 import { AskBackCard, ConfirmedCase, Lessons, SomethingElse, useConfirm } from './Collect'
@@ -73,7 +75,7 @@ export function AssistantPanel(place: Place) {
 /** Beside the words, which say the same: a confirmed cause, a question that goes on, or one that has ended without an answer */
 function StateMark({ all }: { all: AnalysisRow[] }) {
   const last = all.at(-1)!
-  const [state, icon]: [string, IconName | null] = last.state === 'running' ? ['running', last.paused ? 'pause' : 'spark'] : last.state !== 'done' ? ['failed', 'warning'] : all.some((x) => x.outcome === 'confirmed') ? ['confirmed', 'check'] : ['', null]
+  const [state, icon]: [string, IconName | null] = last.state === 'running' ? ['running', last.paused ? 'pause' : 'spark'] : last.state === 'asking' ? ['asking', 'question'] : last.state !== 'done' ? ['failed', 'warning'] : all.some((x) => x.outcome === 'confirmed') ? ['confirmed', 'check'] : ['', null]
   return icon && <span className={`state-mark ${state}`}><Icon name={icon} size={13} /></span>
 }
 
@@ -147,6 +149,7 @@ function Question({ measurementId, canLog, workspace, mine, reads, read, know }:
         {workspace && reads && <CodeChoice workspace={workspace} chosen={code} mine={mine} read={read} />}
         {workspace && <SkillChoice space={workspace} code={code.length > 0} know={know} disabled={ask.isPending} />}
         <AiWhere disabled={ask.isPending} setting />
+        <AskBackChoice disabled={ask.isPending} />
       </div>
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
       <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge with their titles and tags, skills, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.{code.length > 0 && <> <b>It also gets parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}{tickets.length > 0 && <> <b>It also gets the text of the ticket{tickets.length > 1 && 's'}</b> with the history and comments. The people in it are only called Reporter, Assignee or Person 1.</>}</p>
@@ -251,14 +254,14 @@ function Conversation({ all, shown, place, know, read }: { all: AnalysisRow[]; s
 function NextQuestion({ last, measurementId }: { last: AnalysisRow; measurementId: string }) {
   const question = useAssistant((s) => s.next[last.thread] ?? '')
   const ask = useMutation({ mutationFn: () => askNext(measurementId, last, question) })
-  const running = last.state === 'running'
+  const asking = last.state === 'asking', running = last.state === 'running' || asking
   const blocked = !question.trim() || ask.isPending || running
   const submit = (e?: FormEvent) => { e?.preventDefault(); if (!blocked) ask.mutate() }
   return (
     <form className="ask-next" onSubmit={submit}>
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
       <div className="composer">
-        <textarea aria-label="Next question" rows={1} maxLength={2000} value={question} placeholder={running ? 'You can ask the next question when the answer is there' : 'Ask more about this, for example “How do you know that?”'}
+        <textarea aria-label="Next question" rows={1} maxLength={2000} value={question} placeholder={asking ? 'First, answer what the assistant has asked above, or let it go on without' : running ? 'You can ask the next question when the answer is there' : 'Ask more about this, for example “How do you know that?”'}
         title="The assistant knows the questions and answers above, and uses the same knowledge and source code. It also sees which signals and which time you look at now"
         onChange={(e) => useAssistant.setState(({ next }) => ({ next: { ...next, [last.thread]: e.target.value } }))}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
@@ -280,19 +283,24 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
   const goOn = useMutation({ mutationFn: () => api.continueAnalysis(measurementId, id), onSuccess: (now) => keep(measurementId, now) })
   const remove = useMutation({ mutationFn: () => forget(measurementId, x!) })
   const running = x?.state === 'running'
+  const back = x && askingStep(x)
+  const busy = running || !!back
   const count = x?.steps.length
   const follows = useRef(false) // the steps as they come, and then the start of the answer
   useEffect(() => {
     const all = list.current?.closest('.talk-answers')
-    if (running && all) {
+    if (busy && all) {
       // Not while somebody reads an earlier answer
       follows.current = all.scrollHeight - all.scrollTop - all.clientHeight < 200
-      if (follows.current) list.current?.lastElementChild?.scrollIntoView({ block: 'nearest' })
+      // What it asks is read from its beginning, also when the panel is low.
+      const asked = list.current?.querySelector('.asked-back')
+      if (follows.current && asked) asked.scrollIntoView({ block: 'start' })
+      else if (follows.current) list.current?.lastElementChild?.scrollIntoView({ block: 'nearest' })
     } else if (follows.current) {
       follows.current = false
       list.current?.closest('.assistant-answer')?.scrollIntoView({ block: 'start' })
     }
-  }, [running, count])
+  }, [busy, running, count])
   // Without a connection for a moment, what is there stays.
   if (error && (!x || (error instanceof ApiError && error.status >= 400 && error.status < 500))) return <div className="assistant-answer" data-answer={id}><Notice tone="error">{error.message}</Notice></div>
   if (!x) return <div className="assistant-answer" data-answer={id}><Spinner label="Loading" /></div>
@@ -315,7 +323,7 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
       <div className="answer-head">
         <h3 title={x.question}>{x.question}</h3>
         {!!x.result?.causes.length && x.outcome && <OutcomeTag outcome={x.outcome} />}
-        {x.mine && running && <button type="button" disabled={stop.isPending} onClick={() => stop.mutate()}>Stop</button>}
+        {x.mine && busy && <button type="button" disabled={stop.isPending} onClick={() => stop.mutate()}>Stop</button>}
         {x.mine && available && last && (x.state === 'stopped' || x.state === 'failed') && <button type="button" className="primary" disabled={goOn.isPending} onClick={() => goOn.mutate()}>Continue</button>}
         {x.result && <ReportButton x={x} about={recording} groups={groups} />}
         {(x.mine || mine) && <IconButton icon="trash" label="Delete this question and its answer" disabled={remove.isPending} onClick={() => { if (confirm('Delete this question and its answer?')) remove.mutate() }} />}
@@ -330,7 +338,7 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
       </>}
       {failed && <Notice tone="error">{failed.message}</Notice>}
       {x.state === 'failed' && <Notice tone="error">{x.error}</Notice>}
-      {running && trouble && <Notice tone="warning">{trouble} It is tried again.</Notice>}
+      {busy && trouble && <Notice tone="warning">{trouble} It is tried again.</Notice>}
       {!whole ? <p className="answer-short"><span className="lines">{x.result?.summary ?? 'No answer.'}</span> <button type="button" className="link" onClick={unfold}>Show the whole answer</button></p> : <div className={`answer-body ${x.result ? '' : 'alone'}`}>
         {x.result && <Report x={x} place={place} evidence={evidence} tested={(c) => <Tested of={c.tested} order={c.order} show={() => showStep(c.test!)} />} more={last && available && !running} know={know} read={x.code?.hidden ? null : read} />}
         <section className="answer-steps" aria-label="What the assistant did">
@@ -339,9 +347,10 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
           <div ref={list} className="steps">
             {x.steps.map((s) => <Step key={s.id} step={s} used={used.has(s.id)} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={know} code={x.code} read={x.code?.hidden ? null : read} />)}
             {x.paused && !x.mine && <p className="muted">Paused. It goes on when {x.by} opens this recording.</p>}
+            {back && <AskedBack key={back.id} x={x} step={back} measurementId={measurementId} />}
             {running && (x.mine || !x.paused) && <div className="next-step"><AiWaiting timed={false}>{waiting ? `Step ${own} of ${x.most_steps} at most: reading the recording` : own >= x.most_steps ? (x.corrects ? 'Correcting the report' : 'Writing the report') : x.corrects ? `Step ${own + 1} of ${x.most_steps} at most: the AI looks again, because something in its answer was not shown` : `Step ${own + 1} of ${x.most_steps} at most: the AI thinks about it`}</AiWaiting></div>}
             {running && x.mine && <p className="muted small">{x.background ? 'You can close Meadas meanwhile. The answer will be here.' : 'Leave this recording open until the answer is there. When you close it, the assistant waits for you.'}</p>}
-            {!running && !x.steps.length && <p className="muted">Nothing yet.</p>}
+            {!busy && !x.steps.length && <p className="muted">Nothing yet.</p>}
           </div>
         </section>
       </div>}
@@ -354,7 +363,7 @@ const OFFER_ICONS: Record<Offer['kind'], IconName> = { signals: 'wave', events: 
 /** `more`: the next question can be asked */
 function Report({ x, place, evidence, tested, more, know, read }: { x: Analysis; place: Place; tested: (cause: Cause) => ReactNode; evidence: (ids: string[]) => ReactNode; more: boolean; know: OpenKnowledge; read: OpenCode }) {
   const { groups, mine, measurementId, workspace } = place
-  const { summary, causes, advice, offers, open, logic, setters, rule, requirements, said = '', learned = [] } = x.result!
+  const { summary, causes, advice, offers, open, logic, setters, rule, requirements, said = '', learned = [], assumed = [] } = x.result!
   const unproved = unprovedText(x.result!)
   const edit = mine && know && workspace
   const solve = useConfirm(workspace ?? '', x.id)
@@ -404,7 +413,7 @@ function Report({ x, place, evidence, tested, more, know, read }: { x: Analysis;
       {!!offers.length && <section><Head>Next steps</Head><ul className="offers">{offers.map((o, i) => <OfferRow key={i} offer={o} groups={groups} mine={mine} measurementId={measurementId} />)}</ul></section>}
       {list('Fixes', texts('fix'))}
       {list('Further tests', texts('test'))}
-      {!!open.length && <section><Head>What is still open</Head><ul>{open.map((o, i) => <li key={i}>{say(o)}</li>)}</ul></section>}
+      {assumed.length + open.length > 0 && <OpenPoints x={x} assumed={assumed} open={open} say={say} ask={!!more} measurementId={measurementId} head={Head} />}
       {(learned.length > 0 || (edit && ai && x.steps.length > 0)) && workspace && (
         <section>
           <Head>For the next time</Head>

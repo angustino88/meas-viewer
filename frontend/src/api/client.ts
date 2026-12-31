@@ -322,6 +322,8 @@ export const api = {
   nextStep: (id: string, analysis: string) => send<Analysis & { wait: boolean }>('POST', `${m(id)}/ai/analyses/${analysis}/next`),
   stopAnalysis: (id: string, analysis: string) => send<Analysis>('POST', `${m(id)}/ai/analyses/${analysis}/stop`),
   continueAnalysis: (id: string, analysis: string) => send<Analysis>('POST', `${m(id)}/ai/analyses/${analysis}/continue`),
+  /** To what the assistant has asked back. null as an answer: not known, no answers: go on without */
+  answerAnalysis: (id: string, analysis: string, body: { step: string; answers: (string | null)[] | null }) => send<Analysis>('POST', `${m(id)}/ai/analyses/${analysis}/answers`, body),
   removeAnalysis: (id: string, analysis: string, conversation = false) => send<void>('DELETE', `${m(id)}/ai/analyses/${analysis}${conversation ? '?conversation=true' : ''}`),
   ruleOut: (id: string, analysis: string, cause: number, body: { ruled_out: boolean; note?: string }) => send<Analysis>('PUT', `${m(id)}/ai/analyses/${analysis}/causes/${cause}`, body),
   settle: (id: string, analysis: string, settled: boolean) => send<Analysis>('PUT', `${m(id)}/ai/analyses/${analysis}/settled`, { settled }),

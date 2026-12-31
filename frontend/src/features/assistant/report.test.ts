@@ -32,6 +32,8 @@ it('makes a page in which no text is code', () => {
   for (const text of ['&lt;script&gt;', 'a&lt;i&gt;.blf', 'R1 b&amp;b.blf (9 s long)', '<li>R2: c.blf</li>', 'href="#E1" title="This recording · Statistics"', 'Nothing in this recording shows it.', 'Search events: State = Running', '<dd>100.0 s</dd>', 'ID.4, &lt;b&gt;', 'ESP*, &lt;b&gt;', 'Not it, says Bob: The &lt;i&gt;pump&lt;/i&gt; is new']) expect(page).toContain(text)
   expect(page.indexOf('Replace the hose')).toBeLessThan(page.indexOf('Further tests'))
   for (const text of ['What is still open', '<h2>Curves', 'Open the recording', 'Measured']) expect(page).not.toContain(text)
+  expect(page).not.toContain('What it has assumed')
+  expect(reportPage({ ...analysis, result: { ...analysis.result!, assumed: ['It is the <first> stop'] } }, about, groups)).toMatch(/What it has assumed.*\s*.*It is the &lt;first&gt; stop/)
   expect(reportPage({ ...analysis, where: '' }, about, groups)).not.toContain('Look only in')
   expect(reportPage({ ...analysis, result: null }, about, groups)).toContain('What the assistant did')
   expect(reportName('drive.1.blf', 'Why does it  stall? Ü!')).toBe('drive.1_why_does_it_stall_ü.html')

@@ -74,6 +74,7 @@ it('puts the questions of a conversation together', () => {
   expect(stateOf([row('x', 'x', { outcome: 'confirmed' }), row('y', 'x', { outcome: 'open' })])).toBe('Confirmed')
   expect(stateOf([row('x', 'x', { outcome: 'open' }), row('y', 'x', { state: 'running', outcome: null })])).toBe('Working')
   expect(stateOf([row('x', 'x', { state: 'running', background: false, paused: true })])).toBe('Paused')
+  expect(stateOf([row('x', 'x', { state: 'asking' })])).toBe('Waits for an answer')
   expect(canForget(all[0]!, false).map((x) => x.id)).toEqual(['a2'])
   expect(canForget(all[0]!, true)).toHaveLength(2)
 })
@@ -82,4 +83,5 @@ it('only asks for the steps of my own questions that the server cannot do alone'
   const running = (background: boolean, mine: boolean) => isElsewhere({ ...analysis, state: 'running', background, mine })
   expect([running(true, true), running(true, false), running(false, false), running(false, true)]).toEqual([true, true, true, false])
   expect([isElsewhere(analysis), isElsewhere(undefined)]).toEqual([false, false])
+  expect(isElsewhere({ ...analysis, state: 'asking' })).toBe(true) // the server goes on by itself when nobody answers
 })
