@@ -76,7 +76,7 @@ function Point({ space, at, recording, choose, go, close }: { space: string; at:
           {x.similar.length > 0 && <p className="small">Similar causes in other words: {x.similar.map((y, i) => <span key={y.key}>{i > 0 && ', '}<button type="button" className="link" onClick={() => choose(y)}>{y.name}</button> ({formatCount(y.count)})</span>)}</p>}
           <h4>Who says it</h4>
           <ul className="knowledge-list">
-            {x.sources.map((y) => <li key={y.id}><button type="button" className="entry" onClick={opened(y, go, close, recording)}><b>{y.title}</b> <span className="muted small">{factsOf(y)}</span><TrustTag of={y.trust} /></button></li>)}
+            {x.sources.map((y) => <li key={y.id}><button type="button" className="entry" onClick={opened(y, go, close, recording)}><b>{y.title}</b> <span className="muted small">{factsOf(y)}</span><TrustTag of={y.trust} />{y.contradicted && <span className="tag trust ruled_out" title="Another entry says something else, and nobody has settled it. See Contradictions">Contradicted</span>}</button></li>)}
           </ul>
           {x.total > x.sources.length && <p className="muted small">The first {x.sources.length} of {formatCount(x.total)}.</p>}
         </>
@@ -103,15 +103,15 @@ function Picture({ of, choose }: { of: GraphPoint; choose: (x: At) => void }) {
         </svg>
         <strong style={{ top: centre }} title={of.name}><small>{nameOf(of.kind)}</small>{shortened(of.name, 60)}</strong>
         {points.map((x) => (
-          <button key={`${x.kind} ${x.key}`} type="button" className={`${x.side} ${x.trust}`} style={{ top: x.y }} title={`${x.name}\n${TRUST_WHY[x.trust]}`}
-            aria-label={`${nameOf(x.kind)} ${x.name}, ${TRUST[x.trust].toLowerCase()}, in ${count(x.count, 'entry or answer', 'entries and answers')}`} onClick={() => choose(x)}>
-            <small>{nameOf(x.kind)} · {formatCount(x.count)}</small><span>{x.name}</span>
+          <button key={`${x.kind} ${x.key}`} type="button" className={`${x.side} ${x.trust}`} style={{ top: x.y }} title={`${shortened(of.name, 60)} ${x.relation} ${x.name}\n${TRUST_WHY[x.trust]}`}
+            aria-label={`${x.relation} ${nameOf(x.kind)} ${x.name}, ${TRUST[x.trust].toLowerCase()}, in ${count(x.count, 'entry or answer', 'entries and answers')}`} onClick={() => choose(x)}>
+            <small>{x.relation} · {nameOf(x.kind)} · {formatCount(x.count)}</small><span>{x.name}</span>
           </button>
         ))}
       </div>
       <figcaption className="muted small">
         {trusts.map((t) => <span key={t} title={TRUST_WHY[t]}><i className={t} />{TRUST[t]}</span>)}
-        <span>Thicker lines are seen more often, and in fewer other places.{hidden > 0 && ` ${formatCount(hidden)} weaker ones are not shown.`}</span>
+        <span>Thicker lines are seen more often, and in fewer other places.{hidden > 0 && (hidden === 1 ? ' One weaker one is not shown.' : ` ${formatCount(hidden)} weaker ones are not shown.`)}</span>
       </figcaption>
     </figure>
   )

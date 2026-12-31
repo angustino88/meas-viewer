@@ -51,6 +51,7 @@ from app.services import (
     code_changes,
     domains,
     fixes,
+    hub,
     jira,
     kept_analyses,
     knowledge,
@@ -356,7 +357,7 @@ and good ones of others follow. Begin with the domain in which the problem is no
 does not help, search in the one where its cause could be, or leave it empty.
 - read_case: `text` with the title of a solved case that search_knowledge has found, or that is \
 named below. Gives all of it, with the signals and the steps that have proved it, and says which \
-of these signals this recording has.
+of these signals this recording has. For one of another team, `text` is its ID, such as hub-12ab.
 - find_signals: `text` with words that the names, messages or comments of the wanted signals could \
 contain, also abbreviations and other languages, such as "brake brems pressure druck". One \
 topic at a time. The signals get short names such as S1, which the other actions need.
@@ -1506,7 +1507,10 @@ def _carry_out(step: dict, tools: Tools) -> None:
         tools.close()
     if x.action != "use_skill":  # which looks at its room itself
         found.text = _short(found.text)
-    step |= {"state": "done", "memo": {}, "detail": _detail(x, tools), **asdict(found)}
+    detail = _detail(x, tools)
+    if x.action == "read_case" and hub.PREFIX in x.text:  # people do not know it by its ID
+        detail = found.sources[0]["title"] if found.sources else "A case of another team"
+    step |= {"state": "done", "memo": {}, "detail": detail, **asdict(found)}
 
 
 def _short(text: str) -> str:

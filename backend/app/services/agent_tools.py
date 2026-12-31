@@ -35,6 +35,7 @@ from app.domain.models import (
     Check,
     CodeVersion,
     GroupState,
+    Knowledge,
     KnowledgeKind,
     Measurement,
     Signal,
@@ -69,6 +70,7 @@ from app.services import (
     folders,
     graph,
     hub,
+    issues,
     jobs,
     knowledge,
     learned,
@@ -96,6 +98,7 @@ LEAST_MOVE = 0.05  # of its whole range a value has to move, else it is only noi
 AROUND_IT = 300_000_000, 1_000_000_000  # ns before and after an event: at least and at most
 MOST_LINES = 40  # findings or trouble codes
 MOST_PASSAGES = 6
+MOST_SHARED = 20  # passages of a case of another team
 MOST_RECORDINGS = 10
 ENOUGH_ALIKE = 3  # recordings that people have put together. Then others do not count
 MOST_PAIRS = 20  # signals that are in two files
@@ -1424,12 +1427,13 @@ class Tools:
         """`domain`: whose passages come first"""
         if not self.workspace_id:
             raise ServiceError(403, "The user cannot open the knowledge of this workspace.")
-        lines, sources, tickets = [], [], False
+        lines, sources, tickets, unsure = [], [], False, False
         for hit in knowledge.search(
             self.s, self.workspace_id, text, MOST_PASSAGES, self.tags, True, self.without,
-            domains.known(domain, self.domains),
+            domains.known(domain, self.domains), again=True,
         ):  # fmt: skip
             tickets |= bool(hit.entry.details.get(knowledge.TICKETS))
+            unsure |= hit.unsure
             line, source = _passage(len(lines) + 1, hit)
             lines.append(line)
             sources.append(source)
@@ -1442,15 +1446,21 @@ class Tools:
             ):
                 item = shared[hit.entry.id]
                 line, source = _passage(len(lines) + 1, hit)
+                more = (
+                    f" read_case with {hub.PREFIX}{item.id} gives all of it."
+                    if item.kind == KnowledgeKind.CASE
+                    else ""
+                )
                 lines.append(
                     f"Organization reference ({item.validation}, {', '.join(item.labels)}). "
-                    f"Verify applicability to this recording. {line}"
+                    f"Verify applicability to this recording.{more} {line}"
                 )
-                sources.append(source | {"id": "hub-" + item.id})
-        ids = {x["id"].removeprefix("hub-") for x in sources}
+                sources.append(source | {"id": hub.PREFIX + item.id})
+                unsure |= hit.unsure
+        ids = {x["id"].removeprefix(hub.PREFIX) for x in sources}
         doubts = conflicts.told(self.s, self.workspace_id, shared, ids)
         for n, x in enumerate(sources):
-            for said in doubts.get(x["id"].removeprefix("hub-"), ()):
+            for said in doubts.get(x["id"].removeprefix(hub.PREFIX), ()):
                 lines[n] += f"\nAttention: {said}"
         known = graph.View(self.s, self.hub_user, self.workspace_id, shared)
         if causes := known.told(text, self.tags, self.without):
@@ -1463,6 +1473,10 @@ class Tools:
         if checks:
             lines.append("Event searches that people have saved as automatic checks:")
             lines += [f"“{x.name}”: {auto_checks.described(x.content)}" for x in checks]
+        if unsure:
+            lines.append("Some of these passages are only the closest that there is. They can be "
+                         "about something else: use one only if it is really about the "
+                         "question.")  # fmt: skip
         if tickets:
             lines.append("A ticket tells what people have written about another case. Check with "
                          "this recording whether it is the same problem. One without a resolution "
@@ -1494,7 +1508,17 @@ class Tools:
         signal, whether this recording has it too."""
         if not self.workspace_id:
             raise ServiceError(403, "The user cannot open the knowledge of this workspace.")
-        x = knowledge.case_called(self.s, self.workspace_id, title, self.tags, self.without)
+        if m := re.search(rf"{hub.PREFIX}(\w+)", title):
+            return self._shared_case(m[1])
+        given = self.s, self.workspace_id, title, self.tags, self.without
+        x, others = knowledge.case_called(*given), self._published(title)
+        if x is None and len(others) == 1:
+            return self._shared_case(others[0])
+        if x is None and others:
+            return Result("Several teams have published a case with this title. Read the one that "
+                          "fits, by its ID:\n" + self._listed(others))  # fmt: skip
+        if x is None:
+            x = knowledge.case_like(*given)
         if x is None:
             return Result(f"There is no solved case “{title.strip()[:200]}”. Use its title as "
                           "search_knowledge gives it.")  # fmt: skip
@@ -1519,12 +1543,66 @@ class Tools:
         shared = hub.external(self.s, self.hub_user, self.workspace_id)
         doubts = conflicts.told(self.s, self.workspace_id, shared, [x.id])
         lines += [f"Attention: {said}" for said in doubts.get(x.id, ())]
+        lines += issues.told(self.s, x.id, shared, self.workspace_id, self.tags, self.without)
+        if others:
+            lines.append("This is the case of this workspace. Other teams have published one with "
+                         f"the same title:\n{self._listed(others)}")  # fmt: skip
         source = {"name": "K1", "id": x.id, "kind": x.kind, "title": x.title, "page": None,
                   "part": 0}  # fmt: skip
         # Last, because others see the step without it.
         if code := fixes.told(self.s, self.hub_user, x):
             lines += ["", code]
         return Result("\n".join(lines), signals, sources=[source], fix=x.id if code else None)
+
+    def _published(self, title: str) -> list[str]:
+        """The cases of other teams with this title, which the assistant may use"""
+        wanted = knowledge.as_title(title)
+        shared = hub.external(self.s, self.hub_user, self.workspace_id)
+        found = [i for i, x in shared.items() if knowledge.as_title(x.title) == wanted]
+        return [i for i in found if self._shared(i)]
+
+    def _shared(self, entry: str) -> tuple[hub.Item, Knowledge] | None:
+        """Checked again each time: it can have been withdrawn since the search."""
+        item = hub.may_read(self.s, self.hub_user, self.workspace_id, entry)
+        if not item or item.kind != KnowledgeKind.CASE:
+            return None
+        x = self.s.get_one(Knowledge, entry)
+        return (item, x) if knowledge.fits(x.tags, self.tags) or not x.tags else None
+
+    def _listed(self, entries: Iterable[str]) -> str:
+        found = ((i, self._shared(i)) for i in entries)
+        return "\n".join(f"- {hub.PREFIX}{i} ({x[0].validation}, {', '.join(x[0].labels)})"
+                         for i, x in found if x)  # fmt: skip
+
+    def _shared_case(self, entry: str) -> Result:
+        """Only its published passages. Its recording and its steps stay with its team."""
+        if not (found := self._shared(entry)):
+            return Result("This case of another team cannot be read, or not any more. Search "
+                          "again, and do not use what it said.")  # fmt: skip
+        item, x = found
+        lines = [f"The solved case “{x.title}” of another team ({item.validation}, "
+                 f"{', '.join(item.labels)}):"]  # fmt: skip
+        lines += [p.text for p in hub.passages_of(self.s, entry, MOST_SHARED)]
+        if item.scope:
+            said = "checked it. It is right for" if item.right else "says that it is wrong"
+            lines.append(f"An expert {said}: {item.scope}")
+        if item.solved or item.unsolved:
+            lines.append(f"The fix has solved the problem of {_count(item.solved, 'other team')}, "
+                         f"and not that of {item.unsolved}.")  # fmt: skip
+        if item.useful or item.failed:
+            lines.append(f"Votes of readers: useful {item.useful}, did not help {item.failed}. "
+                         "They prove nothing.")  # fmt: skip
+        lines.append("It is about another recording, and maybe about another vehicle or version. "
+                     "Its cause is only an idea until this recording shows it. When a "
+                     "requirement of this workspace says something else, it counts: "
+                     "name both.")  # fmt: skip
+        shared = hub.external(self.s, self.hub_user, self.workspace_id)
+        doubts = conflicts.told(self.s, self.workspace_id, shared, [entry])
+        lines += [f"Attention: {said}" for said in doubts.get(entry, ())]
+        lines += issues.told(self.s, entry, shared, self.workspace_id, self.tags, self.without)
+        source = {"name": "K1", "id": hub.PREFIX + entry, "kind": x.kind, "title": x.title,
+                  "page": None, "part": 0}  # fmt: skip
+        return Result("\n".join(lines), sources=[source])
 
     def _proved_with(self, proof: dict, lines: list[str]) -> list[str]:
         here = []

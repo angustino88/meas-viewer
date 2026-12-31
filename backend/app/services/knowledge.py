@@ -26,7 +26,7 @@ from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
-from app.core.db import session_scope
+from app.core.db import among, session_scope
 from app.decoders import documents
 from app.decoders.documents import InvalidDocument, Piece
 from app.decoders.requirements import REJECTED
@@ -105,6 +105,8 @@ NEEDED = {
 class Hit:
     entry: Knowledge
     part: KnowledgePart
+    # No word of the question is in it, and it only means about the same: it can be something else
+    unsure: bool = False
 
 
 def entries(s: Session, workspace_id: str) -> list[Knowledge]:
@@ -704,6 +706,7 @@ def search(
     only: bool = False,
     *,
     eligible: Collection[str] | None = None,
+    again: bool = False,
 ) -> list[Hit]:
     """The passages that fit best, at most two of each entry. The requirements whose IDs are in the
     text come first. With `tags` only entries that have all of them: with a vehicle and a version,
@@ -711,12 +714,13 @@ def search(
     everything, but nothing that is outdated and no skills, whose steps are no facts. It gets a
     rejected requirement only when the text has its ID, and drafts count less. `without`: not the
     cases that were found in this recording. `domain`: its entries come first, or `only` they are
-    found."""
+    found. `again`: the best ones are read again together with the question, which takes about a
+    second, see hybrid.read_again."""
     wanted = list(dict.fromkeys(passages.words_of(text)))[:MOST_WORDS]
     if not workspace_id or not wanted:
         return []
     x = Knowledge
-    scope = x.workspace_id == workspace_id if eligible is None else x.id.in_(eligible)
+    scope = x.workspace_id == workspace_id if eligible is None else among(s, x.id, eligible)
     rows = s.execute(
         select(
             x.id,
@@ -742,7 +746,7 @@ def search(
         details = select(Knowledge.id, Knowledge.details).where(
             scope, Knowledge.kind == KnowledgeKind.CASE
         )
-        own = {i for i, x in s.execute(details) if _found_in(x) == without}
+        own = {i for i, x in s.execute(details) if found_in(x) == without}
         entries = [x for x in entries if x.id not in own]
     place = {x.id: i for i, x in enumerate(entries)}
     found: dict[str, list[tuple[int, bytes]]] = {w: [] for w in wanted}
@@ -761,20 +765,27 @@ def search(
     of = [x.id for x in sorted(entries, key=lambda x: x.outdated) if x.table]
     less = _less(s, of, place) if for_ai and of else None
     best = passages.ranked([x.lengths or b"" for x in entries], found, weights, less)
-    best = hybrid.ranked(s, text, best, place, weights, less)
+    best, unsure = hybrid.ranked(s, text, best, place, weights, less, nearest=True)
     hits = _with_ids(s, of, named, most, live=for_ai) if named else []
+    sure = len(hits)  # what has the ID stays first
+    wanted_now = max(most, hybrid.AGAIN) if again else most
     there = {(x.entry.id, x.part.number) for x in hits}
     tables = {i for i, x in enumerate(entries) if x.table or x.tickets}
-    for i, number in _first(best, most, weights, tables):
-        if len(hits) == most:
+    for i, number in _first(best, wanted_now, weights, tables):
+        if len(hits) == wanted_now:
             break
         if (entries[i].id, number) in there:
             continue
         # It can have been deleted just now.
         entry = s.get(Knowledge, entries[i].id)
         if entry and (part := s.get(KnowledgePart, (entry.id, number))):
-            hits.append(Hit(entry, part))
-    return hits
+            hits.append(Hit(entry, part, unsure))
+    if again:
+        read = [(x.entry.title, x.part.heading, x.part.text) for x in hits[sure:]]
+        order, unsure = hybrid.read_again(text, read, sure > 0)
+        found = [hits[sure + i] for i in order]
+        hits = hits[:sure] + [Hit(x.entry, x.part, x.unsure or unsure) for x in found]
+    return hits[:most]
 
 
 def _count_of(x: type[Knowledge]):
@@ -870,7 +881,7 @@ def fitting(
     of = [lengths.get(x, b"") for x in tables]
     less = _less(s, tables, place)
     best = passages.ranked(of, found, None, less, near=0.5)
-    best = hybrid.ranked(s, question, best, place, None, less, hybrid.CLEARLY)
+    best, _ = hybrid.ranked(s, question, best, place, None, less, hybrid.CLEARLY)
     parts = (s.get(KnowledgePart, (tables[i], n)) for i, n in islice(best, 4 * MOST_FITTING))
     hits = _each_once(Hit(s.get_one(Knowledge, x.knowledge_id), x) for x in parts if x)
     return hits[:MOST_FITTING]
@@ -958,16 +969,20 @@ def fits(has: Iterable[str], wanted: Iterable[str]) -> bool:
     return {x.casefold() for x in wanted} <= {x.casefold() for x in has}
 
 
-def _found_in(details: dict) -> str | None:
+def found_in(details: dict) -> str | None:
     return (details.get("recording") or {}).get("id")
+
+
+def as_title(text: str) -> str:
+    """To compare it with others"""
+    return " ".join(text.split()).strip(" “”\"'").casefold()
 
 
 def case_called(
     s: Session, workspace_id: str, title: str, tags: Collection[str], without: str | None
 ) -> Knowledge | None:
-    """For the AI: the solved case with this title, or else the one that a search finds first. It
-    gets none that `search` would not give it."""
-    wanted = " ".join(title.split()).strip(" “”\"'").casefold()
+    """For the AI: the solved case with this title. It gets none that `search` would not give it."""
+    wanted = as_title(title)
     if not wanted:
         return None
     rows = s.scalars(
@@ -983,8 +998,17 @@ def case_called(
         if (
             x.title.casefold() == wanted
             and (fits(x.tags, tags) or not x.tags)
-            and not (without and _found_in(x.details) == without)
+            and not (without and found_in(x.details) == without)
         ):
             return x
-    found = search(s, workspace_id, title, 20, tags, True, without)
-    return next((x.entry for x in found if x.entry.kind == KnowledgeKind.CASE), None)
+    return None
+
+
+def case_like(
+    s: Session, workspace_id: str, title: str, tags: Collection[str], without: str | None
+) -> Knowledge | None:
+    """When none has this title: the one that a search finds first. Not one that is only the closest
+    that there is, because the whole case would be read, and it can be about something else."""
+    found = search(s, workspace_id, title, 20, tags, True, without, again=True)
+    cases = (x.entry for x in found if x.entry.kind == KnowledgeKind.CASE and not x.unsure)
+    return next(cases, None)

@@ -30,7 +30,7 @@ from app.domain.models import (
     User,
 )
 from app.processing import passages
-from app.services import hub, kept_analyses, knowledge
+from app.services import conflicts, hub, kept_analyses, knowledge
 from app.services.extraction import Thing, Trust, key_of
 
 MOST_THINGS = 60  # in the list to choose from
@@ -44,6 +44,20 @@ MOST_TOLD = 4  # lines for the assistant
 ALIKE = 0.5  # how much two causes with other words have in common, from 0 to 1
 ORDER = [Trust.RULED_OUT, Trust.PROPOSED, Trust.WRITTEN, Trust.CONFIRMED]
 WORTH = {Trust.RULED_OUT: 0.5, Trust.PROPOSED: 1, Trust.WRITTEN: 2, Trust.CONFIRMED: 3}
+# What a line says, read from the first one to the second one. How certain that is, says its trust.
+CAUSE = Thing.CAUSE
+RELATIONS = {
+    (CAUSE, Thing.SYMPTOM): "causes", (Thing.SYMPTOM, CAUSE): "is caused by",
+    (CAUSE, Thing.SIGNAL): "is seen in", (Thing.SIGNAL, CAUSE): "shows",
+    (CAUSE, Thing.CODE): "is seen in", (Thing.CODE, CAUSE): "shows",
+    (CAUSE, Thing.FIX): "is solved by", (Thing.FIX, CAUSE): "solves",
+    (CAUSE, Thing.METHOD): "is shown by", (Thing.METHOD, CAUSE): "shows",
+    (CAUSE, Thing.VERSION): "was in", (Thing.VERSION, CAUSE): "has had",
+    (CAUSE, Thing.TICKET): "is reported in", (Thing.TICKET, CAUSE): "reports",
+    (CAUSE, Thing.REQUIREMENT): "is about", (Thing.REQUIREMENT, CAUSE): "is about",
+    (CAUSE, Thing.DOMAIN): "belongs to", (CAUSE, Thing.TAG): "belongs to",
+}  # fmt: skip
+TOGETHER = "is together with"
 # What says that two problems are alike. Many entries have the same tag or domain.
 TELLING = (Thing.CAUSE, Thing.SIGNAL, Thing.CODE, Thing.REQUIREMENT, Thing.TICKET, Thing.NAME)
 _BEST = case({x: n for n, x in enumerate(ORDER)}, value=Fact.trust, else_=0)
@@ -173,13 +187,18 @@ class View:
             links[k].append(
                 {
                     "kind": k, "key": other, "name": names[k, other], "count": len(sources),
-                    "trust": max(sources.values(), key=ORDER.index),
+                    "trust": (best_trust := max(sources.values(), key=ORDER.index)),
+                    "relation": relation(kind, k, best_trust),
                     "weight": round(rare * sum(WORTH[t] for t in sources.values()), 3),
                 }
             )  # fmt: skip
         best = {k: sorted(x, key=lambda y: (-y["weight"], y["key"])) for k, x in links.items()}
         trusts = {i: max((x.trust for x in xs), key=ORDER.index) for i, xs in of.items()}
         sources = self.sources(trusts)
+        doubts = conflicts.listed(self.s, self.space, self.shared, list(trusts))
+        against = {y["id"] for x in doubts if x["note"] is None for y in x["sides"]}
+        for x in sources:
+            x["contradicted"] = x["id"] in against
         return {
             "kind": kind, "key": key,
             "name": next((x.name for x in mine if x.kind == kind), mine[0].name),
@@ -355,19 +374,59 @@ class View:
             )
             .order_by(sign.key, Knowledge.updated_at.desc())
         )
-        found: dict[tuple[str, str], list[str]] = defaultdict(list)
+        found: dict[tuple[str, str], list[tuple[str, str]]] = defaultdict(list)
         for name, why, x in rows:
             own = without and (x.details.get("recording") or {}).get("id") == without
             if own or not (knowledge.fits(x.tags, tags) or not x.tags):
                 continue
-            found[name, why].append(f"“{x.title}”")
-        best = sorted(found.items(), key=lambda x: -len(set(x[1])))[:MOST_TOLD]
-        return [f"- {name}: “{why}”, in {', '.join(list(dict.fromkeys(cases))[:3])}"
-                for (name, why), cases in best]  # fmt: skip
+            of = "" if x.workspace_id == self.space else f" ({hub.PREFIX}{x.id})"
+            found[name, why].append((x.id, f"“{x.title}”{of}"))
+        best = sorted(found.items(), key=lambda x: -len({i for i, _ in x[1]}))[:MOST_TOLD]
+        more = self._further({(i, why) for (_, why), cases in best for i, _ in cases})
+        lines = []
+        for (name, why), cases in best:
+            line = f"- {name} shows “{why}”"
+            for kind, word in ((Thing.FIX, "solved by"), (Thing.VERSION, "it was in")):
+                if said := list(dict.fromkeys(y for i, _ in cases for y in more[i, why, kind])):
+                    line += f", {word} {', '.join(f'“{y}”' for y in said[:2])}"
+            titles = list(dict.fromkeys(title for _, title in cases))[:3]
+            lines.append(f"{line}, in {', '.join(titles)}")
+        return lines
+
+    def _further(self, causes: Collection[tuple[str, str]]) -> dict[tuple, list[str]]:
+        """One step further: what has solved these causes of these cases, and in which software
+        they were"""
+        found: dict[tuple, list[str]] = defaultdict(list)
+        if not causes:
+            return found
+        rows = self.s.scalars(
+            select(Fact)
+            .where(
+                Fact.source.in_({i for i, _ in causes}),
+                Fact.kind.in_((Thing.FIX, Thing.VERSION)),
+                Fact.trust.in_((Trust.CONFIRMED, Trust.WRITTEN)),
+                self.seen(sessions=False),
+            )
+            .order_by(Fact.source, Fact.number)
+        )
+        for x in rows:
+            for i, why in causes:
+                if i == x.source and x.cause in (None, key_of(Thing.CAUSE, why)):
+                    found[i, why, x.kind].append(x.name)
+        return found
 
 
 def _light(table: type[Analysis] | type[KeptAnalysis]) -> Iterable:
     return defer(table.steps), defer(table.signals), defer(table.result), joinedload(table.user)
+
+
+def relation(one: str, other: str, trust: Trust) -> str:
+    if trust == Trust.RULED_OUT and CAUSE in (one, other):
+        # Of two causes, the line does not say which one it was not.
+        if one == other:
+            return "in contrast to"
+        return "was ruled out with" if one == CAUSE else "did not show"
+    return RELATIONS.get((Thing(one), Thing(other)), TOGETHER)
 
 
 def _same(kind: str) -> str:

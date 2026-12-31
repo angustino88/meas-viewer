@@ -72,7 +72,10 @@ class Trust(StrEnum):
 
 class Thing(StrEnum):
     CAUSE = "cause"
+    SYMPTOM = "symptom"
     FIX = "fix"
+    METHOD = "method"  # a step that has shown a cause
+    VERSION = "version"  # of the software of a control unit
     SIGNAL = "signal"
     CODE = "code"
     REQUIREMENT = "requirement"
@@ -93,7 +96,7 @@ class Found:
 def key_of(kind: str, name: str) -> str:
     """The same for all ways to write it. For a sentence, the order of its words does not count, and
     “Bremse” is “brake” as in the search."""
-    if kind in (Thing.CAUSE, Thing.FIX):
+    if kind in (Thing.CAUSE, Thing.FIX, Thing.SYMPTOM):
         words = sorted(set(passages.words_of(name)))
         if words:
             return " ".join(words)[:LONGEST]
@@ -145,6 +148,14 @@ def _telling(signals: Collection[str], text: str) -> list[str]:
     return _named(signals, text) or list(signals)
 
 
+def _versions(chosen: Iterable[dict]) -> list[Found]:
+    return [
+        Found(Thing.VERSION, f"{y['project']} {y['version']}", Trust.WRITTEN)
+        for y in chosen
+        if y.get("project") and y.get("version")
+    ]
+
+
 def _of_entry(s: Session, x: Knowledge) -> tuple[list[Found], str]:
     """Its facts, and the text that others can read when it is published"""
     from app.services.collecting import NOT_CONFIRMED
@@ -167,6 +178,8 @@ def _of_entry(s: Session, x: Knowledge) -> tuple[list[Found], str]:
         for line in x.details.get("not_it", "").splitlines():
             if name := first(line.split(": ")[0]):
                 found.append(Found(Thing.CAUSE, name, Trust.RULED_OUT))
+        if name := first(x.details.get("symptom", "")):
+            found.append(Found(Thing.SYMPTOM, name, Trust.WRITTEN, cause))
         fix = x.details.get("fix", "")
         trust = Trust.PROPOSED if fix.startswith(NOT_CONFIRMED) else Trust.CONFIRMED
         if name := first(fix.removeprefix(NOT_CONFIRMED)):
@@ -177,6 +190,11 @@ def _of_entry(s: Session, x: Knowledge) -> tuple[list[Found], str]:
         shown = [y["name"] for y in (x.evidence or {}).get("signals", ())]
         signals = [*pattern, *(_telling(shown, text) if not pattern else _named(shown, text))]
         found += [Found(Thing.SIGNAL, y, Trust.CONFIRMED, cause) for y in dict.fromkeys(signals)]
+        proof = x.evidence or {}
+        found += [
+            Found(Thing.METHOD, y["title"], Trust.CONFIRMED, cause) for y in proof.get("steps", ())
+        ]
+        found += _versions(proof.get("code", ()))
         keys = x.details.get(ticket_groups.FROM, {}).get("keys", ())
         found += [Found(Thing.TICKET, y, Trust.WRITTEN) for y in keys]
     if x.domain:
@@ -191,7 +209,7 @@ def _of_session(s: Session, x: Analysis | KeptAnalysis) -> list[Found]:
     """Of an answer: each cause with the signals of the steps that show it, also those of earlier
     questions of the conversation. All answers of it are about one problem, so it counts once: with
     what people have said, or else with the last one."""
-    from app.services import evidence
+    from app.services import evidence, source_code
 
     talk = evidence.talk_of(s, x)
     if x.outcome != Outcome.CONFIRMED and not x.ruled_out:
@@ -217,6 +235,11 @@ def _of_session(s: Session, x: Analysis | KeptAnalysis) -> list[Found]:
         said = "\n".join([cause["title"], cause["why"], x.result["summary"], x.question])
         names = _telling([signals[i]["name"] for i in shown], said)
         found += [Found(Thing.SIGNAL, y, trust, key) for y in names]
+        found += [
+            Found(Thing.METHOD, y["title"], trust, key)
+            for e in cause["evidence"]
+            if (y := steps.get(e)) and y["action"] != SEARCH and y.get("title")
+        ]
     if case and (name := first(case.details.get("cause", ""))):  # as people have written it
         found.append(Found(Thing.CAUSE, name, Trust.CONFIRMED))
     found += [
@@ -228,6 +251,7 @@ def _of_session(s: Session, x: Analysis | KeptAnalysis) -> list[Found]:
         for y in x.result.get("requirements", ()) if y.get("id")
     ]  # fmt: skip
     found += [Found(Thing.TICKET, y["key"], Trust.WRITTEN) for y in x.context.get("tickets", ())]
+    found += _versions(source_code.chosen(x.context))
     if x.result.get("domain"):
         found.append(Found(Thing.DOMAIN, x.result["domain"], Trust.WRITTEN))
     found += [Found(Thing.TAG, y, Trust.WRITTEN) for y in x.context.get("tags", ())]

@@ -97,9 +97,11 @@ def examples_task() -> None:
 
 @celery_app.task(name="embed_knowledge")
 def embed_knowledge() -> None:
-    from app.services.hybrid import fill
+    from app.services import hybrid, issues, publication
 
-    fill()
+    publication.fill()
+    hybrid.fill()
+    issues.fill()
 
 
 @celery_app.task(name="learn")

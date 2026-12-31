@@ -7,7 +7,7 @@ from conftest import API
 from test_assistant import QUESTION, clean, report, url  # noqa: F401
 from test_auth import entra  # noqa: F401
 from test_evidence import CASE, KNOWLEDGE, talk  # noqa: F401
-from test_workspaces import create, person, share
+from test_workspaces import create, me, person, share
 
 from app.core.db import session_scope
 from app.domain.models import (
@@ -82,6 +82,7 @@ def two():
 
 def test_every_answer_is_in_the_graph_without_a_click(client, blf, talk):  # noqa: F811
     first, last = talk
+    before = get(client)["sessions"]  # Other tests have left answers in this workspace
     learn()
     x = cause(client, "Red light")
     assert linked(x, "signal") == {"BrakeActive": "proposed", "VehicleSpeed": "proposed"}
@@ -89,7 +90,7 @@ def test_every_answer_is_in_the_graph_without_a_click(client, blf, talk):  # noq
     (source,) = x["sources"]
     assert (source["id"], source["origin"], source["trust"]) == (last["id"], "session", "proposed")
     assert source["measurement_id"] == blf["id"] and QUESTION in source["title"]
-    assert get(client)["sessions"] == 2
+    assert get(client)["sessions"] == before + 2
 
     signal = get(client, "/thing", kind="signal", key="brakeactive")
     assert linked(signal, "cause") == {"Red light": "proposed"}
@@ -195,6 +196,18 @@ def test_entries_are_connected_by_what_they_name(two):
     assert x["name"] == "Bad ground of the BMS"
     assert linked(x, "fix") == {"Clean the ground": "confirmed"}
     assert linked(x, "cause") == {"Empty battery": "ruled_out"}
+    assert linked(x, "symptom") == {"U0100 is stored": "confirmed"}
+    assert {y["name"]: y["relation"] for y in x["links"]} == {
+        "Clean the ground": "is solved by", "Empty battery": "in contrast to",
+        "U0100 is stored": "causes", "U0100": "is seen in",
+    }  # fmt: skip
+    fix = get(ann, "/thing", kind="fix", key=extraction.key_of("fix", "Clean the ground"))
+    said = {y["name"]: y["relation"] for y in fix["links"]}
+    assert said["Bad ground of the BMS"] == "solves"
+    with session_scope() as s:
+        space = s.get_one(Knowledge, case).workspace_id
+        (line,) = View(s, None, space).told("What does U0100 mean?", (), None)
+        assert line.startswith("- U0100 shows “Bad ground of the BMS”, solved by “Clean the")
     dtc = get(ann, "/thing", kind="code", key="u0100")
     assert {y["id"] for y in dtc["sources"]} == {code, case}
     assert [y["id"] for y in get(ann, f"/related/{code}")] == [case]
@@ -229,14 +242,23 @@ def test_other_teams_only_see_what_is_published(two):
     case = add(ann, **CASE | text, sharing="auto")
     with session_scope() as s:  # from its recording, and not in its text
         s.get_one(Knowledge, case).evidence = {
-            "steps": [], "places": [], "code": [],
+            "steps": [{"title": "Secret method"}], "places": [],
+            "code": [{"project": "Secret project", "version": "9.1"}],
             "signals": [{"name": "SecretSignal_1", "group": "", "source": "", "origin": ""}],
         }  # fmt: skip
     learn()
-    assert "SecretSignal_1" in linked(cause(ann, "Wake line is broken"), "signal")
+    mine = cause(ann, "Wake line is broken")
+    assert "SecretSignal_1" in linked(mine, "signal")
+    assert linked(mine, "method") == {"Secret method": "confirmed"}
+    assert linked(mine, "version") == {"Secret project 9.1": "confirmed"}
     seen = cause(bob, "Wake line is broken")
     assert [(y["id"], y["local"]) for y in seen["sources"]] == [(case, False)]
-    assert linked(seen, "signal") == {} and "SecretSignal" not in str(get(bob, text="secret"))
+    assert linked(seen, "signal") == {} and "Secret" not in str(seen)
+    assert "Secret" not in str(get(bob, text="secret"))
+    with session_scope() as s:
+        user = s.get_one(User, me(bob))
+        (line,) = View(s, user, user.id).told("C1234", ("component=Gateway",), None)
+        assert "Secret" not in line
     get(bob, "/thing", 404, kind="signal", key="secretsignal_1")
     ann.put(f"{API}/hub/{case}/sharing", json={"mode": "local"})
     get(bob, "/thing", 404, kind="cause", key=extraction.key_of("cause", "Wake line is broken"))
@@ -350,6 +372,7 @@ def test_one_case_has_ruled_out_the_cause_of_the_other(two):
     learn()
     (x,) = get(ann, "/conflicts")
     assert "ruled it out" in x["why"]
+    assert all(y["contradicted"] for y in cause(ann, "Water in the radar plug")["sources"])
     assert {y["title"]: y["says"] for y in x["sides"]} == {
         "A": "Water in the radar plug", "B": "Water in the radar plug: it was dry"}  # fmt: skip
 

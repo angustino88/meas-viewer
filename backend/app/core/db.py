@@ -1,11 +1,11 @@
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Collection, Iterator
 from contextlib import contextmanager
 from functools import lru_cache
 
 import anyio
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import ARRAY, Engine, String, any_, cast, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
@@ -84,3 +84,11 @@ async def give_back(session: Session) -> None:
             await run_in_threadpool(session.close)
     finally:
         turns.release()
+
+
+def among(s: Session, column, ids: Collection[str]):
+    """The same as `in_`, for any number of IDs. PostgreSQL takes at most 65,535 parameters, and
+    with one for each ID, only sending them takes longer than the search."""
+    if s.get_bind().dialect.name == "postgresql":
+        return column == any_(cast(list(ids), ARRAY(String)))
+    return column.in_(ids)

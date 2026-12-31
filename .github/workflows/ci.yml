@@ -28,7 +28,7 @@ jobs:
           cache-dependency-path: backend/requirements.lock
       - run: pip install -r requirements.lock -e '.[dev]'
       - run: pip install ./native
-      - run: python install_e5.py
+      - run: python install_models.py
       - run: ruff check . && ruff format --check .
       - run: cargo fmt --check && cargo clippy --locked -- -D warnings
         working-directory: backend/native

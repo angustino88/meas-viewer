@@ -3,7 +3,9 @@ import type { GraphLink, GraphTrust } from '../../api/types'
 /** What can be a point of the graph, in the order of the list */
 export const THINGS: Record<string, { one: string; many: string }> = {
   cause: { one: 'Cause', many: 'Causes' }, signal: { one: 'Signal', many: 'Signals' }, code: { one: 'Trouble code', many: 'Trouble codes' },
+  symptom: { one: 'Symptom', many: 'Symptoms' },
   requirement: { one: 'Requirement', many: 'Requirements' }, fix: { one: 'Fix', many: 'Fixes' }, ticket: { one: 'Ticket', many: 'Tickets' },
+  method: { one: 'Method', many: 'Methods' }, version: { one: 'Software', many: 'Software' },
   domain: { one: 'Domain', many: 'Domains' }, tag: { one: 'Tag', many: 'Tags' },
 }
 export const TRUST: Record<GraphTrust, string> = { confirmed: 'Confirmed', written: 'Written down', proposed: 'Only proposed', ruled_out: 'Ruled out' }
@@ -13,7 +15,7 @@ export const TRUST_WHY: Record<GraphTrust, string> = {
 }
 
 /** What is seen in a recording is on the left, and what it means on the right. */
-const LEFT = new Set(['signal', 'code', 'requirement', 'ticket'])
+const LEFT = new Set(['symptom', 'signal', 'code', 'method', 'requirement', 'ticket'])
 export const MOST_LINES = 9 // on each side of the picture. All of them are in the list below it
 export const ROW = 42
 

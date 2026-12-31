@@ -12,7 +12,7 @@ from test_workspaces import create, person, share
 from app.core.db import session_scope
 from app.decoders import documents
 from app.decoders.documents import InvalidDocument, Piece
-from app.domain.models import Knowledge, KnowledgeKind, KnowledgeWord, utcnow
+from app.domain.models import Knowledge, KnowledgeKind, KnowledgePart, KnowledgeWord, utcnow
 from app.processing import passages
 from app.services import knowledge
 from app.storage.local import get_storage
@@ -421,11 +421,13 @@ def test_semantic_search_respects_tags_and_changes(client, monkeypatch):
         workspace = s.get(Knowledge, x["id"]).workspace_id
         assert not knowledge.search(s, "other", "fenêtre", 5)
         assert not knowledge.search(s, workspace, "fenêtre", 5, without=None, only=True, domain="X")
-        assert not list(hybrid.ranked(s, "fenêtre", [], {x["id"]: 0}, None, {(0, 0): 0}))
+        found, _ = hybrid.ranked(s, "fenêtre", [], {x["id"]: 0}, None, {(0, 0): 0})
+        assert not list(found)
     client.put(f"{URL}/{x['id']}", json={"kind": "rule", "title": "Other", "text": "Changed"})
     assert find(client, "fenêtre") == []
     hybrid.fill()
     monkeypatch.setattr(embedding, "encode", lambda *a, **kw: None)
+    embedding._asked.clear()
     assert find(client, "fenêtre") == []
     assert find(client, "changed") == ["Other"]
 
@@ -457,7 +459,80 @@ def test_local_e5(client):
     from app.services import hybrid
 
     if not (embedding.MODEL / "model_quantized.onnx").exists():
-        pytest.skip("Run python install_e5.py for the offline model test")
+        pytest.skip("Run python install_models.py for the offline model test")
     write(client, kind="rule", title="Glass", text="Open the windows.")
     hybrid.fill()
     assert find(client, "Làm sao mở cửa sổ?") == ["Glass"]
+
+
+def test_what_is_nearest_when_no_word_fits(client, monkeypatch):
+    """A question in another language is a bit further away from everything, see hybrid.py"""
+    import numpy as np
+
+    from app.processing import embedding
+    from app.services import hybrid
+
+    # How similar each text is to every question
+    near = {"Lamp": 0.785, "Wiper": 0.778, "Door": 0.77, "Seat": 0.74}
+
+    def encode(texts, *, query=False):
+        found = np.zeros((len(texts), 384), dtype=np.float32)
+        for row, text in zip(found, texts, strict=True):
+            row[0] = 1 if query else next((x for n, x in near.items() if n in text), 0)
+            row[1] = (1 - row[0] ** 2) ** 0.5
+        return found
+
+    monkeypatch.setattr(embedding, "encode", encode)
+    ids = {n: write(client, kind="rule", title=n, text="It works.", tags=["Near"]) for n in near}
+    hybrid.fill()
+    with session_scope() as s:
+        space = s.get(Knowledge, ids["Lamp"]["id"]).workspace_id
+
+        def found(text):
+            hits = knowledge.search(s, space, text, 5, ["Near"])
+            return {x.entry.title: x.unsure for x in hits}
+
+        assert found("fenêtre") == {"Lamp": True, "Wiper": True}, "only what is nearly as close"
+        assert found("lamp fenêtre") == {"Lamp": False}, "a word fits, so nothing uncertain"
+        near["Lamp"], near["Wiper"] = 0.795, 0.788
+        s.execute(update(KnowledgePart).values(embedding=None))
+        s.commit()
+        hybrid.fill()
+        assert found("fenêtre") == {"Lamp": False, "Wiper": False}
+
+
+def test_a_question_is_only_encoded_once(monkeypatch):
+    import numpy as np
+
+    from app.processing import embedding
+
+    asked = []
+
+    def encode(texts, *, query=False):
+        asked.append(texts)
+        return None if len(asked) == 1 else np.ones((1, 384), dtype=np.float32)
+
+    monkeypatch.setattr(embedding, "encode", encode)
+    assert embedding.of_question("a") is None
+    assert all(embedding.of_question("a") is not None for _ in range(3))
+    assert len(asked) == 2, "a failure is tried again"
+
+
+def test_the_brake_lamp_in_another_language(client):
+    """No word is the same, and its similarity is below the usual limit."""
+    from app.processing import embedding
+    from app.services import hybrid
+
+    if not (embedding.MODEL / "model_quantized.onnx").exists():
+        pytest.skip("Run python install_models.py for the offline model test")
+    texts = [
+        "The gateway stops forwarding CAN messages after waking up from sleep.",
+        "The car brakes automatically when an obstacle is detected.",
+        "Below 11.5 V, check the generator.",
+        "The brake lamp stays on after releasing the pedal.",
+        "The engine oil pressure is low.",
+    ]
+    for n, text in enumerate(texts):
+        write(client, kind="rule", title=f"Note {n}", text=text, tags=["Lamps"])
+    hybrid.fill()
+    assert find(client, "Vì sao đèn phanh vẫn sáng khi nhả bàn đạp?", tag="Lamps")[0] == "Note 3"

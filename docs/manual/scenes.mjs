@@ -1218,6 +1218,74 @@ export const SCENES = {
     await page.waitForSelector('.hub-stats')
     return around('.knowledge-dialog', 0)
   },
+  'knowledge-tried': async ({ files, page, around, button, size }) => {
+    await size(1240, 760)
+    await files('supplier')
+    await button(/^Shared? ?/, false).first().click()
+    await button('Knowledge Center').click()
+    await page.locator('.hub-items button', { hasText: 'One front wheel locks' }).click()
+    await page.waitForSelector('.hub-said')
+    return around('.knowledge-dialog', 0)
+  },
+  'knowledge-issues': async ({ files, page, around, button, size }) => {
+    await size(1240, 880)
+    // The cases of other teams, which are invented. In the sample workspaces, no problem has come twice.
+    const one = (id, title, local, level, recordings, solved, unsolved, fix) => ({ id, title, local, level, recordings, solved, unsolved, fix, cause: '' })
+    const issue = (cause, cases, more) => ({ id: cases[0].id, cases: cases.map((x) => ({ ...x, cause })), total: cases.length, confirmed: false, contradictions: 0, alike: [], ...more })
+    await page.route(/\/hub\/issues\?/, (route) => route.fulfill({ json: { judge: true, issues: [
+      issue('The tire of this wheel was worn, so it had less grip.', [one('a', 'One front wheel locks before the other', true, 4, 3, 2, 0, 'New tires on both sides of the axle.'), one('b', 'ABS works on one side only', false, 3, 1, 0, 0, 'New tire at the front left.'), one('c', 'Car pulls to the right in a hard stop', false, 1, 0, 0, 0, '')],
+        { teams: 3, recordings: 4, confirmed: true, alike: [{ id: 'd', title: 'Front wheel locks on a dry road', local: false, cause: 'The brake caliper at the front left did not open again.' }] }),
+      issue('The gateway sends the wheel speeds too late after the wake-up.', [one('e', 'ESP lamp for two seconds after the start', false, 3, 1, 0, 1, 'Gateway software 4.2.'), one('f', 'Timeout of the wheel speeds in the first second', true, 1, 0, 0, 0, '')], { teams: 2, recordings: 1 }),
+    ] } }))
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge Center').click()
+    await button('Recurring problems').click()
+    await page.waitForSelector('.hub-issue')
+    return around('.knowledge-dialog', 0)
+  },
+  'knowledge-numbers': async ({ files, page, around, button, size }) => {
+    await size(1240, 860)
+    // A sample workspace has too few problems for a percentage, so these numbers are invented.
+    const some = (problems, known, first, among_first, gaps, timed, hours) => ({ problems, known, first, among_first, gaps, timed, hours })
+    const kept = (entries, cases, proved, reproduced, unread, old, shared, used, solved, unsolved) => ({ entries, cases, proved, reproduced, unread, old, shared, used, solved, unsolved })
+    await page.route(/\/hub\/insights\?/, (route) => route.fulfill({ json: {
+      admin: true, contradictions: 2, all: { ...some(64, 38, 21, 31, 9, 27, 5.4), ...kept(83, 41, 34, 8, 5, 6, 52, 29, 11, 2) },
+      domains: [{ name: 'Chassis and brakes', ...some(31, 20, 13, 18, 2, 15, 3.2), ...kept(44, 25, 22, 6, 1, 2, 30, 19, 9, 1) }, { name: 'Network and diagnostics', ...some(22, 15, 7, 11, 3, 10, 8.5), ...kept(28, 13, 11, 2, 3, 4, 18, 9, 2, 1) }, { name: 'General', ...some(11, 3, 1, 2, 4, 2, 30), ...kept(11, 3, 1, 0, 1, 0, 4, 1, 0, 0) }],
+      languages: [{ name: 'English and others', ...some(47, 29, 17, 25, 5, 20, 5) }, { name: 'German', ...some(17, 9, 4, 6, 4, 7, 6) }],
+    } }))
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge Center').click()
+    await button('Numbers').click()
+    await page.waitForSelector('.hub-numbers')
+    return around('.knowledge-dialog', 0)
+  },
+  'knowledge-check': async ({ files, page, around, button, size }) => {
+    await size(1240, 700)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge Center').click()
+    await button('Awaiting review').click()
+    await page.locator('.hub-items button', { hasText: 'Wake-up of the gateway' }).click()
+    await page.waitForSelector('.hub-panel .notice li')
+    return around('.knowledge-dialog', 0)
+  },
+  'knowledge-words': async ({ files, page, around, button, size }) => {
+    await size(1240, 1130)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge Center').click()
+    await page.getByText('Organization policy').click()
+    for (const [n, word, mode] of [[1, 'Example Trucks', 'local'], [2, 'PRJ-*', 'review']]) {
+      await button('Add word').click()
+      await page.getByLabel(`Word ${n}`, { exact: true }).fill(word)
+      await page.getByLabel(`Sharing with word ${n}`).selectOption(mode)
+    }
+    await page.getByText('Organization policy').scrollIntoViewIfNeeded()
+    await button('Save policy').scrollIntoViewIfNeeded()
+    return around('.knowledge-dialog', 0)
+  },
   knowledge: async ({ files, page, around, button, size }) => {
     await size(1240, 800)
     await files('drives')

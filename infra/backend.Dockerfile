@@ -14,8 +14,8 @@ RUN sed -i 's|http://|https://|' /etc/apt/sources.list.d/debian.sources \
     && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 10001 --create-home app && mkdir /data && chown app:app /data
 WORKDIR /srv
-COPY backend/install_e5.py .
-RUN python install_e5.py
+COPY backend/install_models.py .
+RUN python install_models.py
 COPY backend/requirements.lock .
 RUN pip install --no-cache-dir -r requirements.lock
 COPY --from=native /wheels /tmp/native

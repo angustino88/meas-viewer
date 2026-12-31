@@ -1,15 +1,26 @@
 """Organization knowledge. Return only public labels and passage text."""
 
-from dataclasses import asdict
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.api.deps import Admin, CurrentUser, Db, EditWorkspace, OpenWorkspace
-from app.domain.models import HubDecision, HubPolicy, HubVote, Knowledge, KnowledgePart, new_id
-from app.services import hub, roles
+from app.domain.models import (
+    HubDecision,
+    HubOpinion,
+    HubOutcome,
+    HubPolicy,
+    HubVote,
+    Knowledge,
+    KnowledgePart,
+    User,
+    new_id,
+    utcnow,
+)
+from app.processing import sensitive
+from app.services import hub, insights, issues, roles
 
 router = APIRouter(prefix="/hub", tags=["knowledge"])
 Mode = Literal["auto", "review", "local"]
@@ -34,9 +45,16 @@ class Context(Rule):
     locked: bool = False
 
 
+class Term(BaseModel):
+    text: str
+    mode: Literal["review", "local"]
+
+
 class Policy(BaseModel):
     version: str
     rules: list[Rule] = Field(max_length=100)
+    # None: they stay as they are
+    terms: list[Term] | None = Field(None, max_length=sensitive.MOST_TERMS)
 
 
 class Action(BaseModel):
@@ -44,8 +62,25 @@ class Action(BaseModel):
     value: bool
 
 
+class Decision(Action):
+    reason: str = Field("", max_length=500)
+
+
 class Sharing(BaseModel):
     mode: Mode
+
+
+class Outcome(BaseModel):
+    revision: str
+    value: bool | None  # None: it is taken back
+
+
+class Opinion(Outcome):
+    why: str = Field("", max_length=500)
+
+
+class Experts(BaseModel):
+    names: list[str] = Field(max_length=200)
 
 
 def check(w, user):
@@ -87,10 +122,10 @@ def browse(
         for hit in hits:
             i = hit.entry.id
             results.setdefault(
-                i, asdict(items[i]) | {"snippet": hit.part.text, "part": hit.part.number}
+                i, items[i].public(admin) | {"snippet": hit.part.text, "part": hit.part.number}
             )
     else:
-        results = {i: asdict(x) for i, x in items.items()}
+        results = {i: x.public(admin) for i, x in items.items()}
     policy = s.get(HubPolicy, user.tenant_id) if admin else None
     return dict(
         admin=admin,
@@ -100,13 +135,91 @@ def browse(
         total=len(results),
         items=list(results.values())[offset : offset + 30],
         policy=(
-            {"version": policy.version, "rules": policy.rules}
+            {
+                "version": policy.version,
+                "rules": policy.rules,
+                "terms": policy.terms,
+                "experts": names_of(s, policy.experts),
+            }
             if policy
-            else {"version": "", "rules": []}
+            else {"version": "", "rules": [], "terms": [], "experts": []}
         )
         if admin
         else None,
     )
+
+
+def names_of(s, ids: list[str]) -> list[str]:
+    return list(s.scalars(select(User.username).where(User.id.in_(ids)).order_by(User.username)))
+
+
+@router.put("/experts", status_code=204)
+def experts(s: Db, user: Admin, body: Experts):
+    """Who may say that an entry is right. It does not change the policy: approvals stay."""
+    wanted = {x.strip().casefold() for x in body.names if x.strip()}
+    people = select(User).where(User.tenant_id == user.tenant_id, User.active)
+    found = {x.username.casefold(): x for x in s.scalars(people)} if wanted else {}
+    if unknown := sorted(x for x in wanted if x not in found or not hub.member(found[x])):
+        raise HTTPException(400, f"Not a member of the organization: {', '.join(unknown[:5])}.")
+    row = s.get(HubPolicy, user.tenant_id, with_for_update=True)
+    if not row:
+        row = HubPolicy(tenant=user.tenant_id, rules=[], terms=[])
+        s.add(row)
+    row.experts = sorted(found[x].id for x in wanted)
+    s.commit()
+
+
+def is_expert(s, user) -> bool:
+    row = s.get(HubPolicy, user.tenant_id)
+    return bool(row and user.id in row.experts)
+
+
+class SameProblem(BaseModel):
+    entries: list[str] = Field(min_length=2, max_length=issues.MOST_CASES)
+    same: bool
+    one: str | None = None  # that is about something else than the others
+
+
+def may_judge(s, user) -> bool:
+    return roles.is_admin(user) or is_expert(s, user)
+
+
+@router.get("/issues")
+def list_issues(s: Db, user: CurrentUser, w: OpenWorkspace):
+    """Problems that several cases are about"""
+    check(w, user)
+    return {"judge": may_judge(s, user), "issues": issues.groups(s, user, w.id)}
+
+
+@router.put("/issues", status_code=204)
+def decide_issue(s: Db, user: CurrentUser, w: OpenWorkspace, body: SameProblem):
+    check(w, user)
+    if not may_judge(s, user):
+        raise HTTPException(403, "Only experts and administrators can do this.")
+    issues.decide(s, user, w.id, body.entries, body.same, body.one)
+    s.commit()
+
+
+@router.get("/insights")
+def numbers(s: Db, user: CurrentUser, w: OpenWorkspace, whole: bool = False):
+    """How well the knowledge works. `whole`: of all teams, which are only numbers, but of
+    workspaces that the administrator is perhaps no member of"""
+    check(w, user)
+    if whole and not roles.is_admin(user):
+        raise HTTPException(403, "Only administrators see the numbers of all teams.")
+    spaces = insights.spaces_of(s, user.tenant_id) if whole else [w.id]
+    return insights.of(s, spaces) | {"admin": roles.is_admin(user)}
+
+
+def words_of(terms: list[Term]) -> list[dict]:
+    try:
+        kept = sensitive.cleaned(x.text for x in terms)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    # The same word twice: the stricter one counts.
+    modes = {" ".join(x.text.split()).casefold(): x.mode
+             for x in sorted(terms, key=lambda x: x.mode == "local")}  # fmt: skip
+    return [{"text": x, "mode": modes[x.casefold()]} for x in kept]
 
 
 @router.put("/policy", status_code=204)
@@ -115,9 +228,11 @@ def policy(s: Db, user: Admin, body: Policy):
     if body.version != (row.version if row else ""):
         raise HTTPException(409, "The policy changed. Reload before saving.")
     if not row:
-        row = HubPolicy(tenant=user.tenant_id)
+        row = HubPolicy(tenant=user.tenant_id, terms=[])
         s.add(row)
     row.rules = [x.model_dump() for x in body.rules]
+    if body.terms is not None:
+        row.terms = words_of(body.terms)
     row.version = new_id()
     s.commit()
 
@@ -153,6 +268,7 @@ def item_for(s, user, w, entry, manage=False):
 @router.get("/{entry}")
 def read(entry: str, s: Db, user: CurrentUser, w: OpenWorkspace, start: int = Query(0, ge=0)):
     x = item_for(s, user, w, entry, True)
+    admin = roles.is_admin(user)
     p = KnowledgePart
     parts = (
         s.execute(
@@ -172,15 +288,39 @@ def read(entry: str, s: Db, user: CurrentUser, w: OpenWorkspace, start: int = Qu
             if common and other.id != entry:
                 related.append(dict(id=other.id, title=other.title, via=common))
     related.sort(key=lambda r: -len(r["via"]))
-    return dict(**asdict(x), parts=parts[:50], more=len(parts) > 50, related=related[:8])
+    o = s.get(HubOutcome, (entry, w.id))
+    tried = o.solved if o and o.seen == x.seen else None
+    author = s.scalar(select(Knowledge.added_by_id).where(Knowledge.id == entry))
+    expert = x.state == "published" and author != user.id and is_expert(s, user)
+    own = s.get(HubOpinion, (entry, user.id)) if expert else None
+    checked = own.right if own and own.seen == x.seen else None
+    reason = ""
+    if admin or x.local:
+        decided = s.get(HubDecision, (entry, x.revision))
+        reason = decided.reason if decided else ""
+    return dict(
+        **x.public(admin), reason=reason, tried=tried, expert=expert, checked=checked,
+        parts=parts[:50],
+        more=len(parts) > 50,
+        related=related[:8],
+    )  # fmt: skip
 
 
 @router.put("/{entry}/decision", status_code=204)
-def review(entry: str, s: Db, user: Admin, w: OpenWorkspace, body: Action):
+def review(entry: str, s: Db, user: Admin, w: OpenWorkspace, body: Decision):
     x = item_for(s, user, w, entry, True)
     if x.revision != body.revision or x.state == "local":
         raise HTTPException(409, "The source or policy changed. Review again.")
-    s.merge(HubDecision(entry_id=entry, revision=x.revision, reviewer=user.id, approved=body.value))
+    s.merge(
+        HubDecision(
+            entry_id=entry,
+            revision=x.revision,
+            reviewer=user.id,
+            approved=body.value,
+            reason=body.reason.strip(),
+            decided_at=utcnow(),
+        )  # fmt: skip
+    )
     s.commit()
 
 
@@ -190,4 +330,44 @@ def feedback(entry: str, s: Db, user: CurrentUser, w: OpenWorkspace, body: Actio
     if x.revision != body.revision:
         raise HTTPException(409, "Read the new revision before rating.")
     s.merge(HubVote(entry_id=entry, user_id=user.id, revision=x.revision, useful=body.value))
+    s.commit()
+
+
+@router.put("/{entry}/outcome", status_code=204)
+def outcome(entry: str, s: Db, user: CurrentUser, w: EditWorkspace, body: Outcome):
+    """Whether the fix has solved the problem of this workspace too"""
+    x = item_for(s, user, w, entry)
+    if x.revision != body.revision:
+        raise HTTPException(409, "Read the new revision before you report a result.")
+    if x.local:
+        raise HTTPException(400, "Only another team can say that the fix helped there too.")
+    if x.kind != "case":
+        raise HTTPException(400, "Only a case has a fix.")
+    if body.value is None:
+        s.execute(delete(HubOutcome).filter_by(entry_id=entry, workspace_id=w.id))
+    else:
+        s.merge(HubOutcome(entry_id=entry, workspace_id=w.id, user_id=user.id, seen=x.seen,
+                           solved=body.value, at=utcnow()))  # fmt: skip
+    s.commit()
+
+
+@router.put("/{entry}/opinion", status_code=204)
+def opinion(entry: str, s: Db, user: CurrentUser, w: OpenWorkspace, body: Opinion):
+    """What an expert says about the text. Others may share it already, so this is not the same as
+    an approval."""
+    x = item_for(s, user, w, entry)
+    if not is_expert(s, user):
+        raise HTTPException(403, "Administrators name the experts in the organization policy.")
+    if s.scalar(select(Knowledge.added_by_id).where(Knowledge.id == entry)) == user.id:
+        raise HTTPException(403, "Somebody else has to check what you have written.")
+    if x.revision != body.revision:
+        raise HTTPException(409, "Read the new revision before you check it.")
+    if body.value is None:
+        s.execute(delete(HubOpinion).filter_by(entry_id=entry, user_id=user.id))
+    elif why := body.why.strip():
+        s.merge(HubOpinion(entry_id=entry, user_id=user.id, seen=x.seen, right=body.value, why=why,
+                           at=utcnow()))  # fmt: skip
+    else:
+        raise HTTPException(400, "Say for which vehicles and versions it is right, or what is "
+                                 "wrong.")  # fmt: skip
     s.commit()

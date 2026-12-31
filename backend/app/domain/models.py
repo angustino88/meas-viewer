@@ -1409,6 +1409,7 @@ class Analysis(Base):
         ForeignKey("knowledge.id", name="fk_analysis_case", ondelete="SET NULL"), index=True
     )
     cause: Mapped[int | None] = mapped_column(Integer)
+    confirmed_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     # Only in a test: the ID of the standard question, its answer, and the verdict
     test_id: Mapped[str | None] = mapped_column(
         ForeignKey("standard_tests.id", name="fk_analyses_test", ondelete="CASCADE"), index=True
@@ -1448,6 +1449,7 @@ class KeptAnalysis(Base):
         ForeignKey("knowledge.id", name="fk_kept_analysis_case", ondelete="SET NULL"), index=True
     )
     cause: Mapped[int | None] = mapped_column(Integer)
+    confirmed_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     outdated: Mapped[bool] = mapped_column(default=False)
     text: Mapped[str] = mapped_column(Text)  # what a search looks through, in small letters
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)  # when it was asked
@@ -1497,6 +1499,25 @@ class HubPolicy(Base):
     tenant: Mapped[str] = mapped_column(String(36), primary_key=True)
     version: Mapped[str] = mapped_column(String(32), default=new_id)
     rules: Mapped[list] = mapped_column(JSON)
+    # Words that limit the sharing of an entry with one of them, such as names of customers:
+    # {"text", "mode"}, see services/publication.py
+    terms: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    # IDs of the people who may say that an entry is technically right
+    experts: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+
+
+class HubCheck(Base):
+    """What was found in the text of a shared entry that others should perhaps not read. It is only
+    kept to be fast: without a row, or with one of an older text, the entry is checked again. See
+    services/publication.py"""
+
+    __tablename__ = "hub_checks"
+    entry_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+    )
+    seen: Mapped[datetime] = mapped_column(UtcDateTime)  # `updated_at` of the entry
+    version: Mapped[str] = mapped_column(String(64))  # of the rules and words
+    found: Mapped[list | None] = mapped_column(JSON(none_as_null=True))
 
 
 class HubDecision(Base):
@@ -1507,6 +1528,7 @@ class HubDecision(Base):
     revision: Mapped[str] = mapped_column(String(64), primary_key=True)
     reviewer: Mapped[str] = mapped_column(String(32))
     approved: Mapped[bool]
+    reason: Mapped[str] = mapped_column(String(500), default="", server_default="")
     decided_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
@@ -1520,6 +1542,71 @@ class HubVote(Base):
     )
     revision: Mapped[str] = mapped_column(String(64), primary_key=True)
     useful: Mapped[bool]
+
+
+class HubOutcome(Base):
+    """Whether the fix of a shared case has also solved the problem of another team. One for each
+    workspace, because five reports about the same vehicle are no five confirmations."""
+
+    __tablename__ = "hub_outcomes"
+    entry_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+    )
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(String(32))
+    seen: Mapped[datetime] = mapped_column(UtcDateTime)  # `updated_at` of the entry
+    solved: Mapped[bool]
+    at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class HubOpinion(Base):
+    """What an expert says about the text of a shared entry: right for these vehicles and versions,
+    or wrong. It only counts for the text that the expert has read."""
+
+    __tablename__ = "hub_opinions"
+    entry_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    seen: Mapped[datetime] = mapped_column(UtcDateTime)
+    right: Mapped[bool]
+    why: Mapped[str] = mapped_column(String(500))  # where it is true, or what is wrong
+    at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class HubPair(Base):
+    """Two cases that are probably about the same problem, or that have the same symptoms and
+    another cause, and what a person has said about it. See services/issues.py"""
+
+    __tablename__ = "hub_pairs"
+    a_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+    )  # the smaller ID
+    b_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    kind: Mapped[str | None] = mapped_column(
+        String(8)
+    )  # same or alike. None: only a person says so
+    score: Mapped[float | None]
+    same: Mapped[bool | None]  # what a person has said
+    user_id: Mapped[str | None] = mapped_column(String(32))
+    at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class HubCompared(Base):
+    """Which text of a case was compared with the others, and how. It is the queue too."""
+
+    __tablename__ = "hub_compared"
+    entry_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+    )
+    seen: Mapped[datetime] = mapped_column(UtcDateTime)
+    version: Mapped[str] = mapped_column(String(40))
 
 
 class Extraction(Base):
