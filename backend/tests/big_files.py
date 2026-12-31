@@ -190,28 +190,31 @@ def blf_file(path: Path, size: int, processes: int) -> str:
 
 
 def read_mf4(path: Path) -> str:
+    from app.core.config import get_settings
     from app.parsers.mdf import MdfReader
 
     with tempfile.TemporaryDirectory(dir=path.parent) as folder:
         reader = MdfReader(path, Path(folder))
+        batch = get_settings().convert_batch_bytes
         began = time.monotonic()
         groups = reader.catalog().groups
         catalog = time.monotonic() - began
         samples = 0
         for group in groups:
             channels = [c.index for c in group.channels]
-            for t_ns, converted in reader.read(group.index, channels, group.samples, 10**9):
+            for t_ns, converted in reader.read(group.index, channels, group.samples, batch):
                 samples += len(t_ns) * len(converted)
         reader.close()
     return f"catalog {catalog:.1f} s, {samples:,} samples"
 
 
 def read_blf(path: Path) -> str:
+    from app.core.config import get_settings
     from app.parsers.can_log import CanLogReader
     from app.parsers.native import meadas_native
 
     reader = CanLogReader(path, "blf")
-    frames = sum(len(table) for table in reader.batches(100_000))
+    frames = sum(len(table) for table in reader.batches(get_settings().frame_batch))
     reader.close()
     native = "with" if meadas_native else "without"
     return f"{frames:,} frames, {native} meadas_native" + "".join(reader.info.warnings)
