@@ -70,14 +70,27 @@ async function myTokens({ page, size }, host, height) {
   await page.getByRole('button', { name: `Enter the token for ${host}` }).click()
 }
 
+/** Opens the list of a field in a new question, and chooses one. `group`: the heading above it */
+async function choose(page, field, option, group) {
+  await page.locator('.ask-settings').getByRole('button', { name: field }).click()
+  const list = page.locator('.choice-list:popover-open')
+  await (group ? list.getByRole('group', { name: group }) : list).getByRole('option', { name: option }).first().click()
+}
+/** Meadas remembers the software that another picture has chosen. */
+async function withoutCode(page) {
+  await page.locator('.ask-settings').getByText('Source code').waitFor()
+  await page.waitForLoadState('networkidle')
+  const chosen = page.locator('.ask-code .icon-button')
+  while (await chosen.count()) await chosen.first().click()
+}
+
 /** A new question about a ticket of tests/fake_jira.py */
-async function withTicket(t, height = 800, panel = 360, key = 'BRAKE-147') {
+async function withTicket(t, height = 840, panel = 360, key = 'BRAKE-147') {
   await t.size(1320, height)
   await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
   await higher(t, panel)
   await t.button('New question').click()
-  // Meadas remembers the choice of another picture.
-  await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Do not use it' })
+  await withoutCode(t.page)
   await t.page.getByRole('textbox', { name: 'Jira ticket' }).fill(key)
   await t.button('Read the ticket').click()
   await t.button('What the AI gets').waitFor()
@@ -1068,10 +1081,19 @@ export const SCENES = {
     await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
     await higher(t, 360)
     await t.button('New question').click()
-    // Meadas remembers the choice of another picture.
-    await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Do not use it' })
+    await withoutCode(t.page)
     await t.page.fill('#assistant-question', QUESTION)
     return t.around('.bottom', 0)
+  },
+  'assistant-skill': async (t) => {
+    await t.size(1320, 860)
+    await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 420)
+    await t.button('New question').click()
+    await withoutCode(t.page)
+    await t.page.getByRole('button', { name: 'Skill The assistant chooses' }).click()
+    await t.page.locator('.choice-list:popover-open .at').waitFor()
+    return t.around(['.ask-settings', '.choice-list:popover-open'], 12)
   },
   'assistant-ticket': async (t) => {
     await withTicket(t)
@@ -1085,9 +1107,8 @@ export const SCENES = {
     return t.around('.bottom', 0)
   },
   'assistant-tickets': async (t) => {
-    await withTicket(t, 900, 440)
-    const linked = t.page.getByLabel('Add a linked ticket')
-    await linked.selectOption(await linked.locator('option', { hasText: 'BRAKE-98' }).getAttribute('value'))
+    await withTicket(t, 900, 370)
+    await choose(t.page, 'Add a linked ticket', /BRAKE-98/)
     await t.button('What the AI gets of BRAKE-98').waitFor()
     return t.around('.bottom', 0)
   },
@@ -1217,13 +1238,14 @@ export const SCENES = {
     await t.size(1240, 880)
     await t.open('sample', { lanes: ['FCW_Status', 'AEB_TTC'], view: [48, 60], p1: 53.71, bottom: 'assistant', list: false })
     await higher(t, 360)
-    await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Driver assistance 2.4.1' })
+    await withoutCode(t.page)
+    await choose(t.page, /^Source code/, /^2\.4\.1/, 'Driver assistance')
     await t.page.fill('#assistant-question', PLACE_QUESTION)
     await t.page.locator('.ask-row b', { hasText: 'Parts of the source code' }).waitFor()
     return t.around('.bottom', 0)
   },
   'assistant-projects': async (t) => {
-    await t.size(1240, 960)
+    await t.size(1240, 1080)
     await t.page.route('**/api/v1/code?*', async (route) => {
       const response = await route.fetch(), all = await response.json()
       await route.fulfill({ response, json: [...all, { ...all[0], id: 'b'.repeat(32), project: 'Radar control', version: '1.8' }, { ...all[0], id: 'c'.repeat(32), project: 'Brake control', version: '5.2' }] })
@@ -1231,11 +1253,10 @@ export const SCENES = {
     await t.open('country_road', { lanes: ['FCW_Status', ['Radar_Fail', 'Cam_Fail']], view: [54, 72], p1: 61, bottom: 'assistant', list: false })
     await higher(t, 360)
     await t.button('New question').click()
-    await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Driver assistance 2.4.1' })
-    // Meadas remembers the choice, so it is there already when this picture is taken again.
-    const second = t.page.getByLabel('Source code 2')
-    if (!(await second.count())) await t.page.getByLabel('Add another project').selectOption({ label: 'Radar control 1.8' })
-    await second.waitFor()
+    await withoutCode(t.page)
+    await choose(t.page, /^Source code/, /^2\.4\.1/, 'Driver assistance')
+    await choose(t.page, 'Add another project', /^1\.8/, 'Radar control')
+    await t.page.locator('.ask-code .icon-button').nth(1).waitFor()
     await t.page.fill('#assistant-question', 'Why does the FCW report a fault from 60 s on? Is the reason in the radar or in the driver assistance?')
     return t.around('.bottom', 0)
   },
@@ -1494,7 +1515,7 @@ export const SCENES = {
     await t.size(1240, 900)
     await t.open('motorway', { lanes: ['LongAccel', 'BrakePressure'], bottom: 'assistant', list: false })
     await t.button('New question').click()
-    await t.page.getByLabel('Skill', { exact: true }).selectOption({ label: 'Find out who brakes the car' })
+    await choose(t.page, /^Skill/, /^Find out who brakes the car/)
     await t.button('What it says').click()
     await t.page.waitForSelector('.knowledge-entry .text h4')
     return t.around('.knowledge-dialog[open]', 0)

@@ -14,11 +14,14 @@ export const Colored = ({ text, comment = false }: { text: string; comment?: boo
   return color ? <span key={i} className={color}>{t.text}</span> : <Fragment key={i}>{t.text}</Fragment>
 })
 
+/** A long path goes on in the next line after a folder, and not within a name. */
+const Path = ({ text }: { text: string }) => text.split(/(?<=\/)/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)
+
 /** A line of the source code, to click for who may see it */
 export function Place({ path, line, end, code, read, text = `${path}:${line}` }: { path: string; line: number; end?: number; text?: string } & Way) {
-  if (!read || !code) return <span className="code-place">{text}</span>
+  if (!read || !code) return <span className="code-place"><Path text={text} /></span>
   const x = placeIn(code, path)
-  return <button type="button" className="link code-place" title={`Show it in ${x.name}`} onClick={() => read({ show: 'code', ...x, line, end })}>{text}</button>
+  return <button type="button" className="link code-place" title={`Show it in ${x.name}`} onClick={() => read({ show: 'code', ...x, line, end })}><Path text={text} /></button>
 }
 
 /** Lines of a file. The line above them says where they are, and opens the file there. So does the number of a line. */

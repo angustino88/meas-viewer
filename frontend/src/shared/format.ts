@@ -74,6 +74,9 @@ export const formatCount = (n: number) => n.toLocaleString('en-US')
 /** 1.2M, for where there is little space */
 export const formatShort = (n: number) => (n < 100_000 ? formatCount(n) : n.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 }))
 
+/** "31 Dec 2026, 14:05", in the time zone of the reader. */
+export const formatWhen = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+
 /** CAN logs carry local time without a zone, so it is shown as written in the file. */
 export function formatStart(ns: string, local: boolean): string {
   const date = new Date(Number(BigInt(ns) / 1_000_000n))

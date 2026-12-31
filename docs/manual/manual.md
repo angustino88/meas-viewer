@@ -1771,7 +1771,7 @@ You see each step as it happens, and how many there can be at most. When Meadas 
 With [your own token](#ai-token), leave the recording open. Only your browser can open this token, so the assistant waits when you close the recording. It goes on when you open it again.
 :::
 
-All questions about this recording are in the list on the left. When a long question does not fit, drag the line between the list and the question to make the list wider, or hold the mouse on the question to read all of it.
+All questions about this recording are in the list on the left, with the date and time when somebody asked. For a conversation, this is the time of its last question. When a long question does not fit, drag the line between the list and the question to make the list wider, or hold the mouse on the question to read all of it.
 
 The line next to **Ask the assistant** says what the assistant starts with. With source code, it also says that **parts of the source code go to the AI of this server**. The text below it says what else the AI gets.
 
@@ -1784,6 +1784,10 @@ The assistant finds signals by their names and comments. When the names say litt
 With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your vehicle and its version. The assistant then only uses knowledge that has all of them, and what has no tag at all. This choice stays for your next questions in this workspace. You only see it if the knowledge has tags.
 
 With **Skill** you say how the assistant works. A [skill](#knowledge-skills) is a method for one kind of problem, such as **Faults in the communication on the bus**. You do not have to choose one: with **The assistant chooses**, it takes the skills that fit to your question. Choose one yourself when you know which method is right, or to try a new one. The assistant then only uses this one. **What it says** shows its text. A skill for source code is only in the list when you have chosen a version under **Source code**.
+
+![The list of the skills](assistant-skill.png)
+
+The lists of **Skill**, **Source code** and **Add a linked ticket** work in the same way: each entry has a short text that says what it is, and the tick shows what is chosen. When there are many entries, write a part of the name into **Search**. With the keyboard, `↑` and `↓` go through the list, `Enter` chooses, and `Esc` closes it.
 
 ## Ask about a Jira ticket {#assistant-ticket}
 
@@ -1850,7 +1854,7 @@ Good to know:
 A question can have up to 3 tickets, for example when you think that they have the same cause.
 
 1. Read the first ticket, as above.
-2. Under **Add a linked ticket**, choose a ticket that Jira links with it, or that is named in its text. For any other one, write its key into **Another ticket**, and click **Read the ticket**.
+2. Click **Add a linked ticket**, and choose a ticket that Jira links with it, or that is named in its text. For any other one, write its key into **Another ticket**, and click **Read the ticket**.
 3. Click **What the AI gets** next to each ticket, and read the texts. To remove a ticket, click the cross next to it.
 4. Click **Ask the assistant**.
 
@@ -2281,11 +2285,11 @@ Now everybody who can edit the other workspace can read the code there, and ask 
 **Ask about the recording:**
 
 1. Go to the place in the graph where something is wrong.
-2. Open **AI Assistant**, and choose the version under **Source code**. The software is not in the list? Click **Import other software**.
+2. Open **AI Assistant**, and click **Choose the software** next to **Source code**. The list has all versions of each project, and when they were imported. Choose one. The software is not there? Click **Import other software** at the end of the list.
 3. Say what you have seen and when, for example “The camera works. Why does the FCW report a fault from 60 s on?”.
 4. Click **Ask the assistant**.
 
-**More than one project:** a problem can be between two control units, or the software is in several repositories. Choose the first project under **Source code**, and then the next one under **Add another project**. A question can use up to 5 projects, with one version of each. Choose **Do not use it** to take one out again.
+**More than one project:** a problem can be between two control units, or the software is in several repositories. Choose the first project under **Source code**, and then click **Add another project** for the next one. A question can use up to 5 projects, with one version of each. Click a project to change its version. **Ask without …**, the cross next to it, takes it out again.
 
 ![Two projects for one question](assistant-projects.png)
 
@@ -2447,7 +2451,7 @@ The bin deletes a version. The answers stay, but without the code in them.
 | **On this server, the assistant may not read source code** | Ask your administrator to allow it. Nobody can choose software before that |
 | **Source code is only sent with the token of the server** | You use [your own token](#ai-token). Choose the one of the server under **Change**, next to **AI** |
 | **This is sample software** | You are in **Examples**, where nobody can import. Open a recording in your own workspace |
-| Your software is not in the list | Click **Import other software**. The list also has the software of your other workspaces, if you can edit them |
+| Your software is not in the list | Click **Import other software** at the end of the list. The list also has the software of your other workspaces, if you can edit them |
 | The line is not there | You can only view this workspace. Ask its owner for the right to edit |
 
 ## What the assistant can do {#assistant-steps}
@@ -2630,7 +2634,7 @@ A case says what the cause **was**. A skill says how to **find** it: what to loo
 
 Meadas comes with 16 skills: 11 for recordings, such as a function that switches off or a trouble code, and 5 for [source code](#assistant-code), such as why the software has decided something, or what a new version has changed. You can add your own.
 
-Click **Skills** above the entries of **Knowledge**. **All skills** next to **Skill** in a new question opens the same list.
+Click **Skills** above the entries of **Knowledge**. **All skills** at the end of the list of **Skill** in a new question opens the same.
 
 ![The skills of a workspace](skills.png)
 

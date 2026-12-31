@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Fragment } from 'react'
 import { api } from '../../api/client'
 import type { Skill, SkillTexts } from '../../api/types'
+import { Choice } from '../../shared/Choice'
 import { download } from '../../shared/download'
 import { formatCount } from '../../shared/format'
 import { Icon, Notice, Spinner } from '../../shared/ui'
@@ -160,6 +161,7 @@ export function useLetters(space: string, texts: SkillTexts | null): { told: str
   return { told: `${formatCount(n)} of ${formatCount(data.most_letters)} letters`, over: n > data.most_letters }
 }
 
+const BY_ITSELF = { id: '', title: 'The assistant chooses', about: 'It takes the skills that fit to your question' }
 /** Which skill the next question uses. Most people leave it to the assistant. `code`: the question has source code */
 export function SkillChoice({ space, code, know, disabled }: { space: string; code: boolean; know: Go; disabled: boolean }) {
   const { data } = useSkills(space)
@@ -170,13 +172,14 @@ export function SkillChoice({ space, code, know, disabled }: { space: string; co
   const gone = chosen && !x ? data.skills.find((s) => s.id === chosen) : undefined
   return (
     <div className="ask-setting">
-      <span className="muted small">Skill</span>
+      <span className="ask-label"><Icon name="checks" /> Skill</span>
       <div>
-        <select aria-label="Skill" title="How the assistant works on this question" value={x?.id ?? ''} disabled={disabled} onChange={(e) => useAssistant.setState({ skill: e.target.value || null })}>
-          <option value="">The assistant chooses</option>
-          {there.map((g) => <optgroup key={g.area} label={AREAS[g.area].title}>{g.some.map((s) => <option key={s.id} value={s.id}>{s.title}{s.state === 'draft' && ' (draft)'}</option>)}</optgroup>)}
-        </select>
-        <button type="button" className="link small" onClick={() => know(!x ? { show: 'skills' } : x.builtin ? { show: 'skill', id: x.id } : { show: 'entry', id: x.id, skill: true })}>{x ? 'What it says' : 'All skills'}</button>
+        <div className="ask-field">
+          <Choice label="Skill" title="How the assistant works on this question" disabled={disabled} chosen={x?.id ?? ''} now={{ title: x?.title ?? BY_ITSELF.title }}
+            options={[BY_ITSELF, ...there.flatMap((g) => g.some.map((s) => ({ id: s.id, title: s.title, about: s.texts.when, group: AREAS[g.area].title, ...(s.state === 'draft' && { tag: STATES.draft.tag }) })))]}
+            actions={[{ label: 'All skills', icon: 'book', onClick: () => know({ show: 'skills' }) }]} onPick={(id) => useAssistant.setState({ skill: id || null })} />
+          {x && <button type="button" onClick={() => know(x.builtin ? { show: 'skill', id: x.id } : { show: 'entry', id: x.id, skill: true })}>What it says</button>}
+        </div>
         {gone?.area === 'code' && !code && <span className="small">“{gone.title}” needs source code. Choose it too.</span>}
       </div>
     </div>

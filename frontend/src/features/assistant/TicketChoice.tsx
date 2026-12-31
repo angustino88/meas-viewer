@@ -2,7 +2,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useState } from 'react'
 import { ApiError, api } from '../../api/client'
 import type { Ticket } from '../../api/types'
-import { Dialog, IconButton, Notice } from '../../shared/ui'
+import { Choice } from '../../shared/Choice'
+import { Dialog, Icon, IconButton, Notice } from '../../shared/ui'
 import { openTokens, useJira, useRefreshTokens } from '../account/MyTokens'
 import { useSpaces } from '../spaces/spaces'
 import { useAssistant } from './assistant'
@@ -58,11 +59,11 @@ export function TicketChoice({ workspace, disabled }: { workspace: string | null
   const error = read.error ?? texts.error
   return (
     <div className="ask-setting">
-      <span className="muted small">Jira ticket</span>
+      <span className="ask-label"><Icon name="ticket" /> Jira ticket</span>
       <div>
         {examples ? <span className="muted small">Not in the examples, because everybody can read the questions here.</span>
           : !jira.possible.length ? <span className="muted small">Not possible here: the Jira of this server does not use HTTPS.</span>
-          : !jira.ready ? <button type="button" className="link small" onClick={() => openTokens(jira.possible[0])}>Enter your token for Jira, to ask about a ticket</button>
+          : !jira.ready ? <button type="button" onClick={() => openTokens(jira.possible[0])}><Icon name="lock" /> Enter your token for Jira, to ask about a ticket</button>
           : (
             <>
               {urls.map((url) => {
@@ -86,15 +87,13 @@ export function TicketChoice({ workspace, disabled }: { workspace: string | null
               {chosen.length > 0 && chosen.length === urls.length && <TicketIssues key={urls.join()} tickets={chosen} disabled={blocked || texts.isPlaceholderData} />}
               {urls.length < MOST_TICKETS && (
                 <>
-                  <input aria-label={urls.length ? 'Another Jira ticket' : 'Jira ticket'} title="The assistant begins with this ticket: its description, history and comments" autoComplete="off" spellCheck={false} maxLength={2000} placeholder={urls.length ? 'Another ticket' : 'ABC-123, or its link'} value={typed} disabled={disabled}
-                    onChange={(e) => { useAssistant.setState({ ticket: e.target.value }); read.reset() }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); start() } }} />
-                  <button type="button" disabled={blocked || !typed.trim()} onClick={start}>{read.isPending ? 'Reading it…' : 'Read the ticket'}</button>
-                  {linked.length > 0 && (
-                    <select aria-label="Add a linked ticket" title="Tickets that Jira links with this one, or that are named in its text. The assistant only reads those that you add." value="" disabled={blocked} onChange={(e) => read.mutate({ text: e.target.value, typed: false })}>
-                      <option value="">Add a linked ticket</option>
-                      {linked.map((x) => <option key={x.url} value={x.url}>{x.key} {x.title || '(named in the text)'}{x.status && ` (${x.status})`}</option>)}
-                    </select>
-                  )}
+                  <div className="ask-field">
+                    <input aria-label={urls.length ? 'Another Jira ticket' : 'Jira ticket'} title="The assistant begins with this ticket: its description, history and comments" autoComplete="off" spellCheck={false} maxLength={2000} placeholder={urls.length ? 'Another ticket' : 'ABC-123, or its link'} value={typed} disabled={disabled}
+                      onChange={(e) => { useAssistant.setState({ ticket: e.target.value }); read.reset() }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); start() } }} />
+                    <button type="button" disabled={blocked || !typed.trim()} onClick={start}>{read.isPending ? 'Reading it…' : 'Read the ticket'}</button>
+                  </div>
+                  {linked.length > 0 && <Choice adds icon="plus" label="Add a linked ticket" title="Tickets that Jira links with this one, or that are named in its text. The assistant only reads those that you add." empty="Add a linked ticket" disabled={blocked}
+                    options={linked.map((x) => ({ id: x.url, title: x.key, about: x.title || 'Named in the text', tag: x.status || undefined }))} onPick={(text) => read.mutate({ text, typed: false })} />}
                 </>
               )}
             </>

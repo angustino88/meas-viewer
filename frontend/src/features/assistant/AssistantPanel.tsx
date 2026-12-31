@@ -3,12 +3,15 @@ import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } 
 import { Group as PanelGroup, Panel, Separator } from 'react-resizable-panels'
 import { ApiError, api } from '../../api/client'
 import type { Analysis, AnalysisRow, Cause, CodeVersion, Group, Measurement, Offer } from '../../api/types'
+import { Choice } from '../../shared/Choice'
+import { formatWhen } from '../../shared/format'
+import type { Option } from '../../shared/options'
 import { Empty, Icon, type IconName, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useAi, useAiState, useAiWhere } from '../analysis/ai'
 import { AiWaiting } from '../analysis/AiWaiting'
 import { AiWhere } from '../analysis/AiWhere'
 import { reloadBookmarks } from '../analysis/bookmarks'
-import { bringCode, chooseCode, type CodeView, leaveCode, MOST_CODES, nameIn, namesOf, openCode, type OpenCode, projectOf, useCode, useElsewhere, versionsBefore, useCodeChoice, whyNoCode } from '../code/code'
+import { bringCode, byProject, chooseCode, type CodeView, leaveCode, MOST_CODES, nameOf, namesOf, openCode, type OpenCode, projectOf, useCode, useElsewhere, versionsBefore, useCodeChoice, whyNoCode } from '../code/code'
 import { filesOf, Said } from '../code/CodeBlock'
 import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { useReadsCode, useSpaces } from '../spaces/spaces'
@@ -79,7 +82,7 @@ function Row({ all, shown, show, measurementId, mine }: { all: AnalysisRow[]; sh
   const first = all[0]!, last = all.at(-1)!
   const title = first.begins || first.question
   const others = [...new Set(all.filter((x) => !x.mine).map((x) => x.by))].join(', ')
-  const about = [stateOf(all), all.length > 1 && `${all.length} questions`, others, new Date(last.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })]
+  const about = [stateOf(all), all.length > 1 && `${all.length} questions`, others]
   const gone = canForget(all, mine).length
   const remove = useMutation({ mutationFn: () => forget(measurementId, last, true, mine) })
   const ask = gone < 2 ? `Delete “${title}” and its answer?` : `Delete “${title}” with ${gone === all.length ? 'its' : 'your'} ${gone} questions and answers?`
@@ -88,7 +91,7 @@ function Row({ all, shown, show, measurementId, mine }: { all: AnalysisRow[]; sh
       <button type="button" aria-pressed={shown} title={title} onClick={show}>
         <span className="name">{title}</span>
         {!!first.tickets?.length && <span className="ticket-keys">{first.tickets.map((x) => <TicketBadge key={x.key} ticket={x} />)}</span>}
-        <span className="muted small"><StateMark all={all} />{about.filter(Boolean).join(' · ')}</span>
+        <span className="muted small"><StateMark all={all} />{about.filter(Boolean).map((x) => `${x} · `)}<time dateTime={last.created_at}>{formatWhen(last.created_at)}</time></span>
       </button>
       {gone > 0 && <IconButton icon="trash" label={all.length > 1 ? 'Delete this conversation' : 'Delete this question'} disabled={remove.isPending} onClick={() => { if (confirm(ask)) remove.mutate() }} />}
       {remove.error && <Notice tone="error">{remove.error.message}</Notice>}
@@ -143,7 +146,7 @@ function Question({ measurementId, canLog, workspace, mine, reads, read, know }:
         {workspace && <KnowledgeTags workspace={workspace} />}
         {workspace && reads && <CodeChoice workspace={workspace} chosen={code} mine={mine} read={read} />}
         {workspace && <SkillChoice space={workspace} code={code.length > 0} know={know} disabled={ask.isPending} />}
-        <AiWhere disabled={ask.isPending} />
+        <AiWhere disabled={ask.isPending} setting />
       </div>
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
       <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge with their titles and tags, skills, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.{code.length > 0 && <> <b>It also gets parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}{tickets.length > 0 && <> <b>It also gets the text of the ticket{tickets.length > 1 && 's'}</b> with the history and comments. The people in it are only called Reporter, Assignee or Person 1.</>}</p>
@@ -171,35 +174,31 @@ function CodeChoice({ workspace, chosen, mine, read }: { workspace: string; chos
     const other = others.find((x) => x.id === id), x = data?.find((v) => v.id === id)
     if (other) bring.mutate({ x: other, instead })
     else if (x) chooseCode(workspace, x, instead)
-    else if (instead) leaveCode(workspace, instead)
   }
-  /** Not the projects that were chosen already: of each, there is one version */
-  const options = (own?: CodeVersion) => {
+  /** By project, those of this workspace first. Not the projects that were chosen already: of each, there is one version */
+  const options = (own?: CodeVersion): Option[] => {
     const taken = new Set(chosen.filter((x) => x !== own).map(projectOf))
-    const [here, there] = [data ?? [], others].map((some) => some.filter((x) => !taken.has(projectOf(x))).map((x) => <option key={x.id} value={x.id}>{nameIn(x, workspace)}</option>)) as [ReactNode[], ReactNode[]]
-    if (!here.length && !there.length) return null
-    return there.length ? <>{here.length > 0 && <optgroup label="In this workspace">{here}</optgroup>}<optgroup label="In your other workspaces">{there}</optgroup></> : here
+    return [data ?? [], others].flatMap(byProject).flat().filter((x) => !taken.has(projectOf(x)))
+      .map((x) => ({ id: x.id, title: x.version, about: `Imported ${formatWhen(x.created_at)} by ${x.by}`, group: x.home.id === workspace ? x.project : `${x.project}, from ${x.home.name}` }))
   }
-  const more = chosen.length > 0 && chosen.length < MOST_CODES && options()
+  const some = !why && data!.length + others.length > 0
+  const more = chosen.length > 0 && chosen.length < MOST_CODES ? options() : []
+  const add = mine ? [{ label: 'Import other software', icon: 'upload' as const, onClick: () => read({ show: 'list' }) }] : []
   return (
-    <div className="ask-setting">
-      <span className="muted small">Source code</span>
+    <div className="ask-setting ask-code">
+      <span className="ask-label"><Icon name="code" /> Source code</span>
       <div>
         {why ? <span className="muted small">{why}</span> : (
           <>
-            {data!.length + others.length > 0 && (chosen.length ? chosen : [undefined]).map((x, i) => (
-              <select key={x?.id ?? ''} aria-label={i ? `Source code ${i + 1}` : 'Source code'} title="The assistant looks for the reason in this software, and checks its conditions with the recording" value={x?.id ?? ''} disabled={bring.isPending} onChange={(e) => pick(e.target.value, x?.id)}>
-                <option value="">Do not use it</option>
-                {options(x)}
-              </select>
+            {some && (chosen.length ? chosen : [undefined]).map((x, i) => (
+              <div key={x?.id ?? ''} className="ask-field">
+                <Choice label={i ? `Source code ${i + 1}` : 'Source code'} title="The assistant looks for the reason in this software, and checks its conditions with the recording" empty="Choose the software" disabled={bring.isPending}
+                  options={options(x)} chosen={x?.id} now={x && { title: x.project, about: x.version }} actions={add} onPick={(id) => pick(id, x?.id)} />
+                {x && <IconButton icon="close" label={`Ask without ${nameOf(x)}`} disabled={bring.isPending} onClick={() => leaveCode(workspace, x.id)} />}
+              </div>
             ))}
-            {more && (
-              <select aria-label="Add another project" title="For a problem between several control units, or when the code is in several repositories" value="" disabled={bring.isPending} onChange={(e) => pick(e.target.value)}>
-                <option value="">Add another project</option>
-                {more}
-              </select>
-            )}
-            {mine ? <button type="button" className="link small" onClick={() => read({ show: 'list' })}>{data!.length + others.length ? 'Import other software' : 'Import the software, to look for the reason in it'}</button>
+            {more.length > 0 && <Choice adds icon="plus" label="Add another project" title="For a problem between several control units, or when the code is in several repositories" empty="Add another project" disabled={bring.isPending} options={more} actions={add} onPick={(id) => pick(id)} />}
+            {mine ? !some && <button type="button" onClick={() => read({ show: 'list' })}><Icon name="upload" /> Import the software, to look for the reason in it</button>
               : <span className="muted small">This is sample software. For your own, open a recording in a workspace that you can edit.</span>}
           </>
         )}
@@ -219,7 +218,7 @@ function KnowledgeTags({ workspace }: { workspace: string }) {
   const general = sets.find((x) => !x.tags.length)?.count ?? 0
   return (
     <div className="ask-setting" role="group" aria-label="Tags of the knowledge that is used" title="With tags, the assistant only uses knowledge that has all of them, and what has no tag at all">
-      <span className="muted small">Knowledge for</span>
+      <span className="ask-label"><Icon name="book" /> Knowledge for</span>
       <div className="folder-tags">
         <button type="button" className="tag" aria-pressed={!chosen.length} onClick={() => setAssistantTags(workspace, [])}>Everything</button>
         <TagChips of={sets} chosen={chosen} set={(tags) => setAssistantTags(workspace, tags)} />

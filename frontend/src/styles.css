@@ -1647,6 +1647,8 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .assistant-list li > .icon-button { position: absolute; top: 3px; right: 3px; opacity: 0; }
 .assistant-list li > .icon-button:focus-visible, .assistant-list li:hover > .icon-button, .assistant-list [aria-pressed='true'] + .icon-button { opacity: 1; }
 .assistant-list li button:not(.icon-button) { display: grid; justify-content: stretch; gap: 0; width: 100%; height: auto; padding: 4px 34px 4px 8px; background: none; border-color: transparent; text-align: left; font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
+/* The time stays in one line. */
+.assistant-list time { white-space: nowrap; }
 .state-mark { display: inline-block; margin-right: 5px; color: var(--text-2); vertical-align: -2px; }
 .state-mark.confirmed { color: var(--good); }
 .state-mark.running { color: var(--on-text); }
@@ -1675,19 +1677,47 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .ask-sources .source-icon { width: 18px; height: 18px; border-radius: 4px; }
 .examples { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; }
 .examples button { justify-content: flex-start; max-width: 100%; height: auto; min-height: 32px; padding: 4px 10px 4px 5px; font-weight: 400; text-align: left; white-space: normal; }
-/* What the question uses: all labels are in one column, and all fields begin at the same place and are as wide. */
-.ask-settings { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 14px; margin: 2px 0; padding: 10px 12px; background: var(--chrome); border: 1px solid var(--line); border-radius: 8px; }
+/* What the question uses: all labels are in one column, and all fields begin and end at the same place. */
+.ask-settings { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 2px 0; padding: 10px 14px; background: var(--chrome); border: 1px solid var(--line); border-radius: 8px; }
 .ask-settings > :is(.ask-setting, .ai-where) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: inherit; align-items: start; margin: 0; }
-.ask-settings > .ai-where { color: var(--text-2); font-size: 13px; line-height: 28px; white-space: normal; }
-.ask-settings > .ai-where input { width: 100%; font-size: 14px; }
-.ask-setting > span { line-height: 28px; }
-.ask-setting > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; min-height: 28px; }
+.ask-label { display: flex; align-items: center; gap: 7px; min-height: 30px; white-space: nowrap; }
+.ask-label svg { flex: none; color: var(--text-2); }
+.ask-settings :is(input:not([type='checkbox']), .ask-setting > div > button:not(.tag, .link), .ask-field > button, .choice > button) { height: 30px; border-radius: 6px; }
+.ask-settings > .ai-where input { width: 100%; max-width: none; }
+.ask-setting > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; min-height: 30px; }
 .ask-setting > .folder-tags { gap: 6px; max-height: 90px; overflow: auto; }
-.ask-setting select { flex: 0 1 320px; min-width: 0; }
-.ask-setting input:not([type]) { flex: 0 1 200px; min-width: 0; }
+.ask-field { display: flex; flex: 1 1 100%; align-items: center; gap: 6px; min-width: 0; }
+.ask-field > :is(input, .choice) { flex: 1; min-width: 0; }
+.ask-field > button { flex: none; }
 .ask-setting .notice { flex-basis: 100%; }
+.ask-settings .ask-setting > div > button:not(.tag, .link) { height: auto; min-height: 30px; max-width: 100%; padding-block: 3px; text-align: left; white-space: normal; }
+.ask-setting button > svg { flex: none; }
+/* A field that opens a list */
+.choice { min-width: 0; max-width: 100%; }
+.choice > button { justify-content: flex-start; width: 100%; border-color: var(--edge); font-weight: 400; text-align: left; }
+.choice > button svg { flex: none; color: var(--text-2); }
+.choice > button[aria-expanded='true'] { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.choice.adds > button { background: none; border: 1px dashed var(--edge); }
+.choice-now { display: flex; flex: 1; gap: 8px; min-width: 0; }
+.choice-now > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice-now > b { font-weight: 500; }
+.choice-list { position: fixed; inset: auto; margin: 0; padding: 0; overflow: hidden; background: var(--chrome); color: var(--text); border: 1px solid var(--text-2); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 25%); }
+.choice-list:popover-open { display: flex; flex-direction: column; }
+.choice-list .search { flex: none; margin: 8px 8px 4px; }
+.choice-options { flex: 1; min-height: 0; padding: 4px; overflow: auto; outline: 0; }
+.choice-options p { padding: 8px 8px 3px; color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
+.choice-options [role='option'] { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 5px 8px; border-radius: 5px; cursor: pointer; }
+.choice-options [role='option'].at { background: var(--select); }
+.choice-options [role='option'] > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.choice-options [role='option'] b { font-weight: 500; }
+.choice-options [role='option'] .tag { margin-left: 6px; }
+.choice-options [role='option'] small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text-2); font-size: 13px; line-height: 17px; }
+.choice-options [role='option'] > svg { flex: none; color: var(--on-text); }
+.choice-actions { flex: none; padding: 4px; border-top: 1px solid var(--line); }
+.choice-actions button { justify-content: flex-start; width: 100%; height: 32px; padding: 0 8px; background: none; border-color: transparent; }
+.choice-actions button:hover:not(:disabled) { background: var(--select); border-color: transparent; }
 /* Each chosen ticket is a card: what it is above, and what is known about it below. */
-.ask-setting .ticket { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; flex-basis: 100%; align-items: center; gap: 2px 8px; min-width: 0; padding: 4px 4px 5px 6px; background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; }
+.ask-setting .ticket { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; flex-basis: 100%; align-items: center; gap: 2px 8px; min-width: 0; padding: 5px 5px 6px 8px; background: var(--plot); border: 1px solid var(--line); border-radius: 6px; }
 .ticket .ticket-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ticket-about { display: flex; flex-wrap: wrap; grid-column: 1 / -1; align-items: center; gap: 2px 10px; }
 .ticket-issues { display: grid; flex-basis: 100%; gap: 6px; min-width: 0; }
@@ -1712,7 +1742,7 @@ summary .ticket-key { margin-left: 2px; vertical-align: middle; }
 .ticket-dialog { width: 760px; }
 .ticket-dialog p { margin-bottom: 10px; }
 .ticket-dialog pre { max-height: 60vh; margin: 0; padding: 10px 12px; overflow: auto; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-.ask-setting select, .knowledge-form select { padding-left: 6px; } /* The browser adds 4 px, so its text begins where that of the other fields does. */
+.knowledge-form select { padding-left: 6px; } /* The browser adds 4 px, so its text begins where that of the other fields does. */
 /* It stays in view in a low panel, when there are many projects or tags. */
 .ask-row { display: flex; align-items: end; justify-content: space-between; gap: 16px; padding: 4px 8px 8px 12px; }
 .ask-row button { flex: none; }
@@ -1722,12 +1752,11 @@ summary .ticket-key { margin-left: 2px; vertical-align: middle; }
   .assistant-ask > * { grid-column: 1 / -1; }
   .assistant-ask > :is(.composer, .examples) { grid-column: 1; }
   .assistant-ask > .ask-settings { grid-area: 2 / 2 / span 2; align-content: start; align-self: start; margin: 0; }
-  .ask-setting select { flex-basis: 270px; }
-  .ask-settings > .ai-where input { max-width: 270px; }
 }
 @container question (max-width: 420px) {
   .ask-settings { grid-template-columns: minmax(0, 1fr); }
-  .ask-settings > .ai-where, .ask-setting > span { line-height: 20px; }
+  .ask-settings > :is(.ask-setting, .ai-where) { gap: 2px; }
+  .ask-label { min-height: 22px; }
   .ask-row { flex-wrap: wrap; }
 }
 .conversation { display: flex; flex-direction: column; height: 100%; }
@@ -1743,7 +1772,7 @@ summary .ticket-key { margin-left: 2px; vertical-align: middle; }
 .answer-head h3 { display: -webkit-box; flex: 1; min-width: 0; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 15px; line-height: 20px; overflow-wrap: anywhere; }
 .answer-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); border-top: 1px solid var(--grid); }
 .answer-body.alone { grid-template-columns: minmax(0, 1fr); }
-.answer-body > * { min-width: 0; padding: 8px 16px 14px; }
+.answer-body > * { min-width: 0; padding: 8px 16px 14px; overflow-wrap: anywhere; }
 /* Beside a long report, the steps stay in view and scroll on their own. */
 .answer-report + .answer-steps { position: sticky; top: 48px; align-self: start; max-height: calc(100cqh - 48px); overflow: auto; }
 .answer-report:not(:last-child) { border-right: 1px solid var(--line); }
@@ -2760,6 +2789,7 @@ button.tested:hover:not(:disabled) { border-color: currentColor; }
 .code-value { margin-left: 24px; padding: 0 6px; background: var(--raised); border-radius: 3px; color: var(--text); font: 13px/17px var(--font); user-select: none; }
 .code-places { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
 .code-place { font: 12.500px/1.5 var(--mono); overflow-wrap: anywhere; }
+button.code-place { display: inline; max-width: 100%; text-align: left; white-space: normal; } /* A long path goes on in the next line, else it is over what is beside it. */
 .code-block { margin: 0 0 6px; overflow: hidden; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; }
 .code-block-head { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; width: 100%; height: auto; min-height: 26px; padding: 3px 8px 3px 10px; background: var(--raised); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--text-2); font: 12.500px/1.5 var(--mono); text-align: left; white-space: normal; }
 button.code-block-head:hover { background: var(--select); }
