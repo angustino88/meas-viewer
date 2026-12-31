@@ -1106,10 +1106,10 @@ export const SCENES = {
     return t.around('.ticket-dialog[open]', 0)
   },
   'my-tokens': async ({ page, size, around }) => {
-    await size(1240, 1000)
+    await size(1240, 1100)
     const server = (service, address, own = null, more = {}) => ({ service, address, host: address.replace('https://', ''), cloud: service === 'jira', allowed: true, can_keep: true, own, ...more })
     const own = { ending: '4711', email: '', kept: true, created_at: new Date().toISOString(), used_at: new Date(Date.now() - 7_200_000).toISOString(), until: null, works: true }
-    await page.route('**/api/v1/tokens', (route) => route.fulfill({ json: { hours: 12, unused_days: 90, servers: [server('jira', 'https://example.atlassian.net'), server('git', 'github.com', own), server('git', 'bitbucket.org')] } }))
+    await page.route('**/api/v1/tokens', (route) => route.fulfill({ json: { hours: 12, unused_days: 90, servers: [server('jira', 'https://example.atlassian.net'), ...['server01', 'server02'].map((x) => server('jira', `https://jira.example.com/${x}`, null, { cloud: false, can_keep: false })), server('git', 'github.com', own), server('git', 'bitbucket.org')] } }))
     await page.goto(`${WEB}/#/`)
     await page.locator('.account-button').click()
     await page.getByRole('button', { name: 'Show my tokens' }).click()

@@ -105,14 +105,14 @@ def key_of(text: str) -> tuple[str, str]:
         there = None, None
     all_ = access_tokens.servers("jira")
     same = [x for x in all_ if there == ((y := urlsplit(x.address)).hostname, y.port)]
+    if len(same) > 1:  # each with its own path. If none fits, it is not clear which one is meant
+        path = f"{link.path}/"
+        same = [x for x in same if path.startswith(f"{urlsplit(x.address).path}/")]
     if there[0] and "." in there[0] and not same:
         hosts = " and ".join(x.host for x in all_)
         raise ServiceError(400, f"This server only reads tickets of {hosts}.")
     if same:
-        # Two can be on one server, each with its own path.
-        path = f"{link.path}/"
-        fits = [x for x in same if path.startswith(f"{urlsplit(x.address).path}/")] or same
-        here = max(fits, key=lambda x: len(x.address)).address
+        here = max(same, key=lambda x: len(x.address)).address
         chosen = parse_qs(link.query).get("selectedIssue", [""])[0]  # on a board
         for x in (chosen, *reversed(link.path.split("/"))):
             if _KEY.fullmatch(x):

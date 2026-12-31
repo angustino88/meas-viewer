@@ -246,6 +246,31 @@ def test_several_jira(client, endpoint, jira, monkeypatch):
         client.delete(TOKENS, params={"service": "jira", "address": x})
 
 
+def test_several_jira_on_one_server(client, endpoint, jira, monkeypatch):
+    """Only their paths are different, so people have to see these too."""
+    host = get_settings().jira_url.removeprefix("http://").partition("/")[0]
+    first, second = (f"http://{host}/{x}" for x in ("server01", "server02"))
+    monkeypatch.setattr(get_settings(), "jira_url", f"{first}/ {second}/")
+    shown = [x["host"] for x in client.get(TOKENS).json()["servers"] if x["service"] == "jira"]
+    assert shown[:2] == [f"{host}/server01", f"{host}/server02"]
+    enter(client, address=second)
+    assert jira.asked[-1] == "/server02/rest/api/2/myself"
+    assert own(client)[first] is None and own(client)[second]["works"]
+    link = f"{first}/browse/BRAKE-147"
+    assert f"Enter your token for {host}/server01 first" in ticket(client, link, 409)["detail"]
+    enter(client, address=first)
+    for x in (first, second):
+        assert ticket(client, f"{x}/browse/BRAKE-147")["url"] == f"{x}/browse/BRAKE-147"
+    # Of no Jira in the settings, so none of them is asked instead
+    asked = len(jira.asked)
+    for x in ("server03/", "server010/", ""):
+        said = ticket(client, f"http://{host}/{x}browse/BRAKE-147", 400)["detail"]
+        assert f"{host}/server01 and {host}/server02" in said
+    assert len(jira.asked) == asked
+    for x in (first, second):
+        client.delete(TOKENS, params={"service": "jira", "address": x})
+
+
 # ---------------------------------------------------------------- what is read
 
 

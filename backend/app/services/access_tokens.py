@@ -50,7 +50,8 @@ class Server:
 
     @property
     def host(self) -> str:
-        return urlsplit(self.address).netloc if self.service == "jira" else self.address
+        """What people see. Several Jira can be on one server, so it has the path too."""
+        return self.address.partition("://")[2] if self.service == "jira" else self.address
 
     @property
     def in_cloud(self) -> bool:

@@ -1793,7 +1793,7 @@ You only see **Jira ticket** if your administrator has connected a Jira, and you
 
 1. Open the recording that belongs to the ticket, and click **AI Assistant**.
 2. If you have no token yet, click **Enter your token for Jira, to ask about a ticket**, see [below](#my-tokens).
-3. Write the key of the ticket into **Jira ticket**, such as `BRAKE-147`, or paste its link. If you have tokens for more than one Jira, always paste the link.
+3. Write the key of the ticket into **Jira ticket**, such as `BRAKE-147`, or paste its link. If you have tokens for more than one Jira, always paste the whole link.
 4. Click **Read the ticket**. You see its number, its title, its status in Jira, and how many comments and changes the AI gets. If you have not written a question yet, Meadas proposes one. You can change it.
 5. Click **What the AI gets** to read the text of the ticket, as it goes to the AI.
 6. Click **Ask the assistant**.
@@ -1878,7 +1878,7 @@ When something important is missing, write it into your question.
 With your own token, Meadas reads tickets and source code that you can read there yourself, and nothing else. It never changes anything there. You enter a token once for each server, and Meadas takes the right one for each link.
 
 1. Click your **name** at the top right. Next to **My tokens**, click **Enter** or **Change**.
-2. Find the server in the list, and click **Enter**.
+2. Find the server in the list, and click **Enter**. When several Jira have the same address, look at the part behind the `/`, such as `jira.example.com/server01`. Each of them needs its own token.
 3. Choose how long Meadas keeps the token, see below.
 4. Make a token on the other server. The window says how, and the table below too. Paste it into **Token**.
 5. For Jira Cloud, also check **E-mail address in Jira**. For GitHub and Bitbucket, enter **A repository that it can read**.
