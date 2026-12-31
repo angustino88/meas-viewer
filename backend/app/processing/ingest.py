@@ -1,10 +1,13 @@
 """First processing step: make an uploaded file usable."""
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
+import pyarrow as pa
 import pyarrow.parquet as pq
 from sqlalchemy import delete
 
@@ -30,6 +33,15 @@ Report = Callable[[float | None], None]
 
 
 BUS_LOGS = ("blf", "asc")
+
+# The number and the time of a frame are a bit more than those of the one before, so only the
+# differences are stored. Payloads are too different for a dictionary.
+_DIFFERENCES = ("frame", "t_ns")
+FRAMES_FILE = {
+    "compression": "zstd",
+    "use_dictionary": [x for x in FRAME_SCHEMA.names if x not in (*_DIFFERENCES, "data")],
+    "column_encoding": dict.fromkeys(_DIFFERENCES, "DELTA_BINARY_PACKED"),
+}
 
 
 def is_bus_log(fmt: str) -> bool:
@@ -118,6 +130,24 @@ class _Summary:
             row[2] = max(row[2], int(high))
 
 
+def _read_ahead(reader: CanLogReader, size: int) -> Iterator[tuple[pa.Table, float]]:
+    """The frames, and how far the file is read. The next ones are read in another thread while
+    the caller stores these. Nobody else may use the reader until this is closed."""
+    batches = reader.batches(size)
+
+    def read() -> tuple[pa.Table | None, float]:
+        return next(batches, None), reader.progress()
+
+    with ThreadPoolExecutor(1, thread_name_prefix="read") as pool:
+        following = pool.submit(read)
+        while True:
+            table, progress = following.result()
+            if table is None:
+                return
+            following = pool.submit(read)
+            yield table, progress
+
+
 def _index_frames(
     measurement_id: str, path: Path, fmt: str, storage: LocalStorage, report: Report
 ) -> None:
@@ -125,12 +155,15 @@ def _index_frames(
     summary, count = _Summary(), 0
     reader = CanLogReader(path, fmt)
     try:
-        with pq.ParquetWriter(tmp, FRAME_SCHEMA, compression="zstd") as writer:
-            for table in reader.batches(get_settings().frame_batch):
+        with (
+            pq.ParquetWriter(tmp, FRAME_SCHEMA, **FRAMES_FILE) as writer,
+            closing(_read_ahead(reader, get_settings().frame_batch)) as parts,
+        ):
+            for table, progress in parts:
                 writer.write_table(table)
                 summary.add(table)
                 count += table.num_rows
-                report(reader.progress())
+                report(progress)
         if not count:
             raise ValueError("No frames were found in this file.")
         states = reader.states()

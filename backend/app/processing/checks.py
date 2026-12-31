@@ -39,7 +39,17 @@ from app.processing.algorithms import KNOWN, Use, read_value
 from app.processing.formula import FormulaError
 from app.processing.frame_formula import Bytes, FrameFormula, whole
 from app.processing.frame_formula import Frames as FormulaFrames
-from app.processing.scan import BASE, Bursts, Largest, Report, batches, key_parts, keys, split
+from app.processing.scan import (
+    BASE,
+    Bursts,
+    Largest,
+    Report,
+    batches,
+    key_parts,
+    keys,
+    large_parts,
+    split,
+)
 
 Find = Callable[[int, int, bool], Match | None]
 CAN_BYTES = 64  # in the longest frame
@@ -1052,7 +1062,7 @@ def analyze(
         report(None)
         _learn(m, None, names)
 
-    for table in batches(file, [*BASE, "data"], report):
+    for table in large_parts(file, [*BASE, "data"], report):
         for m, rows, key, new in rows_of(table):
             if new:  # too rare to be in the sample
                 _learn(m, None if m.can_id is None else cycles.get(key_parts(key)), names)

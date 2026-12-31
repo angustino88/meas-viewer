@@ -1,11 +1,13 @@
 """Trace queries, for the frames of all buses."""
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
+import pyarrow as pa
 from cantools.database.can import Message
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -91,15 +93,62 @@ def identifiers_for(
     return result
 
 
-def payloads(
-    path: Path, channel: int, can_ids: list[int], extended: bool
-) -> tuple[np.ndarray, list[bytes]]:
+class Wanted(NamedTuple):
+    """The frames of one message."""
+
+    channel: int
+    can_ids: tuple[int, ...]  # several for J1939
+    extended: bool
+
+    @property
+    def keys(self) -> list[int]:
+        return [buses.pack(self.channel, i, int(self.extended)) for i in self.can_ids]
+
+
+Payloads = tuple[np.ndarray, list[bytes]]
+
+
+class Together:
+    """The frames of several messages. The file is only read once, which takes most of the time."""
+
+    def __init__(self, path: Path, wanted: Collection[Wanted]) -> None:
+        keys = sorted({key for x in wanted for key in x.keys})
+        self._table = (
+            cursor()
+            .sql(
+                f"SELECT frame, t_ns, data, {buses.KEY} AS key FROM read_parquet($p) "
+                "WHERE NOT error AND NOT remote AND list_contains($ids, can_id) "
+                f"AND list_contains($k, {buses.KEY})",
+                params={"p": str(path), "k": keys, "ids": [buses.unpack(k)[1] for k in keys]},
+            )
+            .to_arrow_table()
+        )
+        found = self._table["key"].to_numpy()
+        # In the order of the recording, which DuckDB does not keep for a longer list.
+        self._frame = self._table["frame"].to_numpy()
+        order = np.lexsort((self._frame, found))
+        ends = np.searchsorted(found[order], keys, side="right")
+        starts = np.searchsorted(found[order], keys)
+        self._rows = {
+            k: order[a:b] for k, a, b in zip(keys, starts.tolist(), ends.tolist(), strict=True)
+        }
+
+    def payloads(self, x: Wanted) -> Payloads:
+        """The same as the function below."""
+        rows = np.concatenate([self._rows[key] for key in x.keys])
+        if len(x.keys) > 1:
+            rows = rows[np.argsort(self._frame[rows])]
+        table = self._table.take(pa.array(rows))
+        return table["t_ns"].to_numpy(), table["data"].to_pylist()
+
+
+def payloads(path: Path, x: Wanted) -> Payloads:
     table = (
         cursor()
         .sql(
             "SELECT t_ns, data FROM read_parquet($p) WHERE channel = $c "
             "AND list_contains($ids, can_id) AND extended = $x AND NOT error AND NOT remote",
-            params={"p": str(path), "c": channel, "ids": can_ids, "x": extended},
+            params={"p": str(path), "c": x.channel, "ids": list(x.can_ids), "x": x.extended},
         )
         .to_arrow_table()
     )
