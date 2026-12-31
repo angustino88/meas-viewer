@@ -3,6 +3,7 @@
 import json
 import re
 import threading
+from itertools import pairwise
 
 import pytest
 from conftest import API, signals_by_name, upload_ready, wait_for
@@ -631,7 +632,42 @@ def test_long_results_have_room(client, blf, endpoint, monkeypatch):
     endpoint.says(*(action("search_knowledge", text=x) for x in words), FINISH, report())
     a = run(client, blf["id"], ask(client, blf["id"]))
     assert all("cut off" in x["text"] for x in a["steps"])
-    assert len(endpoint.question()) < 8000
+    assert len(endpoint.question().partition("Now write the report")[0]) < 8000
+
+
+def test_an_endpoint_only_has_to_read_what_is_new(client, blf, endpoint):
+    """Most of them keep what they have read, up to the first letter that is different."""
+    shown = next(x["id"] for x in signals_by_name(client, blf["id"]).values())
+    endpoint.says(LOOK, *(action("find_signals", text=x, notes=x) for x in ("brake", "speed")),
+                  FINISH, report())  # fmt: skip
+    a = run(client, blf["id"], ask(client, blf["id"], signals=[shown]))
+    rules, asked = zip(*([y["content"] for y in x["messages"]] for x in endpoint.asked[-5:]),
+                       strict=True)  # fmt: skip
+    assert len({*rules}) == 1, "also for the report, and when the knowledge is empty"
+    first = [x.partition("Steps so far:")[0] for x in asked]
+    assert len({*first}) == 1 and "Signals in the graph of the user: S1 " in first[0]
+    for n, x in enumerate(a["steps"]):
+        until = asked[n + 1].index(x["text"]) + len(x["text"])
+        assert all(y.startswith(asked[n + 1][:until]) for y in asked[n + 1 :])
+    assert "Your notes so far:\nspeed" in asked[-1] and "\nbrake\n" not in asked[-1]
+    assert "Now write the report" in asked[-1] and "Now write the report" not in asked[-2]
+    assert "Actions left" in asked[-2] and "Actions left" not in asked[-1]
+
+
+def test_old_results_are_shortened_seldom_and_stay_so():
+    def shortened(count, room=10_000, size=2000):
+        steps = [{"id": f"E{i}", "text": "x" * size} for i in range(1, count + 1)]
+        return sorted(agent._shortened(steps, room), key=lambda x: int(x[1:]))
+
+    assert shortened(5) == [] and shortened(1, room=1000) == ["E1"]
+    each = [shortened(n) for n in range(1, 12)]
+    assert all(b[: len(a)] == a for a, b in pairwise(each)), "one that was shortened stays so"
+    assert each[5] == ["E1", "E2", "E3", "E4"] == each[6], "several at once, and then none"
+    whole = [
+        {"id": "E1", "text": "x" * 9000, "ticket": {"key": "A-1"}},
+        {"id": "E2", "text": "x" * 5500},
+    ]
+    assert agent._shortened(whole, 10_000) == {"E2"}, "a ticket is never shortened"
 
 
 def test_questions_that_are_refused(client, blf, endpoint, monkeypatch):
@@ -758,7 +794,7 @@ def test_an_empty_knowledge_is_searched_only_once(client, blf, endpoint):
     def offered(i):
         body = endpoint.asked[seen + i]
         names = body["response_format"]["json_schema"]["schema"]["properties"]["action"]["enum"]
-        return "search_knowledge" in names, "is still empty" in body["messages"][0]["content"]
+        return "search_knowledge" in names, "is still empty" in body["messages"][1]["content"]
 
     seen = len(endpoint.asked)
     endpoint.says(LOOK, FINISH, report())

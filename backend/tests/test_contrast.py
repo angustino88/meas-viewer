@@ -62,8 +62,39 @@ def test_what_goes_with_events_is_found_and_chance_is_not(table):
     low, high = found["pressure"].usually[0]
     assert 30 < low < 40 < high < 50
 
-    count, after = contrast.order(path, "pressure", found["pressure"].rule, STARTS, ENDS)
-    assert count == 5 and after == [-S // 5] * 5
+    order = contrast.order(path, "pressure", found["pressure"].rule, STARTS, ENDS, LENGTH)
+    assert order.count == 5 and order.after == [-S // 5] * 5 and order.cycle == S // 100
+    assert order.alone < 0.001, "what it does just before the events does not count"
+    late = contrast.order(path, "pressure", found["pressure"].rule, STARTS, STARTS + S, LENGTH)
+    assert late.alone == pytest.approx((20 - 5) / (600 - 5 - 1), abs=0.0005)
+
+
+@pytest.mark.parametrize(
+    ("after", "of_events", "own", "place"),
+    [
+        ((-200, -300, -400), 20, 20, "before"),
+        ((-90, -300, -400), 20, 20, "mixed"),  # once, it is not clear
+        ((-90, -50, -400), 20, 20, "together"),
+        ((-200, -300, -400), 500, 20, "together"),  # the events are only told every 0.5 s
+        ((-200, -300, -400), 20, 500, "before"),  # it was there even earlier
+        ((60, 80, 90), 20, 20, "together"),
+        ((200, 300, 250), 20, 20, "after"),
+        ((200, 300, 250), 20, 500, "together"),  # it can have begun before it was told
+        ((-300, 300), 20, 20, "together"),
+        ((-900, 900, 800), 20, 20, "mixed"),
+        ((), 20, 20, ""),
+        ((*[-300] * 9, 100), 20, 20, "before"),  # one of many can be something else
+    ],
+)
+def test_a_bus_tells_what_was_first_only_if_it_is_clear(after, of_events, own, place):
+    ms = S // 1000
+    assert contrast.place([x * ms for x in after], of_events * ms, own * ms) == place
+
+
+def test_a_cycle_is_never_very_long():
+    assert contrast.cycle(np.arange(5) * S // 10) == S // 10
+    assert contrast.cycle(np.arange(5) * 60 * S) == contrast.MOST_BLUR, "it is sent on a change"
+    assert contrast.cycle(np.zeros(1, np.int64)) == 0
 
 
 def test_noise_at_the_limit_makes_no_more_events():
@@ -159,9 +190,39 @@ def test_the_assistant_sees_what_goes_with_it(steps):
     assert not lines["Vibration"] and not lines["WaterTemp"]
     assert "RelayState" not in text.split("\n", 1)[1], "it is what was asked for"
     assert len(events["ranges"]) == 3 and len(events["signals"]) == 2
+    before, later = (text.index(x) for x in ("Begins clearly before it", "Begins after it, "))
+    assert before < text.index("PumpCurrent") < later < text.index("OilFlow")
+    assert "at the same time" not in text and "The time was given" not in text
     assert "With only 1 event" in once["text"] and "RelayState" in once["text"]
+    # Nobody knows when it has really begun.
+    assert "The time was given and not measured: what begins shortly before 55 s" in once["text"]
     assert "nearly the whole recording" in whole["text"]
     assert "never true" in never["text"] and "needs `conditions`" in nothing["text"]
+
+
+def test_a_list_of_objects_does_not_take_all_places(client, tmp_path, endpoint):
+    t = np.arange(0, 60, 0.02)
+    there = ((t >= 20) & (t < 24)) | ((t >= 40) & (t < 44))
+    early = ((t >= 19.7) & (t < 24)) | ((t >= 39.7) & (t < 44))
+    mdf = MDF(version="4.10")
+    mdf.append(
+        [MdfSignal(there.astype("uint8"), t, name="Warning"),
+         MdfSignal(np.where(early, 7.0, 1.0), t, name="Valve")],
+        acq_name="Body",
+    )  # fmt: skip
+    for i in range(1, 6):
+        mdf.append([MdfSignal(np.where(early, 50.0 + i, 0.0), t, name=f"Object{i}_Distance")],
+                   acq_name=f"Object{i}")  # fmt: skip
+    mdf.save(tmp_path / "objects.mf4", overwrite=True)
+    mid = upload_ready(client, tmp_path / "objects.mf4")["id"]
+    warned = [{"signal": "Warning", "operator": "=", "value": "1"}]
+    endpoint.says(action("find_signals", text="warning"),
+                  action("what_goes_with", conditions=warned), FINISH, report())  # fmt: skip
+    x = run(client, mid, ask(client, mid))["steps"][-1]
+    before, numbered = x["text"].split("Of numbered signals, such as a list of objects:")
+    assert "Valve" in before and "Object" not in before
+    assert "Object" in numbered and "(and 4 that only differ in numbers)" in numbered
+    client.delete(f"{API}/measurements/{mid}")
 
 
 def test_too_many_samples_to_compare(steps, monkeypatch):

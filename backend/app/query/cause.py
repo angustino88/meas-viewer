@@ -13,7 +13,7 @@ import numpy as np
 from app.query import contrast
 
 LATER = 300_000_000  # ns after its effect, a cause can still begin: the bus sends both in turn
-EARLIER = 1_000_000_000  # and so long before it, it can have ended
+EARLIER = contrast.MOST_MOVED  # and so long before it, it can have ended
 AT_FIRST = 200_000_000  # of the recording. What is there already has begun before
 WHOLE = 0.9  # of the time
 FEW = 0.2  # of the effects. Less can be there by chance
@@ -37,6 +37,7 @@ class Tested:
     causes: int = 0
     alone: int = 0  # how often it was there without the effect
     begins_ns: int | None = None  # after its effect, the middle of all. Negative: before
+    order: contrast.Place = ""  # whether this is clear, because the bus tells both with a delay
     missed: tuple[tuple[int, int], ...] = ()  # the first effects without it
 
 
@@ -46,9 +47,10 @@ def test(
     length: int,
     start: int = 0,
     end: int | None = None,
+    cycles: tuple[int, int] = (0, 0),
 ) -> Tested:
     """`start` and `end`: only effects that are there in this time. The cause is looked at in the
-    whole recording."""
+    whole recording. `cycles`: how often the signals of the effect and of the cause are sent, ns"""
     a, b = contrast.joined(*contrast.events(*effects, length)) if len(effects[0]) else effects
     p, q = contrast.joined(*contrast.events(*causes, length)) if len(causes[0]) else causes
     every = a, b
@@ -63,7 +65,7 @@ def test(
     first = np.searchsorted(q, a - EARLIER)  # the first cause that has not ended long before
     there = first < len(p)
     there[there] = p[first[there]] <= a[there] + LATER
-    both = _together(a, b, p, q)
+    both = contrast.overlap(a, b, p, q)
     at_first = a <= AT_FIRST  # when these began, nobody has seen
     begins = [(int(p[_last_before(p, x + LATER)]), x) for x in a[there & ~at_first].tolist()]
     begun = [since - x for since, x in begins if since > AT_FIRST]
@@ -74,7 +76,7 @@ def test(
     middle = int(np.median(begun)) if begun else None
     # What comes later than its cause also ends later.
     late = min(max(-(middle or 0), LATER), EARLIER)
-    with_late = _together(a, b, *contrast.joined(p, q + late))
+    with_late = contrast.overlap(a, b, *contrast.joined(p, q + late))
     lasts = with_late >= WHOLE * (b - a)
 
     good = there & (lasts | ~at_first)
@@ -89,21 +91,8 @@ def test(
         state = "fits" if with_late.sum() >= WHOLE * (b - a).sum() else "starts"
     missed = list(zip(a[~good].tolist(), b[~good].tolist(), strict=True))[:MOST_MISSED]
     return Tested(state, len(a), met, during, share, len(p), int(alone.sum()), middle,
-                  tuple(missed))  # fmt: skip
+                  contrast.place(begun, *cycles), tuple(missed))  # fmt: skip
 
 
 def _last_before(p: np.ndarray, at: int) -> int:
     return max(int(np.searchsorted(p, at, side="right")) - 1, 0)
-
-
-def _together(a: np.ndarray, b: np.ndarray, p: np.ndarray, q: np.ndarray) -> np.ndarray:
-    """How long the causes `p` to `q` are there in each effect. Neither overlaps with another of its
-    own kind."""
-    before = np.r_[0, np.cumsum(q - p)]
-
-    def until(t: np.ndarray) -> np.ndarray:
-        i = np.searchsorted(p, t, side="right")
-        over = np.where(i > 0, np.maximum(q[np.maximum(i - 1, 0)] - t, 0), 0)
-        return before[i] - over
-
-    return until(b) - until(a)

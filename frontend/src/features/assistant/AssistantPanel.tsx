@@ -332,7 +332,7 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
       {x.state === 'failed' && <Notice tone="error">{x.error}</Notice>}
       {running && trouble && <Notice tone="warning">{trouble} It is tried again.</Notice>}
       {!whole ? <p className="answer-short"><span className="lines">{x.result?.summary ?? 'No answer.'}</span> <button type="button" className="link" onClick={unfold}>Show the whole answer</button></p> : <div className={`answer-body ${x.result ? '' : 'alone'}`}>
-        {x.result && <Report x={x} place={place} evidence={evidence} tested={(c) => <Tested of={c.tested} show={() => showStep(c.test!)} />} more={last && available && !running} know={know} read={x.code?.hidden ? null : read} />}
+        {x.result && <Report x={x} place={place} evidence={evidence} tested={(c) => <Tested of={c.tested} order={c.order} show={() => showStep(c.test!)} />} more={last && available && !running} know={know} read={x.code?.hidden ? null : read} />}
         <section className="answer-steps" aria-label="What the assistant did">
           <Head>What the assistant did</Head>
           {x.steps.length > 0 && <SourceCounts steps={x.steps} />}

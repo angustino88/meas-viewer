@@ -65,6 +65,18 @@ def test_what_a_test_counts():
     assert cause.test(times(), times((1, 2)), 120 * S).state == "never"
 
 
+@pytest.mark.parametrize(
+    ("early", "cycles", "order"),
+    [(5, (0, 0), "before"), (0, (0, 0), "together"), (-2, (0, 0), "after"),
+     (5, (8, 0), "together"), (-2, (0, 5), "together")],
+)  # fmt: skip
+def test_which_of_both_was_first(early, cycles, order):
+    """`early` and `cycles` in tenths of a second"""
+    causes = times(*((a - early, b) for a, b in EFFECT))
+    found = cause.test(times(*EFFECT), causes, 120 * S, cycles=tuple(x * S // 10 for x in cycles))
+    assert (found.state, found.order) == ("fits", order)
+
+
 def test_an_effect_from_the_beginning():
     """Nobody has seen which of them began first."""
     both = cause.test(times((0, 300)), times((0, 300)), 120 * S)
@@ -139,6 +151,8 @@ def test_when_another_try_is_worth_it():
     assert report_check.again([draft("no_cause", "nowhere"), draft("no_cause")], 2)
     assert not report_check.again([draft("nowhere"), draft("nowhere")], 2), "it is not better"
     assert not report_check.again([draft("no_cause", "nowhere"), draft("no_cause")], 1)
+    assert not report_check.again([draft("later", "nowhere"), draft("later")], 2)
+    assert report_check.needs_steps(draft("later")["found"])
     # The best one counts, not the last one.
     found = report_check.best([draft("nowhere", "place"), draft("no_cause"), draft("no_proof")])
     assert found == {"n": 2, "unproved": ["nowhere"]}
@@ -227,6 +241,7 @@ def test_causes_are_tested(client, oil, endpoint):
     assert (x["state"], x["met"], x["effects"], x["alone"]) == ("fits", 3, 3, 0)
     assert x["begins_ns"] == -300_000_000 and "It begins 0.3 s before the effect" in pump["text"]
     assert "another effect of the same cause" in pump["text"] and len(pump["signals"]) == 2
+    assert x["order"] == "before" and "This is clearly before, as a cause does." in pump["text"]
     assert door["cause"]["state"] == "partly" and "There at 1 of 3 effects" in door["text"]
     assert [round(y["start_ns"] / S, 1) for y in door["ranges"]] == [20.3, 90.3]
     assert broad["cause"]["state"] == "partly" and "Effects without it: 0 s to 3 s" in broad["text"]
@@ -275,7 +290,7 @@ def test_the_server_looks_first(client, oil, endpoint, better, monkeypatch):
     assert looked["given"] and looked["title"] == "What changed" and not found["given"]
     assert "Pump_State" in looked["text"] and "54.8 s to 56.3 s" in looked["detail"]
     assert a["most_steps"] == 2 and len(endpoint.asked) == 2, "it costs no step and no request"
-    assert "E1: what_changed" in told(endpoint, 0) and "Signals so far" in told(endpoint, 0)
+    assert "E1: what_changed" in told(endpoint, 0) and "S3 Oil_Pressure" in told(endpoint, 0)
 
     # The conversation has it already.
     endpoint.says(action("find_signals", text="door"), report(causes=[]))
@@ -317,7 +332,7 @@ def test_a_wrong_cause_is_corrected(client, oil, endpoint, better):
         because("The pump fails", "E3", test="E3"),
     )
     a = ask(client, oil)
-    for _ in range(2):
+    for _ in range(4):  # the first two are for the check of the sensors, which finds nothing
         a = step(client, oil, a)
     assert a["state"] == "running" and a["corrects"] and a["result"] is None
     a = run(client, oil, a)
@@ -328,6 +343,32 @@ def test_a_wrong_cause_is_corrected(client, oil, endpoint, better):
     assert "was not tested with test_cause" in again and "use finish at once" in again
     assert "Write the whole report again" in told(endpoint)
     assert client.get(url(oil, a["id"])).json()["most_steps"] == 4
+
+
+@pytest.mark.parametrize("tested", [True, False])
+def test_another_effect_is_not_the_cause(client, oil, endpoint, better, tested):
+    """The pressure and the lamp begin together. The pump fails before both."""
+    alone = [{"signal": "Oil_Lamp", "operator": "=", "value": "On"},
+             {"signal": "Oil_Pressure", "operator": "<", "value": "3"}]  # fmt: skip
+    test = {"conditions": alone, "start_s": 10, "end_s": 119}
+    pressure = action("test_cause", text="Oil_Pressure < 2", **test)
+    # Known from an own test, or from what goes with the effect
+    known = [action("test_cause", text="Pump_State == 1", **test) if tested else
+             action("what_goes_with", conditions=alone)]  # fmt: skip
+    endpoint.says(
+        action("find_signals", text="lamp pump pressure"), pressure, *known, FINISH,
+        because("The pressure is low", "E2", test="E2"),
+        FINISH,
+        because("The pump fails", "E3", test="E3" if tested else ""),
+    )  # fmt: skip
+    a = run(client, oil, ask(client, oil))
+    assert a["steps"][1]["cause"]["order"] == "together"
+    assert "nobody can tell which was first" in a["steps"][1]["text"]
+    again = told(endpoint, -2)
+    assert "begins at the same time as its effect, as E2 shows" in again
+    assert "clearly before the effect each time: Pump_State" in again and "(E3)" in again
+    assert a["result"]["causes"][0]["title"] == "The pump fails"
+    assert a["result"]["causes"][0]["order"] == ("before" if tested else "")
 
 
 def test_numbers_are_corrected_without_more_steps(client, oil, endpoint, better):

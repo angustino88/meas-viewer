@@ -43,9 +43,9 @@ def test_a_question_goes_on_with_the_conversation(client, blf, first, endpoint):
     assert told.startswith("Question of the user:\nAre you sure?")
     assert f"Question 1: {QUESTION}\nAnswer 1: The driver brakes." in told
     assert "Cause 1, high: Red light. It was red. (E2)" in told
-    assert "E1: Find signals (brems speed)" in told and "S1|BrakeActive" in told
-    assert "S1 BrakeActive" in told.split("Signals so far:")[1], "the short names stay"
-    assert "No steps so far." in told
+    assert "E1: Find signals (brems speed)" in told
+    assert "S1|BrakeActive" in told, "the short names stay"
+    assert "Steps so far:\n\nNone." in told
     # Its own steps are counted on, and what it relies on is kept with it.
     assert [(x["id"], x["earlier"]) for x in a["steps"]] == [("E2", True), ("E3", False)]
     assert a["steps"][1]["detail"] == "VehicleSpeed", "S2 is still the same signal"

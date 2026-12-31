@@ -13,7 +13,7 @@ writes anything. And it is no evidence, because it says nothing about the record
 import json
 import re
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from functools import cache
@@ -169,16 +169,10 @@ def switch(w: Workspace, name: str, on: bool) -> None:
 # ---------------------------------------------------------------- what the AI is told
 
 
-def told(there: Iterable[Skill], used: Collection[str]) -> list[str]:
-    """`used`: these are in the question completely. Of the others, their titles are enough then:
-    the list is in every question, and few analyses need a second one."""
-    left = [x for x in there if x.id not in used]
-    if not left:
+def told(there: Iterable[Skill]) -> list[str]:
+    """Also those in use, so that this text is the same in each step, see agent.py"""
+    if not (lines := [f"- “{x.title}”{_for(x)}: {x.texts['when']}" for x in there]):
         return []
-    if used:
-        titles = ", ".join(f"“{x.title}”{_for(x)}" for x in left)
-        return [f"Other skills, of which use_skill gives all: {titles}"]
-    lines = [f"- “{x.title}”{_for(x)}: {x.texts['when']}" for x in left]
     return ["Skills, each with when to use it. use_skill gives all of one:", *lines]
 
 
@@ -212,8 +206,10 @@ def details(
     draft: bool,
     replaces: str | None,
     x: Knowledge | None = None,
+    answers: Sequence[str] = (),
 ) -> dict:
-    """What an entry has besides its texts, when it is a skill. `x`: that is changed"""
+    """What an entry has besides its texts, when it is a skill. `x`: that is changed. `answers`:
+    the wrong ones that it was made from, see services/skill_draft.py"""
     letters = sum(len(texts[k].strip()) for k in FIELDS)
     if letters > MOST_LETTERS:
         raise ServiceError(
@@ -228,7 +224,9 @@ def details(
         raise ServiceError(409, f"A workspace can have {MOST} own skills. Delete one first.")
     # Another version of Meadas can have had it.
     known = replaces if replaces in built_in() else None
-    return {"area": area, "draft": draft, "replaces": known}
+    has = (x.details.get("answers") or ()) if x else ()
+    made = list(dict.fromkeys([*has, *answers]))
+    return {"area": area, "draft": draft, "replaces": known} | ({"answers": made} if made else {})
 
 
 def add_file(s: Session, workspace_id: str, user_id: str, content: bytes) -> Knowledge:

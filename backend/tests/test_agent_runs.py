@@ -213,7 +213,8 @@ def test_all_questions_go_on_side_by_side(ann, server):
     server.says(*[slow(FINISH, 0.1) for _ in range(5)])
 
     def any_answer():
-        return FINISH if "action" in server.now.body["messages"][0]["content"] else report()
+        told = server.now.body["messages"][1]["content"]
+        return report() if "Now write the report" in told else FINISH
 
     server.answers[:] = [any_answer] * 10
     asked = [ask(b, mid, question=f"Question {i}?") for i in range(5)]

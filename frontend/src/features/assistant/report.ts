@@ -1,7 +1,7 @@
-import type { Analysis, AnalysisStep, Cause, Group, KeptAnalysis, LogicCheck, RequirementCheck, Rule, Setters, TestedState } from '../../api/types'
+import type { Analysis, AnalysisStep, Cause, Group, KeptAnalysis, LogicCheck, RequirementCheck, Rule, Setters } from '../../api/types'
 import { formatSeconds, formatStart } from '../../shared/format'
 import { AREAS, KINDS, left, LOGIC, LOGIC_ICONS, namesOf, ORIGINS, ruleSays, setName, SETTERS, whyUnknown } from '../code/code'
-import { TESTED, unprovedText } from './causes'
+import { unprovedText, verdict } from './causes'
 import { OFFERS, offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
 import { escape as e } from './html'
 import { chip, likelihood, sourceCounts, stepChip, STYLE, tag } from './reportLook'
@@ -44,7 +44,11 @@ function resultOf(text: string, recordings: { name: string; filename: string }[]
 }
 
 /** What the test of a cause says, with the colors of the requirements */
-const tested = (of?: TestedState | '') => (of ? ` ${tag({ good: 'met', some: 'some', bad: 'not_met' }[TESTED[of].tone], `Tested: ${TESTED[of].label}`, TESTED[of].icon)}` : '')
+const tested = ({ tested: of, order }: Pick<Cause, 'tested' | 'order'>) => {
+  if (!of) return ''
+  const { label, icon, tone } = verdict(of, order)
+  return ` ${tag({ good: 'met', some: 'some', bad: 'not_met' }[tone], `Tested: ${label}`, icon)}`
+}
 /** The conditions of the source code without the code, because a report can go to anybody. */
 const logicOf = (checks: LogicCheck[]) => `<table><thead><tr><th>At ${e(formatSeconds(checks[0]!.at_ns, 3))} s</th><th>Condition</th><th>Values</th><th class="place">Place in the code</th></tr></thead><tbody>${checks.map((c) =>
   `<tr><td>${tag(c.state, LOGIC[c.state], LOGIC_ICONS[c.state])}</td><td>${e([c.formula, whyUnknown(c)].filter(Boolean).join('. '))}</td><td>${c.values.map((v) => e(`${v.name}: ${v.value}`)).join('<br>')}</td><td>${e(`${c.path}:${c.line}`)}</td></tr>`).join('')}</tbody></table>`
@@ -82,7 +86,7 @@ export function reportPage(x: Analysis, about: About, groups: Group[], curves: s
   const rank = (i: number) => (i === confirmed ? 0 : x.ruled_out[i] ? 2 : 1)
   const cause = ([c, i]: [Cause, number]) => {
     const was = i === confirmed, out = !was && x.ruled_out[i]
-    return `<li${out ? ' class="out"' : ''}><div class="title">${likelihood(c.likelihood, was, !!out)} <h3>${e(c.title)}</h3>${evidence(c.evidence)}${tested(c.tested)}</div>${out ? lines(ruledOut(out)) : ''}${c.area ? `<p>${tag('', AREAS[c.area])}${c.places?.length ? ` ${c.places.map((p) => e(`${p.path}:${p.line}`)).join(', ')}` : ''}</p>` : ''}${lines(c.why)}${c.evidence.length ? '' : '<p class="muted small">Nothing in this recording shows it.</p>'}</li>`
+    return `<li${out ? ' class="out"' : ''}><div class="title">${likelihood(c.likelihood, was, !!out)} <h3>${e(c.title)}</h3>${evidence(c.evidence)}${tested(c)}</div>${out ? lines(ruledOut(out)) : ''}${c.area ? `<p>${tag('', AREAS[c.area])}${c.places?.length ? ` ${c.places.map((p) => e(`${p.path}:${p.line}`)).join(', ')}` : ''}</p>` : ''}${lines(c.why)}${c.evidence.length ? '' : '<p class="muted small">Nothing in this recording shows it.</p>'}</li>`
   }
   const advice = (kind: 'fix' | 'test') => result!.advice.filter((a) => a.kind === kind).map((a) => `<li><div class="title"><h3>${e(a.text)}</h3>${evidence(a.evidence)}</div>${lines(a.why)}</li>`)
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${e(x.question.slice(0, 80))}</title><style>${STYLE}</style></head><body>
@@ -104,7 +108,7 @@ ${list('Fixes', advice('fix'))}
 ${list('Further tests', advice('test'))}
 ${list('What is still open', result.open.map((o) => `<li>${e(o)}</li>`))}
 ${list('To look at in Meadas', result.offers.map((o) => `<li><h3>${e(o.title)}</h3><p class="muted">${OFFERS[o.kind]}: ${e(offerText(o, groups))}</p></li>`))}` : ''}
-${part('What the assistant did', steps.length ? [sourceCounts(steps), ...steps.map((s) => `<section class="step" id="${e(s.id)}"><h3>${stepChip(s, used.has(s.id))} ${e(s.title)}${s.detail && ` <span>${e(s.detail)}</span>`}</h3>${s.given || s.why ? `<p class="muted small lines">${s.given ? GIVEN : e(s.why)}</p>` : ''}${s.cause ? `<p>${tested(s.cause.state)}</p>` : ''}${stepResult(s)}${s.sources.length ? `<p class="muted small">Sources: ${s.sources.map((k) => `${e(k.name)} ${e(sourceTitle(k))}${k.page ? `, page ${k.page}` : ''}`).join('; ')}</p>` : ''}</section>`)] : [])}
+${part('What the assistant did', steps.length ? [sourceCounts(steps), ...steps.map((s) => `<section class="step" id="${e(s.id)}"><h3>${stepChip(s, used.has(s.id))} ${e(s.title)}${s.detail && ` <span>${e(s.detail)}</span>`}</h3>${s.given || s.why ? `<p class="muted small lines">${s.given ? GIVEN : e(s.why)}</p>` : ''}${s.cause ? `<p>${tested({ tested: s.cause.state, order: s.cause.order })}</p>` : ''}${stepResult(s)}${s.sources.length ? `<p class="muted small">Sources: ${s.sources.map((k) => `${e(k.name)} ${e(sourceTitle(k))}${k.page ? `, page ${k.page}` : ''}`).join('; ')}</p>` : ''}</section>`)] : [])}
 </body></html>`
 }
 

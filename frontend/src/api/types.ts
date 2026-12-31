@@ -615,8 +615,8 @@ export type KnowledgeKind = 'document' | 'case' | 'rule' | 'term' | 'skill'
 export interface SkillTexts { when?: string; needs?: string; steps?: string; decide?: string; avoid?: string }
 /** What a skill is about. The latter needs source code */
 export type SkillArea = 'recording' | 'code'
-/** draft: only used when a person chooses it, replaces: the skill of Meadas that it was made from */
-export interface SkillDetails extends SkillTexts { area?: SkillArea; draft?: boolean; replaces?: string | null }
+/** draft: only used when a person chooses it, replaces: the skill of Meadas that it was made from, answers: the wrong ones that the AI has made it from */
+export interface SkillDetails extends SkillTexts { area?: SkillArea; draft?: boolean; replaces?: string | null; answers?: string[] }
 /** One that comes with Meadas (`builtin`), or an entry of the knowledge with the same ID. replaced: the workspace has an own version of it. The last ones: how many answers have used it, about how many of them people have said what it was, and in how many of these the assistant had named the cause */
 export interface Skill {
   id: string
@@ -636,6 +636,10 @@ export interface Skill {
 }
 /** `actions`: what the assistant can do, with the names that a skill uses. `code`: only with source code */
 export interface Skills { skills: Skill[]; actions: { title: string; code: boolean }[]; most: number; most_letters: number; most_when: number }
+/** An answer that did not name the cause, or wrong ones too, and whose cause people know now. said: the wrong causes, named: the real one was among the others, skills: that were made from it */
+export interface WrongAnswer { id: string; filename: string; question: string; by: string; created_at: string; said: string[]; named: boolean; case: { id: string; title: string }; skills: { id: string; title: string }[] }
+/** What the AI proposes, and nothing of it is saved. missed: what the assistant did wrong, improves: a skill that is there already */
+export interface SkillDraft extends Required<SkillTexts> { title: string; area: SkillArea; tags: string[]; missed: string; improves: { id: string; title: string; builtin: boolean } | null; answers: string[] }
 /** Of a case. proof: how the cause was proved, not_it: what was ruled out and why, lesson: what to do the next time */
 export interface CaseTexts { symptom?: string; cause?: string; proof?: string; not_it?: string; fix?: string; lesson?: string }
 export interface KnowledgeEntry {
@@ -794,9 +798,11 @@ export type Offer = { title: string } & (
   | { kind: 'formula'; formula: string; unit: string; inputs: Record<string, string> })
 /** How a cause and its effect go together. `met`: effects at whose beginning it was there. `alone`: how often it was there without the effect */
 export type TestedState = 'fits' | 'starts' | 'partly' | 'always' | 'no' | 'never'
-export interface TestedCause { state: TestedState; cause: string; effect: string; effects: number; met: number; causes: number; alone: number; during: number; share: number; begins_ns: number | null; missed: TimeRange[] }
+/** Which of both began first, if this is clear. together: too close for the bus to tell. mixed: not the same each time. Older answers have none */
+export type TestedOrder = 'before' | 'together' | 'after' | 'mixed' | ''
+export interface TestedCause { state: TestedState; order?: TestedOrder; cause: string; effect: string; effects: number; met: number; causes: number; alone: number; during: number; share: number; begins_ns: number | null; missed: TimeRange[] }
 /** `test`: the step that has tested it, and `tested`: what it says. Empty: it was not tested */
-export interface Cause { title: string; why: string; likelihood: 'high' | 'medium' | 'low'; evidence: string[]; test?: string; tested?: TestedState | ''; area?: CauseArea | ''; places?: { path: string; line: number }[] }
+export interface Cause { title: string; why: string; likelihood: 'high' | 'medium' | 'low'; evidence: string[]; test?: string; tested?: TestedState | ''; order?: TestedOrder; area?: CauseArea | ''; places?: { path: string; line: number }[] }
 export interface Advice { kind: 'fix' | 'test'; text: string; why: string; evidence: string[] }
 export type SetterState = 'can' | 'unknown' | 'unchecked' | 'out' | 'other'
 /** Every place of the source code that sets something, and whether it can have done it at a moment. `more`: places that were not looked at */

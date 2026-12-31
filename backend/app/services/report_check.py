@@ -2,12 +2,14 @@
 
 A model does not find its own mistakes when it only reads its answer again, see “The check of the
 answer was taken out” in docs/design/ai-assistant.md. So the server tells it what it cannot know by
-itself: which numbers and names are in no step, and which cause was not tested or does not fit.
+itself: which numbers and names are in no step, and which cause was not tested, does not fit, or
+begins later than something else that fits as well.
 
 The first answer is a draft when something was found. The AI gets it back with the findings, can do
 some more steps, and writes the answer again. The best one counts, not the last one.
 """
 
+import re
 from collections.abc import Callable, Sequence
 
 from app.processing import said
@@ -23,10 +25,15 @@ _WEIGHTS = {
     "no_proof": 20,
     "not_tested": 10,
     "partly": 5,
+    "later": 10,  # as bad as one that nobody has tested, so that a new one can replace it
     "nowhere": 3,
     "place": 1,
 }
 MOST_TOLD = 8  # numbers and names of one text
+MOST_EARLIER = 3  # signals that begin before a cause
+ENOUGH = 3  # events. With less, something always begins before them by chance
+# What cannot be better, if the recording does not have it, is said once.
+_ONCE = ("not_tested", "partly", "later")
 
 
 def at_most(likelihood: str, state: str) -> str:
@@ -84,6 +91,8 @@ def _check_first(first: dict, by_id: dict[str, dict], add: Callable[[str, str], 
         return add("partly", f"{title} does not explain all of it, as {first['test']} shows. Is "
                              "there one that does, or do the conditions of the test also find "
                              "another problem?")  # fmt: skip
+    if state in ("fits", "starts"):
+        _check_order(title, first["test"], by_id, add)
     tested = state in ("fits", "starts", "always") or any(
         by_id[e].get("action") in _TESTS[1:] for e in first["evidence"] if e in by_id
     )
@@ -92,22 +101,53 @@ def _check_first(first: dict, by_id: dict[str, dict], add: Callable[[str, str], 
                           "step.")  # fmt: skip
 
 
+def _check_order(
+    title: str, test: str, by_id: dict[str, dict], add: Callable[[str, str], None]
+) -> None:
+    """Another effect of the same cause fits as well as the cause. But it does not begin first."""
+    row = by_id[test]["cause"]
+    if (order := row.get("order")) not in ("together", "after"):  # older answers have none
+        return
+    earlier: dict[str, str] = {}
+    for x in by_id.values():
+        if (y := x.get("cause")) and y["effect"] == row["effect"] and y.get("order") == "before":
+            if y["state"] in ("fits", "starts"):
+                earlier.setdefault(y["cause"], x["id"])
+        if (y := x.get("goes")) and y["effect"] == row["effect"] and y["events"] >= ENOUGH:
+            for z in y["before"]:
+                of_it = re.search(rf"\b{re.escape(z['name'])}\b", row["cause"])
+                if z["events"] == y["events"] and not of_it:
+                    earlier.setdefault(z["name"], x["id"])
+    when = "clearly after" if order == "after" else "at the same time as"
+    said_so = f"{title} begins {when} its effect, as {test} shows."
+    if earlier:
+        some = list(earlier.items())[:MOST_EARLIER]
+        names = ", ".join(f"{name} ({step})" for name, step in some)
+        add("later", f"{said_so} This begins clearly before the effect each time: {names}. Then "
+                     "cause 1 can be another effect of it. Test it with test_cause, or say in "
+                     "`why` what speaks against it.")  # fmt: skip
+    elif order == "after":
+        add("later", f"{said_so} So it is rather an effect too. What begins before it? "
+                     "what_goes_with lists it.")  # fmt: skip
+
+
 def badness(found: Sequence[dict]) -> int:
     return sum(_WEIGHTS[x["kind"]] for x in found)
 
 
 def needs_steps(found: Sequence[dict]) -> bool:
-    return any(x["kind"] in ("no_cause", "no_proof", "not_tested", "partly") for x in found)
+    return any(x["kind"] in ("no_cause", "no_proof", *_ONCE) for x in found)
 
 
 def again(drafts: Sequence[dict], most: int) -> bool:
     """Whether it is worth another try. That a cause was not tested is said only once, because the
-    recording may not have what the test needs, and so is that it fits only partly."""
+    recording may not have what the test needs, and so is that it fits only partly, or that
+    something else begins before it."""
     if len(drafts) > most or not drafts[-1]["found"]:
         return False
     if len(drafts) == 1:
         return True
-    left = [x for x in drafts[-1]["found"] if x["kind"] not in ("not_tested", "partly")]
+    left = [x for x in drafts[-1]["found"] if x["kind"] not in _ONCE]
     return bool(left) and badness(drafts[-1]["found"]) < badness(drafts[-2]["found"])
 
 

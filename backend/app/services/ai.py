@@ -154,17 +154,27 @@ def patiently(work: Callable[[], None], what: str) -> None:
             return log.exception("The AI could not %s", what)
 
 
+def with_schema(text: str, answer: type[Answer]) -> str:
+    """Some servers do not enforce the schema, and all models do better when they also read it."""
+    schema = json.dumps(answer.model_json_schema())
+    return f"{text}\n\nAnswer only with JSON of this schema:\n{schema}"
+
+
 def ask[T: Answer](
-    instructions: str, question: str, answer: type[T], asker: Asker | None, seconds: float = 0
+    instructions: str,
+    question: str,
+    answer: type[T],
+    asker: Asker | None,
+    seconds: float = 0,
+    schema_told: bool = False,
 ) -> T:
     """Without an asker it is not counted, see check_ai.py. `seconds`: for a long answer, if this
-    is more than others have."""
+    is more than others have. `schema_told`: the text has it already, see `with_schema`."""
     if not available():
         raise ServiceError(404, "No AI is set up on this server.")
     access = _access(asker)
     schema = answer.model_json_schema()
-    # The schema is in the text too: some servers do not enforce it, and all models do better.
-    rules = f"{instructions}\n\nAnswer only with JSON of this schema:\n{json.dumps(schema)}"
+    rules = instructions if schema_told else with_schema(instructions, answer)
     enforced = {
         "type": "json_schema",
         "json_schema": {"name": "answer", "strict": True, "schema": schema},

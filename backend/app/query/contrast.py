@@ -7,13 +7,17 @@ events are also put at other places of the recording: if the signal is as differ
 nothing.
 
 All signals are looked at, at the same moments. Between two samples, the last value counts.
+
+What begins before the events can be their cause. But a bus sends one message after the other, so a
+short time between two of them does not say which was first, see `place`.
 """
 
 import math
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from itertools import batched
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 
@@ -29,11 +33,20 @@ LEAST_PLACES = 8
 LEAST = 0.5  # of the score
 USUAL = 0.1  # at more of the places it is as different, so it is chance
 BAND = 0.1  # so much better must a condition with two limits be than one with a single limit
+FAR_FROM = 0.02, 0.98  # of the other values. Some of them are from just before the events
 STATES = 12  # a signal with so few values has states, also without names
 AFTER = 1_000_000_000  # ns after its last sample, a signal is not there any more
 SHORTEST = 1_000_000  # ns of an event
 JOINED = 200_000_000  # ns. Events with a shorter time between them are one with some noise
 MOST_VALUES = 10_000_000  # that are read at once
+BUS_DELAY = 100_000_000  # ns. So much later than another one, a bus can tell what was first
+MOST_MOVED = 1_000_000_000  # ns. What begins so long before something else also ends before it
+MOST_BLUR = 1_000_000_000  # ns. A message that is sent more seldom is one that is sent on a change
+MOSTLY = 0.9  # of the events
+
+# When a condition begins: clearly before the events, clearly after them, or so close that the bus
+# cannot tell. mixed: not the same each time. Empty: nobody has seen how it began.
+Place = Literal["before", "together", "after", "mixed", ""]
 
 
 @dataclass(frozen=True)
@@ -47,6 +60,10 @@ class Rule:
     @property
     def invalid(self) -> bool:
         return self.value is None and self.low == -math.inf and self.high == math.inf
+
+    @property
+    def band(self) -> bool:
+        return self.low > -math.inf and self.high < math.inf
 
     def holds(self, v: np.ndarray) -> np.ndarray:
         if self.invalid:
@@ -155,6 +172,8 @@ def compare(
             if best is None or best[1] - best[2] < LEAST:
                 continue
             usual = _usual(v[m:], there[m:], len(at.places), inside, outside, name in states)
+            if usual and name not in states and _far(best[0], inside, outside):
+                usual = 0.0
             if usual is None or usual <= USUAL:
                 most = _most_values(inside), _most_values(outside)
                 found[name] = Difference(*best, usual, most)
@@ -179,6 +198,16 @@ def _usual(
         other = _best(x[here], few_out, state)
         as_much += other is not None and other[1] - other[2] >= wanted * 0.95
     return as_much / looked if looked >= LEAST_PLACES else None
+
+
+def _far(rule: Rule, inside: np.ndarray, outside: np.ndarray) -> bool:
+    """A temperature that moves slowly has values of its own at each time, so this alone is chance.
+    It is none when they are far away from all others: farther than these are from each other."""
+    good, usual = inside[rule.holds(inside)], outside[~np.isnan(outside)]
+    if rule.invalid or rule.band or len(good) < 2 or len(usual) < 2:
+        return False
+    low, high = np.quantile(usual, FAR_FROM)
+    return bool(max(np.median(good) - high, low - np.median(good)) > high - low > 0)
 
 
 def _best(a: np.ndarray, b: np.ndarray, state: bool) -> tuple[Rule, float, float] | None:
@@ -231,15 +260,57 @@ def _most_values(v: np.ndarray) -> tuple[float, float]:
     return float(low), float(high)
 
 
+@dataclass
+class Order:
+    count: int  # events in which the condition is true at least for a moment
+    after: list[int]  # ns after the beginning of each it has begun. Negative: before
+    cycle: int = 0  # ns between two samples of its signal
+    # Part of the time without the events in which it is true. What it is just before them, or while
+    # it is the first to end, does not speak against a cause.
+    alone: float = 0
+
+
+def cycle(t: np.ndarray) -> int:
+    """How long something can have been true before the bus tells it"""
+    return min(int(np.median(np.diff(t))), MOST_BLUR) if len(t) > 1 else 0
+
+
+def place(after: Sequence[int], of_events: int = 0, own: int = 0) -> Place:
+    """Of the times of an `Order`. `of_events` and `own`: the cycles of the signals that the events
+    were found with, and of the one with the condition. The events can have begun one cycle before
+    they were seen, and so can the condition."""
+    if not len(after):
+        return ""
+    t = np.asarray(after)
+    first, last = -max(BUS_DELAY, of_events), max(BUS_DELAY, own)
+    if (t < first).mean() >= MOSTLY:
+        return "before"
+    if (t > last).mean() >= MOSTLY:
+        return "after"
+    return "together" if first <= np.median(t) <= last else "mixed"
+
+
+def overlap(a: np.ndarray, b: np.ndarray, p: np.ndarray, q: np.ndarray) -> np.ndarray:
+    """How long the times `p` to `q` are there in each of `a` to `b`. Neither overlaps with another
+    of its own kind."""
+    before = np.r_[0, np.cumsum(q - p)]
+
+    def until(t: np.ndarray) -> np.ndarray:
+        i = np.searchsorted(p, t, side="right")
+        over = np.where(i > 0, np.maximum(q[np.maximum(i - 1, 0)] - t, 0), 0)
+        return before[i] - over
+
+    return until(b) - until(a)
+
+
 def order(
-    path: Path, column: str, rule: Rule, starts: np.ndarray, ends: np.ndarray
-) -> tuple[int, list[int]]:
-    """In how many events the condition is true at least for a moment, and how long after the
-    beginning of each it has begun. Negative: before. An event that has begun with the recording, or
-    a condition that was true from the first sample on, does not say it."""
+    path: Path, column: str, rule: Rule, starts: np.ndarray, ends: np.ndarray, length: int
+) -> Order:
+    """An event that has begun with the recording, or a condition that was true from the first
+    sample on, does not say which of both was first."""
     x = read_series(path, column)
     if not len(x.t):
-        return 0, []
+        return Order(0, [])
     holds = rule.holds(x.v)
     begins = np.flatnonzero(np.r_[holds[0], holds[1:] & ~holds[:-1]])
     stops = np.flatnonzero(np.r_[holds[:-1] & ~holds[1:], False]) + 1
@@ -253,4 +324,10 @@ def order(
         count += 1
         if start > 0 and begins[i] > 0:
             after.append(int(since[i]) - start)
-    return count, after
+    if not len(since):
+        return Order(count, after, cycle(x.t))
+    earlier = min(max(-int(np.median(after)) if after else 0, 0), MOST_MOVED)
+    a, b = joined(np.maximum(starts - earlier, 0), ends)
+    without = int((until - since).sum() - overlap(a, b, since, until).sum())
+    rest = max(length - int((b - a).sum()), 1)
+    return Order(count, after, cycle(x.t), min(without / rest, 1))
