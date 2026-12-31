@@ -360,7 +360,8 @@ class View:
             own = without and (x.details.get("recording") or {}).get("id") == without
             if own or not (knowledge.fits(x.tags, tags) or not x.tags):
                 continue
-            found[name, why].append(f"“{x.title}”")
+            of = "" if x.workspace_id == self.space else f" ({hub.PREFIX}{x.id})"
+            found[name, why].append(f"“{x.title}”{of}")
         best = sorted(found.items(), key=lambda x: -len(set(x[1])))[:MOST_TOLD]
         return [f"- {name}: “{why}”, in {', '.join(list(dict.fromkeys(cases))[:3])}"
                 for (name, why), cases in best]  # fmt: skip

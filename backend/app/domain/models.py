@@ -1476,6 +1476,23 @@ class HubPolicy(Base):
     tenant: Mapped[str] = mapped_column(String(36), primary_key=True)
     version: Mapped[str] = mapped_column(String(32), default=new_id)
     rules: Mapped[list] = mapped_column(JSON)
+    # Words that limit the sharing of an entry with one of them, such as names of customers:
+    # {"text", "mode"}, see services/publication.py
+    terms: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+
+
+class HubCheck(Base):
+    """What was found in the text of a shared entry that others should perhaps not read. It is only
+    kept to be fast: without a row, or with one of an older text, the entry is checked again. See
+    services/publication.py"""
+
+    __tablename__ = "hub_checks"
+    entry_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+    )
+    seen: Mapped[datetime] = mapped_column(UtcDateTime)  # `updated_at` of the entry
+    version: Mapped[str] = mapped_column(String(64))  # of the rules and words
+    found: Mapped[list | None] = mapped_column(JSON(none_as_null=True))
 
 
 class HubDecision(Base):
@@ -1486,6 +1503,7 @@ class HubDecision(Base):
     revision: Mapped[str] = mapped_column(String(64), primary_key=True)
     reviewer: Mapped[str] = mapped_column(String(32))
     approved: Mapped[bool]
+    reason: Mapped[str] = mapped_column(String(500), default="", server_default="")
     decided_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 

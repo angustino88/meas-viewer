@@ -1218,6 +1218,31 @@ export const SCENES = {
     await page.waitForSelector('.hub-stats')
     return around('.knowledge-dialog', 0)
   },
+  'knowledge-check': async ({ files, page, around, button, size }) => {
+    await size(1240, 700)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge Center').click()
+    await button('Awaiting review').click()
+    await page.locator('.hub-items button', { hasText: 'Wake-up of the gateway' }).click()
+    await page.waitForSelector('.hub-panel .notice li')
+    return around('.knowledge-dialog', 0)
+  },
+  'knowledge-words': async ({ files, page, around, button, size }) => {
+    await size(1240, 1000)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge Center').click()
+    await page.getByText('Organization policy').click()
+    for (const [n, word, mode] of [[1, 'Example Trucks', 'local'], [2, 'PRJ-*', 'review']]) {
+      await button('Add word').click()
+      await page.getByLabel(`Word ${n}`, { exact: true }).fill(word)
+      await page.getByLabel(`Sharing with word ${n}`).selectOption(mode)
+    }
+    await page.getByText('Organization policy').scrollIntoViewIfNeeded()
+    await button('Save policy').scrollIntoViewIfNeeded()
+    return around('.knowledge-dialog', 0)
+  },
   knowledge: async ({ files, page, around, button, size }) => {
     await size(1240, 800)
     await files('drives')

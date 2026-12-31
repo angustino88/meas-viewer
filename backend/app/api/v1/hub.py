@@ -8,7 +8,16 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 
 from app.api.deps import Admin, CurrentUser, Db, EditWorkspace, OpenWorkspace
-from app.domain.models import HubDecision, HubPolicy, HubVote, Knowledge, KnowledgePart, new_id
+from app.domain.models import (
+    HubDecision,
+    HubPolicy,
+    HubVote,
+    Knowledge,
+    KnowledgePart,
+    new_id,
+    utcnow,
+)
+from app.processing import sensitive
 from app.services import hub, roles
 
 router = APIRouter(prefix="/hub", tags=["knowledge"])
@@ -34,9 +43,16 @@ class Context(Rule):
     locked: bool = False
 
 
+class Term(BaseModel):
+    text: str
+    mode: Literal["review", "local"]
+
+
 class Policy(BaseModel):
     version: str
     rules: list[Rule] = Field(max_length=100)
+    # None: they stay as they are
+    terms: list[Term] | None = Field(None, max_length=sensitive.MOST_TERMS)
 
 
 class Action(BaseModel):
@@ -44,8 +60,18 @@ class Action(BaseModel):
     value: bool
 
 
+class Decision(Action):
+    reason: str = Field("", max_length=500)
+
+
 class Sharing(BaseModel):
     mode: Mode
+
+
+def shown(x: hub.Item, admin: bool) -> dict:
+    """What was found is only for those who can approve it or change it."""
+    of = asdict(x)
+    return of if admin or x.local else {k: v for k, v in of.items() if k != "findings"}
 
 
 def check(w, user):
@@ -87,10 +113,10 @@ def browse(
         for hit in hits:
             i = hit.entry.id
             results.setdefault(
-                i, asdict(items[i]) | {"snippet": hit.part.text, "part": hit.part.number}
+                i, shown(items[i], admin) | {"snippet": hit.part.text, "part": hit.part.number}
             )
     else:
-        results = {i: asdict(x) for i, x in items.items()}
+        results = {i: shown(x, admin) for i, x in items.items()}
     policy = s.get(HubPolicy, user.tenant_id) if admin else None
     return dict(
         admin=admin,
@@ -100,13 +126,24 @@ def browse(
         total=len(results),
         items=list(results.values())[offset : offset + 30],
         policy=(
-            {"version": policy.version, "rules": policy.rules}
+            {"version": policy.version, "rules": policy.rules, "terms": policy.terms}
             if policy
-            else {"version": "", "rules": []}
+            else {"version": "", "rules": [], "terms": []}
         )
         if admin
         else None,
     )
+
+
+def words_of(terms: list[Term]) -> list[dict]:
+    try:
+        kept = sensitive.cleaned(x.text for x in terms)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    # The same word twice: the stricter one counts.
+    modes = {" ".join(x.text.split()).casefold(): x.mode
+             for x in sorted(terms, key=lambda x: x.mode == "local")}  # fmt: skip
+    return [{"text": x, "mode": modes[x.casefold()]} for x in kept]
 
 
 @router.put("/policy", status_code=204)
@@ -115,9 +152,11 @@ def policy(s: Db, user: Admin, body: Policy):
     if body.version != (row.version if row else ""):
         raise HTTPException(409, "The policy changed. Reload before saving.")
     if not row:
-        row = HubPolicy(tenant=user.tenant_id)
+        row = HubPolicy(tenant=user.tenant_id, terms=[])
         s.add(row)
     row.rules = [x.model_dump() for x in body.rules]
+    if body.terms is not None:
+        row.terms = words_of(body.terms)
     row.version = new_id()
     s.commit()
 
@@ -153,6 +192,7 @@ def item_for(s, user, w, entry, manage=False):
 @router.get("/{entry}")
 def read(entry: str, s: Db, user: CurrentUser, w: OpenWorkspace, start: int = Query(0, ge=0)):
     x = item_for(s, user, w, entry, True)
+    admin = roles.is_admin(user)
     p = KnowledgePart
     parts = (
         s.execute(
@@ -172,15 +212,31 @@ def read(entry: str, s: Db, user: CurrentUser, w: OpenWorkspace, start: int = Qu
             if common and other.id != entry:
                 related.append(dict(id=other.id, title=other.title, via=common))
     related.sort(key=lambda r: -len(r["via"]))
-    return dict(**asdict(x), parts=parts[:50], more=len(parts) > 50, related=related[:8])
+    reason = ""
+    if admin or x.local:
+        decided = s.get(HubDecision, (entry, x.revision))
+        reason = decided.reason if decided else ""
+    return dict(
+        **shown(x, admin), reason=reason, parts=parts[:50], more=len(parts) > 50,
+        related=related[:8],
+    )  # fmt: skip
 
 
 @router.put("/{entry}/decision", status_code=204)
-def review(entry: str, s: Db, user: Admin, w: OpenWorkspace, body: Action):
+def review(entry: str, s: Db, user: Admin, w: OpenWorkspace, body: Decision):
     x = item_for(s, user, w, entry, True)
     if x.revision != body.revision or x.state == "local":
         raise HTTPException(409, "The source or policy changed. Review again.")
-    s.merge(HubDecision(entry_id=entry, revision=x.revision, reviewer=user.id, approved=body.value))
+    s.merge(
+        HubDecision(
+            entry_id=entry,
+            revision=x.revision,
+            reviewer=user.id,
+            approved=body.value,
+            reason=body.reason.strip(),
+            decided_at=utcnow(),
+        )  # fmt: skip
+    )
     s.commit()
 
 

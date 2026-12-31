@@ -113,7 +113,7 @@ flowchart LR
 | `processing/sensor_check.py` | Whether the sensors for the movement of the car fit to each other and to physics, for **Check a sensor** |
 | `processing/said.py`, `processing/said_time.py` | Which numbers and names of a text are in no result, and which moment a question means. Both without an AI |
 | `services/ai_signals.py` | Finds signals by words, and knows what **Look only in** allows |
-| `services/knowledge.py`, `processing/passages.py` | Entries, passages, and the search by words (BM25). `fitting` finds the requirements for a question |
+| `services/knowledge.py`, `processing/passages.py` | Entries, passages, and the search by words (BM25). `services/hybrid.py` adds the one by meaning. `fitting` finds the requirements for a question |
 | `decoders/requirements.py`, `services/requirement_status.py`, `processing/requirement.py` | [Requirements](#requirements): read the Excel or CSV file, know what each status means, and say whether one is met in the recording |
 | `services/skills.py`, `app/skills/*.md` | The skills that come with Meadas and those of a workspace, which of them a question can use, how often they have helped, and their files |
 | `services/evidence.py` | Copies the steps that prove a case into it, with the names of their signals |
@@ -919,7 +919,8 @@ What could make it better, with measurements and a proposal of what to build nex
 | Ask people for the domain | They would click anything to go on. The AI has just read the case, and a person sees it in the list and can correct it |
 | Guess the domain with a list of words, without an AI | The same word means different things in each team, and each has its own names of signals |
 | One workspace for each domain | It is still possible, and right when others may not read it. But then a case about the battery cannot help with the radar |
-| Search with embeddings | Needs another model and another store. Names of signals and codes must be found exactly. The search knows common words in English and German |
+| Search only with embeddings | Names of signals and codes must be found exactly. So the search by words stays, and a small local model adds what means the same, see [the knowledge of the organization](knowledge-hub.md#retrieval-and-scaling). It was not chosen at first, because it needs a model of its own |
+| A model that reads the question and each passage together (cross-encoder) | Not measured yet, see [what is open](knowledge-hub.md#what-is-open) |
 | Train or fine-tune a model | Needs far more confirmed cases than a team has, and nobody could take a wrong case out again |
 | Tool calls of the endpoint instead of a form | Not all servers for own models have them. A form with a schema works with all, and one step at a time is easy to show and to stop |
 | Several assistants that work together | More tokens and more places for mistakes. One loop with good steps is easier to check |

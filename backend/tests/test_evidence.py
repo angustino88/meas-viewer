@@ -20,6 +20,10 @@ from test_kept_analyses import KEPT, answered, removed, write
 from test_known_problems import with_dbc
 from test_workspaces import create, person, share
 
+from app.core.db import session_scope
+from app.domain.models import Knowledge, SystemRole, User, Workspace
+from app.services import knowledge
+
 KNOWLEDGE = f"{API}/knowledge"
 CAUSE = {"title": "Red light", "likelihood": "high", "why": "It was red.", "evidence": ["E2"]}
 CASE = {"kind": "case", "title": "Stops at a light", "symptom": "It stops", "cause": "Red light"}
@@ -130,6 +134,34 @@ def test_the_assistant_reads_a_whole_case(client, blf, talk, endpoint):
     # What the user hides is hidden here too.
     told = run(client, m, ask(client, m, where="Engine*"))["steps"][0]["text"]
     assert "BrakeActive" not in told and "Some steps are left out" in told
+
+
+def test_a_case_of_another_team_is_read_by_its_id(client, blf, endpoint):
+    """The people see its title in the step, and not its ID."""
+    with session_scope() as s:
+        other = User(tenant_id="t", object_id="other", username="o@example.com", display_name="O",
+                     role=SystemRole.MEMBER)  # fmt: skip
+        s.add(other)
+        s.flush()
+        space = Workspace(owner_id=other.id, name="Other team")
+        s.add(space)
+        s.flush()
+        texts = {k: x for k, x in CASE.items() if k not in ("kind", "title")}
+        x = knowledge.save(s, space.id, other.id, "case", "Quiet gateway", texts)
+        x.sharing, entry, there = "auto", x.id, space.id
+    m = blf["id"]
+    endpoint.says(
+        action("read_case", text=f"hub-{entry}"), FINISH, report(),
+        action("read_case", text=f"hub-{entry}"), FINISH, report(),
+    )  # fmt: skip
+    (step,) = run(client, m, ask(client, m))["steps"]
+    assert step["detail"] == "Quiet gateway" and "Cause: Red light" in step["text"]
+    assert step["sources"][0]["id"] == f"hub-{entry}"
+    with session_scope() as s:
+        s.delete(s.get_one(Knowledge, entry))
+        s.delete(s.get_one(Workspace, there))
+    (step,) = run(client, m, ask(client, m))["steps"]
+    assert step["detail"] == "A case of another team" and "Red light" not in step["text"]
 
 
 def test_a_case_that_is_not_for_this_question(client, blf, endpoint):

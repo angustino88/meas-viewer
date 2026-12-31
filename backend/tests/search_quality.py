@@ -4,7 +4,8 @@
 
 It compares the search by words with the one that also compares meanings, on questions with known
 answers from `search_quality.json`: about the user manual, and about invented entries of a vehicle.
-And it shows what the code of the fixes adds, which ten of the cases have.
+It also asks what nothing here answers, because a search that always finds something looks good
+otherwise. And it shows what the code of the fixes adds, which ten of the cases have.
 Change it when you change the search, and look at both halves: `tune` is there to choose numbers,
 and `test` to see whether they are really better."""
 
@@ -12,8 +13,11 @@ import json
 import os
 import re
 import tempfile
+import time
 from collections import defaultdict
 from pathlib import Path
+
+import numpy as np
 
 HERE = Path(__file__).parent
 FOLDER = tempfile.mkdtemp()
@@ -32,9 +36,10 @@ from app.domain.models import (  # noqa: E402
     User,
     Workspace,
 )
+from app.processing import embedding  # noqa: E402
 from app.services import fixes, hybrid, knowledge, ticket_changes  # noqa: E402
 
-MOST = 5  # so many passages are looked at
+MOST, FIRST = 10, 5  # so many passages are looked at. The assistant gets about the first ones
 SETS = [("manual", "manual"), ("entries", "entry_questions")]
 OF_FIXES = [("entries", "entry_questions"), ("entries", "fix_questions")]
 KINDS = {
@@ -45,6 +50,19 @@ KINDS = {
     "code": "Names in the code of a fix",
     "means": "What the code of a fix does",
 }
+NOTHING = {"far": "About something else", "near": "Vehicles, but not in there"}
+
+
+def language(text: str) -> str:
+    """Of the questions with the kind `language`"""
+    for name, signs in (
+        ("Japanese", "[\u3040-\u30ff]"),
+        ("Chinese", "[\u4e00-\u9fff]"),
+        ("Vietnamese", "[\u1ea0-\u1ef9ăâđêôơưàáãèéìíòóõùúý]"),
+    ):
+        if re.search(signs, text, re.IGNORECASE):
+            return name
+    return "German"
 
 
 def fill(given: dict) -> dict[str, str]:
@@ -57,8 +75,10 @@ def fill(given: dict) -> dict[str, str]:
         s.flush()
 
         def add(workspace: str, kind: str, title: str, pieces: list[Piece]) -> str:
+            # Not by chance: the vectors depend a bit on which texts are made together.
             x = Knowledge(
-                workspace_id=workspace, kind=KnowledgeKind(kind), title=title, details={},
+                id=f"{len(names) + 1:032}", workspace_id=workspace, kind=KnowledgeKind(kind),
+                title=title, details={},
                 tags=[], state=KnowledgeState.READY, added_by_id="u",
                 size=sum(len(p.text) for p in pieces),
             )  # fmt: skip
@@ -114,22 +134,52 @@ def ranks(given: dict, names: dict[str, str], sets: list = SETS) -> list[tuple[s
 def told(name: str, found: list[tuple[str, str, str, int]]) -> str:
     n = len(found)
     first = sum(p == 1 for *_, p in found) / n
-    among = sum(p > 0 for *_, p in found) / n
+    among, more = (sum(0 < p <= m for *_, p in found) / n for m in (FIRST, MOST))
     mean = sum(1 / p for *_, p in found if p) / n
-    return f"{name:34}{n:5}{first:9.0%}{among:9.0%}{mean:8.2f}"
+    return f"{name:34}{n:5}{first:9.0%}{among:9.0%}{more:9.0%}{mean:8.2f}"
 
 
 def show(title: str, found: list[tuple[str, str, str, int]]) -> None:
-    print(f"\n{title:34}    n    first    top {MOST}     MRR")
+    print(f"\n{title:34}    n    first    top {FIRST}   top {MOST}     MRR")
     groups = defaultdict(list)
     for i, x in enumerate(found):
         groups[KINDS[x[1]]].append(x)
+        if x[1] == "language":
+            groups[f"  {language(x[2])}"].append(x)
         groups["Manual" if x[0] == "manual" else "Entries"].append(x)
         groups["tune" if i % 2 else "test"].append(x)
         groups["All"].append(x)
-    for name in (*KINDS.values(), "Manual", "Entries", "tune", "test", "All"):
+    languages = sorted(x for x in groups if x.startswith("  "))
+    for name in (*KINDS.values(), *languages, "Manual", "Entries", "tune", "test", "All"):
         if groups[name]:
             print(told(name, groups[name]))
+
+
+def without_answer(given: dict) -> None:
+    """How often something is found all the same, how much, and whether the assistant is told that
+    it is uncertain"""
+    print(f"\n{'Questions without an answer':34}    n    found  passages  uncertain")
+    with session_scope() as s:
+        for kind, name in NOTHING.items():
+            texts = [text for text, k in given["nothing"] if k == kind]
+            hits = [knowledge.search(s, w, x, FIRST) for w in ("manual", "entries") for x in texts]
+            some = [x for x in hits if x]
+            count = sum(map(len, hits)) / len(hits)
+            unsure = sum(x[0].unsure for x in some) / max(len(some), 1)
+            print(f"{name:34}{len(hits):5}{len(some) / len(hits):9.0%}{count:10.1f}{unsure:11.0%}")
+
+
+def times(given: dict) -> None:
+    """Of one search, with the vector of its question"""
+    took = []
+    with session_scope() as s:
+        for text, *_ in given["entry_questions"]:
+            embedding._asked.clear()
+            began = time.perf_counter()
+            knowledge.search(s, "entries", text, FIRST)
+            took.append(1000 * (time.perf_counter() - began))
+    half, most = np.percentile(took, [50, 95])
+    print(f"\nA search takes {half:.0f} ms, and {most:.0f} ms for the slowest 5 %")
 
 
 def main() -> None:
@@ -140,15 +190,17 @@ def main() -> None:
     with session_scope() as s:
         assert s.scalar(select(Knowledge.id)), "nothing was saved"
     both = hybrid.ranked
-    hybrid.ranked = lambda s, text, words, *_: words
+    hybrid.ranked = lambda s, text, words, *_, **__: (words, False)
     words = ranks(given, names)
     show("Only by words", words)
     hybrid.ranked = both
     now = ranks(given, names)
     show("Words and meanings", now)
+    without_answer(given)
+    times(given)
     print("\nWorse than only by words:")
     for (*_, text, a), (*_, b) in zip(words, now, strict=True):
-        if a and (not b or b > a):
+        if 0 < a <= FIRST and (not b or b > a):
             print(f"  {a} -> {b or 'not found'}: {text}")
     show("Without the code of the fixes", ranks(given, names, OF_FIXES))
     add_fixes(given, names)

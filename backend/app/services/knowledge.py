@@ -26,7 +26,7 @@ from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
-from app.core.db import session_scope
+from app.core.db import among, session_scope
 from app.decoders import documents
 from app.decoders.documents import InvalidDocument, Piece
 from app.decoders.requirements import REJECTED
@@ -105,6 +105,8 @@ NEEDED = {
 class Hit:
     entry: Knowledge
     part: KnowledgePart
+    # No word of the question is in it, and it only means about the same: it can be something else
+    unsure: bool = False
 
 
 def entries(s: Session, workspace_id: str) -> list[Knowledge]:
@@ -716,7 +718,7 @@ def search(
     if not workspace_id or not wanted:
         return []
     x = Knowledge
-    scope = x.workspace_id == workspace_id if eligible is None else x.id.in_(eligible)
+    scope = x.workspace_id == workspace_id if eligible is None else among(s, x.id, eligible)
     rows = s.execute(
         select(
             x.id,
@@ -761,7 +763,7 @@ def search(
     of = [x.id for x in sorted(entries, key=lambda x: x.outdated) if x.table]
     less = _less(s, of, place) if for_ai and of else None
     best = passages.ranked([x.lengths or b"" for x in entries], found, weights, less)
-    best = hybrid.ranked(s, text, best, place, weights, less)
+    best, unsure = hybrid.ranked(s, text, best, place, weights, less, nearest=True)
     hits = _with_ids(s, of, named, most, live=for_ai) if named else []
     there = {(x.entry.id, x.part.number) for x in hits}
     tables = {i for i, x in enumerate(entries) if x.table or x.tickets}
@@ -773,7 +775,7 @@ def search(
         # It can have been deleted just now.
         entry = s.get(Knowledge, entries[i].id)
         if entry and (part := s.get(KnowledgePart, (entry.id, number))):
-            hits.append(Hit(entry, part))
+            hits.append(Hit(entry, part, unsure))
     return hits
 
 
@@ -870,7 +872,7 @@ def fitting(
     of = [lengths.get(x, b"") for x in tables]
     less = _less(s, tables, place)
     best = passages.ranked(of, found, None, less, near=0.5)
-    best = hybrid.ranked(s, question, best, place, None, less, hybrid.CLEARLY)
+    best, _ = hybrid.ranked(s, question, best, place, None, less, hybrid.CLEARLY)
     parts = (s.get(KnowledgePart, (tables[i], n)) for i, n in islice(best, 4 * MOST_FITTING))
     hits = _each_once(Hit(s.get_one(Knowledge, x.knowledge_id), x) for x in parts if x)
     return hits[:MOST_FITTING]
@@ -962,12 +964,16 @@ def _found_in(details: dict) -> str | None:
     return (details.get("recording") or {}).get("id")
 
 
+def as_title(text: str) -> str:
+    """To compare it with others"""
+    return " ".join(text.split()).strip(" “”\"'").casefold()
+
+
 def case_called(
     s: Session, workspace_id: str, title: str, tags: Collection[str], without: str | None
 ) -> Knowledge | None:
-    """For the AI: the solved case with this title, or else the one that a search finds first. It
-    gets none that `search` would not give it."""
-    wanted = " ".join(title.split()).strip(" “”\"'").casefold()
+    """For the AI: the solved case with this title. It gets none that `search` would not give it."""
+    wanted = as_title(title)
     if not wanted:
         return None
     rows = s.scalars(
@@ -986,5 +992,12 @@ def case_called(
             and not (without and _found_in(x.details) == without)
         ):
             return x
+    return None
+
+
+def case_like(
+    s: Session, workspace_id: str, title: str, tags: Collection[str], without: str | None
+) -> Knowledge | None:
+    """When none has this title: the one that a search finds first"""
     found = search(s, workspace_id, title, 20, tags, True, without)
     return next((x.entry for x in found if x.entry.kind == KnowledgeKind.CASE), None)

@@ -2226,7 +2226,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 | **Search the requirements** | Only when the knowledge has [requirements](#requirements) with the tags under **Knowledge for**: those that fit the question. The server does it by itself before the first step of the AI, and it does not count as one of the 12 |
 | **Use a skill** | The whole text of one [skill](#skills), which says how to work on this kind of question. It does not count as one of the steps. Up to 3 for a question, or only the one that a person has chosen |
 | **Search the knowledge** | Up to 6 workspace passages and 3 published organization passages matching **Knowledge for**, those of the [domain](#knowledge) of the problem first, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
-| **Read a solved case** | One case of the knowledge with all its texts, the steps that have proved it, and which of its signals this recording has too, so that the same can be checked here |
+| **Read a solved case** | One case of the knowledge with all its texts, the steps that have proved it, and which of its signals this recording has too, so that the same can be checked here. Of a case of another team only what is published, found by its ID, and the access is checked again at each reading |
 | **Check a requirement** | One [requirement](#requirements) of the knowledge, on the whole recording or a part of it: whether something is always true when its situation is there. Needs no source code |
 | **Ask back** | Asks the person who has asked: what the question means, or what no signal shows. See **Asking back** below. It does not count as one of the 12 |
 | **Find signals** | Up to 30 signals by their names, messages and comments, also with [learned signals](#learned-signals) |
@@ -2474,6 +2474,9 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
 
 See the [organization knowledge architecture](docs/design/knowledge-hub.md) for publication, classification, access checks, feedback and retrieval. An entry is only for its workspace until somebody who can edit the workspace shares it. Before people share content, administrators should configure **Knowledge Center** → **Organization policy** and lock sensitive workspace contexts. No new environment settings are needed.
 
+- **Confidential text:** the title, the labels and all passages of a shared entry are searched on the server, by rules and without an AI (`processing/sensitive.py`). E-mail addresses, vehicle identification numbers, passwords, private IP addresses, network paths and marks such as “confidential” in English, German, Vietnamese, Chinese and Japanese need an approval. Private keys and tokens of GitHub, GitLab, Slack, Atlassian and AWS are never shared. Administrators add up to 200 words of their own. Until a text was checked, only an approval publishes it: a request checks up to 300,000 letters itself, and the job that also makes the vectors does the rest, about 20,000 short entries in half a minute.
+- After an update from a version without this check, entries that were shared before and have such a text wait for an approval too. Those that an administrator has approved stay shared.
+
 Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It works without an AI.
 
 | Kind | Content |
@@ -2548,16 +2551,19 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   `CREATE EXTENSION IF NOT EXISTS vector` in the application database before migration if the migration role lacks permission.
   PostgreSQL compares 384-dimensional vectors with cosine distance. SQLite uses NumPy. Both scan the eligible passages.
   The top 100 results per ranking contribute to reciprocal rank fusion (RRF, k = 60), and those by meaning count three times. They need a cosine similarity of at least 0.79.
+  When no word of the question is anywhere, as with a question in another language, the closest passages count from 0.75 on, up to 0.01 behind the best one. The assistant is told that they are uncertain.
   Exact requirement IDs still come first.
 - **How good the search is:** `python tests/search_quality.py` in `backend` asks 148 questions with known answers, about the user manual and about 45 invented entries of a vehicle. Nothing is trained: the model stays as it is. How often the right passage is among the first five:
 
   | Questions | Only words | Words and meanings |
   |---|---|---|
   | Exact names and codes (12) | 100 % | 100 % |
-  | With words of the text (23) | 83 % | 96 % |
-  | With other words (80) | 49 % | 78 % |
-  | In German, Vietnamese, Chinese or Japanese, about English texts (33) | 6 % | 61 % |
-  | **All (148)** | **49 %** | **78 %** |
+  | With words of the text (23) | 78 % | 91 % |
+  | With other words (80) | 49 % | 74 % |
+  | In German, Vietnamese, Chinese or Japanese, about English texts (33) | 6 % | 79 % |
+  | **All (148)** | **48 %** | **80 %** |
+
+  Among the first ten it is 89 %. The other side: of 32 questions that nothing in there answers, such as about the weather, 94 to 100 % find something all the same, because the model gives nearly every English sentence a similarity above 0.8. So a hit is no answer, and the assistant has to check it. A search takes about 10 ms here
 
   A question about something that is not there can still find passages, because the model finds most texts a little similar. Run the script again when you change the search.
 - **Tickets of Jira** can be added as the CSV or Excel file that Jira exports (`services/ticket_export.py`). A table is one if it has a column for the key, the type and the summary, in English, German, Chinese or Japanese, and most types are not `Requirement`. It needs no `JIRA_URL` and no token.

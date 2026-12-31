@@ -4,13 +4,13 @@ the code of its fix, see fixes.py."""
 import time
 from collections.abc import Iterable, Iterator, Sequence
 from heapq import nlargest
-from itertools import batched, islice
+from itertools import batched, chain, islice
 
 import numpy as np
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.core.db import session_scope
+from app.core.db import among, session_scope
 from app.domain.models import CaseFix, Knowledge, KnowledgePart, KnowledgeState
 from app.processing import embedding
 from app.services import fixes
@@ -23,6 +23,10 @@ WINDOW = 100
 # first, because they are high in both lists.
 MIN_COSINE = 0.79
 MEANING = 3
+# In another language, all passages are a bit further away, also the right one. So when no word of
+# the question is anywhere, those that are nearly as close as the best one are found below the limit
+# too. The person or the assistant has to look whether they fit.
+NEAREST, NEARLY = 0.75, 0.01
 # What the assistant gets without having asked for it has to fit better.
 CLEARLY = 0.82
 BATCH = 8
@@ -112,7 +116,7 @@ def _near(
     s: Session, p: type[KnowledgePart | CaseFix], key: tuple, place: dict[str, int],
     query: np.ndarray, least: float,
 ) -> Iterator[tuple[float, Key]]:  # fmt: skip
-    rows = select(*key).where(key[0].in_(place.keys()), p.embedding.is_not(None))
+    rows = select(*key).where(among(s, key[0], place.keys()), p.embedding.is_not(None))
     if s.get_bind().dialect.name == "postgresql":
         distance = p.embedding.cosine_distance(query)
         for entry, n, d in s.execute(rows.add_columns(distance).where(distance <= 1 - least)):
@@ -145,18 +149,29 @@ def ranked(
     weights: Sequence[float] | None,
     less: dict[Key, float] | None,
     least: float = MIN_COSINE,
-) -> Iterable[Key]:
-    if not place:
-        return words
-    query = embedding.encode([text], query=True)
-    if query is None:
-        return words
+    nearest: bool = False,
+) -> tuple[Iterable[Key], bool]:
+    """The passages, the best one first. `nearest`: if no word and nothing by its meaning fits, what
+    is closest, and True because it is uncertain."""
+    if not place or (query := embedding.of_question(text)) is None:
+        return words, False
+    first = next(words := iter(words), None)
+    if first is not None:
+        words, nearest = chain([first], words), False
     penalties = less or {}
-    scores: dict[Key, float] = {}
-    for score, (i, n) in _similar(s, place, query[0], least):
-        if share := penalties.get((i, n), 1):
-            score *= (weights[i] if weights else 1) * share
-            scores[i, n] = max(scores.get((i, n), 0), score)
+    close: dict[Key, float] = {}
+    for similarity, key in _similar(s, place, query, min(least, NEAREST) if nearest else least):
+        if penalties.get(key, 1):
+            close[key] = max(close.get(key, 0), similarity)
+    if not close:
+        return words, False
+    best = max(close.values())
+    limit = min(least, best - NEARLY)  # only lower than `least` for the nearest ones
+    scores = {
+        (i, n): x * (weights[i] if weights else 1) * penalties.get((i, n), 1)
+        for (i, n), x in close.items()
+        if x >= limit
+    }
     candidates = ((score, -i, -n) for (i, n), score in scores.items())
     semantic = [(-i, -n) for _, i, n in nlargest(WINDOW, candidates)]
-    return fuse(words, semantic) if semantic else words
+    return fuse(words, semantic), best < least

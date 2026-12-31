@@ -62,7 +62,7 @@ log = logging.getLogger(__name__)
 
 def _development_loop(stop: threading.Event) -> None:
     """Does the work of Celery beat when jobs run inside this process."""
-    from app.services import comparing, examples, extraction, hybrid
+    from app.services import comparing, examples, extraction, hybrid, publication
     from app.services.cleanup import cleanup
     from app.services.jobs import reconcile, run_in_background
     from app.services.notifications import send_waiting
@@ -74,6 +74,7 @@ def _development_loop(stop: threading.Event) -> None:
         try:
             reconcile()
             send_waiting()
+            publication.fill()
             hybrid.fill()
             extraction.fill()
             run_in_background("checks", comparing.fill)  # the AI can take long

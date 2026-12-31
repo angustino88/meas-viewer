@@ -11,3 +11,6 @@
 .hub-items span { font-size: .9em; font-weight: 400; opacity: .85; }
 .hub-panel details, .hub-passage { border-top: 1px solid var(--line); padding: 10px 0; }
 .hub-panel summary { cursor: pointer; font-weight: 600; }
+.hub-panel .hub-findings { display: block; margin: 6px 0; padding: 0 0 0 20px; border: 0; background: none; list-style: disc; }
+.hub-panel .hub-findings li { display: list-item; padding: 2px 0; border: 0; }
+.hub-items .hub-found { color: var(--warning); opacity: 1; }

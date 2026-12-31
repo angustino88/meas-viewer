@@ -32,10 +32,17 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.core.db import get_engine, session_scope  # noqa: E402
 from app.domain.models import Base, SystemRole, User, UserSession, utcnow  # noqa: E402
 from app.main import app  # noqa: E402
+from app.processing import embedding  # noqa: E402
 from app.samples import write_all  # noqa: E402
 from app.services import auth, workspaces  # noqa: E402
 
 API = "/api/v1"
+
+
+@pytest.fixture(autouse=True)
+def _nothing_asked():
+    """Some tests replace the model."""
+    embedding._asked.clear()
 
 
 @pytest.fixture(scope="session")

@@ -9,6 +9,8 @@ import numpy as np
 
 MODEL = Path(__file__).resolve().parents[2] / "e5"
 _lock = threading.Lock()
+MOST_ASKED = 200
+_asked: dict[str, np.ndarray] = {}  # only in memory
 log = logging.getLogger(__name__)
 
 
@@ -29,6 +31,18 @@ def _load():
         str(MODEL / "model_quantized.onnx"), options, providers=["CPUExecutionProvider"]
     )
     return tokenizer, session
+
+
+def of_question(text: str) -> np.ndarray | None:
+    """The same question is asked for the workspace and for what other teams have published. Without
+    the second time, it does not wait again behind the passages of the background job."""
+    if (found := _asked.get(text)) is None:
+        if (made := encode([text], query=True)) is None:
+            return None
+        if len(_asked) >= MOST_ASKED:
+            _asked.clear()
+        found = _asked[text] = made[0]
+    return found
 
 
 def encode(texts: list[str], *, query: bool = False) -> np.ndarray | None:

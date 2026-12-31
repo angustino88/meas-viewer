@@ -341,6 +341,8 @@ async function prepare(ann, page, ids, spaces) {
   for (const x of [TEAM_SKILL, DRAFT_SKILL]) await ask(ann, 'POST', `/knowledge${know}`, x)
   // What the Knowledge Center shows. Nothing is there before somebody has shared it.
   for (const x of (await ask(ann, 'GET', `/knowledge${know}`)).filter((x) => ['case', 'rule', 'term'].includes(x.kind))) await ask(ann, 'PUT', `/hub/${x.id}/sharing${know}`, { mode: 'auto' })
+  // One of another workspace waits, because of what is in its text.
+  await ask(ann, 'POST', `/knowledge?workspace=${spaces.supplier}`, { kind: 'rule', title: 'Wake-up of the gateway', text: 'The gateway must forward the first frame at most 300 ms after the bus wakes up. Seen on WVWZZZ1JZ3W386752.\nQuestions: carla@supplier.example', tags: ['component=Gateway'], sharing: 'auto' })
   // Nobody has chosen a domain, so the AI does it.
   await until(async () => (await ask(ann, 'GET', `/knowledge/summary${know}`)).unsorted === 0, 'the domains')
   // Two recordings that are deleted below. Their answers stay.

@@ -2630,8 +2630,8 @@ Not sure which one? See [Case, rule or skill](#knowledge-which).
 
 1. Open **Share** in a workspace and click **Knowledge Center**. Members and administrators can also open it from **Knowledge**.
 2. Choose **Organization** for contributions across projects. Search by words or meaning, or select a label. **This workspace** also shows local entries. The totals count entries, cases, confirmed causes and votes for the selected scope and label, before text search.
-3. Open a result to read its passages and follow **Related knowledge**. Mark **Useful** or **Did not help**. Each person has one vote per revision and can change it. A vote does not prove a diagnosis.
-4. Check the vehicle and software version before applying a solution. The assistant can include up to three organization passages alongside the knowledge of this workspace.
+3. Open a result to read its passages and follow **Related knowledge**. Mark **Useful** or **Did not help**. Each person has one vote per revision and can change it. A vote does not prove a diagnosis. **Confirmed in 3 recordings** says more: people have confirmed the same cause in three different recordings. Such cases come before others, however many votes these have.
+4. Check the vehicle and software version before applying a solution. The assistant can include up to three organization passages alongside the knowledge of this workspace, and it can read all that is shared of a case.
 
 ![Knowledge Center with contributions from across the organization](knowledge-center.png)
 
@@ -2642,9 +2642,40 @@ Not sure which one? See [Case, rule or skill](#knowledge-which).
 
 Then the title, the tags and the text can be read by all members of the organization, and their assistant can use them. So do not share confidential text or pattern descriptions. Documents and unchecked AI text always need approval. **Workspace only** ends the sharing for all later searches. People may still have copies of earlier answers.
 
+## Meadas looks for confidential text {#knowledge-check}
+
+Before others can read an entry, Meadas looks through its title, its tags and all its text:
+
+| It finds | What happens |
+|---|---|
+| An e-mail address, a vehicle identification number, a password, an internal address, or a mark such as “confidential” | The entry waits until an administrator approves it |
+| A private key or an access token | The entry stays in its workspace. Take it out of the text to share the entry |
+| A word that your administrators have entered | One of both, as they have chosen |
+
+![An entry that waits, with what was found in its text](knowledge-check.png)
+
+To see what was found, open the entry under **This workspace**. After you have changed the text, Meadas looks again. When an administrator has clicked **Reject**, the reason is there too.
+
+::: note
+Meadas only knows how such texts look. It does not know that a sentence is a secret of a customer. So read an entry yourself before you share it.
+:::
+
+## Rules for the organization {#knowledge-policy}
+
 Under **Workspace context and sharing**, enter labels separated by commas. For example, use `product=Commercial/Truck` and `component=Gateway`. The settings apply to all contributions from this workspace. The choice beside the labels is the most that its entries can be shared. It shares nothing by itself.
 
-Administrators can lock the context and set rules under **Organization policy**. Each rule matches all its labels, including descendants. An empty rule applies to everyone in the organization. The strictest limit wins. In **Awaiting review**, open an entry and read all its passages before clicking **Approve** or **Reject**. Approval permits sharing. It does not certify the technical content.
+Administrators can lock the context and set rules under **Organization policy**. Each rule matches all its labels, including descendants. An empty rule applies to everyone in the organization. The strictest limit wins. In **Awaiting review**, open an entry and read all its passages before clicking **Approve** or **Reject**. Approval permits sharing. It does not certify the technical content. Before **Reject**, you can write a reason for the people of the workspace.
+
+Under **Confidential words**, administrators enter what may not be shared by itself, such as names of customers, code names of projects or signals of a supplier:
+
+1. Open **Organization policy** and click **Add word**.
+2. Enter the word. `*` stands for any letters and digits: `PRJ-*` also finds PRJ-4711. Capital letters do not matter, and `Example` is also found in `Example_BrakeStatus`.
+3. Choose **Require approval** or **Workspace only**.
+4. Click **Save policy**. Entries that are shared already are looked through again. Until this is done, others do not see them.
+
+![Words that limit the sharing](knowledge-words.png)
+
+A rule can also be stricter about what Meadas finds by itself: with the condition `contains=E-mail address` and **Workspace only**, no entry with an e-mail address is shared.
 
 ## Case, rule or skill: which one? {#knowledge-which}
 

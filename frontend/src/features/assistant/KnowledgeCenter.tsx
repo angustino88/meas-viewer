@@ -2,16 +2,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { request } from '../../api/client'
 import { Notice, Spinner } from '../../shared/ui'
+import { about, type Finding, partOf, stateOf, type Term, trustOf, WORD_MODES } from './sharing'
 import './knowledge-center.css'
 
 const modes = { auto: 'Whole organization', review: 'Require approval', local: 'Workspace only' }
 export type Mode = keyof typeof modes
 type Rule = { labels: string[]; mode: Mode }
-type Policy = { version: string; rules: Rule[] }
+type Policy = { version: string; rules: Rule[]; terms: Term[] }
 type Item = {
   id: string; title: string; kind: string; state: string; validation: string; labels: string[]
   useful: number; failed: number; vote: boolean | null; revision: string; local: boolean
-  snippet?: string; part?: number
+  snippet?: string; part?: number; findings?: Finding[]
 }
 type Page = {
   admin: boolean; policy: Policy | null; items: Item[]; total: number; labels: string[]
@@ -19,15 +20,13 @@ type Page = {
 }
 type Detail = Item & {
   parts: { number: number; heading: string; text: string; state: string | null }[]
-  related: { id: string; title: string; via: string[] }[]; more: boolean
+  related: { id: string; title: string; via: string[] }[]; more: boolean; reason: string
 }
 type Change = { path: string; body: unknown }
 const tabs = { published: 'Organization', source: 'This workspace', review: 'Awaiting review', rejected: 'Rejected' }
 function describe(item: Item) {
   const labels = item.labels.filter(x => !x.startsWith('kind=')).map(x => x.replace(/^domain=/, ''))
-  const status = item.state === 'published' ? '' : item.state
-  const trust = item.validation === 'Confirmed cause · Reported case' ? 'Confirmed cause' : item.validation
-  return [item.kind, status, trust, ...labels].filter(Boolean).join(' · ')
+  return [item.kind, stateOf(item.state), trustOf(item.validation), ...labels].filter(Boolean).join(' · ')
 }
 
 const statName = (name: string, n: number) => {
@@ -49,6 +48,7 @@ function Settings({ data, edit, save, busy }: { data: Page; edit: boolean; save:
   const [labels, setLabels] = useState(data.context.labels.join(', '))
   const [mode, setMode] = useState(data.context.mode)
   const [locked, setLocked] = useState(!!data.context.locked)
+  const [terms, setTerms] = useState<Term[]>(data.policy?.terms ?? [])
   const [rules, setRules] = useState(() => data.policy?.rules.map(x => ({ mode: x.mode, text: x.labels.join(', ') })) ?? [])
   return <>
     {edit && <details><summary>Workspace context and sharing</summary>
@@ -70,14 +70,37 @@ function Settings({ data, edit, save, busy }: { data: Page; edit: boolean; save:
           <button onClick={() => setRules(rules.filter((_, j) => i !== j))}>Remove</button>
         </div>
       })}
+      <button onClick={() => setRules([...rules, { mode: 'review', text: '' }])}>Add rule</button>
+      <h4>Confidential words</h4>
+      <p>An entry with one of these words is not shared by itself: names of customers, code names of projects, or signals of a supplier. * stands for any letters and digits, such as PRJ-*. Meadas always looks for keys, passwords, e-mail addresses, vehicle identification numbers, internal addresses, and marks such as “confidential”.</p>
+      {terms.map((term, i) => {
+        const change = (update: Partial<Term>) => setTerms(terms.map((x, j) => i === j ? { ...x, ...update } : x))
+        return <div className="hub-row" key={i}>
+          <input aria-label={'Word ' + (i + 1)} placeholder="Such as a customer" maxLength={100} value={term.text} onChange={e => change({ text: e.target.value })} />
+          <select aria-label={'Sharing with word ' + (i + 1)} value={term.mode} onChange={e => change({ mode: e.target.value as Term['mode'] })}>
+            {Object.entries(WORD_MODES).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+          </select>
+          <button onClick={() => setTerms(terms.filter((_, j) => i !== j))}>Remove</button>
+        </div>
+      })}
       <div className="hub-row">
-        <button onClick={() => setRules([...rules, { mode: 'review', text: '' }])}>Add rule</button>
+        <button onClick={() => setTerms([...terms, { mode: 'review', text: '' }])}>Add word</button>
         <button className="primary" disabled={busy} onClick={() => {
-          if (confirm('Replace the organization policy? Existing approvals expire and eligible entries may become visible immediately.')) save({ path: '/policy', body: { version: data.policy?.version, rules: rules.map(r => ({ mode: r.mode, labels: split(r.text) })) } })
+          if (confirm('Replace the organization policy? Existing approvals expire and eligible entries may become visible immediately.')) save({ path: '/policy', body: { version: data.policy?.version, rules: rules.map(r => ({ mode: r.mode, labels: split(r.text) })), terms: terms.filter(x => x.text.trim()) } })
         }}>Save policy</button>
       </div>
     </details>}
   </>
+}
+
+/** For who can change or approve the entry: why it is not shared by itself */
+function Findings({ of, state, show }: { of: Finding[]; state: string; show: (part: number) => void }) {
+  const kept = of.some(x => x.mode === 'local')
+  return <Notice tone="warning">
+    <b>{kept ? 'This entry stays in its workspace.' : state === 'published' ? 'Approved with this in it:' : 'Somebody has to look at this before others can read it:'}</b>
+    <ul className="hub-findings">{of.map((x, i) => <li key={i}>{x.kind}{x.text && <>: <q>{x.text}</q></>}{partOf(x) !== null && <> · <button className="link" onClick={() => show(partOf(x)!)}>Passage {x.part! + 1}</button></>}</li>)}</ul>
+    {kept && 'Take it out of the text to share the entry.'}
+  </Notice>
 }
 
 export function KnowledgeCenter({ space, edit, initial = '', part = 0 }: { space: string; edit: boolean; initial?: string; part?: number }) {
@@ -89,6 +112,7 @@ export function KnowledgeCenter({ space, edit, initial = '', part = 0 }: { space
   const [offset, setOffset] = useState(0)
   const [id, setId] = useState(initial)
   const [start, setStart] = useState(part)
+  const [reason, setReason] = useState('')
   const base = '/hub'
   const workspace = '?workspace=' + encodeURIComponent(space)
   const list = useQuery({ queryKey: ['hub', space, tab, q, label, offset], gcTime: 0, retry: false,
@@ -100,11 +124,11 @@ export function KnowledgeCenter({ space, edit, initial = '', part = 0 }: { space
       if (!action.path.endsWith('/vote')) { setId(''); setOffset(0) }
       await client.invalidateQueries({ queryKey: ['hub'] })
     } })
-  const show = (key: string, n = 0) => { setStart(n); setId(key); change.reset() }
+  const show = (key: string, n = 0) => { setStart(n); setId(key); setReason(''); change.reset() }
   const data = list.data, x = detail.data
   if (list.error) return <Notice tone="error">{list.error.message}</Notice>
   if (!data) return <Spinner label="Loading knowledge" />
-  const act = (path: string, value: boolean) => change.mutate({ path: '/' + id + '/' + path, body: { revision: x?.revision, value } })
+  const act = (path: string, value: boolean) => change.mutate({ path: '/' + id + '/' + path, body: { revision: x?.revision, value, ...(path === 'decision' && !value && { reason }) } })
   return <section className="hub-panel">
     <div className="hub-row"><h3>Knowledge Center</h3>{id && <button onClick={() => show('')}>Back to results</button>}</div>
     {change.error && <Notice tone="error">{change.error.message}</Notice>}
@@ -119,13 +143,18 @@ export function KnowledgeCenter({ space, edit, initial = '', part = 0 }: { space
         </>}
         {data.admin && x.state !== 'local' && <>
           {x.state !== 'published' && <button className="primary" disabled={change.isPending} onClick={() => { if (confirm('Publish all passages to the organization?')) act('decision', true) }}>Approve</button>}
-          {x.state !== 'rejected' && <button disabled={change.isPending} onClick={() => act('decision', false)}>Reject</button>}
+          {x.state !== 'rejected' && <>
+            <button disabled={change.isPending} onClick={() => act('decision', false)}>Reject</button>
+            <input aria-label="Reason for the rejection" placeholder="Reason for a rejection" maxLength={500} value={reason} onChange={e => setReason(e.target.value)} />
+          </>}
         </>}
         {edit && x.local && <select aria-label="Change contribution sharing" value="" disabled={change.isPending} onChange={e => {
           const mode = e.target.value
           if (mode && confirm('Change sharing for this contribution? Workspace and organization rules still apply.')) change.mutate({ path: '/' + id + '/sharing', body: { mode } })
         }}><option value="">Change sharing…</option>{Object.entries(modes).map(([k, name]) => <option key={k} value={k}>{name}</option>)}</select>}
       </div>
+      {x.state === 'rejected' && x.reason && <Notice tone="warning"><b>Rejected:</b> {x.reason}</Notice>}
+      {!!x.findings?.length && <Findings of={x.findings} state={x.state} show={setStart} />}
       {x.parts.map(p => <div key={p.number} className="hub-passage"><strong>{p.heading} {p.state}</strong><p className="lines">{p.text}</p></div>)}
       {start > 0 && <button onClick={() => setStart(Math.max(0, start - 50))}>Earlier passages</button>}
       {x.more && <button onClick={() => setStart(start + 50)}>More passages</button>}
@@ -144,6 +173,7 @@ export function KnowledgeCenter({ space, edit, initial = '', part = 0 }: { space
       <p className="muted small">Totals for the selected scope and label. Votes describe usefulness, not technical validation.</p>
       <div className="hub-items">{data.items.map(row => <button key={row.id} onClick={() => show(row.id, row.part)}>
         <strong>{row.title}</strong><span>{describe(row)}</span>
+        {!!row.findings?.length && <span className="hub-found">Found in it: {about(row.findings)}</span>}
         {row.snippet && <span>{row.snippet.slice(0, 200)}</span>}
       </button>)}</div>
       {!data.items.length && <p>No matching contributions.</p>}
