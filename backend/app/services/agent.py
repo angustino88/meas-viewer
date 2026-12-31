@@ -46,6 +46,7 @@ from app.processing.formula import FormulaError
 from app.services import (
     agent_tools,
     ai,
+    asking,
     auto_checks,
     code_changes,
     domains,
@@ -102,6 +103,7 @@ GIVE_UP = timedelta(minutes=10)  # so long a step waits for signals or a job
 PAUSED = timedelta(minutes=1)  # after so long without a step, no browser asks for the next one
 
 ACTIONS = {
+    asking.ACTION: "Ask back",
     "use_skill": "Use a skill",
     "search_knowledge": "Search the knowledge",
     "read_case": "Read a solved case",
@@ -136,9 +138,9 @@ _OF_KNOWLEDGE = ("search_knowledge", "read_case")  # not again if there is nothi
 _OF_REQUIREMENTS = ("check_requirement",)  # only when the knowledge has some
 # Only the server does these, before the first step of the AI
 READ_TICKET, FIND_REQUIREMENTS = "read_ticket", "find_requirements"
-_AT_FIRST = ("use_skill", READ_TICKET, FIND_REQUIREMENTS)
+_AT_FIRST = ("use_skill", READ_TICKET, FIND_REQUIREMENTS, asking.ACTION)
 # These show nothing about the recording. Older answers have a step that has checked the answer.
-_NO_PROOF = ("use_skill", "check_answer", READ_TICKET)
+_NO_PROOF = ("use_skill", "check_answer", READ_TICKET, asking.ACTION)
 _OF_A_TIME = ("statistics", "state_changes", "what_changed", "what_goes_with", "frequencies",
               "test_cause", "check_sensor")  # fmt: skip
 AREAS = ("software", "calibration", "vehicle", "bus", "design")  # where a cause is
@@ -210,26 +212,49 @@ class _RequirementAction(ai.Answer):
     must: Text = ""
 
 
-class _AnyAction(_RequirementAction, _CodeAction):
+class _Question(ai.Answer):
+    question: Text
+    why: Text = ""
+    choices: Texts = []
+
+
+class _AskAction(ai.Answer):
+    """One more field, when the AI can ask the user back"""
+
+    questions: Annotated[list[_Question], BeforeValidator(as_list)] = []
+
+
+class _AnyAction(_AskAction, _RequirementAction, _CodeAction):
     """With all fields, to carry it out"""
 
 
 def possible(
-    code: bool, files: bool, skilled: bool, empty: bool = False, required: bool = False
+    code: bool,
+    files: bool,
+    skilled: bool,
+    empty: bool = False,
+    required: bool = False,
+    asks: bool = False,
 ) -> dict[str, str]:
     """The actions with their titles. The AI is not told of the others. `skilled`: with skills.
-    `empty`: there is no knowledge to search. `required`: there are requirements in it"""
+    `empty`: there is no knowledge to search. `required`: there are requirements in it. `asks`: a
+    person can answer a question"""
     without = _OF_CODE * (not code) + _OF_FILES * (not files) + _OF_SKILLS * (not skilled)
     without += _OF_KNOWLEDGE * empty + _OF_REQUIREMENTS * (not required)
+    without += (asking.ACTION,) * (not asks)
     return {x: title for x, title in ACTIONS.items() if x not in without}
 
 
 @cache
-def _form(code: bool, files: bool, skilled: bool, empty: bool, required: bool) -> type[_Action]:
-    names = list(possible(code, files, skilled, empty, required))
+def _form(
+    code: bool, files: bool, skilled: bool, empty: bool, required: bool, asks: bool, must: bool
+) -> type[_Action]:
+    """`must`: it can only ask the user back"""
+    names = [asking.ACTION] if must else list(
+        possible(code, files, skilled, empty, required, asks))  # fmt: skip
     names = Field(json_schema_extra={"enum": names})
     base = _CodeAction if code else _Action
-    more = (base, _RequirementAction) if required else base
+    more = (base, *[_RequirementAction] * required, *[_AskAction] * asks)
     return create_model(base.__name__, __base__=more, action=(Annotated[Text, names], ...))
 
 
@@ -282,6 +307,7 @@ class _Report(ai.Answer):
     advice: Annotated[list[_Advice], BeforeValidator(as_list)] = []
     offers: Annotated[list[_Offer], BeforeValidator(as_list)] = []
     open: Texts = []
+    assumed: Texts = []
     domain: Text = ""
     learned: Lessons = []
     said: Text = ""
@@ -448,7 +474,9 @@ mark the time from `start_s` to `end_s` with \
 the title as its text, or "formula" for a new signal that is calculated with `formula`, such as \
 "S1 - S2", and has the `unit`. Formulas know + - * / **, comparisons, and, or, not, and \
 {FUNCTION_NAMES}. `title` says what it is good for. Use the short names of signals here, such as S1.
-- `open`: what could not be checked, and what you have assumed, at most 5 short sentences.
+- `open`: what could not be checked, at most 5 short sentences.
+- `assumed`: what you have taken for granted because the question does not say it, such as which \
+of several events is meant, at most 5 short sentences. Else empty.
 - Say that something is not in the recording only if a search for it has found nothing. Else say \
 that nobody has looked at it.
 - `domain`: {DOMAIN}
@@ -737,12 +765,14 @@ def start(
     background: bool = False,
     skill: str | None = None,
     tickets: Sequence[jira.Ticket] = (),
+    asks: asking.Mode = asking.Mode.NEVER,
 ) -> Analysis:
     """`after`: goes on with the conversation of this question, with its settings. What the AI has
     seen before is told to it again, so it may not see more than before. `background`: the caller
     gives it to agent_runs.py after the commit. Else somebody has to call `advance`. `skill`: that
     the user has chosen. The AI gets it at once, and no other one. `tickets`: that the question
-    is about. Everybody who can read the question can read them."""
+    is about. Everybody who can read the question can read them. `asks`: whether the AI can ask
+    the user back. Only the first question of a conversation is asked until all is clear."""
     if not ai.available():
         raise ServiceError(404, "No AI is set up on this server.")
     if not (question := question.strip()):
@@ -755,10 +785,13 @@ def start(
         talk = _open_talk(s, user, m, after)
         where, tags = talk[-1].context["where"], talk[-1].context.get("tags", [])
         code = source_code.still_there(s, user, talk[-1].context)
+        before = asking.mode_of(talk[-1].context, False)
+        asks = asking.Mode.NEEDED if before == asking.Mode.FIRST else before
     beside = beside or []
     ids = [m.id, *(x.m.id for x in beside)]
     _check_where(s, ids, where)
     context = {"where": where, "tags": clean_tags(tags), "start_ns": start_ns, "end_ns": end_ns}
+    context["asking"] = str(asks)
     if beside:
         context["beside"] = [
             {"id": x.m.id, "letter": x.letter, "offset_ns": x.offset_ns} for x in beside
@@ -854,6 +887,9 @@ def _open_talk(s: Session, user: User, m: Measurement, after: Analysis) -> list[
     if any(x.state == AnalysisState.RUNNING for x in talk):
         raise ServiceError(409, "The assistant still works on the question before. Wait for it, "
                                 "or stop it.")  # fmt: skip
+    if any(x.state == AnalysisState.ASKING for x in talk):
+        raise ServiceError(409, "The assistant waits for an answer to its question. Answer it, or "
+                                "let it go on without.")  # fmt: skip
     return talk
 
 
@@ -970,7 +1006,7 @@ def working(s: Session, workspace_ids: Iterable[str]) -> dict[str, list[Analysis
         .join(Measurement, Measurement.id == Analysis.measurement_id)
         .where(
             Measurement.workspace_id.in_(workspace_ids),
-            Analysis.state == AnalysisState.RUNNING,
+            Analysis.state.in_([AnalysisState.RUNNING, AnalysisState.ASKING]),
             Analysis.test_id.is_(None),
         )
         .options(joinedload(Analysis.user))
@@ -989,7 +1025,7 @@ def step_now(a: Analysis) -> int:
 
 
 def stop(s: Session, a: Analysis) -> None:
-    if a.state == AnalysisState.RUNNING:
+    if a.state in (AnalysisState.RUNNING, AnalysisState.ASKING):
         a.state = AnalysisState.STOPPED
 
 
@@ -1006,6 +1042,47 @@ def go_on(s: Session, a: Analysis) -> None:
     """After it was stopped, or after the AI could not be reached"""
     if a.state in (AnalysisState.STOPPED, AnalysisState.FAILED):
         a.state, a.error, a.updated_at = AnalysisState.RUNNING, None, utcnow()
+        if asking.waits(a.steps):  # it was stopped before somebody has answered
+            step = dict(a.steps[-1])
+            asking.again(step)
+            a.state, a.steps = AnalysisState.ASKING, [*a.steps[:-1], step]
+
+
+def answer(
+    s: Session, a: Analysis, step_id: str, answers: Sequence[str | None] | None,
+    background: bool = False, late: bool = False,
+) -> None:  # fmt: skip
+    """What the user says to the question of the AI. `answers`: one for each question, None: they do
+    not know. Without `answers`, it goes on without. `late`: because the time is over"""
+    step = asking.waits(a.steps)
+    too_late = ServiceError(409, "The assistant does not wait for this answer any more. When it "
+                                 "is done, write it as your next question.")  # fmt: skip
+    if a.state != AnalysisState.ASKING or not step or step["id"] != step_id:
+        raise too_late
+    if answers is not None and len(answers) != len(step["questions"]):
+        raise ServiceError(400, "Give one answer for each question.")
+    step = asking.left(step, late) if answers is None else asking.answered(step, answers)
+    context = a.context if late else a.context | {"background": background, "lost": 0}
+    done = s.execute(
+        update(Analysis)
+        .where(Analysis.id == a.id, Analysis.state == AnalysisState.ASKING)
+        .values(state=AnalysisState.RUNNING, steps=[*a.steps[:-1], step], context=context,
+                updated_at=utcnow(), busy_until=None),
+        execution_options={"synchronize_session": False},
+    )  # fmt: skip
+    s.commit()
+    s.refresh(a)
+    if not done.rowcount:
+        raise too_late
+
+
+def not_answered(s: Session, a: Analysis) -> bool:
+    """Goes on without an answer when the time for it is over. Returns whether it is."""
+    step = asking.waits(a.steps)
+    if a.state != AnalysisState.ASKING or not step or not asking.overdue(step):
+        return False
+    answer(s, a, step["id"], None, late=True)
+    return True
 
 
 # ---------------------------------------------------------------- one step
@@ -1020,6 +1097,8 @@ def _until(seconds: float = 0) -> datetime:
 def advance(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalStorage) -> bool:
     """One question to the AI with what it wants to know, or another look at what a step has waited
     for. Returns whether the next request should wait a moment."""
+    if a.state == AnalysisState.ASKING:
+        return not not_answered(s, a)
     now = utcnow()
     until = _until()
     claimed = s.execute(
@@ -1105,7 +1184,9 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         if required and (step := _requirements_step(a, steps, earlier, look)):
             _save(s, analysis_id, steps=[*steps, step])
             return False
-        form = _form(bool(code), bool(others), bool(offered), False, required)
+        mode = asking.mode_of(a.context, testing)
+        asks = mode != asking.Mode.NEVER
+        form = _form(bool(code), bool(others), bool(offered), False, required, asks, False)
         many = look.signal_counts[2] > agent_tools.MOST_COMPARED
         if step := _first_look(a, m, steps, form, many):
             looked = [*a.context.get("looked", ()), step["action"]]
@@ -1131,12 +1212,16 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         rules = _WORK_CODE if code else _WORK
         rules += _FILES * bool(others) + _SKILLS * bool(offered) + _REQUIREMENTS * required
         rules += _TICKET * bool(tickets) + _TICKETS * (len(tickets) > 1) + _TALK * bool(talk)
-        rules = ai.with_schema(rules, form)
+        rules = ai.with_schema(rules + asking.RULES[mode], form)
         question = f"{about}\n\n{_told(steps, room)}"
         now = _now(question, names, steps, doubts)
         if left > 0 and again < MOST_REPEATED:
-            can = _form(bool(code), bool(others), bool(offered), empty, required)
+            can_ask = not drafts and asking.possible(mode, steps, _AT_FIRST)
+            must = can_ask and asking.must(mode, steps, _AT_FIRST)
+            can = _form(bool(code), bool(others), bool(offered), empty, required, can_ask, must)
             now_to = [*now, *[_NO_KNOWLEDGE] * empty, *[_AGAIN] * bool(drafts),
+                      *asking.now(mode if can_ask or not drafts else asking.Mode.NEVER, steps,
+                                  _AT_FIRST),
                       f"Actions left before the report: {left}"]  # fmt: skip
             action = _or_finish(
                 drafts,
@@ -1147,7 +1232,7 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
             write += _WRITE_TICKET * bool(tickets) + _WRITE_TICKETS * (len(tickets) > 1)
             checked = any(x.get("requirement") for x in [*earlier, *steps])
             write += _WRITE_REQUIREMENTS * checked + _WRITE_TALK * bool(talk)
-            write += _WRITE_AGAIN * bool(drafts)
+            write += asking.WRITE * bool(asking.rounds(steps)) + _WRITE_AGAIN * bool(drafts)
             now_to = [*now, ai.with_schema(write, wanted)]
             _save(s, analysis_id, busy_until=_until(FOR_THE_REPORT))
             report = _or_finish(
@@ -1157,7 +1242,7 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
             )  # fmt: skip
             if report:
                 result = _checked(report, steps, tools({}), m, earlier)
-                known_first = "\n".join([about, *names.values()])
+                known_first = "\n".join([about, *names.values(), asking.said([*earlier, *steps])])
                 found = report_check.check(result, [*earlier, *steps], known_first)
                 drafts = [*drafts, {"result": result, "found": found}]
             if report and report_check.again(drafts, get_settings().ai_corrections):
@@ -1178,6 +1263,9 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
             )  # fmt: skip
             return False
         steps.append(_new_step(action, steps, a.context.get("steps_before", 0)))
+        if action.action == asking.ACTION and _ask_back(action, steps, mode, can_ask, look):
+            _save(s, analysis_id, steps=steps, signals=known, state=AnalysisState.ASKING)
+            return False
     step = steps[-1]
     if step["state"] == "waiting":
         _carry_out(step, tools(step["memo"]))
@@ -1188,6 +1276,26 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
             steps.pop()  # nobody has asked for it, and the AI can still do it
     _save(s, analysis_id, steps=steps, signals=known)
     return step["state"] == "waiting"
+
+
+def _ask_back(x: _Action, steps: list[dict], mode: asking.Mode, can: bool, look: Tools) -> bool:
+    """Puts the questions of the AI into its last step. Returns whether a person has to answer."""
+    step = steps[-1]
+    if step["state"] != "waiting":
+        return False
+    if not can:
+        step |= {"state": "done", "text": "You cannot ask the user now. Go on without."}
+        return False
+    names = _short_names(look)
+    step["why"] = clean(step["why"], names, 500)
+    given = asking.questions(
+        getattr(x, "questions", ()), mode, lambda text, most: clean(text, names, most))  # fmt: skip
+    return asking.ask(step, given)
+
+
+def _short_names(tools: Tools) -> dict[str, str]:
+    by_id = {x.id: x.name for x in _signals(tools.s, tools.ids, tools.known.values())}
+    return {k: by_id[i] for k, i in tools.known.items() if i in by_id}
 
 
 def _first_look(
@@ -1217,9 +1325,10 @@ def _first_look(
 
 
 def _moment(a: Analysis, m: Measurement) -> tuple[int, int] | None:
-    """That the question names, or a short part that the person looks at"""
-    if at := said_time.moment(a.question, m.duration_ns):
-        return at
+    """That the question or an answer to the AI names, or a short part that the person looks at"""
+    for text in (a.question, asking.said(a.steps)):
+        if at := said_time.moment(text, m.duration_ns):
+            return at
     start, end = a.context["start_ns"], a.context["end_ns"]
     if start is None or end is None or not 0 < end - start <= MOST_VIEW or start <= 0:
         return None
@@ -1262,6 +1371,7 @@ def most_steps(a: Analysis) -> int:
         return a.context["most"]
     most = MOST_STEPS + MORE_FOR_CODE * bool(a.context.get("code"))
     looked = sum(x.get("action") == FIND_REQUIREMENTS or x.get("given", False) for x in a.steps)
+    looked += sum(bool(x.get("questions")) for x in a.steps)  # that a person had to answer
     return most + len(skills.used(a.steps)) + len(_tickets(a.steps)) + looked
 
 
@@ -1714,6 +1824,7 @@ def _said(a: Analysis | KeptAnalysis) -> str:
         lines.append(f"{title} {x['why']}{by}{wrong}{true}")
     lines += [f"- {x['kind']}: {x['text']} {x['why']}".rstrip() for x in a.result["advice"]]
     lines += [f"- Still open: {x}" for x in a.result["open"]]
+    lines += [f"- Taken for granted: {x}" for x in a.result.get("assumed", ())]
     return "\n".join(lines)
 
 
@@ -1819,8 +1930,7 @@ def _checked(
     every = [*earlier, *steps]
     done = {x["id"] for x in every if not x.get("repeated") and x["action"] not in _NO_PROOF}
     recordings = {y["name"]: y["filename"] for x in every for y in x["recordings"]}
-    by_id = {x.id: x.name for x in _signals(tools.s, tools.ids, tools.known.values())}
-    names = {k: by_id[i] for k, i in tools.known.items() if i in by_id}
+    names = _short_names(tools)
 
     def written(text: str) -> str:
         """S1 and R1 are only for the AI."""
@@ -1882,6 +1992,9 @@ def _checked(
         ],
         "offers": offers,
         "open": [written(x) for x in r.open[:5] if x.strip()],
+        # The AI can forget it, but people have to know that their answer was missing.
+        "assumed": [written(x) for x in r.assumed[:5] if x.strip()] or [
+            f"Nobody has answered: “{x}”" for x in asking.open_ones(steps)],
         "domain": domains.pick(r.domain, tools.domains) if tools.domains else None,
         "learned": _learned(r, tools, safe, done),
         "requirements": list(requirements.values()),

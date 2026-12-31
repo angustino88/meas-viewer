@@ -35,6 +35,7 @@ from app.processing.changes import Kind as ChangeKind
 from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
 from app.query.events import Operator
+from app.services.asking import Mode as AskingMode
 from app.services.cleanup import expires_at
 from app.services.notifications import Topic
 from app.services.skills import State as SkillState
@@ -110,6 +111,7 @@ class WorkingOut(BaseModel):
     step: int
     most_steps: int
     paused: bool
+    asks: bool  # the person who has asked, and waits for the answer
 
 
 class ChangedOut(BaseModel):
@@ -1900,6 +1902,8 @@ class AnalysisIn(BaseModel):
     more_code: list[Annotated[str, Field(max_length=32)]] = Field(default=[], max_length=10)
     tags: KnowledgeTags = []  # only entries of the knowledge with all of them, or with none
     skill: SkillId | None = None  # that the assistant has to use. None: it chooses itself
+    # Whether the AI can ask back: only when it is needed, until all is clear, or never
+    asking: AskingMode = AskingMode.NEEDED
     tickets: TicketKeys = []
     question: str = Field(max_length=2000)
     # What the user looks at: the signals in the graph, and the time if only a part is shown
@@ -1921,6 +1925,23 @@ class AnalysisRow(BaseModel):
     mine: bool
     created_at: datetime
     outcome: Outcome | None  # what people have said about its causes. None: no answer yet
+
+
+class AskedBack(BaseModel):
+    question: str
+    why: str
+    choices: list[str]
+    answer: str | None
+
+
+class AnswersIn(BaseModel):
+    """What the user says to the questions of the assistant"""
+
+    step: str = Field(max_length=10)  # that has asked
+    # One for each question, null: they do not know. Without the list, it goes on without an answer
+    answers: list[Annotated[str, Field(max_length=1000)] | None] | None = Field(
+        default=None, max_length=3
+    )
 
 
 class AnalysisStep(BaseModel):
@@ -1947,6 +1968,10 @@ class AnalysisStep(BaseModel):
     ticket: TicketRow | None = None  # that this step has read
     cause: dict | None = None  # that was tested, and how it goes together with its effect
     given: bool = False  # that the server has done by itself, before the first step of the AI
+    # That the AI has asked the user, each with its `answer`. Empty: they do not know
+    questions: list[AskedBack] = []
+    until: datetime | None = None  # after this time, it goes on without an answer
+    skipped: bool = False  # nobody has answered
     earlier: bool = False  # from an earlier question of the conversation
 
 
