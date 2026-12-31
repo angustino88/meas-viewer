@@ -5,7 +5,7 @@ import { comparedSources, findSignal, type SignalRef, type Source } from './comp
 import { apply, createComputed, type Display, parseDisplay, type SavedPane, type Session } from './display'
 import { forgetResults, reloadGroups } from './groups'
 import { filesWith, type Lost, NOTHING, useOpenFiles } from './openFiles'
-import { applyPanels, parsePanels, refsOf } from './panels'
+import { applyPanels, type Panels, parsePanels, refsOf } from './panels'
 import { useLayout } from './shortcuts'
 import { clampRange, type ProbeName, type Range, useWorkspace } from './store'
 
@@ -130,6 +130,10 @@ export async function prepare({ session }: Carried, id: string, groups: Group[],
   return now
 }
 
+/** The identifiers of the diagnostics belong to one recording. In another one they would hide its ECUs. */
+export const withOwnIdentifiers = (panels: Panels, own: Partial<Session> | null): Panels =>
+  (panels.diagnostics ? { ...panels, diagnostics: { ...panels.diagnostics, links: parsePanels(own?.panels).diagnostics?.links ?? '' } } : panels)
+
 /** Shows the same as in the file before. `own` is how this file was left. Returns a function that stops waiting for its length. */
 export function arrive(c: Carried, id: string, groups: Group[], own: Partial<Session> | null, others: Source[] = comparedSources()): () => void {
   carried = null
@@ -143,7 +147,7 @@ export function arrive(c: Carried, id: string, groups: Group[], own: Partial<Ses
   const selected = c.selected.flatMap((ref) => { const found = findSignal(ref, groups)?.signal.id; return found && signals[found] ? [found] : [] })
   useWorkspace.setState({ selected, active: selected.at(-1) ?? null, show: selected.length ? c.look.show : 'all', ...(!selected.length && { single: false }) })
   useWorkspace.getState().setProbeCount(c.session.probeCount ?? 2)
-  applyPanels(parsePanels(c.session.panels), groups) // after the selection, because a panel can have a signal of its own
+  applyPanels(withOwnIdentifiers(parsePanels(c.session.panels), own), groups) // after the selection, because a panel can have a signal of its own
   useLayout.setState({ legend: c.legend })
   useVehicle.setState(c.vehicle)
 

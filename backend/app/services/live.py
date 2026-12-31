@@ -239,8 +239,8 @@ def video_stamp(s: Session, measurement_id: str) -> str:
 def signals_stamp(s: Session, measurement_id: str) -> str:
     """Another text when a DBC or ARXML file, one with names for the diagnostics, a signal of
     a DID, or a computed signal, has come, changed or gone."""
-    files = s.scalars(
-        select(DatabaseAttachment.id)
+    files = s.execute(  # an attachment can get another file
+        select(DatabaseAttachment.id, DatabaseAttachment.database_id, DatabaseAttachment.cluster)
         .where(DatabaseAttachment.measurement_id == measurement_id)
         .order_by(DatabaseAttachment.id)
     ).all()

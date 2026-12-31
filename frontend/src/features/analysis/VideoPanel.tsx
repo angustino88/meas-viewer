@@ -1,20 +1,21 @@
 import { useMutation } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { type DragEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { ComingVideo, Measurement, RecordingVideo } from '../../api/types'
 import { formatSeconds, parseSeconds } from '../../shared/format'
-import { IconButton, Notice, Spinner } from '../../shared/ui'
+import { Empty, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { VIDEOS } from '../../shared/videos'
 import { addFiles, isUnfinished, useUploads } from '../files/uploads'
 import { useWorkspace } from '../workspace/store'
-import { PlayButton, PlaySpeed } from './PlayControls'
-import { usePlay } from './play'
+import { stopPlay, usePlay } from './play'
+import { TimeNow, Timeline, Transport } from './Transport'
 import { type Aim, aim, isBusy, reloadVideo, useVideo } from './watch'
 
 /** The video that was recorded together with the signals. It shows the time of the active probe, or that of P1 `withCar`, because the car is always at P1. */
 export function VideoPanel({ m, withCar = false }: { m: Measurement; withCar?: boolean }) {
   const { data, error } = useVideo(m.id)
   const [problem, setProblem] = useState<string | null>(null)
+  const [over, setOver] = useState(false) // a file is held over the empty panel
   const files = useRef<HTMLInputElement>(null)
   const upload = useUploads((s) => s.uploads.filter((u) => u.videoOf === m.id).at(-1))
   const phase = upload?.phase
@@ -35,9 +36,7 @@ export function VideoPanel({ m, withCar = false }: { m: Measurement; withCar?: b
       <input ref={files} type="file" hidden aria-label="Video of this recording" accept={VIDEOS.map((x) => `.${x}`).join(',')} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void add(file) }} />
       {video && (
         <div className="xy-tools">
-          <PlayButton />
-          <PlaySpeed />
-          <span className="watch-name" title={video.filename}>{video.filename}</span>
+          <span className="watch-name" title={video.filename}><Icon name="video" /> {video.filename}</span>
           <span className="spacer" />
           {m.mine && (
             <>
@@ -52,9 +51,14 @@ export function VideoPanel({ m, withCar = false }: { m: Measurement; withCar?: b
       {sending ? <p className="watch-coming" role="status">Uploading {upload.file.name}, {Math.floor((upload.sent / upload.file.size) * 100)}%</p>
         : coming && <Coming video={coming} mine={m.mine} remove={() => act.mutate(() => api.remove(coming.id))} />}
       {video ? <Picture key={video.id} measurementId={m.id} video={video} withCar={withCar} /> : (
-        <div className="watch-none">
-          <p>{m.mine ? 'Add the video that was recorded together with these signals. It then follows the probe.' : 'The owner has not added a video.'}</p>
-          {m.mine && <button type="button" className="primary" disabled={busy} onClick={choose}>Add a video</button>}
+        <div className={`watch-none${over ? ' over' : ''}`} {...(m.mine && !busy && {
+          onDragOver: (e: DragEvent) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } },
+          onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false) },
+          onDrop: (e: DragEvent) => { e.preventDefault(); setOver(false); const file = e.dataTransfer.files[0]; if (file) void add(file) },
+        })}>
+          <Empty icon="video" action={m.mine && <button type="button" className="primary" disabled={busy} onClick={choose}>Add a video</button>}>
+            {m.mine ? 'Add the video that was recorded together with these signals, or drop it here. It then follows the probe.' : 'The owner has not added a video.'}
+          </Empty>
           {waiting.length > 0 && !busy && (
             <>
               <p>Or use one that is uploaded already and has no recording with its name:</p>
@@ -102,6 +106,9 @@ function Picture({ measurementId, video, withCar }: { measurementId: string; vid
   const [place, setPlace] = useState<Aim['place']>('inside')
   const [broken, setBroken] = useState(false)
   const known = useWorkspace((s) => !!s.probes)
+  const active = useWorkspace((s) => s.activeProbe)
+  const probe = withCar ? 'p1' : active
+  const goTo = (ns: number) => { stopPlay(); const s = useWorkspace.getState(); s.setProbe(probe, ns); s.showProbe() }
   const { start_ns, duration_ns } = video
   useEffect(() => {
     const v = player.current!
@@ -126,11 +133,22 @@ function Picture({ measurementId, video, withCar }: { measurementId: string; vid
     return () => { stops.forEach((stop) => stop()); v.removeEventListener('loadedmetadata', follow); v.removeEventListener('seeked', follow) }
   }, [start_ns, duration_ns, withCar])
   return (
-    <div className="watch-picture">
-      <video ref={player} src={api.videoFile(measurementId, video.id)} muted playsInline preload="auto" aria-label={`Video ${video.filename}`} onError={() => setBroken(true)} onLoadedData={() => setBroken(false)} />
-      {broken ? <p role="alert">The video cannot be loaded. Check the connection, and open the tab again.</p>
-        : !known ? <p>Add a signal to the graph. Then the video follows the probe.</p>
-        : place !== 'inside' && <p role="status">{place === 'before' ? 'The video starts later than the time of the probe.' : 'The video ends earlier than the time of the probe.'}</p>}
-    </div>
+    <>
+      <div className="watch-picture">
+        <video ref={player} src={api.videoFile(measurementId, video.id)} muted playsInline preload="auto" aria-label={`Video ${video.filename}`} onError={() => setBroken(true)} onLoadedData={() => setBroken(false)} />
+        {broken ? <p role="alert">The video cannot be loaded. Check the connection, and open the tab again.</p>
+          : !known ? <p>Add a signal to the graph. Then the video follows the probe.</p>
+          : place !== 'inside' && (
+            <p role="status">
+              {place === 'before' ? 'The video starts later than the time of the probe.' : 'The video ends earlier than the time of the probe.'}
+              {' '}<button type="button" className="link" onClick={() => goTo(place === 'before' ? start_ns : start_ns + duration_ns)}>{place === 'before' ? 'Go to its start' : 'Go to its end'}</button>
+            </p>
+          )}
+      </div>
+      <Transport whole>
+        <Timeline measurementId={measurementId} video={video} probe={probe} />
+        <TimeNow probe={probe} />
+      </Transport>
+    </>
   )
 }

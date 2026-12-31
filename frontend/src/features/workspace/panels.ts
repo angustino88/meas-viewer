@@ -1,5 +1,5 @@
 import type { Group, Operator, TraceSort } from '../../api/types'
-import { type BusView, KINDS, type Kind, LIMITS, setLimit, useBus } from '../analysis/bus'
+import { type BusState, type BusView, KINDS, type Kind, LIMITS, MESSAGE_FILTERS, type MessageFilter, RESULTS as BUS_RESULTS, setLimit, useBus } from '../analysis/bus'
 import { type DiagnosticResult, type DiagnosticsState, type DiagnosticView, DTCS, type DtcFilter, LINKS, RESULTS, useDiagnostics, VIEWS as DIAGNOSTIC_VIEWS } from '../analysis/diagnostics'
 import { type Condition, newCondition, toQuery, useEvents } from '../analysis/events'
 import { type RangeKind, useHistogram, useSpectrum, useTable } from '../analysis/values'
@@ -23,9 +23,9 @@ export interface Panels {
   together?: boolean // the vehicle and the video
   trace?: TraceState & { pins: Pin[] }
   events?: { conditions: { signal: SignalRef | null; pattern?: string | null; operator: Operator; value: string }[]; match: 'all' | 'any'; least: string; searched: boolean }
-  bus?: { view: BusView; search: string; kind: Kind | null; channel: number | null; rates: Record<number, { nominal?: number; data?: number }>; limit?: number }
+  bus?: { view: BusView; search: string; kind: Kind | null; result?: BusState['result']; only?: MessageFilter | null; channel: number | null; rates: Record<number, { nominal?: number; data?: number }>; limit?: number }
   diagnostics?: DiagnosticsState
-  xy?: { x: SignalRef | null; y: SignalRef | null; range: RangeKind }
+  xy?: { x: SignalRef | null; y: SignalRef | null; range: RangeKind; timed?: boolean }
   histogram?: { signal: SignalRef | null; range: RangeKind; measure: 'time' | 'samples' }
   spectrum?: { signal: SignalRef | null; range: RangeKind; smooth: boolean; log: boolean }
   table?: { rowsOf: SignalRef | null; changes: boolean; follow: boolean }
@@ -47,9 +47,9 @@ export function capturePanels(groups: Group[]): Panels {
   const { bottom, together, pins, canLog } = useLayout.getState()
   const panels: Panels = { bottom, together }
   if (canLog) {
-    const { view, search, kind, channel, rates, limit } = useBus.getState()
+    const { view, search, kind, result, only, channel, rates, limit } = useBus.getState()
     panels.trace = { ...useTrace.getState(), pins }
-    panels.bus = { view, search, kind, channel, rates, limit }
+    panels.bus = { view, search, kind, result, only, channel, rates, limit }
     panels.diagnostics = useDiagnostics.getState()
   }
   const { draft, query } = useEvents.getState()
@@ -57,8 +57,8 @@ export function capturePanels(groups: Group[]): Panels {
   if (conditions.some((c) => c.signal || c.pattern)) {
     panels.events = { conditions: conditions.map(({ signal, pattern, operator, value }) => ({ signal: ref(signal?.id), pattern, operator, value })), match, least, searched: !!query && JSON.stringify(toQuery(draft)) === JSON.stringify(query) }
   }
-  const { x, y, range } = useXy.getState()
-  if (x || y) panels.xy = { x: ref(x), y: ref(y), range }
+  const { x, y, range, timed } = useXy.getState()
+  if (x || y) panels.xy = { x: ref(x), y: ref(y), range, timed }
   // Those that are not open are saved only with something chosen in them.
   const { signal, range: counted, measure } = useHistogram.getState()
   if (signal || bottom === 'histogram') panels.histogram = { signal: ref(signal), range: counted, measure }
@@ -98,7 +98,7 @@ export function applyPanels({ bottom, together, trace, events, bus, diagnostics,
     const query = events.searched ? toQuery(draft) : null
     useEvents.setState({ draft, query: typeof query === 'string' ? null : query, result: null, current: null })
   }
-  if (xy) useXy.setState({ x: find(xy.x)?.id ?? null, y: find(xy.y)?.id ?? null, range: xy.range })
+  if (xy) useXy.setState({ x: find(xy.x)?.id ?? null, y: find(xy.y)?.id ?? null, range: xy.range, timed: xy.timed ?? false })
   // What was chosen by hand counts until another signal is selected.
   const during = useWorkspace.getState().active
   if (histogram) useHistogram.setState({ ...histogram, signal: find(histogram.signal)?.id ?? null, during })
@@ -165,7 +165,8 @@ export function parsePanels(value: unknown): Panels {
       return [[channel, Object.fromEntries(known)]]
     })
     panels.bus = {
-      view: oneOf(bus.view, VIEWS, 'findings'), search: text(bus.search), kind: oneOf(bus.kind, Object.keys(KINDS) as Kind[], null), channel: channelOf(bus.channel),
+      view: oneOf(bus.view, VIEWS, 'findings'), search: text(bus.search), kind: oneOf(bus.kind, Object.keys(KINDS) as Kind[], null),
+      result: oneOf(bus.result, Object.keys(BUS_RESULTS) as (keyof typeof BUS_RESULTS)[], null), only: oneOf(bus.only, Object.keys(MESSAGE_FILTERS) as MessageFilter[], null), channel: channelOf(bus.channel),
       rates: Object.fromEntries(rates), limit: oneOf(bus.limit, LIMITS, undefined),
     }
   }
@@ -177,7 +178,7 @@ export function parsePanels(value: unknown): Panels {
       result: oneOf(diagnostics.result, Object.keys(RESULTS) as DiagnosticResult[], null), present: diagnostics.present === true, links: typeof links === 'string' && LINKS.test(links) ? links : '',
     }
   }
-  if (isObject(xy)) panels.xy = { x: refOf(xy.x), y: refOf(xy.y), range: rangeOf(xy.range) }
+  if (isObject(xy)) panels.xy = { x: refOf(xy.x), y: refOf(xy.y), range: rangeOf(xy.range), timed: xy.timed === true }
   if (isObject(histogram)) panels.histogram = { signal: refOf(histogram.signal), range: rangeOf(histogram.range), measure: oneOf(histogram.measure, ['samples'] as const, 'time') }
   if (isObject(spectrum)) panels.spectrum = { signal: refOf(spectrum.signal), range: rangeOf(spectrum.range), smooth: spectrum.smooth === true, log: spectrum.log === true }
   if (isObject(table)) panels.table = { rowsOf: refOf(table.rowsOf), changes: table.changes === true, follow: table.follow !== false }

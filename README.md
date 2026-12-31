@@ -2,7 +2,7 @@
 
 **Meadas** is the **Mea**surement **D**ata **A**nalysis **S**ystem: a browser-based viewer for automotive measurement files and logs of CAN, LIN, FlexRay and Ethernet. Recordings are never changed: a CAN log with your changes is always a new recording.
 
-![CAN log with DBC decoding, charts and trace](docs/can-trace.png)
+![CAN log with DBC decoding, charts and trace](docs/manual/pictures/trace.webp)
 
 - **Files:** MF4, MDF, BLF, ASC and [ByteSoup](#bytesoup-files) (`.bs`, `.bytesoup`), up to 10 GB, also several of them in a ZIP
 - **Uploads:** in the background while you work, with pause, speed and time left. They continue after a lost connection, a reload or a restart, and every part is verified
@@ -703,7 +703,7 @@ A recording can have one video (MP4, M4V, MOV, AVI, MKV, WEBM, WMV, MPG, MPEG). 
   have the name, one without a video comes first, then one in the same folder, then a bus log, then the newest. If all have a video, the upload fails and says so.
 - **In a ZIP:** the recording with this name in the same folder, or, if a folder holds just one recording and one video, that one.
 - **Without a match** the video waits, also for a recording that comes later. **Video**, **Add a video** or **Use it** in an open recording
-  chooses by hand. **Replace** exchanges it.
+  chooses by hand, or drop the file into the panel. **Replace** exchanges it.
 - **Conversion:** ffmpeg makes an MP4 file with H.264, because no browser plays AVI or WMV. H.264 is only copied, which takes seconds and
   loses nothing. Anything else is encoded, which takes a part of the length of the video, and at most 2 hours. The time of each picture stays the same. Sound
   is left out, and the uploaded file is deleted. The MP4 file counts for the storage and lives as long as the recording.
@@ -750,7 +750,8 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Focus on a few of many signals | Untick the others: their lanes fold into one line below, and the ticked ones share the window. Click this line to list them and tick them again. Or select some and press `−` to show only these |
 | Read long names of signals | Drag the right edge of the signal list, up to 80 % of the window. When a name is still longer, the list scrolls to the side: with the bar below it, or `Shift` and the wheel. Units and buttons stay in sight |
 | Read long names of states | The legend and the Y axis make room for them. Drag the right edge of the legend for more, or point at the value to see all of it |
-| Change how a signal looks | Double-click or right-click it in the legend, or `Alt` `Enter`: color, line, thickness, connection, sample points, number format. With several selected, it changes all of them |
+| Change how a signal looks | Double-click or right-click it in the legend, or `Alt` `Enter`: color, line, thickness, connection, sample points, decimals. With several selected, it changes all of them |
+| Show hexadecimal or binary numbers | **123** in the toolbar, or `Shift` `X`, for the selected signals or for all. The legend, the Y axis, the values at the curves, the table, and the minimum and maximum in the statistics use them. Only whole numbers can be written so: an axis with other values stays decimal, and states keep their names. A binary number that is too long for the Y axis is hexadecimal there. Kept by the name of the signal, and in displays |
 | Set limits for a signal | Double-click it in the legend and enter them under **Limits**, see [Values of a signal](#values-of-a-signal) |
 | Bring back removed signals | `Ctrl` `Z`, or **Undo** in the message, up to 20 steps |
 | Zoom | Draw a rectangle over the curves; over several lanes it is a time range for all of them. `Esc` while drawing gives it up. Or turn the wheel for the time only |
@@ -803,7 +804,7 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Draw many signals | Search, then **Add all matches**, or **Add all** on a group (up to 500 signals) |
 | See only some of them | Select them and press `-`; press `-` again to see all. `Shift` `-` shows the others in gray |
 
-![Properties of a signal](docs/signal-properties.png)
+![Properties of a signal](docs/manual/pictures/signal-properties.webp)
 ![100 signals in one lane, only the one at the pointer is highlighted](docs/many-signals.png)
 ![Sample points on the two selected signals](docs/samples.png)
 
@@ -817,7 +818,7 @@ Press `F1` or the keyboard button at the top right for the complete list.
 
 ### Values of a signal
 
-![Histogram of a signal with limits](docs/histogram.png)
+![Histogram of a signal](docs/manual/pictures/histogram.webp)
 
 Three panels below the graph show the original samples of a signal in other ways. **Histogram** and **Spectrum** show the signal that is
 selected in the graph, or one that you choose there, for the visible time or from P1 to P2.
@@ -825,23 +826,23 @@ selected in the graph, or one that you choose there, for the visible time or fro
 | Panel | What it shows |
 |---|---|
 | **Table** | One row for each sample of one signal, or for each of its changes, with the values of all signals in the graph at this time. Gray values are from an earlier sample. It follows the active probe |
-| **Histogram** | For how much of the time the signal had which values. States have a table with their share, how many times each one came, and the longest time in one piece. Click a bar or a state to list the times in **Events** |
+| **Histogram** | For how much of the time the signal had which values. States have a table with their share, how many times each one came, and the longest time in one piece. Click a bar or a state to list the times in **Events**. The gray area has 5 to 95 % of the time, and lines show the mean, the median and the values at the probes |
 | **Spectrum** | The amplitude of each frequency, in the unit of the signal: a sine of 3 V is a peak of 3 V. Zoom with the wheel or by dragging. **Averaged** shows less noise, but less exact frequencies |
 
 - A value counts from its sample until the next one, as in **Events**. So a signal that is sent more often while it changes still has the right share of the time.
 - The spectrum goes up to half of the sample rate. Faster vibrations appear at wrong frequencies in every recording, so check the sample time first.
 - Samples on a bus do not come at exactly equal distances, so the spectrum puts straight lines between them. A warning appears when more than 5% of the
   time has no samples. States have no spectrum.
-- **Strongest** lists up to five frequencies that stand out of the noise. When it is empty, none does.
+- **Strongest** lists up to five frequencies that stand out of the noise, with a line for their amplitude and their names in the plot. When it is empty, none does.
 
-![Spectrum of a vibration](docs/spectrum.png)
+![Spectrum of a vibration](docs/manual/pictures/spectrum.webp)
 
 **Limits** belong to the properties of a signal, so they are kept by its name for every recording, and in displays and signal lists. Leave one empty when there is
 only the other. The curve, the values at the probes, the table, and the minimum and maximum in the statistics are red beyond them. A line can only be seen when the Y axis reaches it.
 
 ### Columns of the tables
 
-The trace, **Statistics P1 to P2**, **Events**, **Table**, the states in **Histogram**, **Bookmarks**, the three lists of **Bus health** and both lists of **Diagnostics** work in the same way:
+The trace, **Statistics**, **Events**, **Table**, the states in **Histogram**, **Bookmarks**, the three lists of **Bus health** and both lists of **Diagnostics** work in the same way:
 
 - **Show and hide:** **Columns** above the table, or a right-click on its header. The columns that are gray in the menu are always there. A hidden column does not sort.
 - **Widths:** drag the right border of a column in the header. The borders appear when the mouse is there. A double-click fits the rows that are visible. With the keyboard: `Tab` to the border, `←` and `→`,
@@ -880,6 +881,7 @@ replaces them. The window of the **+** has the tick too.
   next file that is long enough has the old range again.
 - Y axes fit the signals of each file. For the same scale everywhere, scale them by hand, or with `R`.
 - Computed signals are created in files that do not have them, if you may change the file.
+- Identifiers that were entered by hand in **Diagnostics** stay with their file, because another file can have other ECUs.
 - Recordings to compare with stay in the graph. When you change to one of them, the two change places.
 
 Every file is remembered as it was shown last, so with the same view its earlier arrangement is replaced. Save that as a display first if you still need it.
@@ -985,7 +987,7 @@ the others see the same. The [comparison of two databases](#reading-and-comparin
 ## DBC and ARXML files
 
 A DBC file describes one CAN bus. An ARXML file (AUTOSAR system description, version 4, or 3 for CAN) can describe many buses: when you
-attach it to a channel, the viewer takes the bus of this kind that knows most of the recorded IDs. Under **or use one from the server** you
+attach it to a channel that you choose, the viewer takes the bus of this kind that knows most of the recorded IDs. Under **or use one from the server** you
 can choose another bus of the file. KCD files (Kayak) and SYM files (PCAN, version 6) describe CAN and are used like a DBC file.
 
 Attach a file once. Later recordings get the same files on the same channels automatically, right after the upload. Recordings
@@ -995,7 +997,19 @@ that you uploaded before get them when you open them. The list of files says fro
   With several cars, each one gets its own file: for each channel, the last recording counts whose file fits.
 - **Not the right one?** Detach it. It does not come back in this recording, and new recordings do not get it on this channel
   either, until you attach it by hand again. Recordings that have it already keep it.
-- **A new version of a file:** detach the old one and attach the new one. New recordings get the new one.
+- **Suggestions:** for channels where nothing was attached by itself, the files of the library that fit are shown above the signals, and one click attaches them. A file fits when
+  it knows at least 3 IDs of the channel, or one with 29 bits, and half of its IDs or half of the messages in the file. A second file is only suggested when most of what it knows is new. Lengths and cycle times (10%
+  apart, as in the bus health) decide between files that know the same IDs, then what was used before, also on another channel, and then the newer file. Nothing is attached without a click. A file that you
+  close or detach is not suggested again for this recording in this browser.
+- **Automatic, where it fits:** a file that you choose goes to the channel where it knows most IDs, and each bus of an ARXML or KCD file to its own channel. One common ID is enough for that, because you
+  have chosen the file. If there is none, nothing is attached, and the file stays in the library.
+- **A new version of a file:** when the library has another version of an attached file that fits better, it is shown below the attached one with the reason. **Replace** changes the file in one step, and new recordings get
+  the new one. Another version is a file that knows at least 80% of the IDs that the attached one finds on this channel. It fits better when it knows more of the other IDs, or when lengths and cycle times are right for more messages, and
+  this is more than twice of what it does worse. A file that does neither better nor worse is only shown when it was uploaded later and has the same name except for numbers and words such as "v" or "final", because frames cannot
+  show changed factors or names. **Compare** shows them.
+  - Signals with the same name in the same message (the same ID, or else the same name of the message) stay the same signals, so the graph, computed signals and events keep them. Others go from the graph, and computed signals that use
+    them say what is missing. Values are read again.
+  - This is not possible while signals are being read.
 - Only your own recordings and files are used. The files of your last 30 recordings are remembered, also after a recording has
   expired.
 
@@ -1109,7 +1123,7 @@ These frames are read from BLF and ASC files, together with those of CAN. **Ch**
 
 ## Trace
 
-![The trace in fixed position, with CAN FD data](docs/can-trace-fixed.png)
+![The trace in fixed position, with CAN FD data](docs/manual/pictures/trace-fixed.webp)
 
 | View | Rows |
 |---|---|
@@ -1171,7 +1185,9 @@ Besides the usual ones there are:
 double-click to change it. A double click in the empty column writes a new one. A bookmark between two frames is at the next frame
 that the trace shows, and a line marks the rows of a time range. In fixed position, only a frame with exactly the same time has the symbol.
 
-**Only what changes:** the list with **All frames** makes a long trace shorter. Only in chronological order, for recordings of up to
+**Filter** has what is not needed all the time: **Errors only**, the direction, and frames that change. The number in the button says how many of them are on.
+
+**Only what changes:** this makes a long trace shorter. Only in chronological order, for recordings of up to
 20 million frames.
 
 | Choice | Shows |
@@ -1273,7 +1289,7 @@ not: **Bus health** lists those too. **Value stands still** counts from the firs
 Signals with different sample times are combined at every time at which one of them has a sample. The others hold their last
 value until then. Characters that a formula cannot contain become `_`, so `n[rpm]` is `n_rpm`.
 
-![XY plot](docs/xy-plot.png)
+![XY plot](docs/manual/pictures/xy-plot.webp)
 
 **Displays** belong to a workspace. They find signals by name, so they fit every recording with the same signals, also an MF4 file
 and a CAN log. Computed signals are saved with them and created where they are missing. The viewer names the signals that a
@@ -1289,15 +1305,17 @@ A display also has the choices in the panels below the graph, so a check is made
 |---|---|
 | Trace | Chronological or fixed position, all filters, the bytes to find, sorting, **Link to probe** and pinned rows |
 | Events | The conditions. If they were searched, the search starts by itself |
-| Bus health | The open view, search, kind, channel, **Report from** and the bit rates that you chose |
-| Diagnostics | The open view, the search, the chosen ECU, service, result and kind of DTC, **Tester present** and your own identifiers |
+| Bus health | The open view, search, kind, result, which messages, channel, **Report from** and the bit rates that you chose |
+| Diagnostics | The open view, the search, the chosen ECU, service, result and kind of DTC, **Tester present** and your own identifiers. The identifiers are left out when the standard display opens by itself |
 | Table | The signal that gives the rows, samples or changes, and **Link to probe** |
 | Histogram, Spectrum | The signal if you chose one there, the time range and the other choices |
-| XY plot | Both signals and the time range |
+| XY plot | Both signals, the time range and **Color by time** |
 
 The panel that was open is opened too. Some things stay as they are: the graph when the display has no signals, **Events** and **XY plot**
 when they were not used. The columns of the tables are the same everywhere, so they are not in a display. Every recording also opens
 with these choices as you left it.
+
+**XY plot:** points that would cover each other are drawn once. With **Color by time**, such a point has the color of the first time at which the signals had these values.
 
 **Bookmarks** belong to a recording. Who can edit it writes them, and everyone it is shared with sees them.
 
@@ -1325,7 +1343,7 @@ your own recordings.
 
 ## Events and bus health
 
-![Events found in a CAN log](docs/events.png)
+![Events found in a CAN log](docs/manual/pictures/events.webp)
 
 **Events** lists every time range in which the conditions are true, for example `VehicleSpeed > 40` and
 `BrakeActive = Pressed` for at least 0.5 s. The events are marked in the graph. A value counts from its sample until the
@@ -1351,10 +1369,10 @@ pick **Any of the … signals that match**. Then type a state such as `Failed`, 
 
 ### The vehicle from above
 
-![The car with other road users and lane lines, linked to the graph](docs/vehicle.png)
+![The car with other road users and lane lines](docs/manual/pictures/vehicle-around.webp)
 
 **Vehicle** shows the car at P1 on the path it drives. When P1 moves, the car moves, and the play button below the graph moves P1 by itself at
-0.1 to 10 times the recorded speed. In full screen it is above the picture. The two buttons there move P1 one step back or on. **Step** says how far: by default
+0.1 to 10 times the recorded speed. In full screen it is below the picture. The two buttons there move P1 one step back or on. **Step** says how far: by default
 about a 50th of the time that the graph shows, so zooming in gives finer steps, or a fixed time from 0.1 to 60 s. The front wheels turn with the steering, the brake lights are red while the brake is pressed, or as the signal **Brake light** says, because the car can also brake by itself,
 and white lights show the reverse gear. Turn the mouse wheel to zoom, drag to move the picture, and click the path to put P1 there.
 
@@ -1644,7 +1662,7 @@ own signals. Add them with **New sensor** under **Signals**, or in the mapping f
 
 #### 3D
 
-![The same traffic in 3D](docs/vehicle-3d.png)
+![The same traffic in 3D](docs/manual/pictures/vehicle-3d.webp)
 
 **3D** shows the same as **Around the car**, with the same signals. P1, playing and switching sensors off work in the same way.
 
@@ -1853,7 +1871,7 @@ signal has no samples. DBC files that you used before are attached first, as whe
 opening a hit then no longer works. A search does not count as opening: a recording still expires 14 days after it was last
 opened, unless it is pinned.
 
-![Bus health of a CAN log](docs/bus-health.png)
+![Bus health of a CAN log](docs/manual/pictures/bus-health.webp)
 
 **Bus health** checks every frame of the recording. It reports:
 
@@ -1868,6 +1886,9 @@ opened, unless it is pinned.
 | Unlike database | The message is sent in another cycle than the DBC or ARXML file says (more than 10% away), in no fixed cycle, or with another length. A checksum is calculated in another way than the ARXML file says. A message of the file with a cycle was never sent. An ID is in no file |
 | Error frames | Grouped, like wrong counters and checksums, when they are less than 1 s apart. With the type and ID, if they were recorded |
 | Controller | The CAN controller of the logger was in error warning, error passive or bus off, or in an unknown state |
+
+**Above each list**, the numbers say how many rows there are of each kind or result, with the search and the channel. A click shows only these, and the CSV file has only these too. In
+**Findings**, the marks next to them show where in the recording the findings are: a click goes to the closest one. Findings about more than 90% of the recording have no mark, because they say nothing about a time.
 
 **Trace**, in the first column, shows only the frames of this message in the trace, at this time. Click the name of a
 column to sort, for example **Duration** or, in **Messages**, **Findings** for the worst message. The arrow above the list saves
@@ -1973,6 +1994,8 @@ an endpoint that wants a key then refuses everybody without an own one.
 - It is not in the log, and no copy of the memory is written after a crash.
 - When a token fails, the person is told. The key of the server is never used instead.
 - The report in **Administration** shows these questions as `<model> (own token)`.
+- **Token usage:** people see what their own tokens have used under their name, and with **Show the token usage** for each day, use and model, up to 365 days. It is what the endpoint says in `usage`, summed up for each UTC day and
+  kept for 400 days, also after the token is deleted. It has no question and no recording. `GET /api/v1/ai/usage?days=30` returns the same, only for the person who asks. An answer without `usage` counts as a request, and the window says so.
 - **Which tokens:** they should be for work. With a token of a private account, names of signals and passages of the knowledge go to the AI under a private contract. A separate token for this
   tool with a spending limit keeps the damage small if it is stolen.
 
@@ -2655,14 +2678,15 @@ say the synchronization jump width (SJW).
 
 ### Diagnostics (UDS)
 
-![Diagnostics of a tester and four ECUs](docs/diagnostics.png)
+![Diagnostics of a tester and four ECUs](docs/manual/pictures/diagnostics.webp)
 
 **Messages** lists each request of a tester with the response of one ECU, for UDS (ISO 14229-1) on CAN, CAN FD and [Ethernet](#diagnostics-over-ethernet-doip). No DBC or ARXML
 file is needed.
 
 | Step | How |
 |---|---|
-| Find the identifiers | An identifier counts when at least 95% of its frames fit the transport protocol and begin with a service of UDS, and when its responses fit the requests before them. The usual ones (0x7DF, 0x7E0 to 0x7EF, 0x18DAxxxx, 0x18DBxxxx) count without an answer too. **Identifiers** changes them |
+| Find the identifiers | An identifier counts when at least 95% of its frames fit the transport protocol and begin with a service of UDS, and when its responses fit the requests before them: at least half of the responses need a request, at least a fifth of the requests a response, and more than a single service number has to fit. Other messages that are sent regularly without an answer are taken for normal ones, except "tester present". The usual ones (0x7DF, 0x7E0 to 0x7EF, 0x18DAxxxx, 0x18DBxxxx) count without an answer too, if their messages make sense. **Identifiers** changes them, for this recording only |
+| Belongs together | A response belongs to a request up to 10 s after it, or 60 s after the ECU has asked for more time (NRC 0x78). Frames that are more than 5 s apart are never put together to one message |
 | Put messages together | ISO 15765-2 with normal addressing, also longer than 4095 bytes. When a frame is missing, only its own message is damaged |
 | Request and response | A response must repeat the service and, where the standard says so, the sub-function or the identifier. NRC 0x78 ("response pending") only announces the final response. **After** is the time from the end of the request to the beginning of the final response |
 | Meaning | ISO 14229-1:2020, and the reports of service 0x19 that it has withdrawn, because older ECUs still use them |
@@ -2680,6 +2704,7 @@ file is needed.
   certain, for example after a VIN, or when a file in **Names** has the lengths. Otherwise the rest stays together, and a text says why.
 - **Status bits:** an ECU says which of the 8 bits it supports. **Status bits of the ECU** lists those that it does not, so a missing bit there does not mean "no".
 - **Results:** **Negative**, **No answer** and **Damaged** above the list show only these rows. Their numbers follow the search and the other filters. A message can be in two of them.
+- **DTCs:** the list has the same numbers above it: **With a fault**, **Failed at the end**, **Confirmed at the end**, **Status changed**, **Cleared** and **Back after clearing**. A DTC can be in several of them.
 - **Damaged** are messages with lost frames, too few or too many bytes, and responses that nobody has asked for.
 - **Details:** a click on a row or a DTC opens them on the right. The list has the whole width while they are closed.
 - **Limits:** the first 100,000 messages of a recording, and the first 64 bytes of each block of a download.
@@ -2789,7 +2814,7 @@ DTC,C0030-62,0x77C,Brake pressure signals do not agree,,,,,
 
 #### Trouble codes (DTCs)
 
-![The history of a DTC that was cleared and came back](docs/dtcs.png)
+![The history of a DTC that was cleared and came back](docs/manual/pictures/dtcs.webp)
 
 **DTCs** puts all responses to service 0x19 together: one row for each DTC of an ECU and of a memory (the usual one, the mirror memory, or
 one of the maker). DTCs that had a fault at any time come first. The history only has what is new:

@@ -125,7 +125,7 @@ Click your **name** next to the bell for your account:
 ![Your account](account.png)
 
 - You see your role, and how much of your storage is used.
-- Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
+- Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. If you have used your own token, you see [how many tokens](#token-usage) it has used. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
 - Next to **My tokens**, you see how many tokens you have entered for [Jira, GitHub and Bitbucket](#my-tokens). This is only there when your administrator has allowed one of these servers.
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute, and at most one in an hour about the same thing. The subject of each e-mail starts with `[MEADAS]`.
 - **About Meadas** names everybody who made the tool, says which **Version** it is, and opens this manual. The version is the day and time when it was built. This is only there when your administrator has entered who made it.
@@ -141,7 +141,7 @@ The tab of your browser says what is open: first **Meadas**, and then the name o
 
 1. **Upload.** Drop a recording anywhere on the page, or click **Upload**. The list shows how far it is.
 2. **Open.** When the status is **Ready**, click the name of the file.
-3. **Only for BLF and ASC:** click **Attach file** above the list of signals and choose the DBC or ARXML file for the channel. Later recordings with the same messages get the same file by themselves.
+3. **Only for BLF and ASC:** click **Attach file** above the list of signals and choose the DBC or ARXML file. If a file of the library fits already, click **Attach this file** instead. Later recordings with the same messages get the same file by themselves.
 4. **Draw.** Double-click a signal in the list on the left. Double-click some more: each one gets its own lane.
 5. **Zoom.** Turn the mouse wheel over the curves to change the time, or draw a rectangle around what you want to see. `F` fits everything again.
 6. **Measure.** Drag the line **P1**: the legend shows the values there. Click **2 probes** and drag the lines **P1** and **P2** for the values at both, and the difference.
@@ -153,10 +153,10 @@ The tab of your browser says what is open: first **Meadas**, and then the name o
 |---|---|
 | Left | All signals of the recording. Search, then double-click one to draw it |
 | Top | The tabs with your open files. Below them **Find**, **Compare**, **Collaborate**, **Displays**, **Export**, **Import** and **Guide** |
-| Toolbar | Zoom, lanes, probes and the [grid](#grid). On the right, a bookmark, a picture and a video |
+| Toolbar | Zoom, lanes, probes, the [grid](#grid) and [hexadecimal numbers](#hex). On the right, a bookmark, a picture and a video |
 | Middle | The legend with the values at the probes, the curves, and the overview of the whole recording |
 | Player | Below the overview: the play button with its speed, one sample back or on, and the times of the probes |
-| Below | Panels, one at a time: **Trace** and **Bus health** (only for logs), **Statistics**, **Events**, **Table**, **Histogram**, **Spectrum**, **XY plot**, **Vehicle** and **Bookmarks** |
+| Below | Panels, one at a time. What belongs together is next to each other: **Trace**, **Bus health** and **Diagnostics** (only for logs), then **Statistics**, **Table**, **Events** and **Bookmarks**, then **Histogram**, **Spectrum** and **XY plot**, then **Vehicle** and **Video**, and **AI Assistant** |
 
 ## Help in the tool {#help}
 
@@ -460,15 +460,17 @@ When a camera has filmed the drive, Meadas shows its video below the graph. The 
 1. Give the video the same name as the recording, for example `drive_01.avi` and `drive_01.mf4`.
 2. Upload both, one after the other or together in a ZIP file. Meadas makes a video of it that every browser can play. That can take some minutes.
 3. Open the recording, and then the tab **Video** below the graph, or press `Shift` `M`.
-4. Move the probe. The video moves to the same time. Click the play button, and both play together.
+4. Move the probe. The video moves to the same time. Click the play button below the graph or below the video, and both play together.
+5. Below the video is a line for the whole recording. Click it or drag its point to go to another time. The thick part has the video, and the small marks above it are your [bookmarks](#bookmarks).
 
 ![The video shows what the camera saw at P1](video-panel.png)
 
 - With two probes, the video follows the one that you moved last.
 - To see the car next to it, click **Side by side**, see [The vehicle and the video together](#side-by-side).
-- **The names are different:** open the recording, then **Video**, and click **Add a video**. A video that is uploaded already is in the list there: click **Use it**.
+- **The names are different:** open the recording, then **Video**, and click **Add a video**, or drop the file into the panel. A video that is uploaded already is in the list there: click **Use it**.
 - **In a ZIP file:** a video and a recording that are alone in their folder belong together, whatever their names are.
 - **The video is too early or too late:** Meadas takes it that both were started at the same moment. If not, enter in **Video starts at** when the video begins, in seconds of the recording. If the camera was started first, enter a negative number, for example `-2.5`.
+- **P1 is before or after the video:** click **Go to its start** or **Go to its end**.
 - A recording has one video. **Replace** takes another one, and the bin removes it.
 
 ::: note
@@ -481,7 +483,26 @@ Double-click a signal in the legend, or press `Alt` `Enter`. With several signal
 
 ![Properties of a signal: color, line, number format and limits](signal-properties.png)
 
+With **Numbers** you choose [decimal, hexadecimal or binary numbers](#hex), and with **Decimals** how many digits come after the point.
+
 **Limits** are two lines for the lowest and the highest allowed value. Beyond them the curve and its values are red, and **Find every time beyond the limits** lists each time in **Events**. Meadas remembers the look and the limits by the name of the signal, for all recordings.
+
+## Hexadecimal and binary numbers {#hex}
+
+Counters, checksums and status bytes are easier to read as hexadecimal or binary numbers.
+
+1. Select the signals in the legend. With no signal selected, you change all of them.
+2. Click **123** in the toolbar, right of the grid button, and choose **Hexadecimal** or **Binary**. **Decimal** goes back.
+
+![A binary and a hexadecimal signal, and the menu to change them](number-format.png)
+
+- `Shift` `X` goes from one to the next: decimal, hexadecimal, binary.
+- The legend, the Y axis, the values at the curves, **P2 − P1**, **Table**, and **Min** and **Max** in **Statistics** all show these numbers. Point at a curve to see the decimal number too.
+- `0x` stands before a hexadecimal number, and `0b` before a binary one. Each group of four binary digits is one hexadecimal digit.
+- **Only whole numbers** can be written like this. A value such as 12.5 stays decimal, and so does the Y axis of its signal.
+- States keep their names. Point at the curve to see the number of a state.
+- When a binary number is too long for the Y axis, the axis shows hexadecimal numbers.
+- Meadas remembers the choice by the name of the signal, for all recordings.
 
 ## Many signals at once {#many}
 
@@ -497,7 +518,7 @@ The panels below the graph show the original samples in other ways. **Histogram*
 
 ## Statistics {#statistics}
 
-Click **2 probes**, and set P1 and P2. The panel **Statistics P1 to P2** shows the minimum, maximum, mean, RMS and standard deviation of every signal between them, and the number of samples. Click the name of a column to sort. The symbols at the right copy the table or save it as CSV.
+Click **2 probes**, and set P1 and P2. The panel **Statistics** shows the minimum, maximum, mean, RMS and standard deviation of every signal between them, and the number of samples. Click the name of a column to sort. Above the table, you see the time between the probes, and symbols that copy the table or save it as CSV.
 
 ![Statistics between the probes](statistics.png)
 
@@ -511,11 +532,13 @@ One row for each sample of a signal, or for each of its **changes**, with the va
 
 How long the signal had which values, or was in which state. Click a bar to list all these times in **Events**.
 
+The gray area has the usual values: for 90% of the time, the signal was inside of it. The lines **Mean** and **Median** show the mean, and the value that the signal was above and below for the same time. The line **P1** shows where the value at the probe is.
+
 ![For how long the engine ran at which speed](histogram.png)
 
 ## Choose the columns {#columns}
 
-All tables below the graph work in the same way: **Trace**, **Statistics P1 to P2**, **Events**, **Table**, **Histogram**, **Bookmarks**, **Bus health** and **Diagnostics**.
+All tables below the graph work in the same way: **Trace**, **Statistics**, **Events**, **Table**, **Histogram**, **Bookmarks**, **Bus health** and **Diagnostics**.
 
 1. Click **Columns** above the table, or right-click the header of the table.
 2. Click a column to show or hide it. The menu stays open, so you can change several. Columns in gray are always there.
@@ -528,7 +551,7 @@ When not all columns fit, scroll the table to the side. Every table has its own 
 
 ## Spectrum {#spectrum}
 
-Which frequencies are in the signal, for example of a vibration. The height is the amplitude in the unit of the signal: a sine of 3 V is a peak of 3 V. **Strongest** lists up to five frequencies that stand out of the noise.
+Which frequencies are in the signal, for example of a vibration. The height is the amplitude in the unit of the signal: a sine of 3 V is a peak of 3 V. **Strongest** lists up to five frequencies that stand out of the noise. Their names are in the plot too. Click one in the list to look closer.
 
 ![The frequencies in the speed of an engine](spectrum.png)
 
@@ -539,6 +562,10 @@ The spectrum ends at half of the sample rate. Faster vibrations appear at wrong 
 One signal over another one. Select both and press `J`. Click a point to put P1 on it.
 
 ![Engine speed over vehicle speed: each line is a gear](xy-plot.png)
+
+Tick **Color by time** to see when a point was recorded: faint at the start of the time range, strong at its end. The scale below the plot has the times.
+
+![Two brakings: a soft one first, then a hard one until the car stands](xy-time.png)
 
 # Computed signals {#computed}
 
@@ -589,7 +616,7 @@ For example, `where(BrakePressed == 1, VehicleSpeed, 0)` is the speed while the 
 2. Choose a signal, a comparison and a value. For a state, choose its text, such as **Pressed**.
 3. **Add condition** adds more. Choose whether all of them must be true, or any.
 4. Enter how long it must last at least, or leave 0.
-5. Click **Search**, then click a result. P1 goes to its start, and with **2 probes**, P2 goes to its end. `N` goes to the next one, `Shift` `N` to the one before.
+5. Click **Search**, then click a result. P1 goes to its start, and with **2 probes**, P2 goes to its end. `N` goes to the next one, `Shift` `N` to the one before. The line below each **Duration** shows which events were long.
 
 ![Hard braking in the city](events.png)
 
@@ -608,7 +635,7 @@ To see which of many signals shows a fault, type a pattern instead of choosing a
 
 The same search works in any number of recordings, also of cars whose signals have other names or units.
 
-1. Write the conditions in **Events** and click **Search in other recordings**.
+1. Write the conditions in **Events**. Under **Use these conditions**, click **Search in other recordings**.
 2. Tick the recordings. **Also show** adds signals whose values you want to see in the results.
 3. Click **Search**. One table shows the hits of all recordings.
 4. Click a hit: its recording opens with the signals in the graph and P1 at this place.
@@ -748,7 +775,7 @@ The **star** makes a display the standard of the workspace. It opens by itself i
 
 ## Bookmarks {#bookmarks}
 
-`Shift` `B` writes a comment at P1, or for the time from P1 to P2. Everybody who can open the recording sees it. The panel **Bookmarks** lists all of them. Click one to go there.
+`Shift` `B` writes a comment at P1, or for the time from P1 to P2. Everybody who can open the recording sees it. The panel **Bookmarks** lists all of them. Click one to go there. With many bookmarks, type a word of the comment into the search above the list.
 
 ![Comments in the graph and in the list](bookmark.png)
 
@@ -825,12 +852,21 @@ This chapter is about BLF and ASC files. MF4 and ByteSoup files have no trace.
 
 Without such a file you see only raw frames. To get the names and values:
 
-1. Click **Attach file** above the list of signals.
-2. Choose the channel and the file, or one that is in the library of the workspace already.
+1. Look above the list of signals. Meadas compares the IDs of the log with all files in the library of the workspace, and shows the ones that fit, each with its channel.
+2. Click **Attach this file**, or **Attach all** for several.
 
-![A log without a DBC file](databases.png)
+![A log without a DBC file. Meadas has found the files for both channels](databases.png)
 
-You do this once: later recordings with the same messages get the same files on the same channels by themselves. For a new version of a file, detach the old one and attach the new one.
+**5 of 5 IDs** means that the file describes all 5 IDs on this channel. The cross hides the suggestion for this recording. When two versions of a file know the same IDs, the lengths and cycle times of the messages decide. If these are the same too, you see **Fits just as well** with the name of the other file. Then check which one is right.
+
+Is the file not in the library yet?
+
+1. Click **Attach file**, then **Choose DBC, ARXML, KCD or SYM files**. You can choose several files at once.
+2. **Channel** can stay on **Automatic, where it fits**: each file goes to the channel that has its messages. An ARXML file with several buses goes to all their channels.
+
+Under **or use one from the server**, the files that fit best come first. To decide yourself, choose the **Channel** before the file.
+
+You do this once: later recordings with the same messages get the same files on the same channels by themselves. When there is a new version of a file, see [Replace a DBC or ARXML file with a newer version](#replace-database).
 
 | Bus | File | Attach it to |
 |---|---|---|
@@ -838,6 +874,23 @@ You do this once: later recordings with the same messages get the same files on 
 | LIN | ARXML | **LIN 1** … |
 | FlexRay | ARXML | **FlexRay 1** … |
 | Ethernet | ARXML | **Ethernet PDU 1** …, because the signals are in the PDUs inside the frames |
+
+## Replace a DBC or ARXML file with a newer version {#replace-database}
+
+Is there another version of an attached file in the library that fits better? Then you see it below the attached file, with the reason: it knows more IDs, or the lengths and cycle times are right for more messages.
+
+![Another version of the attached file knows one more ID](database-better.png)
+
+1. Click **Compare** to see in a new tab what is different between both.
+2. Click **Replace**. The values are read again with the new file, and later recordings get the new one too.
+
+Signals with the same names stay in the graph, and also in computed signals and events. If the new file does not have a signal, it goes from the graph, and a message says which one. The cross keeps the old file for this recording, and hides the hint.
+
+::: note
+A file can also be **newer and fits just as well**. The frames of a log cannot show if a factor or a name has changed. So click **Compare** first.
+:::
+
+Is the new version not in the library yet? Click **Databases** above the list of files and upload it there, then open the recording. Nothing is ever replaced without your click.
 
 ## Read the trace {#read-trace}
 
@@ -882,10 +935,14 @@ Close the window, or click the symbol at its upper right, and the trace is back 
 |---|---|
 | See only some messages | Type IDs or names, several with a comma: `0x100, Vehicle*`. Or click **Messages** and tick them |
 | Hide a message | Right-click a row, then **Hide this message** |
-| See only changes | Choose **Changed only** in the list with **All frames**, or **Changed, except counters and CRCs** |
+| See only changes | Click **Filter**, and choose **Changed only** or **Changed, except counters and CRCs** |
+| See only errors, or one direction | Click **Filter**, and tick **Errors only**, or choose **Only Rx** or **Only Tx** |
+| See all frames again | **Clear these filters** in the same menu. When no frame is left, **Show all frames** also empties the search |
 | Find bytes | Type them into **Bytes**: `8B 30`, `8B ?? 30` for any byte between, `2: 8B` only at byte 2. `Enter` goes to the next frame |
 | Go to the next frame of this message | `Alt` `↓`, and `Alt` `↑` for the one before |
 | Keep a row in sight | The pin in front of a row in **Fixed position** |
+
+![The menu of the button Filter. The number says how many of its filters are on](trace-filter.png)
 
 ![Every message of the recording can be ticked](messages.png)
 
@@ -1143,9 +1200,11 @@ The panel **Bus health** checks every frame of a log by itself. It needs a DBC o
 3. **Report from** says how many frames in a row must be missing until it counts.
 4. The arrow above the list saves it as CSV, for Excel or a report.
 
+**Above the list** you see how many findings there are of each kind. Click a kind to see only these, and click it again, or **All**, to see everything. The red marks on the right show where in the recording they are. Point at a mark to read it, and click it to go there. A finding about the whole recording has no mark.
+
 ## Counters and CRCs {#counters}
 
-**Counters and CRCs** lists every counter and checksum with its result: OK, wrong, or why it cannot be checked.
+**Counters and CRCs** lists every counter and checksum with its result: OK, wrong, or why it cannot be checked. Click **Wrong**, **Lost frames**, **Cannot be checked** or **OK** above the list to see only these.
 
 ![Each counter and checksum with its result](bus-counters.png)
 
@@ -1174,7 +1233,7 @@ To take it back, open the window again, choose **Automatic**, tick the messages,
 
 ## Messages and bus load {#load}
 
-**Messages** shows the cycle time, the longest gap and the checks of every message, next to what the file says. Click **Findings** or **Longest** to see the worst ones first.
+**Messages** shows the cycle time, the longest gap and the checks of every message, next to what the file says. Click **Findings** or **Longest** to see the worst ones first. Above the list, **With findings**, **Not in a database** and **Never sent** show only these messages. The last two are only there with a DBC or ARXML file.
 
 ![All messages with their cycle times](bus-messages.png)
 
@@ -1250,7 +1309,7 @@ Some data stay as bytes. A message does not say how long the data of an identifi
 | **Cleared (s)** | When the ECU has cleared the DTC, the last time |
 | **Back (s)** | When the DTC had a fault again after that |
 
-The search also finds the names of DTCs, if a [file](#diagnostic-names) has them. To see only some DTCs, choose in **All DTCs**: **With a fault**, **Failed at the end**, **Confirmed at the end**, **Status changed**, **Cleared** or **Back after clearing**.
+The search also finds the names of DTCs, if a [file](#diagnostic-names) has them. To see only some DTCs, click one of these above the list: **With a fault**, **Failed at the end**, **Confirmed at the end**, **Status changed**, **Cleared** or **Back after clearing**. The number next to each says how many there are.
 
 ::: note
 **not reported any more** means that the tester has asked for a status that the DTC had before, and the ECU did not name it. **later not asked for** means that the tester only asked for other status bits. Then nobody knows if the DTC is still there.
@@ -1384,14 +1443,21 @@ Meadas finds the CAN IDs by itself, from what the frames contain:
 
 1. Nearly all frames of an ID must look like diagnostics: first the length, then a service of UDS. For example, `02 10 03` is a request with 2 bytes, for service `0x10`.
 2. The answer to a request has the number of the service plus `0x40`, so `0x10` is answered with `0x50`. The ID that gives the fitting answers belongs to the ID of the requests.
+3. An answer must come soon after its request. Messages that are sent all the time, or that fit only by chance, are left out.
 
 To change them:
 
 1. Click **Identifiers**.
 2. Enter the ID of the requests and the ID of the responses of each ECU. **Add ECU** makes a new line.
-3. Click **Use these identifiers**. **Find automatically** goes back.
+3. Click **Use these identifiers**.
 
 ![The identifiers that were found](diagnostics-identifiers.png)
+
+From now on, Meadas reads only these IDs, and a yellow line above the messages says so. Click **Find automatically** in it to go back.
+
+![Only the entered identifiers are read](diagnostics-own.png)
+
+Your IDs belong to this recording. Other recordings find theirs by themselves, also in tabs with **Same signals and view**. Only a [display](#displays) that you open yourself brings its IDs along.
 
 ECUs on Ethernet are not in this list, because they need no CAN IDs. They are always found.
 
@@ -1462,8 +1528,8 @@ When a signal cannot be used, a message in **Vehicle** names it and says what yo
 
 ## Play it {#play}
 
-- The play button below the graph, or `Shift` `Space`, moves P1 by itself, see [Play the recording](#play-graph). In full screen, it is above the picture.
-- The two buttons above the picture go one step back or on. **Step** says how far.
+- The play button below the graph, or `Shift` `Space`, moves P1 by itself, see [Play the recording](#play-graph). In full screen, it is below the picture.
+- The two buttons below the picture go one step back or on. **Step** says how far.
 - Click the path or the graph to put P1 there.
 - `Shift` `R` saves it as a video.
 
@@ -1487,7 +1553,7 @@ See what the sensors have sent, and next to it what the camera has filmed.
 
 ![The path of a whole recording](vehicle-path.png)
 
-The best path comes from GPS, the four wheel speeds and the yaw rate together. Without GPS, small errors add up: it is good for single manoeuvres, but not for a whole drive. The line below the picture says what the path is made from.
+The best path comes from GPS, the four wheel speeds and the yaw rate together. Without GPS, small errors add up: it is good for single manoeuvres, but not for a whole drive. Below the picture, you choose with **Path from** what the path is made from, and read how exact it is.
 
 **Around the car** shows the car from above with the road to the right. Turn the wheel to zoom. Point at an object to see [which signals it comes from](#object-signals).
 
@@ -1643,6 +1709,27 @@ When your token does not work any more, for example because its limit is reached
 You can only choose **My own token** when the AI of your server uses HTTPS. If not, ask your administrator.
 :::
 
+## How many tokens you have used {#token-usage}
+
+With your own token, you pay for what you use. Meadas counts it for you.
+
+1. Click your **name** at the top right. Below **AI**, you see how many tokens your own token has used today, and in the last 30 days.
+2. Click **Show the token usage**. You also find this in the window where you enter your token.
+
+![The tokens of the last 30 days, and what they were used for](token-usage.png)
+
+- Above, you see the sums for **Today**, the **Last 7 days** and the **Last 30 days**. **90 days** and **365 days** show a longer time.
+- Point at a column to see the number of this day. Each day begins at 00:00 UTC.
+- The table says what the tokens were used for, and with which model. **Tokens sent** are your question with everything that the AI needs to answer it. **Tokens received** are the answer.
+- **Requests** can be more than your questions: the assistant asks the AI several times for one answer.
+- All your own tokens count together, from all your browsers. The numbers stay when you delete a token or sign out. Questions with the token of the server are not in them.
+
+Only you see this window. Administrators see how much each person uses the AI, but never your questions.
+
+::: note
+The numbers are what the AI says about each answer. When it does not say them, Meadas shows how often you have asked. The very short question that tries your token is not counted. What you have to pay is what your AI provider says.
+:::
+
 ## How your token is protected {#ai-token-safe}
 
 - **Until you sign out:** Meadas keeps your token until you click **Sign out**, at most 12 hours. After the next sign-in, your questions use the token of the server until you enter yours again. You also enter it again in another browser.
@@ -1686,7 +1773,7 @@ With [your own token](#ai-token), leave the recording open. Only your browser ca
 
 All questions about this recording are in the list on the left. When a long question does not fit, drag the line between the list and the question to make the list wider, or hold the mouse on the question to read all of it.
 
-With source code, the line above **Ask the assistant** says that **parts of the source code go to the AI of this server**. The text below it says what else the AI gets.
+The line next to **Ask the assistant** says what the assistant starts with. With source code, it also says that **parts of the source code go to the AI of this server**. The text below it says what else the AI gets.
 
 The assistant knows which signals are in your graph and which time you look at. So zoom to the interesting place before you ask.
 
@@ -3013,6 +3100,7 @@ The installation, the login and all settings of the server are described in the 
 | `M` / `G` | Sample points / grid on or off |
 | `−` / `Shift` `−` | Only the selected signals / the others in gray |
 | `Alt` `Enter` | Properties of the selected signals |
+| `Shift` `X` | Decimal, hexadecimal or binary numbers |
 | `Delete` / `Ctrl` `Z` | Remove the selected signals / bring them back |
 | `U` | New computed signal |
 | `J`, `Shift` `H`, `Shift` `Q`, `Shift` `L` | XY plot, histogram, spectrum, table |

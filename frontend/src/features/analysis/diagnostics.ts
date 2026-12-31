@@ -194,6 +194,13 @@ export function chosenDtcs(all: DtcRow[], { search, ecu, dtcs }: Pick<Diagnostic
   return all.filter((d) => (!ecu || keyFor(d.id) === ecu) && (!dtcs || isDtc(d, dtcs)) && words.every((w) => `${d.text} ${d.name} ${hexText(d.number, 6)} ${d.ecuText}`.toLowerCase().includes(w)))
 }
 
+/** With the search and the ECU, as the numbers of the results */
+export function dtcCounts(all: DtcRow[], state: Pick<DiagnosticsState, 'search' | 'ecu'>): Record<DtcFilter | 'all', number> {
+  const rows = chosenDtcs(all, { ...state, dtcs: null })
+  const counts = Object.fromEntries((Object.keys(DTCS) as DtcFilter[]).map((key) => [key, rows.filter((d) => isDtc(d, key)).length])) as Record<DtcFilter, number>
+  return { ...counts, all: rows.length }
+}
+
 const hexText = (n: number, digits: number) => `0x${n.toString(16).toUpperCase().padStart(digits, '0')}`
 export const bitsOf = (status: number, names: string[]): string[] => names.filter((_, i) => status & (1 << i))
 export const statusText = (status: number, names: string[]) => `${hexText(status, 2)} ${bitsOf(status, names).join(', ') || 'no bit set'}`

@@ -1,6 +1,6 @@
 import type {
   Aligned, CodeChange, CodeDifferenceLine, CodeFile, CodeFound, CodeLink, CodeName, CodeRepository, CodeToken, CodeVersion,
-  AccessRequest, AiFoundList, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, KnownProblems, OpenQuestion, Skills, StandardInput, StandardQuestion, StatusChoices, StatusMeaning, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, Change, ChangeableMessage, Changes, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
+  AccessRequest, AiFoundList, AiOwnUsage, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, KnownProblems, OpenQuestion, Skills, StandardInput, StandardQuestion, StatusChoices, StatusMeaning, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, Change, ChangeableMessage, Changes, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, FittingDatabases, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, AccessTokens, TokenInput, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, Ticket, TicketIssue, VideoState,
 } from './types'
@@ -297,6 +297,7 @@ export const api = {
   match: (id: string, signals: WantedSignal[], signal?: AbortSignal) =>
     send<{ status: 'ready'; signals: Match[] } | { status: 'pending' }>('POST', `${m(id)}/match`, { signals }, signal),
   ai: () => request<AiState>('/ai'),
+  aiUsage: (days: number) => request<AiOwnUsage>(`/ai/usage?days=${days}`),
   saveAiToken: (body: { token: string; model: string }) => send<AiState>('PUT', '/ai/token', body),
   useAiToken: (used: boolean) => send<AiState>('PUT', '/ai/token/used', { used }),
   removeAiToken: () => send<void>('DELETE', '/ai/token'),
@@ -496,8 +497,14 @@ export const api = {
     request<DatabaseValues>(`/databases/compare/recording/${id}/values?${both(before, after)}&before_number=${numbers.before}&after_number=${numbers.after}${channel === null ? '' : `&channel=${channel}`}`),
   canChannels: (id: string) => request<CanChannel[]>(`${m(id)}/can-channels`),
   attachments: (id: string) => request<Attachment[]>(`${m(id)}/databases`),
+  /** Which files of the library fit which channel. With `files`, only these. */
+  fittingDatabases: (id: string, files: string[] = []) =>
+    request<FittingDatabases>(`${m(id)}/databases/fitting?${new URLSearchParams(files.map((x) => ['file', x]))}`),
   attach: (id: string, database_id: string, can_channel: number, cluster = '') =>
     send<Attachment>('POST', `${m(id)}/databases`, { database_id, can_channel, ...(cluster && { cluster }) }),
+  /** Another version of an attached file. Signals with the same names stay the same. */
+  replaceDatabase: (id: string, attachment: string, { database_id, cluster }: { database_id: string; cluster: string }) =>
+    send<Attachment>('PUT', `${m(id)}/databases/${attachment}`, { database_id, cluster }),
   detach: (id: string, attachment: string) =>
     send<void>('DELETE', `${m(id)}/databases/${attachment}`),
 }

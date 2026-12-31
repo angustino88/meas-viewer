@@ -6,6 +6,7 @@ import type { AiState } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { Dialog, Meter, Notice } from '../../shared/ui'
 import { useAiState } from '../analysis/ai'
+import { AiUsageDialog, OwnTokens } from './AiUsage'
 import { ago } from './notifications'
 import { ending, tokenBody, whichToken } from './tokens'
 
@@ -22,6 +23,7 @@ export function AiAccess({ onOpen }: { onOpen: () => void }) {
       <span>AI</span><span>{whichToken(state)}</span>
       <button type="button" className="link" aria-label="Change the AI token" onClick={() => { onOpen(); useDialog.setState({ open: true }) }}>Change</button>
       {!state.own?.used && <Today day={state.day} />}
+      <OwnTokens own={state.own} onOpen={onOpen} />
     </div>
   )
 }
@@ -41,7 +43,12 @@ function Today({ day }: { day: AiState['day'] }) {
 export function AiTokenDialog() {
   const { open } = useDialog()
   const state = useAiState()
-  return <Dialog title="AI token" className="ai-token-dialog" open={open} onClose={close}>{state?.available && <Content state={state} />}</Dialog>
+  return (
+    <>
+      <Dialog title="AI token" className="ai-token-dialog" open={open} onClose={close}>{state?.available && <Content state={state} />}</Dialog>
+      <AiUsageDialog />
+    </>
+  )
 }
 
 function Content({ state }: { state: AiState }) {
@@ -89,6 +96,7 @@ function Content({ state }: { state: AiState }) {
               <label>Token<input type="password" autoComplete="new-password" spellCheck={false} required={needed} value={token} placeholder={needed ? 'As you have got it for this AI' : `You have entered ${ending(own)}. Leave it empty to keep it`} onChange={(e) => setToken(e.target.value)} /></label>
               <label>Model<input autoComplete="off" spellCheck={false} maxLength={180} value={model} placeholder={`${state.model}, as on the server`} onChange={(e) => setModel(e.target.value)} /></label>
               {own?.used_at && <span className="muted small">Last used: {ago(own.used_at)}</span>}
+              <OwnTokens own={own} />
               <div className="promise">
                 <h3>How your token is protected</h3>
                 <ul>

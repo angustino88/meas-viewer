@@ -5,10 +5,12 @@ import type { BitTiming, BusChannel, BusHealth, BusMessage, BusPdu, Group, TimeR
 import { download } from '../../shared/download'
 import { busOf, CAN, channelName, channelShort, ETHERNET } from '../../shared/buses'
 import { formatCount, formatLength, formatSeconds } from '../../shared/format'
-import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
-import { type BusState, type BusView, type Check, checksOf, type ChecksumOf, DATA, type Finding, findingsOf, gapCount, guessRate, hasOtherCycle, highest, isShortened, type Kind, KINDS, lengthText, loadOf, matches, type MessageRow, messagesOf, NOMINAL, rateText, setLimit, signalOf, timingText, UNKNOWN_CHECKSUM, UNKNOWN_COUNTER, useBus } from './bus'
+import { Empty, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { type BusState, type BusView, type Check, checksOf, type ChecksumOf, DATA, type Finding, findingsOf, gapCount, guessRate, hasOtherCycle, highest, isShortened, type Kind, KINDS, lengthText, loadOf, matches, MESSAGE_FILTERS, type MessageFilter, type MessageRow, messagesOf, NOMINAL, rateText, RESULTS, setLimit, signalOf, timingText, UNKNOWN_CHECKSUM, UNKNOWN_COUNTER, useBus } from './bus'
 import { checksTable, csvText, findingsTable, messagesTable } from './busTable'
 import { ChosenList, ColumnsButton } from './ChosenList'
+import { Counts, CountsLine } from './Counts'
+import { FindingsStrip } from './FindingsStrip'
 import { ChecksumDialog } from './ChecksumDialog'
 import { CheckNamesDialog } from './CheckNamesDialog'
 import { ManyChecksumsDialog } from './ManyChecksumsDialog'
@@ -21,9 +23,15 @@ import { useWorkspace } from '../workspace/store'
 const VIEWS: Record<BusView, string> = { findings: 'Findings', checks: 'Counters and CRCs', messages: 'Messages', load: 'Bus load' }
 
 // What each list shows with the filter above it, also for the file.
-const chosenFindings = (all: Finding[], bus: BusState) => all.filter((f) => (!bus.kind || f.kind === bus.kind) && matches(f, bus))
-const chosenChecks = (all: Check[], bus: BusState) => all.filter((c) => matches({ ...c, name: `${c.message} ${c.signal}` }, bus))
-const chosenMessages = (all: MessageRow[], bus: BusState) => all.filter((m) => matches(m, bus))
+const foundFindings = (all: Finding[], bus: BusState) => all.filter((f) => matches(f, bus))
+const foundChecks = (all: Check[], bus: BusState) => all.filter((c) => matches({ ...c, name: `${c.message} ${c.signal}` }, bus))
+const foundMessages = (all: MessageRow[], bus: BusState) => all.filter((m) => matches(m, bus))
+// And with the kind that was clicked there.
+const chosenFindings = (all: Finding[], bus: BusState) => foundFindings(all, bus).filter((f) => !bus.kind || f.kind === bus.kind)
+const chosenChecks = (all: Check[], bus: BusState) => foundChecks(all, bus).filter((c) => !bus.result || c.state === bus.result)
+const chosenMessages = (all: MessageRow[], bus: BusState) => foundMessages(all, bus).filter((m) => !bus.only || isMessage(m, bus.only))
+
+const isMessage = (r: MessageRow, only: MessageFilter) => (only === 'findings' ? r.findings > 0 : only === 'never' ? !r.m && !r.pdu : !!r.m && r.name === null && describable(r.channel))
 
 /** Lost frames, counters, checksums, invalid values, errors and load. The DBC says what is a counter, a checksum or an invalid value. */
 export function BusPanel({ measurementId, filename, groups, mine }: { measurementId: string; filename: string; groups: Group[]; mine: boolean }) {
@@ -64,7 +72,7 @@ export function BusPanel({ measurementId, filename, groups, mine }: { measuremen
 
   return (
     <div className="bus">
-      <div className="trace-tools">
+      <div className="trace-tools bus-tools">
         <div className="segmented" role="group" aria-label="View">
           {Object.entries(VIEWS).map(([key, label]) => (
             <button key={key} type="button" aria-pressed={bus.view === key} onClick={() => useBus.setState({ view: key as BusView })}>
@@ -82,12 +90,6 @@ export function BusPanel({ measurementId, filename, groups, mine }: { measuremen
               <select aria-label="Channel" value={bus.channel ?? ''} onChange={(e) => useBus.setState({ channel: e.target.value ? Number(e.target.value) : null })}>
                 <option value="">All channels</option>
                 {data.channels.map((c) => <option key={c.channel} value={c.channel}>{channelName(c.channel)}</option>)}
-              </select>
-            )}
-            {bus.view === 'findings' && (
-              <select className="kinds" aria-label="Kind of finding" value={bus.kind ?? ''} onChange={(e) => useBus.setState({ kind: (e.target.value || null) as Kind | null })}>
-                <option value="">All kinds</option>
-                {Object.entries(KINDS).map(([key, label]) => <option key={key} value={key}>{label} ({formatCount(findings.filter((f) => f.kind === key).length)})</option>)}
               </select>
             )}
             {bus.view !== 'checks' && <label className="inline" title="How many frames in a row must be missing for a finding. Your choice is remembered.">Report from
@@ -110,7 +112,7 @@ export function BusPanel({ measurementId, filename, groups, mine }: { measuremen
       </div>
       <CheckNamesDialog open={naming} onClose={() => setNaming(false)} measurementId={measurementId} groups={groups} />
       <ManyChecksumsDialog start={many} onClose={() => setMany(null)} bus={data} measurementId={measurementId} />
-      {bus.view === 'findings' && <Findings all={findings} groups={groups} />}
+      {bus.view === 'findings' && <Findings all={findings} groups={groups} duration={data.duration_ns} />}
       {bus.view === 'checks' && <Checks bus={data} groups={groups} measurementId={measurementId} mine={mine} onMany={setMany} />}
       {bus.view === 'messages' && <Messages bus={data} findings={findings} />}
       {bus.view === 'load' && <Loads bus={data} />}
@@ -133,17 +135,28 @@ const FINDINGS = listTable('findings', {
   finding: { title: 'Finding', width: 'minmax(260px, 1fr)', always: true },
 })
 
-function Findings({ all, groups }: { all: Finding[]; groups: Group[] }) {
+function Findings({ all, groups, duration }: { all: Finding[]; groups: Group[]; duration: number }) {
   const drawn = useWorkspace((s) => s.signals)
   const bus = useBus()
   const [picked, setPicked] = useState<Finding | null>(null)
   const { rows, sorting } = useSortedBy(FINDINGS, useMemo(() => chosenFindings(all, bus), [all, bus]),
     { duration: (f) => f.end_ns - f.start_ns, id: (f) => f.id || null, message: (f) => (f.id && f.name) || null, kind: (f) => KINDS[f.kind] })
-  if (!all.length) return <p className="empty">Nothing unusual was found in what could be checked. The Messages view shows what that is.</p>
-  if (!rows.length) return <p className="empty">No finding matches this filter.</p>
+  const found = useMemo(() => foundFindings(all, bus), [all, bus])
+  if (!all.length) return <Empty icon="check" action={<button type="button" onClick={() => useBus.setState({ view: 'messages' })}>Show the messages</button>}>Nothing unusual was found in what could be checked. <b>Messages</b> shows what that is.</Empty>
+  const go = (f: Finding) => { setPicked(f); goTo(f.messages, f) }
+  const line = (
+    <CountsLine>
+      <Counts label="Kind of finding" all={found.length} value={bus.kind} set={(kind) => useBus.setState({ kind })}
+        of={(Object.keys(KINDS) as Kind[]).map((key) => ({ key, label: KINDS[key], count: found.filter((f) => f.kind === key).length }))} />
+      <FindingsStrip rows={rows} picked={picked} duration={duration} pick={go} />
+    </CountsLine>
+  )
+  if (!rows.length) return <>{line}<Empty icon="search">No finding matches this filter.</Empty></>
   const at = picked ? rows.indexOf(picked) : -1
   return (
-    <ChosenList table={FINDINGS} label="Findings" sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={(i) => { setPicked(rows[i]!); goTo(rows[i]!.messages, rows[i]!) }}
+    <>
+    {line}
+    <ChosenList table={FINDINGS} label="Findings" sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={(i) => go(rows[i]!)}
       {...showing((i) => { const f = rows[i]!; return { ...f, message: f.name, at: f } }, groups, drawn, (i) => setPicked(rows[i]!))}
       cells={(i) => {
         const f = rows[i]!
@@ -152,6 +165,7 @@ function Findings({ all, groups }: { all: Finding[]; groups: Group[] }) {
           message: <b title={f.name}>{f.name}</b>, kind: KINDS[f.kind], finding: <span title={f.text}>{f.text}</span>,
         }
       }} />
+    </>
   )
 }
 
@@ -220,13 +234,16 @@ function Checks({ bus, groups, measurementId, mine, onMany }: { bus: BusHealth; 
   const all = useMemo(() => checksOf(bus), [bus])
   const { rows, sorting } = useSortedBy(CHECKS, useMemo(() => chosenChecks(all, filter), [all, filter]), { id: (c) => c.id, message: (c) => c.message, signal: (c) => c.signal, kind: (c) => KINDS[c.kind] })
   useEffect(() => setPicked(null), [rows])
-  if (!all.length) return <p className="empty">No signal of the attached databases is known as a counter or checksum by its name. “Counter and CRC names” can change that.</p>
-  if (!rows.length) return <p className="empty">No counter or checksum matches this filter.</p>
-  const count = (state: string) => formatCount(rows.filter((c) => c.state === state).length)
+  if (!all.length) return <Empty icon="check">No signal of the attached databases is known as a counter or checksum by its name. <b>Counter and CRC names</b> can change that.</Empty>
+  const found = foundChecks(all, filter)
+  const count = (state: Check['state']) => found.filter((c) => c.state === state).length
   return (
     <>
-      <p className="checks-sum small" role="status">{formatCount(rows.length)} signal{rows.length > 1 && 's'}: <b className={count('ok') === '0' ? '' : 'good'}>{count('ok')} OK</b>, <b className={count('wrong') === '0' ? '' : 'error-text'}>{count('wrong')} wrong</b>, <b className={count('lost') === '0' ? '' : 'error-text'}>{count('lost')} with lost frames</b>, <b>{count('unknown')} cannot be checked</b></p>
-      <ChosenList table={CHECKS} label="Counters and checksums" sorting={sorting} count={rows.length} selected={picked} pick={(i) => { setPicked(i); goTo(rows[i]!.messages, rows[i]!.first) }}
+      <CountsLine>
+        <Counts label="Result" all={found.length} value={filter.result} set={(result) => useBus.setState({ result })}
+          of={(Object.keys(RESULTS) as Check['state'][]).map((key) => ({ key, label: RESULTS[key], count: count(key), tone: key === 'ok' ? 'good' : key === 'unknown' ? undefined : 'critical' }))} />
+      </CountsLine>
+      {!rows.length ? <Empty icon="search">No counter or checksum matches this filter.</Empty> : <ChosenList table={CHECKS} label="Counters and checksums" sorting={sorting} count={rows.length} selected={picked} pick={(i) => { setPicked(i); goTo(rows[i]!.messages, rows[i]!.first) }}
         {...showing((i) => { const c = rows[i]!; return { ...c, at: c.first } }, groups, drawn, setPicked, (i) => { const c = rows[i]!; return c.checksum && <button type="button" className="link" title="How this checksum is calculated, and another algorithm for it" aria-label={`Algorithm of ${c.signal}`} onClick={() => { setPicked(i); setShown(c.checksum) }}>Algorithm</button> })}
         cells={(i) => {
           const c = rows[i]!
@@ -234,7 +251,7 @@ function Checks({ bus, groups, measurementId, mine, onMany }: { bus: BusHealth; 
             show: '', channel: <Channel of={c.channel} />, id: c.id, message: <b title={c.message}>{c.message}</b>, signal: <span title={c.signal}>{c.signal}</span>, kind: KINDS[c.kind], how: <span title={c.how}>{c.how}</span>,
             result: c.state === 'wrong' || c.state === 'lost' ? <b className="error-text" title={c.result}>{c.result}</b> : <span className={c.state === 'unknown' ? 'muted' : 'good'} title={c.result}>{c.result}</span>,
           }
-        }} />
+        }} />}
       <ChecksumDialog of={shown} onClose={() => setShown(null)} onMany={onMany} measurementId={measurementId} groups={groups} mine={mine} />
     </>
   )
@@ -296,19 +313,17 @@ function Messages({ bus, findings }: { bus: BusHealth; findings: Finding[] }) {
     shortest: (r) => r.m?.shortest_ns ?? null, longest: (r) => (r.m?.longest ? r.m.longest.end_ns - r.m.longest.start_ns : null), gaps: (r) => r.m && gapCount(r.m, bus, limit), invalid: (r) => (r.m ?? r.pdu)?.invalid.length ?? null,
   })
   useEffect(() => setPicked(null), [rows])
-  if (!rows.length) return <p className="empty">No message matches this filter.</p>
   const length = (ns: number | null) => (ns === null ? '–' : formatLength(ns))
-  const inside = rows.filter((r) => r.pdu).length
-  const never = rows.filter((r) => !r.m).length - inside
-  const unknown = rows.filter((r) => r.m && r.name === null && describable(r.channel)).length
+  const found = foundMessages(all, filter)
+  // Without a file, nobody knows what should have been there.
+  const kinds = (Object.keys(MESSAGE_FILTERS) as MessageFilter[]).filter((key) => key === 'findings' || filter.only === key || bus.channels.some((c) => c.never_sent))
   return (
     <>
-      <p className="checks-sum small" role="status">
-        <b>{formatCount(rows.length - never - inside)} recorded</b>
-        {inside > 0 && <>, <b>{formatCount(inside)} PDU{inside > 1 && 's'} in containers</b></>}
-        {bus.channels.some((c) => c.never_sent) && <>, <b>{formatCount(unknown)} of them not in a database</b>, <b>{formatCount(never)} only in the database</b></>}
-      </p>
-      <ChosenList table={MESSAGES} label="Messages" sorting={sorting} count={rows.length} selected={picked} pick={(i) => { setPicked(i); goTo(rows[i]!.messages, rows[i]!.m?.longest ?? null) }}
+      <CountsLine>
+        <Counts label="Which messages" all={found.length} value={filter.only} set={(only) => useBus.setState({ only })}
+          of={kinds.map((key) => ({ key, label: MESSAGE_FILTERS[key], count: found.filter((r) => isMessage(r, key)).length, tone: key === 'findings' ? 'critical' : undefined }))} />
+      </CountsLine>
+      {!rows.length ? <Empty icon="search">No message matches this filter.</Empty> : <ChosenList table={MESSAGES} label="Messages" sorting={sorting} count={rows.length} selected={picked} pick={(i) => { setPicked(i); goTo(rows[i]!.messages, rows[i]!.m?.longest ?? null) }}
         action={(i) => { const { name, id, messages } = rows[i]!; return <TraceButton name={name ?? id} messages={messages} at={null} pick={() => setPicked(i)} /> }}
         cells={(i) => {
           const { m, pdu, channel, id, name, cycle_ns, findings: count } = rows[i]!
@@ -331,7 +346,7 @@ function Messages({ bus, findings }: { bus: BusHealth; findings: Finding[] }) {
             shortest: length(m.shortest_ns), longest: length(m.longest && m.longest.end_ns - m.longest.start_ns), gaps: gaps ? <b className="error-text">{formatCount(gaps)}</b> : '–',
             counter: counterCell(m), checksum: checksumCell(m), invalid: invalid(m.invalid),
           }
-        }} />
+        }} />}
     </>
   )
 }
@@ -348,7 +363,7 @@ function Loads({ bus }: { bus: BusHealth }) {
   // One scale for all channels, so that they can be compared.
   const top = [10, 20, 50, 100].find((x) => x >= Math.max(...rows.map((r) => r.load.peak))) ?? Math.ceil(Math.max(...rows.map((r) => r.load.peak)) / 50) * 50
   const set = (c: BusChannel, rate: { nominal?: number; data?: number }) => useBus.setState({ rates: { ...rates, [c.channel]: { ...rates[c.channel], ...rate } } })
-  if (!channels.length) return <p className="empty">The bus load is only calculated for CAN, and this recording has no CAN frames.</p>
+  if (!channels.length) return <Empty icon="checks">The bus load is only calculated for CAN, and this recording has no CAN frames.</Empty>
   return (
     <div className="loads">
       <p className="muted small">

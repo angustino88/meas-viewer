@@ -160,7 +160,10 @@ export async function setup(folder, ann, bob, page) {
   await addDatabase(ann, supplier, 'vehicle.dbc', readFileSync(join(EXAMPLE, 'vehicle.dbc')))
   await addDatabase(ann, supplier, 'vehicle_v2.dbc', nextVersion())
   ids.other = await upload(ann, other, join(EXAMPLE, 'motorway.blf'), 'other_car.blf')
-  await attach(ann, other, ids.other, [[otherNames(), 1, 'other_car.dbc']])
+  // The first version does not know one message yet, so that the second one is suggested instead of it.
+  const names = otherNames()
+  await attach(ann, other, ids.other, [[Buffer.from(names.toString('latin1').replace(/BO_ 1315 Lane_NextRight[^]*?\r?\n\r?\n/, ''), 'latin1'), 1, 'other_car.dbc']])
+  await addDatabase(ann, other, 'other_car_v2.dbc', names)
   await written
   await run(PYTHON, [join(import.meta.dirname, 'checksums.py'), samples])
   ids.checksums = await upload(ann, other, join(samples, 'checksums.blf'), 'body.blf')
@@ -190,6 +193,9 @@ export async function setup(folder, ann, bob, page) {
   await ask(ann, 'PUT', `/measurements/${ids.described}/names/${vehicle}/choice`, { ecu: 0x7e8, layer: 'Engine_petrol' })
   ids.ethernet = await upload(ann, network, join(samples, 'diagnostics_ethernet.blf'), 'ethernet.blf')
   await describe(ids.ethernet, 'diagnostics_ethernet_names.csv', network)
+  // Both fit this log, and are suggested. A third one is for another car.
+  for (const x of ['sample.dbc', 'sample_j1939.dbc']) await addDatabase(ann, fresh, x, readFileSync(join(samples, x)))
+  await addDatabase(ann, fresh, 'vehicle.dbc', readFileSync(join(EXAMPLE, 'vehicle.dbc')))
   ids.nameless = await upload(ann, fresh, join(samples, 'sample.blf'), 'without_dbc.blf')
   await ask(ann, 'DELETE', `/measurements/${await upload(ann, network, join(samples, 'sample.asc'), 'wrong_file.asc')}`)
 

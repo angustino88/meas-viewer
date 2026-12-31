@@ -52,7 +52,7 @@ export const TOPICS: Topic[] = [
   {
     id: 'signals', title: 'Draw and measure signals', picture: signals, manual: 'graph',
     steps: [
-      'For a BLF or ASC file, click **Attach file** and choose the channel. A DBC describes CAN, an ARXML file also LIN, FlexRay and Ethernet. Without one there are no signal names. Later recordings with the same messages get the same file automatically.',
+      'For a BLF or ASC file, the files of the library that fit are above the signals: click **Attach this file** or **Attach all**. For a new file, click **Attach file**. It goes to the channel where it fits. A DBC describes CAN, an ARXML file also LIN, FlexRay and Ethernet. Without one there are no signal names. Later recordings with the same messages get the same file automatically. When a newer version of it fits better, **Replace** is below its name.',
       'When an ARXML file describes container PDUs, each PDU in them has its own entry in the list, for example **CAN 1 container**.',
       'Search for a signal. `*alive*` finds every name with “alive” in it.',
       'Double-click a signal to draw it. Ctrl or Shift selects several.',
@@ -75,7 +75,7 @@ export const TOPICS: Topic[] = [
       'Right-click a row to show only this message, hide it, draw all its signals, or compare it with the selected frame. **Change this message** makes a new log with other values, or without the message. `Alt` `↓` goes to the next frame of the same message.',
       'Bold bytes changed since the frame before with the same ID. Gray ones are the same.',
       'Double-click left of a row to write a comment. Later, the symbol there shows the text.',
-      'To see less, choose **Changed only** in the list with **All frames**, or **Changed, except counters and CRCs**.',
+      'To see less, click **Filter** and choose **Changed only**, or **Changed, except counters and CRCs**. **Errors only** and the direction are there too.',
       '**Δt** is the time since the frame before, **Δt ID** since the frame before with the same ID. Shift+click a second row to measure the time between two frames.',
       'In **Fixed position**, the pin in front of a row keeps it at the top, also when the filter hides its message. The pins are kept for each recording.',
       'The symbol with the arrow at the right end of the tabs opens the trace in its own window, for example next to **Diagnostics** or on a second screen.',
@@ -113,7 +113,7 @@ export const TOPICS: Topic[] = [
     steps: [
       'Open **Bus health**, then **Findings**.',
       '**Report from** says how many frames must be missing.',
-      'Rows of the kind **Timing** are timeouts. Click one.',
+      'Click **Timing** above the list to see only the timeouts. The red marks show where in the recording they are. Click a mark or a row.',
       'P1 stands at the start of the gap, and with **2 probes** P2 at its end.',
     ],
     tips: ['**Messages** shows the cycle time and the longest gap of every message, next to the planned one. Click **Findings** or **Longest** there to see the worst first.'],
@@ -124,9 +124,9 @@ export const TOPICS: Topic[] = [
     steps: [
       'Open **Diagnostics**. Requests of a tester and the responses of the ECUs are found by themselves, for UDS on CAN, CAN FD and Ethernet (DoIP). No file is needed.',
       'Click **DTCs** to see each trouble code of every ECU once. **Messages** has all requests with their responses.',
-      'Choose what you look for in **All DTCs**, such as **Back after clearing**.',
+      'Click what you look for above the list, such as **Back after clearing**. The numbers say how many there are.',
       'Click a DTC to see its history on the right: each new status, and when it was cleared.',
-      'An ECU on CAN is missing? Enter its CAN IDs in **Identifiers**.',
+      'An ECU on CAN is missing? Enter its CAN IDs in **Identifiers**. A yellow line says that only these are read, until you click **Find automatically** in it.',
     ],
     tips: [
       '**Message** in the history opens the message with all its bytes, and **Trace** its frames. The symbol next to **Trace** opens them in a second window, so that you see both. Then a click on a row in **Messages** moves the trace too.',
@@ -163,7 +163,7 @@ export const TOPICS: Topic[] = [
       '**Save as check** runs the search in every new recording of the workspace, and the list of files shows how often it happens.',
       '**Save as case** also saves the cause and the fix. When the same pattern is in a new recording, they are shown above its graph.',
       '**Search in other recordings** finds the same in as many files as you tick, also when their signals have other names or units.',
-      '**Statistics P1 to P2** gives minimum, maximum and mean of this time.',
+      '**Statistics** gives minimum, maximum and mean of this time.',
       '**AI Assistant** answers why something happened, if your server has an AI. It searches the recording and the **Knowledge** of your workspace, and shows what it relies on. The colors say whether this comes from the recording, the knowledge, other recordings or the source code. Below the answer, you can ask more, as in a chat. You can close the browser while it works, but not with your own token for the AI. The list of files shows how far it is.',
       'Is there a ticket for the problem, and has your server a Jira? Write its key into **Jira ticket** and click **Read the ticket**. The assistant begins with its description, history and comments. If it has several issues, click **Find the issues** and tick those that you want to ask about. You can add up to 2 more tickets. Everybody in the workspace can then read them with the answer.',
       'Are your requirements in **Knowledge**, as Excel or CSV? Then Meadas searches them for every question. To check one, ask with its ID, for example “Does this drive meet BRK-12?”. The answer says which ones are met, not met, or cannot be checked, and why. Compare the conditions with the text, because an AI has written them. Has the file the mark **Status not clear**? Open it, and say which requirements do not count.',
@@ -188,8 +188,9 @@ export const TOPICS: Topic[] = [
     ],
     tips: [
       'Double-click a signal in the legend and enter **Limits**: a line shows each of them, and the curve is red beyond. **Find every time beyond the limits** lists them in **Events**.',
+      'Counters and status bytes are easier to read as hexadecimal or binary numbers: click **123** in the toolbar, or press `Shift` `X`. It changes the selected signals, or all.',
       'In **Table**, one row for each **change** of a state shows at once what the other signals were then. Gray values are from an earlier sample.',
-      '**Statistics P1 to P2** has minimum, maximum, mean, RMS and standard deviation. Click the name of a column to sort, or copy all of it for a report.',
+      '**Statistics** has minimum, maximum, mean, RMS and standard deviation. Click the name of a column to sort, or copy all of it for a report.',
       'A signal that is only sent when it changes is not suitable for a spectrum. The viewer warns when much of the time has no samples.',
     ],
     open: { label: 'Open the histogram', run: panel('histogram') },

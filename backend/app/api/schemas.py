@@ -610,6 +610,15 @@ class AiUse(AiNumbers):
     model: str
 
 
+class AiOwnUsage(BaseModel):
+    """What one person has used with own tokens"""
+
+    days: int
+    since: date | None  # the first day that is known. None: never
+    history: list[AiDay]  # days without a question are left out, except today
+    uses: list[AiUse]
+
+
 class AiReport(BaseModel):
     since: date | None  # the first day with a question
     history: list[AiDay]
@@ -2585,6 +2594,49 @@ class AttachRequest(BaseModel):
     j1939: bool | None = None
     # The bus in an ARXML file. None: the one that fits best.
     cluster: str | None = Field(default=None, max_length=255)
+
+
+class DatabaseOnChannel(BaseModel):
+    """How many of the identifiers of a channel are in one bus of a file"""
+
+    database_id: str
+    cluster: str
+    channel: int
+    known: int
+    identifiers: int  # of the channel
+
+
+class SuggestedDatabase(DatabaseOnChannel):
+    filename: str
+    channel_name: str
+    attached: bool  # there already
+    used_in: str | None  # the last recording that had this file
+    same: list[str]  # other files that fit just as well
+
+
+class BetterDatabase(BaseModel):
+    """Another version of an attached file, that fits better or is newer"""
+
+    attachment_id: str
+    database_id: str
+    cluster: str
+    filename: str
+    created_at: datetime
+    channel: int
+    more: int  # identifiers that only this one knows
+    corrected: int  # messages whose length or cycle time is right only here. Both 0: as good
+
+
+class ReplaceRequest(BaseModel):
+    database_id: str
+    cluster: str = Field(default="", max_length=255)
+
+
+class FittingDatabases(BaseModel):
+    complete: bool  # False: some files were not read yet, so ask again
+    fits: list[DatabaseOnChannel]
+    suggested: list[SuggestedDatabase]
+    replacements: list[BetterDatabase]
 
 
 class AttachmentOut(BaseModel):

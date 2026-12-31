@@ -64,10 +64,15 @@ export function tools(page, { ids, spaces }) {
    * Opens a recording with these signals. `lanes` has the names of the signals of each lane, also as Message.Signal.
    * Times are in seconds. `panels` are as in a saved display, see features/workspace/panels.ts.
    */
-  async function open(name, { lanes = [], view, p1, p2, select, bottom, panels = {}, list = true, stacked, weights, known = false } = {}) {
+  async function open(name, { lanes = [], view, p1, p2, select, bottom, panels = {}, list = true, stacked, weights, known = false, better = false } = {}) {
     // The known problems are above the graph of one drive. Only their own picture shows them.
     await page.route('**/knowledge/ask-back', (route) => route.fulfill({ json: null }))
     if (!known) await page.route('**/knowledge/found/*', (route) => route.fulfill({ json: { checking: false, found: [] } }))
+    // The same for newer versions of its DBC files.
+    if (!better) await page.route('**/databases/fitting*', async (route) => {
+      const response = await route.fetch().catch(() => null) // the page is closed
+      if (response) await route.fulfill({ response, json: { ...(await response.json()), replacements: [] } })
+    })
     await page.goto(`${WEB}/#/m/${ids[name]}`)
     await page.waitForSelector('.workspace')
     await page.waitForFunction(async (id) => {

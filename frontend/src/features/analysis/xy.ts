@@ -2,8 +2,8 @@ import { create } from 'zustand'
 import type { Group, SignalInfo } from '../../api/types'
 import { signalsOf } from '../workspace/compare'
 
-interface XyState { x: string | null; y: string | null; range: 'view' | 'probes' }
-const initial: XyState = { x: null, y: null, range: 'view' }
+interface XyState { x: string | null; y: string | null; range: 'view' | 'probes'; timed: boolean /* the color says when */ }
+const initial: XyState = { x: null, y: null, range: 'view', timed: false }
 
 /** Kept while other panels are open. */
 export const useXy = create<XyState>()(() => initial)
@@ -30,6 +30,15 @@ export function limits(values: number[]): [number, number] {
 export interface Plot { left: number; top: number; width: number; height: number; x: [number, number]; y: [number, number] }
 export const toX = (p: Plot, v: number) => p.left + ((v - p.x[0]) / (p.x[1] - p.x[0])) * p.width
 export const toY = (p: Plot, v: number) => p.top + p.height - ((v - p.y[0]) / (p.y[1] - p.y[0])) * p.height
+
+export const TIME_STEPS = 12
+/** Which step of the colors a time has: 0 at the start of the range, and the last one at its end */
+export const stepOf = (t: number, { start, end }: { start: number; end: number }) => (end > start ? Math.min(Math.max(Math.floor(((t - start) / (end - start)) * TIME_STEPS), 0), TIME_STEPS - 1) : 0)
+/** From faint to strong. Between the color of the paper and that of the signal, and from there on to that of the text, so that it also works in the dark. */
+export const colorAt = (step: number, paint: string, paper: string, ink: string) => {
+  const at = step / (TIME_STEPS - 1)
+  return at < 0.6 ? `color-mix(in srgb, ${paint} ${Math.round(35 + (at / 0.6) * 65)}%, ${paper})` : `color-mix(in srgb, ${paint} ${Math.round(100 - ((at - 0.6) / 0.4) * 65)}%, ${ink})`
+}
 
 /** The point closest to the pointer, if there is one nearby. */
 export function closestPoint(data: { x: number[]; y: number[] }, plot: Plot, x: number, y: number, reach = 24): number | null {

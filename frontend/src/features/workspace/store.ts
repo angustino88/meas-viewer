@@ -438,17 +438,22 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
       if (Object.keys(s.signals).some(gone)) return { ...without(s, gone), removed }
       return removed === s.removed ? s : { removed }
     }),
-  // A computed signal can get another name, unit or kind while it is in the graph.
+  // A signal can get another name, unit or kind while it is in the graph, or be missing in another version of a DBC file.
   refresh: (groups) =>
-    set((s) => {
+    set((before) => {
+      const there = new Map(groups.map((g) => [g.id, new Set(g.signals.map((x) => x.id))]))
+      const missing = (x: PlottedSignal) => !x.recording && there.has(x.groupId) && !there.get(x.groupId)!.has(x.id)
+      const some = Object.values(before.signals).some(missing)
+      const s = some ? { ...before, ...without(before, (id) => missing(before.signals[id]!)) } : before
       const signals = { ...s.signals }
       for (const group of groups) for (const signal of group.signals) {
         const old = signals[signal.id]
         if (old) signals[signal.id] = { ...old, ...signal, group: group.name }
       }
-      if (!s.removed.length) return { signals }
+      const rest = some ? { panes: s.panes, selected: s.selected, active: s.active } : {}
+      if (!s.removed.length) return { ...rest, signals }
       const now = new Map(groups.flatMap((g) => g.signals.map((x) => [x.id, { ...x, group: g.name }])))
-      return { signals, removed: s.removed.map((r) => ({ ...r, signals: r.signals.map((x) => ({ ...x, ...now.get(x.id) })) })) }
+      return { ...rest, signals, removed: s.removed.map((r) => ({ ...r, signals: r.signals.filter((x) => !missing(x)).map((x) => ({ ...x, ...now.get(x.id) })) })).filter((r) => r.signals.length) }
     }),
   setVisible: (ids, visible) =>
     set((s) => ({ signals: { ...s.signals, ...Object.fromEntries(ids.map((id) => [id, { ...s.signals[id]!, visible }])) } })),

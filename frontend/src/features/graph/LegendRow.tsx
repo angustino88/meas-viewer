@@ -64,7 +64,7 @@ export const LegendRow = memo(function LegendRow({ signal: s, locked, active, se
       <span className="legend-name"><Letter recording={s.recording} />{s.name}{s.unit && <small>{s.unit}</small>}</span>
       {probeCount > 0 && !locked && <Value name="p1" s={s} exact={current && ready ? ready.p1 : null} />}
       {probeCount === 2 && !locked && <Value name="p2" s={s} exact={current && ready ? ready.p2 : null} />}
-      {probeCount === 2 && !locked && <span className="legend-value">{current && ready ? short(ready.delta) : '–'}</span>}
+      {probeCount === 2 && !locked && <span className="legend-value">{current && ready ? writeValue(ready.delta, s.style.format, short(ready.delta)) : '–'}</span>}
       {by && <b className="pointed-by">{by}</b>}
       <span className="legend-actions">
         <IconButton icon="close" label={`Remove ${s.name}`} onClick={(e) => { e.stopPropagation(); remove(s.id) }} />

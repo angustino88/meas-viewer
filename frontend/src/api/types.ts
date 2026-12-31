@@ -218,6 +218,8 @@ export interface AiDay extends AiNumbers { day: string }
 export interface AiUse extends AiNumbers { kind: 'search' | 'vehicle' | 'find' | 'assistant'; model: string }
 /** `people` by the ID of the user */
 export interface AiReport { since: string | null; history: AiDay[]; uses: AiUse[]; people: Record<string, AiNumbers>; suggestions: Record<By, { kept: number; changed: number }> }
+/** What the person who is signed in has used with own tokens. `since` is null when there was no question yet. */
+export interface AiOwnUsage { days: number; since: string | null; history: AiDay[]; uses: AiUse[] }
 export interface Report {
   days: number
   ai: AiReport | null
@@ -1272,6 +1274,42 @@ export interface Attachment {
   message_count: number
   warnings: string[]
   same_as: string | null // attached by itself, as in this recording
+}
+
+/** How many of the identifiers of a channel are in one bus of a file */
+export interface DatabaseOnChannel {
+  database_id: string
+  cluster: string
+  channel: number
+  known: number
+  identifiers: number // of the channel
+}
+
+export interface SuggestedDatabase extends DatabaseOnChannel {
+  filename: string
+  channel_name: string
+  attached: boolean // there already
+  used_in: string | null // the last recording that had this file
+  same: string[] // other files that fit just as well
+}
+
+/** Another version of an attached file, that fits better or is newer */
+export interface BetterDatabase {
+  attachment_id: string
+  database_id: string
+  cluster: string
+  filename: string
+  created_at: string
+  channel: number
+  more: number // IDs that only this one knows
+  corrected: number // messages whose length or cycle time is right only here. Both 0: as good
+}
+
+export interface FittingDatabases {
+  complete: boolean // false: some files were not read yet, so ask again
+  fits: DatabaseOnChannel[]
+  suggested: SuggestedDatabase[]
+  replacements: BetterDatabase[]
 }
 
 export interface CanChannel {

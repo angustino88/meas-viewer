@@ -89,6 +89,49 @@ def test_own_and_common_token_side_by_side(ann, endpoint):
     assert save(ann, 400, token="")["detail"] == "Enter your token."
 
 
+def test_people_see_what_their_own_token_has_used(ann, endpoint):
+    bob, _ = person("Bob")
+
+    def used(b, **params):
+        r = b.get(f"{API}/ai/usage", params=params)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    today = usage.today()
+    empty = used(ann)
+    assert (empty["days"], empty["since"], empty["uses"]) == (30, None, [])
+    assert [(x["day"], x["questions"]) for x in empty["history"]] == [(str(today), 0)]
+
+    endpoint.says("OK", {"x": 1}, {"x": 2}, {"x": 3})
+    save(ann, model="better")
+    ask(ann)  # with the own token
+    ann.put(f"{URL}/used", json={"used": False})
+    ask(ann)  # these two with that of the server
+    ask(bob)
+    one = {"failed": 0, "uncounted": 0, "prompt_tokens": 1000, "answer_tokens": 50, "seconds": 2.5}
+    own = f"other{usage.OWN}"
+    with session_scope() as s:
+        for ago in (3, 60):
+            day = today - timedelta(days=ago)
+            for who in (me(ann), me(bob)):
+                row = {"day": day, "user_id": who, "kind": "assistant", "model": own}
+                s.add(AiUsageDay(**row, questions=4, **one))
+    mine = used(ann)
+    assert mine["since"] == str(today - timedelta(days=60))
+    assert [(x["day"], x["questions"]) for x in mine["history"]] == [
+        (str(today - timedelta(days=3)), 4), (str(today), 1),
+    ]  # fmt: skip
+    assert [(x["kind"], x["model"], x["questions"]) for x in mine["uses"]] == [
+        ("assistant", "other", 4), ("find", "better", 1),
+    ]  # fmt: skip
+    assert mine["history"][0]["prompt_tokens"] == 1000
+    assert used(ann, days=90)["uses"][0]["questions"] == 8
+    # It stays when the token is deleted, which every sign-out does.
+    assert ann.delete(URL).status_code == 204
+    assert used(ann) == mine
+    assert ann.get(f"{API}/ai/usage", params={"days": 0}).status_code == 422
+
+
 def test_a_worker_knows_who_uses_an_own_token(ann, endpoint):
     """It cannot open the token, so it leaves the work to the browser of this person."""
     bob, _ = person("Bob")

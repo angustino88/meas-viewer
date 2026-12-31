@@ -5,6 +5,7 @@ import type { Bookmark, SignalInfo } from '../../api/types'
 import { stepEvent } from '../analysis/events'
 import { openFeedback } from '../feedback/state'
 import { toggleGrid } from '../graph/grid'
+import { nextBase } from '../graph/numbers'
 import { betweenProbes, fit, fitBetweenProbes, goHome, goToData, moveCurves, roundAxes, saveHome, stackSignals, zoom } from '../graph/scaling'
 import { togglePlay } from '../analysis/play'
 import type { Pin } from '../trace/pins'
@@ -209,6 +210,7 @@ export const SHORTCUTS = {
     only: { label: 'Show only the selected signals', show: '−', keys: ['-'], run: (s) => showSelected(s, 'only') },
     color: { label: 'Only the selected signals in color', show: 'Shift −', keys: ['shift+-', '_'], run: (s) => showSelected(s, 'color') },
     marks: { label: 'Sample points of the selected signals on or off', show: 'M', keys: ['m'], run: (s) => s.toggleSamples() },
+    base: { label: 'Decimal, hexadecimal or binary numbers of the selected signals, or of all', show: 'Shift X', keys: ['shift+x'], run: nextBase },
     grid: { label: 'Show or hide the grid', show: 'G', keys: ['g'], run: toggleGrid },
     axes: { label: 'Show or hide the Y axes', show: 'V', keys: ['v'], run: (s) => useWorkspace.setState({ yAxis: !s.yAxis }) },
     list: { label: 'Collapse or show the signal list', show: 'Ctrl Enter', keys: ['ctrl+enter'], run: () => useLayout.setState((x) => ({ list: !x.list })) },

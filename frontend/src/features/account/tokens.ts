@@ -1,4 +1,6 @@
-import type { AiState, TokenServer } from '../../api/types'
+import type { AiDay, AiNumbers, AiState, TokenServer } from '../../api/types'
+import { formatCount, formatShort } from '../../shared/format'
+import { tokensOf, totalOf } from '../admin/report'
 
 type Own = NonNullable<AiState['own']>
 
@@ -13,6 +15,18 @@ export function whichToken({ own }: Pick<AiState, 'own'>) {
 }
 
 export const tokenBody = (token: string, model: string) => ({ token: token.trim(), model: model.trim() })
+
+/** The sum of today and the days before it. The last row is always today, and days without a question have none. */
+export function inLastDays(history: AiDay[], days: number): AiNumbers {
+  const first = Date.parse(history.at(-1)!.day) - (days - 1) * 86_400_000
+  return totalOf(history.filter((x) => Date.parse(x.day) >= first))
+}
+
+/** Where an AI does not say the tokens, at least how often it was asked */
+export function usedText(x: AiNumbers) {
+  const tokens = tokensOf(x)
+  return tokens || !x.questions ? `${formatShort(tokens)} tokens` : `${formatCount(x.questions)} ${x.questions === 1 ? 'request' : 'requests'}`
+}
 
 /** What there is for a server, in the list of the tokens */
 export function aboutToken({ own, allowed }: Pick<TokenServer, 'own' | 'allowed'>) {

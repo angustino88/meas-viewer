@@ -139,10 +139,10 @@ def ai_today(s: Session, user_id: str) -> int:
     return int(s.scalar(select(tokens).where(*mine, ~AiUsageDay.model.endswith(OWN))) or 0)
 
 
-def _ai_sums(s: Session, days: int, *by) -> list[dict]:
+def _ai_sums(s: Session, days: int, *by, only=()) -> list[dict]:
     rows = s.execute(
         select(*by, *(func.sum(getattr(AiUsageDay, x)).label(x) for x in _AI))
-        .where(AiUsageDay.day > today() - timedelta(days=days))
+        .where(AiUsageDay.day > today() - timedelta(days=days), *only)
         .group_by(*by)
         .order_by(*by)
     )
@@ -153,14 +153,31 @@ def _ai_sums(s: Session, days: int, *by) -> list[dict]:
     ]
 
 
-def ai(s: Session, days: int) -> dict:
-    """What the AI was asked: on each day, for each use, and by each person."""
-    history = _ai_sums(s, days, AiUsageDay.day)
+def _ai_days(s: Session, days: int, only=()) -> list[dict]:
+    """The days with a question, and always today as the last one"""
+    history = _ai_sums(s, days, AiUsageDay.day, only=only)
     if not history or history[-1]["day"] != today():
         history.append({"day": today(), **dict.fromkeys(_AI, 0)})
+    return history
+
+
+def own_ai(s: Session, user_id: str, days: int) -> dict:
+    """What this person has used with own tokens, also with those that are deleted by now"""
+    only = AiUsageDay.user_id == user_id, AiUsageDay.model.endswith(OWN)
+    uses = _ai_sums(s, days, AiUsageDay.kind, AiUsageDay.model, only=only)
+    return {
+        "days": days,
+        "since": s.scalar(select(func.min(AiUsageDay.day)).where(*only)),
+        "history": _ai_days(s, days, only),
+        "uses": [x | {"model": x["model"].removesuffix(OWN)} for x in uses],
+    }
+
+
+def ai(s: Session, days: int) -> dict:
+    """What the AI was asked: on each day, for each use, and by each person."""
     return {
         "since": s.scalar(select(func.min(AiUsageDay.day))),
-        "history": history,
+        "history": _ai_days(s, days),
         "uses": _ai_sums(s, days, AiUsageDay.kind, AiUsageDay.model),
         "people": {x["user_id"]: x for x in _ai_sums(s, days, AiUsageDay.user_id)},
         "suggestions": learned.kept(s, days),

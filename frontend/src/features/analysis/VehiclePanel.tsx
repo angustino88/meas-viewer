@@ -5,7 +5,7 @@ import { ApiError, api } from '../../api/client'
 import type { Adjust, Group, SignalInfo, SurroundingsData, VehicleData, VehicleMethod, VehicleRole } from '../../api/types'
 import { formatSeconds } from '../../shared/format'
 import { useTheme } from '../../shared/theme'
-import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { Empty, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useProbeValues, useSettledView } from '../workspace/data'
 import { hint, run } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
@@ -16,11 +16,11 @@ import { objectsAt, seenId, type SourcesOf, sourcesOf } from './sources'
 import { clockAt, clusterOf, measured } from './cluster'
 import { Dashboard } from './Dashboard'
 import { PartsList } from './PartsList'
-import { autoStep, STEPS, stepPlay, usePlay } from './play'
-import { PlayButton, PlaySpeed } from './PlayControls'
+import { usePlay } from './play'
 import { type Scene as Around, sceneAt, WALKER } from './surroundings'
+import { TimeNow, Transport } from './Transport'
 import {
-  adjustText, cameraAround, canMove, chosenSignals, type Camera, DASHBOARD_ROLES, type Draft, enlargeDashboard, fitCamera, LAMP_OF, lengthText, messageParts, METHODS, namesOf, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, showDashboard, toGround, toScreen, trustOf,
+  adjustText, cameraAround, canMove, chosenSignals, type Camera, DASHBOARD_ROLES, type Draft, enlargeDashboard, fitCamera, LAMP_OF, lengthText, messageParts, METHODS, namesOf, partOf, pointAt, type Pose, poseAt, readout, ROLE_GROUPS, roundLength, showDashboard, toGround, toScreen, trustOf,
   useVehicle, type View, zoomAt,
 } from './vehicle'
 import { drawScene, trueSize } from './vehicleDrawing'
@@ -116,23 +116,17 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
   return (
     <div className="vehicle">
       <div className="xy-tools">
-        <PlayButtons />
+        <div className="segmented" role="group" aria-label="View">
+          {(Object.keys(VIEWS) as View[]).map((v) => <button key={v} type="button" aria-pressed={mode === v} title={VIEWS[v].title} onClick={() => useVehicle.setState({ view: v, camera: null })}>{VIEWS[v].label}</button>)}
+        </div>
         {!inParts && (
           <div className="segmented" role="group" aria-label="Path">
             <button type="button" aria-pressed={!whole} onClick={() => useVehicle.setState({ whole: false, camera: null })}>Visible time</button>
             <button type="button" aria-pressed={whole} onClick={() => useVehicle.setState({ whole: true, camera: null })}>Whole recording</button>
           </div>
         )}
-        <div className="segmented" role="group" aria-label="View">
-          {(Object.keys(VIEWS) as View[]).map((v) => <button key={v} type="button" aria-pressed={mode === v} title={VIEWS[v].title} onClick={() => useVehicle.setState({ view: v, camera: null })}>{VIEWS[v].label}</button>)}
-        </div>
         {!inParts && <button type="button" title="Undo zooming and moving" disabled={mode === '3d' ? !camera3d : !camera} onClick={() => useVehicle.setState(mode === '3d' ? { camera3d: null } : { camera: null })}>Fit</button>}
         <span className="spacer" />
-        {!inParts && data && data.methods.length > 1 && (
-          <label>Path from <select value={data.method} onChange={(e) => useVehicle.setState({ path: e.target.value as VehicleMethod, camera: null })}>
-            {data.methods.map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}
-          </select></label>
-        )}
         {!inParts && <button type="button" className="toggle" aria-pressed={dashboard} title={dashboard ? 'Switch the dashboard off' : 'Switch the dashboard on: speed, ACC, gear, lamps and what the driver assistance does'} onClick={() => showDashboard(!dashboard)}>Dashboard</button>}
         <IconButton icon="video" label={hint('video')} disabled={!drawn} onClick={() => run('video')} />
         {document.fullscreenEnabled && <IconButton icon="full" label="Full screen" onClick={(e) => { const all = e.currentTarget.closest('.vehicle')!; if (document.fullscreenElement) void document.exitFullscreen(); else void all.requestFullscreen() }} />}
@@ -142,11 +136,11 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
         <div className="vehicle-main">
           {inParts ? (
             <Suspense fallback={<div className="empty"><Spinner label="Loading 3D" /></div>}><CarPicture measurementId={measurementId} rows={rows} there={there} onCar={setThere} /></Suspense>
-          ) : !wanted ? <p className="empty">Choose a signal for the speed, or the two GPS signals.</p>
+          ) : !wanted ? <Empty icon="car">Choose a signal for the speed, or the two GPS signals.</Empty>
             : query.error ? (
               <>
                 <Messages tone="error" texts={[query.error.message]} names={names} closed={closed} />
-                <p className="empty">There is no picture of the car.{query.error instanceof ApiError && [400, 409, 413].includes(query.error.status) && <> Choose other signals under <b>Signals</b>.</>}</p>
+                <Empty icon="car">There is no picture of the car.{query.error instanceof ApiError && [400, 409, 413].includes(query.error.status) && <> Choose other signals under <b>Signals</b>.</>}</Empty>
               </>
             )
             : !data ? <div className="empty"><Spinner label="Calculating the path" /></div>
@@ -154,13 +148,21 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
               <Suspense fallback={<div className="empty"><Spinner label="Loading 3D" /></div>}><Vehicle3D data={data} pose={pose} t={p1} scene={scene} sensors={sensors} sourcesFor={sourcesFor} /></Suspense>
             ) : <Scene data={data} pose={pose} scene={scene} sensors={sensors} mode={mode} sourcesFor={sourcesFor} />}
           {!inParts && cluster && data && wanted && !query.error && <Dashboard cluster={cluster} large={large} onSize={() => enlargeDashboard(!large)} onClose={() => showDashboard(false)} />}
-          {!inParts && data && wanted && !query.error && (
-            <p className="vehicle-trust small muted">
-              {[trustOf(data), ...data.notes, data.gaps > 0 && `The signals are missing in ${data.gaps === 1 ? 'one place' : `${data.gaps} places`}. After it, the path goes on where it stopped.`].filter(Boolean).join(' ')}
-            </p>
-          )}
           {inParts ? null : seen.error ? <Messages tone="error" texts={[seen.error.message]} names={names} closed={closed} />
             : <Messages tone="warning" texts={surroundings?.notes ?? []} names={names} closed={closed} />}
+          <Transport whole={false}>
+            <span className="full-only"><TimeNow probe="p1" /></span>
+            {!inParts && data && data.methods.length > 1 && (
+              <label className="inline">Path from <select value={data.method} onChange={(e) => useVehicle.setState({ path: e.target.value as VehicleMethod, camera: null })}>
+                {data.methods.map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}
+              </select></label>
+            )}
+            {!inParts && data && wanted && !query.error && (
+              <p className="vehicle-trust small muted">
+                {[trustOf(data), ...data.notes, data.gaps > 0 && `The signals are missing in ${data.gaps === 1 ? 'one place' : `${data.gaps} places`}. After it, the path goes on where it stopped.`].filter(Boolean).join(' ')}
+              </p>
+            )}
+          </Transport>
         </div>
         <aside>
           {open && <VehicleSetup measurementId={measurementId} groups={groups} setup={setup.data} current={current} />}
@@ -187,38 +189,15 @@ function Messages({ tone, texts, names, closed }: { tone: 'warning' | 'error'; t
   )
 }
 
-function PlayButtons() {
-  const step = usePlay((s) => s.step)
-  const t = useWorkspace((s) => s.probes?.p1)
-  const auto = useWorkspace((s) => autoStep(s.view))
-  return (
-    <>
-      <IconButton icon="stepBack" label={`P1 ${step ?? auto} s back`} onClick={() => stepPlay(-1)} />
-      <span className="full-only"><PlayButton /></span>
-      <IconButton icon="stepOn" label={`P1 ${step ?? auto} s on`} onClick={() => stepPlay(1)} />
-      <select aria-label="Step of the two buttons" title="How far the two step buttons move P1. Auto follows the zoom of the graph." value={step ?? ''} onChange={(e) => usePlay.setState({ step: Number(e.target.value) || null })}>
-        <option value="">Step: auto ({auto} s)</option>
-        {STEPS.map((s) => <option key={s} value={s}>Step: {s} s</option>)}
-      </select>
-      <span className="full-only">
-        <PlaySpeed />
-        <output className="vehicle-time" title="Time of P1">{t === undefined ? '–' : `${formatSeconds(t, 3)} s`}</output>
-      </span>
-    </>
-  )
-}
-
 /** The exact values at P1. While it moves, those next to it. */
 function Readouts({ measurementId, signals, adjust, data, pose, dashboard }: { measurementId: string; signals: Map<VehicleRole, SignalInfo>; adjust: Record<string, Adjust>; data: VehicleData | null; pose: Pose | null; dashboard: boolean }) {
   const { values, current } = useProbeValues(measurementId, [...signals.values()].map((s) => s.id))
   const dragging = useWorkspace((s) => s.dragging)
   const calculated = pose && data?.from_wheels ? data.speed?.[pose.index] : undefined
-  return (
-    <dl className="vehicle-values">
-      {calculated != null && (
-        <div title="Of the middle of the rear axle, calculated from the wheels without those that slip"><dt>Calculated speed</dt><dd>{(Math.abs(calculated) * 3.6).toFixed(2)} km/h</dd></div>
-      )}
-      {ROLES.flatMap(({ role, label }) => {
+  const groups = ROLE_GROUPS.map(({ title, roles }) => ({ title, rows: [
+    ...(title === 'Movement' && calculated != null
+      ? [<div key="calculated" title="Of the middle of the rear axle, calculated from the wheels without those that slip"><dt>Calculated speed</dt><dd>{(Math.abs(calculated) * 3.6).toFixed(2)} km/h</dd></div>] : []),
+    ...roles.flatMap(({ role, label }) => {
         const signal = signals.get(role)
         if (!signal || (dashboard && DASHBOARD_ROLES.has(role))) return [] // it is in the dashboard, and the list is long
         const exact = values.get(signal.id)
@@ -229,8 +208,12 @@ function Readouts({ measurementId, signals, adjust, data, pose, dashboard }: { m
         const text = state ?? readout(changed, null, own?.unit || signal.unit, role === 'latitude' || role === 'longitude' ? 9 : 5)
         const lamp = LAMP_OF[role]
         return [<div key={role} title={[signal.name, adjustText(own)].filter(Boolean).join(': ')}><dt>{label}</dt><dd>{((role === 'brake' && pose && data?.braking?.[pose.index]) || pose?.slips.some((w) => w === role)) && <i className="brake-lamp" />}{lamp && pose?.lamps.includes(lamp) && <i className={`car-lamp ${lamp}`} />}{text}{pose?.slips.some((w) => w === role) && ', slips'}</dd></div>]
-      })}
-    </dl>
+      }),
+  ] })).filter((x) => x.rows.length)
+  return (
+    <div className="vehicle-values">
+      {groups.map(({ title, rows }) => <section key={title}><h3>{title}</h3><dl>{rows}</dl></section>)}
+    </div>
   )
 }
 

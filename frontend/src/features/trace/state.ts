@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import type { TraceFilter, TraceSort } from '../../api/types'
 
 export const NO_FILTER: TraceFilter = { channel: null, direction: null, errorsOnly: false, search: '', messages: null, data: '', changed: '' }
+/** How many of the filters in the menu of the button Filter are set. In fixed position, a row stays when its data does not change. */
+export const filtersSet = ({ direction, errorsOnly, changed }: TraceFilter, fixed: boolean) => [direction, errorsOnly, !fixed && changed].filter(Boolean).length
 
 /** What the user has chosen in the trace. It is saved with the recording and with a display. */
 export interface TraceState {

@@ -3,6 +3,7 @@
 import hashlib
 import logging
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import timedelta
 
 from cantools.database.can import Message
@@ -24,6 +25,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.query import pdus
+from app.services import database_index
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
@@ -61,6 +63,7 @@ def save_database(
     s.add(row)
     s.flush()
     storage.database_path(row.id).write_bytes(content)
+    database_index.keep(clusters, storage.database_index_path(row.id))
     return row
 
 
@@ -152,6 +155,25 @@ def attach(
     )
     s.add(attachment)
     s.flush()
+
+    def is_taken(can_id: int, extended: bool) -> bool:
+        return any(m.find(can_id, extended) for m in earlier_matchers)
+
+    s.add_all(groups_for(s, attachment, is_taken, storage))
+    return attachment
+
+
+def groups_for(
+    s: Session,
+    attachment: DatabaseAttachment,
+    is_taken: Callable[[int, bool], bool],
+    storage: LocalStorage,
+) -> list[ChannelGroup]:
+    """One group with its signals per recorded message of this file, except for the identifiers
+    that another file has. They are not in the session yet. It also counts them, and writes the
+    warnings."""
+    measurement_id, can_channel = attachment.measurement_id, attachment.can_channel
+    result = []
     matcher = matcher_of(attachment, storage)
 
     counts: dict[tuple[int, int | None], int] = defaultdict(int)
@@ -159,7 +181,7 @@ def attach(
     with_pdus: dict[int, Message] = {}  # by packed identifier
     rows = s.scalars(
         select(FrameIdSummary).where(
-            FrameIdSummary.measurement_id == measurement.id,
+            FrameIdSummary.measurement_id == measurement_id,
             FrameIdSummary.can_channel == can_channel,
         )
     )
@@ -167,7 +189,7 @@ def attach(
         match = matcher.find(row.can_id, row.extended)
         if not match:
             continue
-        if any(m.find(row.can_id, row.extended) for m in earlier_matchers):
+        if is_taken(row.can_id, row.extended):
             conflicts.add(match.message.name)
             continue
         counts[match.message.frame_id, match.source_address] += row.frame_count
@@ -183,7 +205,7 @@ def attach(
         if source_address is not None:
             name += f" (SA 0x{source_address:02X})"
         group = ChannelGroup(
-            measurement_id=measurement.id,
+            measurement_id=measurement_id,
             kind="decoded",
             name=name,
             source=buses.channel_name(can_channel),
@@ -193,14 +215,14 @@ def attach(
             source_address=source_address,
         )
         group.signals = _signals(message)
-        s.add(group)
+        result.append(group)
 
     # A PDU can be in several containers, and is one group for all of them. It has no message ID.
-    path = storage.frames_path(measurement.id)
+    path = storage.frames_path(measurement_id)
     found = pdus.contents(path, with_pdus) if with_pdus else pdus.Contents()
     for name, n in sorted(found.counts.items()):
         group = ChannelGroup(
-            measurement_id=measurement.id,
+            measurement_id=measurement_id,
             kind="decoded",
             name=name,
             source=f"{buses.channel_name(can_channel)} container",
@@ -208,17 +230,18 @@ def attach(
             attachment_id=attachment.id,
         )
         group.signals = _signals(found.messages[name])
-        s.add(group)
+        result.append(group)
 
     attachment.matched_messages = len(messages)
+    attachment.warnings = []
     if conflicts:
         names = ", ".join(sorted(conflicts)[:5]) + (" …" if len(conflicts) > 5 else "")
         attachment.warnings = [
             f"{len(conflicts)} messages are already defined by a file attached earlier, "
             f"which is used instead: {names}"
         ]
-    attachment.warnings = [*(attachment.warnings or []), *_not_decoded(found, matcher)]
-    return attachment
+    attachment.warnings = [*attachment.warnings, *_not_decoded(found, matcher)]
+    return result
 
 
 def _signals(message: Message) -> list[Signal]:

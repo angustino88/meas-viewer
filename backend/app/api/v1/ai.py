@@ -1,10 +1,13 @@
 """Suggestions of the AI endpoint. Without one, the browser does not offer them."""
 
-from fastapi import APIRouter, Response
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Response
 
 from app.api.deps import CurrentUser, Db, needs, ready_measurement
 from app.api.schemas import (
     AiFindQuery,
+    AiOwnUsage,
     AiSignalsQuery,
     AiState,
     AiTokenIn,
@@ -33,6 +36,15 @@ def state(s: Db, user: CurrentUser) -> AiState:
     code = get_settings().ai_source_code
     token = ai_tokens.state(s, user.cookie)
     return AiState(available=True, day=day, source_code=code, **token)
+
+
+# Also for somebody who is no member any more, and after the AI was taken away
+@router.get("/ai/usage")
+def own_usage(
+    s: Db, user: CurrentUser, days: Annotated[int, Query(ge=1, le=usage.KEEP_DAYS)] = 30
+) -> AiOwnUsage:
+    """The tokens that this person has used with own tokens. Nobody sees those of others here."""
+    return AiOwnUsage(**usage.own_ai(s, user.id, days))
 
 
 @router.put("/ai/token", dependencies=[FOR_MEMBERS])

@@ -176,6 +176,7 @@ def _descriptions(
         path(x)
         for table, path in (
             (BusDatabase, storage.database_path),
+            (BusDatabase, storage.database_index_path),
             (NamesFile, storage.names_path),
             (NamesFile, storage.converted_names_path),
         )

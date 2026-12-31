@@ -56,6 +56,7 @@ it('writes values in the chosen format', async () => {
   expect(writeValue(3.14159, '2')).toBe('3.14')
   expect(writeValue(255, 'hex')).toBe('0xFF')
   expect(writeValue(-5, 'bin')).toBe('−0b101')
+  expect(['0b1010', '0b1 0000', '0b1111 1010', '0b1 0000 0000']).toEqual([10, 16, 250, 256].map((v) => writeValue(v, 'bin')))
   expect(writeValue(1.5, 'hex', '1.5')).toBe('1.5') // no whole number
   expect(writeValue('Running', 'hex', 'Running')).toBe('Running')
   expect(writeValue(12, 'auto', 'twelve')).toBe('twelve')

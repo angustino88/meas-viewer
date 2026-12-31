@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry, NamesLayer } from '../../api/types'
 import { csvText } from './busTable'
-import { bytesText, choicesOf, chosenDtcs, chosenExchanges, diagnosticsTable, dtcRows, dtcsTable, ecusOf, exchangesOf, historyOf, lastText, layerNotice, layerOf, LINKS, linksOf, MESSAGE_LIST, namesText, pairsOf, resetDiagnostics, resultCounts, resultText, sourcesText, useDiagnostics } from './diagnostics'
+import { bytesText, choicesOf, chosenDtcs, chosenExchanges, diagnosticsTable, dtcCounts, dtcRows, dtcsTable, ecusOf, exchangesOf, historyOf, lastText, layerNotice, layerOf, LINKS, linksOf, MESSAGE_LIST, namesText, pairsOf, resetDiagnostics, resultCounts, resultText, sourcesText, useDiagnostics } from './diagnostics'
 
 vi.mock('../../api/client', () => ({ api: {}, ApiError: Error }))
 beforeEach(resetDiagnostics)
@@ -123,6 +123,8 @@ it('filters the DTCs', () => {
   expect(chosen({ dtcs: 'confirmed' })).toEqual([0, 2]) // a cleared one is not
   expect(chosen({ dtcs: 'changed' })).toEqual([0])
   expect(chosen({ dtcs: 'cleared' })).toEqual([0, 1])
+  expect(dtcCounts(codes, { search: '', ecu: null })).toMatchObject({ all: 4, fault: 3, failed: 1, confirmed: 2, changed: 1, cleared: 2 })
+  expect(dtcCounts(codes, { search: '', ecu: '1-7E8' })).toMatchObject({ all: 2, fault: 2 })
   expect(chosen({ dtcs: 'back' })).toEqual([0])
 })
 

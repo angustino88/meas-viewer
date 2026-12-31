@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import type { Database, Frame, Group } from '../../api/types'
+import { describe, expect, it, vi } from 'vitest'
+import type { Database, Frame, Group, SuggestedDatabase } from '../../api/types'
 import { rowData } from './bytes'
 import { cellText } from './columns'
-import { choicesFor } from './databases'
+import { byFit, reasonFor, refuse, wanted } from './databases'
 import { keyOf } from './messages'
 import { rowOf } from './pins'
 import { messageOf } from './place'
@@ -56,8 +56,42 @@ it('offers what can describe the channel', () => {
     { id: 'a', filename: 'a.dbc', message_count: 3, clusters: [] },
     { id: 'b', filename: 'car.arxml', message_count: 9, clusters: [{ name: 'Body', bus: 0, messages: 4 }, { name: 'Doors', bus: 1, messages: 2 }, { name: 'Seats', bus: 1, messages: 1 }] },
   ] as unknown as Database[]
-  const labels = (channel: number) => choicesFor(channel, files).map((c) => c.label)
+  const labels = (channel: number) => byFit(channel, [], files, undefined).map((c) => c.label)
   expect(labels(2)).toEqual(['a.dbc (3 messages)', 'car.arxml: Body (4 messages)'])
   expect(labels(1001)).toEqual(['car.arxml: Doors (2 messages)', 'car.arxml: Seats (1 message)'])
   expect(labels(2001)).toEqual([])
+})
+
+it('shows the files that fit first', () => {
+  const files = [
+    { id: 'a', filename: 'a (old).dbc', message_count: 3, clusters: [] },
+    { id: 'b', filename: 'car.arxml', message_count: 9, clusters: [{ name: 'Body', bus: 0, messages: 4 }, { name: 'Doors', bus: 1, messages: 2 }] },
+    { id: 'c', filename: 'c.dbc', message_count: 9, clusters: [] },
+  ] as unknown as Database[]
+  const fit = (database_id: string, channel: number, known: number, cluster = '') => ({ database_id, cluster, channel, known, identifiers: 9 })
+  const fits = [fit('a', 1, 2), fit('c', 1, 3), fit('c', 2, 8), fit('b', 2, 5, 'Body')]
+  const labels = (channel: number | null, channels = [1, 2]) => byFit(channel, channels, files, fits).map((c) => c.label)
+  expect(labels(1)).toEqual(['c.dbc – 3 of 9 IDs', 'a (old).dbc – 2 of 9 IDs', 'car.arxml: Body – no ID fits'])
+  expect(labels(null)).toEqual(['c.dbc – CAN 2, 8 of 9 IDs', 'car.arxml: Body – CAN 2, 5 of 9 IDs', 'a (old).dbc – CAN 1, 2 of 9 IDs'])
+  expect(labels(null, [1001])).toEqual(['car.arxml: Doors – no ID fits'])
+})
+
+it('does not suggest a file again that was refused', () => {
+  const store = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) })
+  const one = { database_id: 'a', cluster: '', channel: 1, attached: false } as SuggestedDatabase
+  const all = [one, { ...one, channel: 2 }, { ...one, database_id: 'b', attached: true }]
+  expect(wanted('m', all)).toEqual(all.slice(0, 2))
+  refuse('m', [one])
+  expect(wanted('m', all)).toEqual([all[1]])
+  expect(wanted('other', all)).toEqual(all.slice(0, 2))
+  store.set('refused-databases', '{"damaged')
+  expect(wanted('m', all)).toEqual(all.slice(0, 2))
+  vi.unstubAllGlobals()
+})
+
+it('says why another version is suggested', () => {
+  expect(reasonFor({ more: 1, corrected: 0 })).toBe('fits better: it knows 1 more ID.')
+  expect(reasonFor({ more: 3, corrected: 2 })).toBe('fits better: it knows 3 more IDs, and has the right length or cycle time for 2 more messages.')
+  expect(reasonFor({ more: 0, corrected: 0 })).toContain('is newer and fits just as well.')
 })

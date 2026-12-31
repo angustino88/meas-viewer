@@ -4,7 +4,7 @@ import { Fragment, type KeyboardEvent, type ReactNode, useCallback, useEffect, u
 import { api } from '../../api/client'
 import type { Group, TableRows } from '../../api/types'
 import { formatCount, formatSeconds, formatValue } from '../../shared/format'
-import { Notice, Spinner } from '../../shared/ui'
+import { Empty, Notice, Spinner } from '../../shared/ui'
 import { signalsOf } from '../workspace/compare'
 import { drawn, useDebounced } from '../workspace/data'
 import { lockedIn, useWorkspace } from '../workspace/store'
@@ -33,7 +33,7 @@ export function TablePanel({ measurementId, groups }: { measurementId: string; g
   const all = panes.flatMap((p) => p.signals).filter((id) => known.has(id) && !locked.has(id))
   const ids = all.slice(0, MOST_COLUMNS)
   const source = rowsOf && ids.includes(rowsOf) ? rowsOf : ids[0]
-  if (!source) return <p className="empty">The samples of the signals in the graph appear here as a table.</p>
+  if (!source) return <Empty icon="table">The samples of the signals in the graph appear here as a table.</Empty>
   const what = { rows_of: source, changes }
   // The signal that gives the rows is always there.
   const shown = ids.filter((id) => id === source || !hidden.includes(id))
@@ -153,7 +153,7 @@ function Rows({ measurementId, what, ids, shown: visible, numbered, follow, sele
 
   if (first.error) return <Notice tone="error">{first.error.message}</Notice>
   if (total === null) return <div className="empty"><Spinner label="Reading the samples" /></div>
-  if (!total) return <p className="empty">{signals[what.rows_of]?.name} has no samples in this recording.</p>
+  if (!total) return <Empty icon="table">{signals[what.rows_of]?.name} has no samples in this recording.</Empty>
   const failed = problem ?? blocks.find((b) => b.error)?.error?.message
   // Every row has the same width, or its columns would not stand below each other.
   const style = { gridTemplateColumns: columns.map((c) => c.width).join(' '), minWidth: columns.reduce((sum, c) => sum + parseFloat(/[\d.]+px/.exec(c.width)![0]), 0) }

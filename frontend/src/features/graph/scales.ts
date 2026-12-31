@@ -66,12 +66,13 @@ export function shownAxes(keys: string[], active: string | undefined): string[] 
   return !active || first.includes(active) || !keys.includes(active) ? first : [...first.slice(0, -1), active]
 }
 
-/** Round values between two limits, at least `space` pixels apart on `height` pixels. */
-export function ticksBetween(min: number, max: number, height: number, space: number, whole = false): number[] {
+/** Round values between two limits, at least `space` pixels apart on `height` pixels. `steps`: only these, instead of round decimal ones. */
+export function ticksBetween(min: number, max: number, height: number, space: number, whole = false, steps?: number[]): number[] {
   const least = Math.max(((max - min) / height) * space, whole ? 1 : 0)
   if (!(least > 0) || !Number.isFinite(least)) return []
   const power = 10 ** Math.floor(Math.log10(least))
-  const step = [1, 2, 5, 10].map((m) => m * power).find((x) => x >= least * 0.9999)!
+  const step = (steps ?? [1, 2, 5, 10].map((m) => m * power)).find((x) => x >= least * 0.9999)
+  if (!step) return []
   const ticks = []
   for (let i = Math.ceil(min / step); i * step <= max; i++) ticks.push(i * step)
   return ticks

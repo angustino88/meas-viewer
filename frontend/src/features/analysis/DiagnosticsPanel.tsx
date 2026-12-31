@@ -5,12 +5,13 @@ import type { Diagnostics } from '../../api/types'
 import { busOf, channelName, channelShort, DOIP } from '../../shared/buses'
 import { download } from '../../shared/download'
 import { formatCount, formatLength, formatSeconds } from '../../shared/format'
-import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { Dialog, Empty, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { csvText } from './busTable'
 import { ChosenList, ColumnsButton } from './ChosenList'
+import { Counts, CountsLine } from './Counts'
 import { NamesDialog } from './NamesDialog'
 import { Details, Message, WithDetails } from './DiagnosticBytes'
-import { ABOUT_RESULTS, bytesText, choicesOf, chosenDtcs, chosenExchanges, type DiagnosticResult, diagnosticsTable, DTC_LIST, type DiagnosticView, DTCS, type DtcFilter, dtcRows, dtcsTable, type Exchange, type ExchangeColumn, exchangesOf, linksOf, MESSAGE_LIST, type Pair, pairsOf, resultCounts, RESULTS, resultText, sidText, sourcesText, useDiagnostics, VIEWS } from './diagnostics'
+import { ABOUT_RESULTS, bytesText, choicesOf, chosenDtcs, chosenExchanges, dtcCounts, type DiagnosticResult, diagnosticsTable, DTC_LIST, type DiagnosticView, DTCS, type DtcFilter, dtcRows, dtcsTable, type Exchange, type ExchangeColumn, exchangesOf, linksOf, MESSAGE_LIST, type Pair, pairsOf, resultCounts, RESULTS, resultText, sidText, sourcesText, useDiagnostics, VIEWS } from './diagnostics'
 import { curvesOf } from './didSignals'
 import { DtcList } from './DtcList'
 import { showRange } from './events'
@@ -64,6 +65,7 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
   const counts = useMemo(() => resultCounts(all, state), [all, state])
   const allDtcs = useMemo(() => (data?.status === 'ready' ? dtcRows(data) : []), [data])
   const dtcs = useMemo(() => chosenDtcs(allDtcs, state), [allDtcs, state])
+  const dtcCount = useMemo(() => dtcCounts(allDtcs, state), [allDtcs, state])
   useEffect(() => { setPicked(null); setPickedDtc(null) }, [data])
   // A display can be from a recording with other ECUs.
   const ready = data?.status === 'ready'
@@ -117,41 +119,45 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
             {choices.ecus.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
           </select>
         )}
-        {codes ? (
-          <select aria-label="Kind of DTC" value={state.dtcs ?? ''} onChange={(e) => useDiagnostics.setState({ dtcs: (e.target.value || null) as DtcFilter | null })}>
-            <option value="">All DTCs</option>
-            {Object.entries(DTCS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        {!codes && (
+          <select className="services" aria-label="Service" value={service ?? ''} onChange={(e) => useDiagnostics.setState({ service: e.target.value ? Number(e.target.value) : null })}>
+            <option value="">All services</option>
+            {choices.services.map((x) => <option key={x.sid} value={x.sid}>{x.name}</option>)}
           </select>
-        ) : (
-          <>
-            <select className="services" aria-label="Service" value={service ?? ''} onChange={(e) => useDiagnostics.setState({ service: e.target.value ? Number(e.target.value) : null })}>
-              <option value="">All services</option>
-              {choices.services.map((x) => <option key={x.sid} value={x.sid}>{x.name}</option>)}
-            </select>
-            <div className="segmented results" role="group" aria-label="Result">
-              <button type="button" aria-pressed={!state.result} title={`${formatCount(all.length)} in the whole recording`} onClick={() => useDiagnostics.setState({ result: null })}>All <b>{formatCount(counts.all)}</b></button>
-              {(Object.keys(RESULTS) as DiagnosticResult[]).map((key) => (
-                <button key={key} type="button" className={counts[key] ? `has-${key}` : ''} aria-pressed={state.result === key} disabled={!counts[key] && state.result !== key} title={ABOUT_RESULTS[key]}
-                  onClick={() => useDiagnostics.setState({ result: state.result === key ? null : key })}>{RESULTS[key]} <b>{formatCount(counts[key])}</b></button>
-              ))}
-            </div>
-            <label className="inline" title="Testers send this service all the time, so that the ECU stays in its session"><input type="checkbox" checked={state.present} onChange={(e) => useDiagnostics.setState({ present: e.target.checked })} /> Tester present</label>
-          </>
         )}
         <div className="tools-end">
-          {codes && <span className="muted small" role="status">{formatCount(shown)} of {formatCount(allDtcs.length)} DTCs</span>}
           <button type="button" title="Which CAN identifiers are used for diagnostics" onClick={() => setChoosing(true)}>Identifiers{links && ' (own)'}</button>
           <button type="button" title="Names and units of DIDs and DTCs, from a description of the ECUs or a CSV file" onClick={names}>Names{!!used.data?.length && ` (${used.data.length})`}</button>
           {codes ? <ColumnsButton of={DTC_LIST} /> : <ColumnsButton of={MESSAGE_LIST} />}
           <IconButton icon="download" label="Save this list as a CSV file" disabled={!shown} onClick={save} />
         </div>
       </div>
+      {(codes ? allDtcs : all).length > 0 && (
+        <CountsLine>
+          {codes ? (
+            <Counts label="Kind of DTC" all={dtcCount.all} value={state.dtcs} set={(dtcs) => useDiagnostics.setState({ dtcs })}
+              of={(Object.keys(DTCS) as DtcFilter[]).map((key) => ({ key, label: DTCS[key], count: dtcCount[key], tone: key === 'back' || key === 'failed' ? 'critical' : undefined }))} />
+          ) : (
+            <>
+              <Counts label="Result" all={counts.all} about={`${formatCount(all.length)} in the whole recording`} value={state.result} set={(result) => useDiagnostics.setState({ result })}
+                of={(Object.keys(RESULTS) as DiagnosticResult[]).map((key) => ({ key, label: RESULTS[key], count: counts[key], about: ABOUT_RESULTS[key], tone: key === 'problem' ? 'warning' : 'critical' }))} />
+              <label className="inline" title="Testers send this service all the time, so that the ECU stays in its session"><input type="checkbox" checked={state.present} onChange={(e) => useDiagnostics.setState({ present: e.target.checked })} /> Tester present</label>
+            </>
+          )}
+        </CountsLine>
+      )}
+      {links && (
+        <p className="own-identifiers small">
+          <Icon name="warning" /> <span>Only the CAN identifiers that were entered by hand are read. Other ECUs are not shown.</span>
+          <button type="button" className="link" onClick={() => useDiagnostics.setState({ links: '', ecu: null, service: null })}>Find automatically</button>
+        </p>
+      )}
       <IdentifiersDialog open={choosing} onClose={() => setChoosing(false)} data={data} own={!!links} />
       {data.until_ns !== null && <Notice tone="warning">This recording has very many diagnostic messages. The list ends at {formatSeconds(data.until_ns, 3)} s.</Notice>}
       {data.encrypted && <Notice tone="warning">Some diagnostics over Ethernet are encrypted (DoIP with TLS). They cannot be read.</Notice>}
-      {!all.length ? <p className="empty">No diagnostic messages (UDS on CAN or DoIP) were found. If you know which CAN identifiers they have, enter them in “Identifiers”.</p>
+      {!all.length ? <Empty icon="plug" action={<button type="button" onClick={() => setChoosing(true)}>Enter the identifiers</button>}>No diagnostic messages (UDS on CAN or DoIP) were found. If you know which CAN identifiers they have, enter them.</Empty>
         : codes ? <DtcList measurementId={measurementId} data={data} all={allDtcs} rows={dtcs} exchanges={all} picked={pickedDtc} pick={setPickedDtc} open={open} />
-        : !rows.length ? <p className="empty">No diagnostic message matches this filter.</p>
+        : !rows.length ? <Empty icon="search">No diagnostic message matches this filter.</Empty>
           : (
             <WithDetails open={!!current}>
               <Exchanges rows={rows} picked={picked} pick={setPicked} />

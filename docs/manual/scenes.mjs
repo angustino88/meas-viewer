@@ -7,7 +7,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { requests } from './requests.mjs'
-import { membershipRequests, notifications, report } from './report.mjs'
+import { membershipRequests, notifications, ownUsage, report } from './report.mjs'
 import { BUILD, WEB, WORK } from './app.mjs'
 import { PLACE_QUESTION, QUESTION, signIn, SOFTWARE, TEST_QUESTION } from './setup.mjs'
 
@@ -389,6 +389,17 @@ export const SCENES = {
     await open('vehicle', { lanes: [['WheelSpeedFL', 'WheelSpeedFR', 'WheelSpeedRL', 'WheelSpeedRR', 'YawRate']], list: false, stacked: true, p1: 42 })
     return around('.graph', 0)
   },
+  'number-format': async ({ open, page, size, settle, around, inside }) => {
+    await size(1240, 560)
+    await open('log', { lanes: ['AliveCounter', 'BatteryCounter'], list: false, view: [40, 44], p1: 41.2, p2: 42.7 })
+    await inside('features/workspace/store', ({ useWorkspace }) => useWorkspace.setState((s) => ({ // not saved: other pictures are taken at the same time
+      signals: Object.fromEntries(Object.entries(s.signals).map(([id, x]) => [id, { ...x, style: { ...x.style, format: x.name === 'AliveCounter' ? 'bin' : 'hex' } }])),
+    })))
+    await settle()
+    await page.locator('.base-button').click()
+    await page.waitForSelector('.base-menu')
+    return around(['.graph'], 0)
+  },
   'signal-properties': async ({ open, page, size, around }) => {
     await size(1240, 560)
     await open('mf4', { lanes: ['EngineSpeed', 'VehicleSpeed', 'CoolantTemp'], list: false })
@@ -416,7 +427,7 @@ export const SCENES = {
   },
   histogram: async ({ open, size }) => {
     await size(1240, 780)
-    await open('log', { lanes: ['Gear', 'EngineSpeed'], select: 'EngineSpeed', bottom: 'histogram', list: false, panels: { histogram: { signal: 'EngineSpeed', range: 'view', measure: 'time' } } })
+    await open('log', { lanes: ['Gear', 'EngineSpeed'], p1: 47, select: 'EngineSpeed', bottom: 'histogram', list: false, panels: { histogram: { signal: 'EngineSpeed', range: 'view', measure: 'time' } } })
   },
   spectrum: async ({ open, size }) => {
     await size(1240, 780)
@@ -425,6 +436,12 @@ export const SCENES = {
   'xy-plot': async ({ open, size }) => {
     await size(1240, 820)
     await open('mf4', { lanes: ['EngineSpeed', 'VehicleSpeed'], p1: 14, bottom: 'xy', list: false, panels: { xy: { x: 'VehicleSpeed', y: 'EngineSpeed', range: 'view' } } })
+  },
+  'xy-time': async (t) => {
+    await t.size(1240, 820)
+    await t.open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure'], view: [57, 69], p1: 66, bottom: 'xy', list: false, panels: { xy: { x: 'VehicleSpeed', y: 'BrakePressure', range: 'view', timed: true } } })
+    await higher(t, 380)
+    return t.around('.bottom', 0)
   },
 
   // ------------------------------------------------------------------ computed signals
@@ -606,6 +623,12 @@ export const SCENES = {
   databases: async (t) => {
     await t.size(1240, 640)
     await t.open('nameless', { bottom: 'trace', list: true })
+    await t.page.waitForSelector('.suggested-databases')
+  },
+  'database-better': async (t) => {
+    await t.size(1240, 640)
+    await t.open('other', { lanes: ['v_Fzg_angez', 'LRW_Winkel'], view: [20, 60], better: true })
+    await t.page.waitForSelector('.better-database')
   },
   database: async (t) => {
     await library(t, 'vehicle.dbc')
@@ -730,6 +753,15 @@ export const SCENES = {
     await t.page.waitForSelector('.row-menu')
     return t.around(['.trace', '.row-menu'], 0)
   },
+  'trace-filter': async (t) => {
+    await t.size(1240, 820)
+    await t.open('log', { lanes: ['EngineSpeed'], bottom: 'trace', list: false, p1: 41.2 })
+    await higher(t, 300)
+    await t.button('Filter').click()
+    await t.page.getByText('Changed only').click()
+    await t.settle()
+    return t.around('.trace', 0)
+  },
   messages: async (t) => {
     await t.size(1240, 760)
     await t.open('log', { lanes: ['EngineSpeed'], bottom: 'trace', list: false })
@@ -849,6 +881,7 @@ export const SCENES = {
   'diagnostics-curves': async (t) => {
     await t.size(1240, 860)
     await t.open('diagnostics', { bottom: 'diagnostics', lanes: ['Engine speed'], p1: 23, view: [19, 27] })
+    await t.button('Do not suggest this for this recording').click()
     await higher(t, 450)
     await t.page.fill('[aria-label="Filter by DTC, identifier or service"]', '0xF40D 0x22')
     await t.page.locator('.row-list [role="row"]', { hasText: 'Vehicle speed = ' }).nth(6).click()
@@ -862,6 +895,14 @@ export const SCENES = {
     await t.button('Identifiers').click()
     await t.page.waitForSelector('dialog[open] input')
     return t.dialog()
+  },
+  'diagnostics-own': async (t) => {
+    await t.size(1240, 820)
+    await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })
+    await t.inside('features/analysis/diagnostics', ({ useDiagnostics }, links) => useDiagnostics.setState({ links }), '1-7E0.1-7E8')
+    await t.page.waitForSelector('.own-identifiers')
+    await t.settle()
+    return t.around('.bottom', 0)
   },
 
   // ------------------------------------------------------------------ vehicle
@@ -1633,6 +1674,7 @@ export const SCENES = {
       const response = await route.fetch()
       await route.fulfill({ response, json: { ...(await response.json()), host: 'ai.example.com', day: { used: 230_000, limit: 1_000_000 } } })
     })
+    await page.route('**/api/v1/ai/usage?*', (route) => route.fulfill({ json: ownUsage() }))
     await page.goto(`${WEB}/#/`)
     await page.locator('.account-button').click()
     await page.getByRole('button', { name: 'Change the AI token' }).click()
@@ -1640,6 +1682,15 @@ export const SCENES = {
     await page.getByLabel('Token', { exact: true }).fill('made-up-token-for-the-picture')
     await page.getByLabel('Model', { exact: true }).fill('example-model-large')
     return around('.ai-token-dialog', 0)
+  },
+  'token-usage': async ({ page, size, around }) => {
+    await size(1240, 860)
+    await page.route('**/api/v1/ai/usage?*', (route) => route.fulfill({ json: ownUsage() }))
+    await page.goto(`${WEB}/#/`)
+    await page.locator('.account-button').click()
+    await page.getByRole('button', { name: 'Show the token usage' }).click()
+    await page.waitForSelector('.ai-usage .day-chart svg')
+    return around('.ai-usage-dialog', 0)
   },
   'membership-requests': async ({ page, size, around }) => {
     await size(1240, 620)

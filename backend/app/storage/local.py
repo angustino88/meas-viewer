@@ -93,6 +93,10 @@ class LocalStorage:
         """Of a DBC or an ARXML file. The content says which of them it is."""
         return self.root / "databases" / f"{database_id}.dbc"
 
+    def database_index_path(self, database_id: str) -> Path:
+        """Of the identifiers in such a file, see services/database_index.py."""
+        return self.root / "databases" / f"{database_id}.ids.json"
+
     def names_path(self, file_id: str) -> Path:
         """Of a file with names for the diagnostics."""
         return self.root / "databases" / f"{file_id}.names"

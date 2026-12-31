@@ -32,7 +32,7 @@ from app.services.errors import ServiceError
 from app.services.names import Used
 from app.storage.local import LocalStorage
 
-NAME = "uds-8"
+NAME = "uds-9"
 CHOICES = 10  # of identifiers and files with names, whose results are kept
 MOST_LINKS = 100
 TEXT = 300  # letters of a summary
