@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
-import type { LeftOut, TicketCases } from '../../api/types'
+import type { FixPart, LeftOut, TicketCases } from '../../api/types'
 import { formatCount } from '../../shared/format'
 
 /** The browser asks for one problem after the other, so that whoever closes the page spends no more tokens. It goes on when only the window is closed. */
@@ -38,3 +38,14 @@ const WHY: Record<LeftOut, string> = {
 /** What the rules have left out, the most frequent reason first */
 export const leftOut = (x: TicketCases) =>
   (Object.entries(x.left_out) as [LeftOut, number][]).sort((a, b) => b[1] - a[1]).map(([why, n]) => `${formatCount(n)} ${WHY[why]}`).join(', ')
+
+/** The parts of one file together. The server has cut them for the search. */
+export function ofFiles(parts: FixPart[]): FixPart[] {
+  const found: FixPart[] = []
+  for (const x of parts) {
+    const last = found.at(-1)
+    if (last && last.name === x.name && last.path === x.path) last.text += `\n${x.text}`
+    else found.push({ ...x })
+  }
+  return found
+}

@@ -106,7 +106,10 @@ flowchart LR
 | What belongs to a pull request comes from the history: the merge with exactly its last commit, else where it has left the closest lasting branch | git knows no pull requests. Other feature branches can begin at this one, so they do not count |
 | Bitbucket Cloud: the message of the merge | It has no references to pull requests |
 | The token of who clicks | The other server decides what this person can read |
-| The case has words, and no lines of the code | Everybody in the workspace reads it |
+| The texts of a case have words, and no lines of the code | Everybody in the workspace reads them |
+| The changed lines are embedded, in an own table (`case_fixes`) | A question finds the case by what only the code says. Nothing that reads the passages of a case can show the code by mistake |
+| Only the change, not the imported source code | The change is about the problem. Of a whole project, most functions are not, and there the assistant searches by names |
+| The vector is made from the names, split into words, and the comments | The model knows words and not C |
 | The words for the cause can be from a commit, not from the code | A change shows what is different, not what was wrong |
 
 **Not built:** finding the change by the key of the ticket in the messages of the commits, when there is no link. Jira does not say in which repository it is. The web links of a ticket are at `/rest/api/2/issue/<key>/remotelink`, and need the token of a person for Jira. Its development panel has no public API. Pages of Confluence need an own access.

@@ -3043,7 +3043,7 @@ Often a ticket only says “fixed”, with a link to the change on GitHub or Bit
 You need a [token](#my-tokens) that can read the repository, if it is private. You only see the check mark and the button when an administrator allows that the AI reads source code.
 
 1. Open **Find cases in tickets**.
-2. Set the check mark at **Also read the changes in the source code**.
+2. Leave the check mark at **Also read the changes in the source code**. Without it, the AI only reads the tickets.
 3. Click **Find cases**. Each problem takes some seconds longer.
 
 Has the AI read a problem before? Then click **Read the change** below the case, or below the problem in **No clear cause**.
@@ -3055,8 +3055,21 @@ Has the AI read a problem before? Then click **Read the change** below the case,
 - **Not read** says why a change is missing. Often your token cannot read this repository, or has expired.
 
 ::: note
-Everybody in the workspace can read the case, also people who cannot open the repository. The case has no lines of the code, but it can have names of functions and values. The change is sent to the AI of your server. Read the case before you click **Keep**.
+Everybody in the workspace can read the case, also people who cannot open the repository. The texts of the case have no lines of the code, but they can have names of functions and values. The change is sent to the AI of your server. Read the case before you click **Keep**.
 :::
+
+## The code of the fix {#knowledge-fix}
+
+When you **Keep** a case for which the AI has [read the change in the source code](#knowledge-ticket-changes), the code that was changed stays with the case. This is only the change that the AI has read, not the whole source code.
+
+- **You find the case better.** You can search for a name that is only in the code, or say what the code does. The assistant finds the case in the same way.
+- **The assistant reads the code** when it opens the case. So it can compare the old problem with yours.
+
+To see it, open the case in **Knowledge** and click **Code of the fix**. Red lines were removed, and green lines are new.
+
+![A case with the code that has solved the problem](ticket-fix.png)
+
+Only people who can edit the workspace see the code. Others also find the case with it, but they do not get the code. When you delete the case, its code is deleted too.
 
 ## Add many documents {#knowledge-many}
 

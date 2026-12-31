@@ -1620,6 +1620,14 @@ class TicketCases(BaseModel):
     groups: list[TicketCase]
 
 
+class FixPart(BaseModel):
+    """A part of the code of a fix"""
+
+    name: str  # of the change: front-radar #212
+    path: str  # empty: the messages of its commits
+    text: str
+
+
 class TicketDecision(BaseModel):
     keep: bool | None  # None: nobody has decided it
 

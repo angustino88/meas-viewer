@@ -21,7 +21,7 @@ from app.domain.models import (
     KeptAnalysis,
     Signal,
 )
-from app.services import source_code
+from app.services import fixes, source_code
 
 MOST_STEPS = 12
 MOST_OFFERED = 60  # steps of a conversation, to choose from
@@ -83,6 +83,7 @@ def offered(s: Session, x: Answer) -> dict:
 
 
 def _kept(s: Session, talk: list[Answer], steps: list[dict], more: Iterable[dict]) -> dict:
+    steps = fixes.without_code(steps)
     code = [y for x in talk for y in source_code.chosen(x.context)]
     if code:
         steps = source_code.without_code(steps, NO_CODE)

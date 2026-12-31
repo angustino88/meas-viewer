@@ -480,7 +480,7 @@ function Entry({ space, id, part, others = 0, edit, go, search, groups, close, t
           : x.kind === 'skill' ? <SkillText of={of} />
           : x.kind !== 'case' ? <p className="lines">{text}</p>
           : CASE.filter(([key]) => of[key]).map(([key, name]) => <section key={key}><h4 className="muted small">{name}</h4><p className="lines">{of[key]}</p></section>)}
-        {tickets && <FromTickets of={tickets} />}
+        {tickets && <FromTickets id={id} of={tickets} edit={edit} />}
         {!!x.evidence?.steps.length && <Proof of={x.evidence} groups={groups} close={close} />}
         {x.pattern && (
           <section>

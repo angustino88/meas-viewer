@@ -50,6 +50,7 @@ from app.services import (
     auto_checks,
     code_changes,
     domains,
+    fixes,
     jira,
     kept_analyses,
     knowledge,
@@ -1765,6 +1766,7 @@ def _steps_of(s: Session, user: User, a: Analysis, talk: list[Analysis]) -> list
     found: dict[str, dict] = {}
     for x in talk:
         steps = [y for y in x.steps if y["state"] == "done" and not y.get("repeated")]
+        steps = fixes.without_code(steps, lambda i: fixes.may_send(s, user, i))
         if source_code.hidden(s, user, x) or versions(x) != versions(a):
             why = "This step has used source code that this question cannot use."
             steps = [y | {"places": []} for y in source_code.without_code(steps, why)]

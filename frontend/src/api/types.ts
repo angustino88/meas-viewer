@@ -645,7 +645,10 @@ export interface CaseTexts { symptom?: string; cause?: string; proof?: string; n
 /** code: a pull request or a commit */
 export interface TicketLink { url: string; key: string; code: boolean }
 /** Of a case that somebody has kept from the tickets of an export. keys: the first ones of `count` */
-export interface FromTickets { keys: string[]; count: number; links: TicketLink[]; document: string }
+/** files: how many the code of the fix has, that is kept with the case */
+export interface FromTickets { keys: string[]; count: number; links: TicketLink[]; document: string; files: number }
+/** A part of the code of a fix. path: empty for the messages of the commits */
+export interface FixPart { name: string; path: string; text: string }
 /** Tickets about one problem, and the case that the AI proposes. says: the words of the tickets, unknown: names that no ticket has, changes: of the source code, and why one could not be read, why_not: there is no case, alike: cases that are there already, case_id: the one that was written */
 export interface TicketCase {
   id: string; state: 'nothing' | 'proposed' | 'kept' | 'declined'; count: number; keys: string[]; read: string[]; title: string

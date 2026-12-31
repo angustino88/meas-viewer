@@ -40,3 +40,6 @@
 .ticket-case dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .ticket-case blockquote { color: var(--text-2); }
 .ticket-links { display: grid; gap: 2px; margin: 6px 0 10px; overflow-wrap: anywhere; }
+.fix-code { max-height: 340px; margin: 4px 0 12px; padding: 8px 10px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
+.fix-code .added { background: var(--good-soft); color: var(--good); }
+.fix-code .removed { background: var(--critical-soft); color: var(--critical); }

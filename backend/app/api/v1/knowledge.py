@@ -21,6 +21,7 @@ from app.api.schemas import (
     DomainsIn,
     DraftIn,
     DraftOut,
+    FixPart,
     FrequentCase,
     KnowledgeAbout,
     KnowledgeAdded,
@@ -75,6 +76,7 @@ from app.services import (
     collecting,
     domains,
     evidence,
+    fixes,
     jobs,
     kept_analyses,
     knowledge,
@@ -491,6 +493,15 @@ def describe(entry_id: str, body: KnowledgeAbout, s: Db, user: CurrentUser) -> K
     knowledge.describe(s, x, body.title, body.tags, body.outdated, body.start_here, body.domain)
     s.commit()
     return KnowledgeOut(**_out(x))
+
+
+@router.get("/{entry_id}/fix")
+def read_fix(entry_id: str, s: Db, user: CurrentUser) -> list[FixPart]:
+    """The code of the fix of a case, only for who may see source code"""
+    x = _find(s, user, entry_id)
+    if not fixes.may_see(s, user, x.id):
+        raise HTTPException(403, source_code.NOT_YOURS)
+    return [FixPart(name=y.name, path=y.path, text=y.text) for y in fixes.of_case(s, x.id)]
 
 
 def _tickets(s: Db, user: User, entry_id: str, needs: Role) -> Knowledge:

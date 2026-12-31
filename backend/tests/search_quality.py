@@ -4,6 +4,7 @@
 
 It compares the search by words with the one that also compares meanings, on questions with known
 answers from `search_quality.json`: about the user manual, and about invented entries of a vehicle.
+And it shows what the code of the fixes adds, which ten of the cases have.
 Change it when you change the search, and look at both halves: `tune` is there to choose numbers,
 and `test` to see whether they are really better."""
 
@@ -26,18 +27,23 @@ from app.domain.models import (  # noqa: E402
     Base,
     Knowledge,
     KnowledgeKind,
+    KnowledgePart,
     KnowledgeState,
     User,
     Workspace,
 )
-from app.services import hybrid, knowledge  # noqa: E402
+from app.services import fixes, hybrid, knowledge, ticket_changes  # noqa: E402
 
 MOST = 5  # so many passages are looked at
+SETS = [("manual", "manual"), ("entries", "entry_questions")]
+OF_FIXES = [("entries", "entry_questions"), ("entries", "fix_questions")]
 KINDS = {
     "name": "Exact names and codes",
     "same": "Words of the text",
     "other": "Other words",
     "language": "Another language",
+    "code": "Names in the code of a fix",
+    "means": "What the code of a fix does",
 }
 
 
@@ -75,11 +81,23 @@ def fill(given: dict) -> dict[str, str]:
     return names
 
 
-def ranks(given: dict, names: dict[str, str]) -> list[tuple[str, str, str, int]]:
+def add_fixes(given: dict, names: dict[str, str]) -> None:
+    ids = {key: i for i, key in names.items()}
+    with session_scope() as s:
+        for key, name, messages, path, code in given["fixes"]:
+            change = ticket_changes.Change(name, messages, code={path: code})
+            x = s.get_one(Knowledge, ids[key])
+            fixes.save(s, x.id, fixes.pieces([change]))
+            own = select(KnowledgePart).where(KnowledgePart.knowledge_id == x.id)
+            knowledge._index(s, x, s.scalars(own.order_by(KnowledgePart.number)).all())
+    hybrid.fill(600)
+
+
+def ranks(given: dict, names: dict[str, str], sets: list = SETS) -> list[tuple[str, str, str, int]]:
     """For each question the set, the kind, the text and the place of the first right passage"""
     found = []
     with session_scope() as s:
-        for where, of in (("manual", "manual"), ("entries", "entry_questions")):
+        for where, of in sets:
             for text, right, kind in given[of]:
                 place = 0
                 # Of a single document, two passages at most would come
@@ -110,7 +128,8 @@ def show(title: str, found: list[tuple[str, str, str, int]]) -> None:
         groups["tune" if i % 2 else "test"].append(x)
         groups["All"].append(x)
     for name in (*KINDS.values(), "Manual", "Entries", "tune", "test", "All"):
-        print(told(name, groups[name]))
+        if groups[name]:
+            print(told(name, groups[name]))
 
 
 def main() -> None:
@@ -131,6 +150,9 @@ def main() -> None:
     for (*_, text, a), (*_, b) in zip(words, now, strict=True):
         if a and (not b or b > a):
             print(f"  {a} -> {b or 'not found'}: {text}")
+    show("Without the code of the fixes", ranks(given, names, OF_FIXES))
+    add_fixes(given, names)
+    show("With the code of the fixes", ranks(given, names, OF_FIXES))
 
 
 if __name__ == "__main__":

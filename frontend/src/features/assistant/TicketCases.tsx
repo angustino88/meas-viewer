@@ -8,7 +8,7 @@ import { openTokens } from '../account/MyTokens'
 import { useAi } from '../analysis/ai'
 import { CASE } from './EntryForm'
 import { count, type KnowledgeView } from './KnowledgeDialog'
-import { findCases, leftOut, stopFinding, useFinding } from './ticketCases'
+import { findCases, leftOut, ofFiles, stopFinding, useFinding } from './ticketCases'
 import './connections.css'
 
 type Go = (view: KnowledgeView) => void
@@ -19,7 +19,7 @@ const KEYS = 8
 export function TicketCases({ space, id, edit, go }: { space: string; id: string; edit: boolean; go: Go }) {
   const ai = useAi()
   const [most, setMost] = useState(10)
-  const [code, setCode] = useState(false)
+  const [code, setCode] = useState(true)
   const finding = useFinding((s) => s.now)
   const { data: x, error } = useQuery({ queryKey: ['ticket-cases', id], queryFn: () => api.ticketCases(id), staleTime: 0 })
   if (error) return <Notice tone="error">{error.message}</Notice>
@@ -37,7 +37,7 @@ export function TicketCases({ space, id, edit, go }: { space: string; id: string
       {edit && ai && x.waiting > 0 && !here?.running && (
         <p className="ticket-find">
           <label>Read the next <select value={most} onChange={(e) => setMost(Number(e.target.value))}>{HOW_MANY.map((n) => <option key={n} value={n}>{count(n, 'problem')}</option>)}</select></label>
-          {x.code && <label className="check" title="The change on GitHub or Bitbucket that a ticket has a link to is read with your token, and sent to the AI. The case says in words what was changed"><input type="checkbox" checked={code} onChange={(e) => setCode(e.target.checked)} /> Also read the changes in the source code</label>}
+          {x.code && <label className="check" title="The change on GitHub or Bitbucket that a ticket has a link to is read with your token, and sent to the AI. The case says in words what was changed, and its code helps to find the case"><input type="checkbox" checked={code} onChange={(e) => setCode(e.target.checked)} /> Also read the changes in the source code</label>}
           <button type="button" className="primary" title="One question to the AI for each problem. The tokens count for you" disabled={finding?.running} onClick={() => void findCases(id, most, x.code && code)}><Icon name="spark" /> Find cases</button>
         </p>
       )}
@@ -116,10 +116,30 @@ function Sources({ keys, all, links }: { keys: string[]; all: number; links: Tic
 }
 
 /** In a case that was kept from tickets */
-export const FromTickets = ({ of }: { of: From }) => (
+export const FromTickets = ({ id, of, edit }: { id: string; of: From; edit: boolean }) => (
   <section>
     <h4 className="muted small">From old tickets</h4>
     <p className="muted small">Somebody has read this case, but no recording in Meadas has proved it.</p>
     <Sources keys={of.keys} all={of.count} links={of.links} />
+    {edit && of.files > 0 && <Fix key={id} id={id} files={of.files} />}
   </section>
 )
+
+/** What the change of the source code has changed */
+function Fix({ id, files }: { id: string; files: number }) {
+  const [open, setOpen] = useState(false)
+  const { data, error } = useQuery({ queryKey: ['knowledge-fix', id], queryFn: () => api.readFix(id), enabled: open })
+  return (
+    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Code of the fix · {count(files, 'file')}</summary>
+      <p className="muted small">Only people who can edit this workspace see it. Others find the case with it, but do not see the code.</p>
+      {error ? <Notice tone="error">{error.message}</Notice> : !data ? <Spinner label="Loading" /> : ofFiles(data).map((x) => (
+        <div key={`${x.name} ${x.path}`}>
+          <p className="small">{x.name} · {x.path || 'messages of the commits'}</p>
+          <pre className="fix-code">{x.text.split('\n').map((y, i) => <span key={i} className={x.path ? lineOf(y) : ''}>{y}{'\n'}</span>)}</pre>
+        </div>
+      ))}
+    </details>
+  )
+}
+const lineOf = (line: string) => (line.startsWith('+') ? 'added' : line.startsWith('-') ? 'removed' : line.startsWith('@@') ? 'muted' : '')

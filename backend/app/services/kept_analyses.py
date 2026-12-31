@@ -30,7 +30,7 @@ from app.domain.models import (
     User,
     utcnow,
 )
-from app.services import extraction, source_code
+from app.services import extraction, fixes, source_code
 from app.services.errors import ServiceError
 from app.services.workspaces import EXAMPLES, Access
 
@@ -186,7 +186,7 @@ def keep(s: Session, m: Measurement) -> None:
     ).all()
     for a in rows:
         signals = _signals(s, m, a)
-        steps, result = a.steps, a.result
+        steps, result = fixes.without_code(a.steps), a.result
         if a.context.get("code"):  # it is not kept longer than people want, and not for everybody
             steps = source_code.without_code(steps, "Source code is not kept in the archive.")
             result = source_code.without_logic(result)

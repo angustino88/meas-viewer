@@ -27,6 +27,7 @@ from app.services import (
     access_tokens,
     agent,
     agent_runs,
+    fixes,
     jira,
     kept_analyses,
     open_questions,
@@ -63,7 +64,8 @@ def _beside(s: Db, m: Measurement, a: Analysis, user: User) -> list[dict]:
 
 
 def _whole(s: Db, m: Measurement, a: Analysis, user: User) -> dict:
-    steps, result, code = a.steps, a.result, a.context.get("code")
+    steps = fixes.without_code(a.steps, lambda i: fixes.may_see(s, user, i))
+    result, code = a.result, a.context.get("code")
     if why := source_code.hidden(s, user, a):
         steps = source_code.without_code(steps, why)
         result = result and source_code.without_logic(result)

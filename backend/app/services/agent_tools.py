@@ -65,6 +65,7 @@ from app.services import (
     domains,
     event_search,
     evidence,
+    fixes,
     folders,
     graph,
     hub,
@@ -165,6 +166,7 @@ class Result:
     compared: dict | None = None  # the other version of the source code
     cause: dict | None = None  # and how it goes together with its effect, see `test_cause`
     goes: dict | None = None  # what begins before something, see `what_goes_with`
+    fix: str | None = None  # the case whose code is at the end of the text, see services/fixes.py
 
 
 @dataclass
@@ -1519,7 +1521,10 @@ class Tools:
         lines += [f"Attention: {said}" for said in doubts.get(x.id, ())]
         source = {"name": "K1", "id": x.id, "kind": x.kind, "title": x.title, "page": None,
                   "part": 0}  # fmt: skip
-        return Result("\n".join(lines), signals, sources=[source])
+        # Last, because others see the step without it.
+        if code := fixes.told(self.s, self.hub_user, x):
+            lines += ["", code]
+        return Result("\n".join(lines), signals, sources=[source], fix=x.id if code else None)
 
     def _proved_with(self, proof: dict, lines: list[str]) -> list[str]:
         here = []

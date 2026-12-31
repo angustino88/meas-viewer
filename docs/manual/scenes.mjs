@@ -1322,9 +1322,37 @@ export const SCENES = {
     await knowledge(t, 1000, 'supplier')
     await t.page.locator('.knowledge-dialog .entry', { hasText: 'Jira tickets 2026' }).click()
     await t.button('Find cases in tickets').click()
-    await t.page.locator('.ticket-find input').check()
     await t.page.getByText('The AI has read the change').waitFor()
     await t.page.getByText('The AI has read the change').scrollIntoViewIfNeeded()
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'ticket-fix': async (t) => {
+    const url = 'https://github.example.com/adas/front-radar/pull/212'
+    const code = `@@ -40,7 +40,7 @@ void Radome_Run(void)
+ {
+   /* defrost the cover of the sensor */
+-  if (Temp_Valid && (Temp_Outside < RADOME_LIMIT))
++  if (!Temp_Valid || (Temp_Outside < RADOME_LIMIT))
+   {
+     Radome_SetHeater(TRUE, HEATER_FULL_POWER);
+   }`
+    await t.page.route('**/api/v1/knowledge/*/fix', (route) => route.fulfill({ json: [
+      { name: 'front-radar #212', path: '', text: 'Heat when the temperature is not known\n\nThe heater of the radome was off.' },
+      { name: 'front-radar #212', path: 'src/Radome.c', text: code },
+    ] }))
+    await t.page.route(/\/api\/v1\/knowledge\/[0-9a-f]{32}$/, async (route) => {
+      const x = await (await route.fetch()).json()
+      const from_tickets = { keys: ['VEH-2041', 'VEH-2077'], count: 2, links: [{ url, key: 'VEH-2041', code: true }], document: x.id, files: 1 }
+      return route.fulfill({ json: { ...x, kind: 'case', title: 'Radar blind after a cold start', filename: null, pages: null, pattern: null, evidence: null, seen_in: 0, sightings: [], details: {
+        symptom: 'FrntRdr_Blind is 1 for about 40 s after a start in the frost.', cause: 'The heater of the radome was off, because the temperature was not known.',
+        fix: 'In the source code: Radome_Run now switches the heater on when Temp_Valid is false.', from_tickets,
+      } } })
+    })
+    await knowledge(t, 1000, 'supplier')
+    await t.page.locator('.knowledge-dialog .entry', { hasText: 'Jira tickets 2026' }).click()
+    await t.page.getByText('Code of the fix').click()
+    await t.page.locator('.fix-code').nth(1).waitFor()
+    await t.page.locator('.fix-code').nth(1).scrollIntoViewIfNeeded()
     return t.around('.knowledge-dialog[open]', 0)
   },
   'requirement-status': async (t) => {

@@ -1,4 +1,5 @@
-"""Local passage indexing and reciprocal rank fusion with the existing word index."""
+"""Local passage indexing and reciprocal rank fusion with the existing word index. Of a case, also
+the code of its fix, see fixes.py."""
 
 import time
 from collections.abc import Iterable, Iterator, Sequence
@@ -10,8 +11,9 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.db import session_scope
-from app.domain.models import Knowledge, KnowledgePart, KnowledgeState
+from app.domain.models import CaseFix, Knowledge, KnowledgePart, KnowledgeState
 from app.processing import embedding
+from app.services import fixes
 
 Key = tuple[int, int]
 WINDOW = 100
@@ -47,15 +49,10 @@ def fill(seconds: float = 20) -> None:
                 .limit(READ)
             ).all()
         if not rows:
-            return
+            return _fill_fixes(deadline)
         rows.sort(key=lambda x: len(x.text))
-        found = [
-            embedding.encode([_told(*x[2:]) for x in some])
-            for some in batched(rows, BATCH, strict=False)
-        ]
-        if any(x is None for x in found):
+        if (vectors := _encoded([_told(*x[2:]) for x in rows])) is None:
             return
-        vectors = np.concatenate(found)
         # No open transaction during inference. Ignore deleted or replaced text.
         with session_scope() as s:
             for (entry, number, title, heading, text), vector in zip(rows, vectors, strict=True):
@@ -74,13 +71,48 @@ def fill(seconds: float = 20) -> None:
                 )
 
 
+def _encoded(texts: list[str]) -> np.ndarray | None:
+    found = [embedding.encode(list(some)) for some in batched(texts, BATCH, strict=False)]
+    return None if any(x is None for x in found) else np.concatenate(found)
+
+
+def _fill_fixes(deadline: float) -> None:
+    f = CaseFix
+    while time.monotonic() < deadline:
+        with session_scope() as s:
+            sqlite = s.get_bind().dialect.name == "sqlite"
+            rows = s.execute(
+                select(f.case_id, f.number, f.path, f.text)
+                .where(f.embedding.is_(None))
+                .order_by(f.case_id, f.number)
+                .limit(READ)
+            ).all()
+        if not rows or (vectors := _encoded([fixes.meaning(x.path, x.text) for x in rows])) is None:
+            return
+        with session_scope() as s:
+            for x, vector in zip(rows, vectors, strict=True):
+                s.execute(
+                    update(f)
+                    .where(f.case_id == x.case_id, f.number == x.number, f.text == x.text)
+                    .values(embedding=vector.astype("<f4").tobytes() if sqlite else vector)
+                )
+
+
 def _similar(
     s: Session, place: dict[str, int], query: np.ndarray, least: float
 ) -> Iterator[tuple[float, Key]]:
-    p = KnowledgePart
-    rows = select(p.knowledge_id, p.number).where(
-        p.knowledge_id.in_(place.keys()), p.embedding.is_not(None)
-    )
+    p, f = KnowledgePart, CaseFix
+    yield from _near(s, p, (p.knowledge_id, p.number), place, query, least)
+    # The case, by its first passage: that of the code is not shown to everybody.
+    for similarity, (i, _) in _near(s, f, (f.case_id, f.number), place, query, least):
+        yield similarity, (i, 0)
+
+
+def _near(
+    s: Session, p: type[KnowledgePart | CaseFix], key: tuple, place: dict[str, int],
+    query: np.ndarray, least: float,
+) -> Iterator[tuple[float, Key]]:  # fmt: skip
+    rows = select(*key).where(key[0].in_(place.keys()), p.embedding.is_not(None))
     if s.get_bind().dialect.name == "postgresql":
         distance = p.embedding.cosine_distance(query)
         for entry, n, d in s.execute(rows.add_columns(distance).where(distance <= 1 - least)):
@@ -120,10 +152,11 @@ def ranked(
     if query is None:
         return words
     penalties = less or {}
-    candidates = (
-        (score * (weights[i] if weights else 1) * penalties.get((i, n), 1), -i, -n)
-        for score, (i, n) in _similar(s, place, query[0], least)
-        if penalties.get((i, n), 1)
-    )
+    scores: dict[Key, float] = {}
+    for score, (i, n) in _similar(s, place, query[0], least):
+        if share := penalties.get((i, n), 1):
+            score *= (weights[i] if weights else 1) * share
+            scores[i, n] = max(scores.get((i, n), 0), score)
+    candidates = ((score, -i, -n) for (i, n), score in scores.items())
     semantic = [(-i, -n) for _, i, n in nlargest(WINDOW, candidates)]
     return fuse(words, semantic) if semantic else words

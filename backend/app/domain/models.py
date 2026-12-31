@@ -1266,6 +1266,24 @@ class TicketGroup(Base):
     )
 
 
+class CaseFix(Base):
+    """A part of the change of the source code that has solved a case. Only people who can edit the
+    workspace see it. See services/fixes.py"""
+
+    __tablename__ = "case_fixes"
+
+    case_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+    )
+    number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))  # of the change: front-radar #212
+    path: Mapped[str] = mapped_column(Text)  # empty: the messages of its commits
+    text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[Any | None] = mapped_column(
+        VECTOR(384).with_variant(LargeBinary(), "sqlite"), deferred=True
+    )
+
+
 class KnowledgeWord(Base):
     """In which passages of an entry a word is, and how often. A search only reads the rows of its
     own words, so it is fast with thousands of documents. See processing/passages.py"""

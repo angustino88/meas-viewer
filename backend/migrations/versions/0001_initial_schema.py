@@ -831,6 +831,17 @@ def upgrade() -> None:
         op.f("ix_knowledge_words_knowledge_id"), "knowledge_words", ["knowledge_id"], unique=False
     )
     op.create_table(
+        "case_fixes",
+        sa.Column("case_id", sa.String(length=32), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
+        sa.Column("name", sa.String(length=200), nullable=False),
+        sa.Column("path", sa.Text(), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("embedding", VECTOR(384).with_variant(sa.LargeBinary(), "sqlite"), nullable=True),
+        sa.ForeignKeyConstraint(["case_id"], ["knowledge.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("case_id", "number"),
+    )
+    op.create_table(
         "ticket_groups",
         sa.Column("id", sa.String(length=32), nullable=False),
         sa.Column("knowledge_id", sa.String(length=32), nullable=False),
@@ -1206,6 +1217,7 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_ticket_groups_knowledge_id"), table_name="ticket_groups")
     op.drop_index(op.f("ix_ticket_groups_case_id"), table_name="ticket_groups")
     op.drop_table("ticket_groups")
+    op.drop_table("case_fixes")
     op.drop_index(op.f("ix_knowledge_words_knowledge_id"), table_name="knowledge_words")
     op.drop_table("knowledge_words")
     op.drop_index(

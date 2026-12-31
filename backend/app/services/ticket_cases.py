@@ -35,7 +35,16 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing import clash
-from app.services import agent, ai, domains, knowledge, source_code, ticket_changes, ticket_links
+from app.services import (
+    agent,
+    ai,
+    domains,
+    fixes,
+    knowledge,
+    source_code,
+    ticket_changes,
+    ticket_links,
+)
 from app.services.ai_signals import Text
 from app.services.comparing import SYMPTOM, has, quote
 from app.services.errors import ServiceError
@@ -336,6 +345,7 @@ def _read(s: Session, user: User, x: Knowledge, group: TicketGroup, code: Code |
         if changes and (changed := " ".join(said.changed.split())[:2000]):
             of = group.found["fix"], f"In the source code: {changed}"
             group.found["fix"] = "\n".join(filter(None, of))
+            group.found["code"] = fixes.pieces(changes)
         group.found |= {k: _without_code(group.found[k], changes) for k in TEXTS}
         group.found["says"] = [
             {"what": what, "key": y[0], "text": y[1]}
@@ -433,18 +443,24 @@ def decide(s: Session, user: User, x: Knowledge, group_id: str, keep: bool | Non
         if keep is not True:
             raise ServiceError(409, "This case is in the knowledge already. Delete it there.")
         return group.case_id
+    if group.state == KEPT and "code" not in group.found:  # deleted with the case: read it again
+        group.found = group.found | {"changes": []}
     group.state = PROPOSED if keep is None else KEPT if keep else DECLINED
     if not keep:
         return None
     of, there = group.found, domains.listed(s, x.workspace_id)
-    keys = [t["key"] for t in group.tickets]
+    keys, code = [t["key"] for t in group.tickets], of.get("code", [])
     about = {
         "keys": keys[:MOST_KEYS], "count": group.count, "links": links_of(group.tickets),
-        "document": x.id,
+        "document": x.id, "files": len({(y["name"], y["path"]) for y in code if y["path"]}),
     }  # fmt: skip
     case = knowledge.save(
         s, x.workspace_id, user.id, KnowledgeKind.CASE, of["title"], {k: of[k] for k in TEXTS},
         tags=x.tags, domain=domains.known(of.get("domain") or "", there), more={FROM: about},
     )  # fmt: skip
     group.case_id = case.id
+    if code:
+        fixes.save(s, case.id, code)
+        knowledge.write(s, case)  # again, with the names in the code
+    group.found = {k: v for k, v in of.items() if k != "code"}  # it is deleted with the case
     return case.id

@@ -46,6 +46,7 @@ from app.services import (
     domains,
     evidence,
     extraction,
+    fixes,
     hybrid,
     kept_analyses,
     requirement_status,
@@ -223,7 +224,8 @@ def _index(s: Session, x: Knowledge, found: Iterable[passages.Passage | Knowledg
     # The title counts for each passage: it is often the only place with the name of a part.
     texts = [f"{x.title} {p.heading} {p.text}" for p in found]
     if texts:  # who only knows the name of a signal finds the cases that it has proved
-        texts[0] = f"{texts[0]} {evidence.words(x.evidence)}"
+        more = fixes.words(s, x.id) if x.kind == KnowledgeKind.CASE else ""
+        texts[0] = f"{texts[0]} {evidence.words(x.evidence)} {more}"
     x.lengths, words = passages.counted(texts)
     s.execute(delete(KnowledgeWord).where(KnowledgeWord.knowledge_id == x.id))
     rows = [{"word": w, "knowledge_id": x.id, "found": at} for w, at in words.items()]

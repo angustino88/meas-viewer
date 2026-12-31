@@ -153,4 +153,43 @@
 ["áp suất lốp giảm", ["r10"], "language"], ["đèn phanh sáng chậm", ["r2"], "language"], ["động cơ tắt khi dừng đèn đỏ", ["c4"], "language"],
 ["方向盘抖动", ["c10"], "language"], ["电池两天后没电", ["c6"], "language"], ["胎压下降", ["r10"], "language"], ["后雨刮器不停", ["c5"], "language"],
 ["ワイパーが止まらない", ["c5"], "language"], ["ブレーキランプの遅れ", ["r2"], "language"]
-]}
+],
+"fixes": [
+["c1", "front-radar #212", "Heat the radome when the outside temperature is not valid yet. After a cold start, the first value comes with a delay.", "src/Radome.c", "@@ -40,9 +40,9 @@ void Radome_Run(void)\n {\n   /* defrost the sensor cover */\n-  if (Temp_Valid && (Temp_Outside < RADOME_LIMIT))\n+  if (!Temp_Valid || (Temp_Outside < RADOME_LIMIT))\n   {\n     Radome_SetHeater(TRUE, HEATER_FULL_POWER);\n     Radome_Timer_u16 = RADOME_HEAT_TIME;\n   }"],
+["c2", "gateway #88", "Fill the table before the transceiver leaves standby. PduR needs it for the first frame.", "src/GwStartup.c", "@@ -12,12 +12,12 @@ void Gw_OnWakeup(EcuM_WakeupSourceType Source)\n-  CanTrcv_SetOpMode(CANTRCV_BODY, CANTRCV_TRCVMODE_NORMAL);\n-  PduR_LoadRoutingPaths(&Gw_RoutingConfig);\n+  PduR_LoadRoutingPaths(&Gw_RoutingConfig);\n+  CanTrcv_SetOpMode(CANTRCV_BODY, CANTRCV_TRCVMODE_NORMAL);\n   Gw_BufferDepth_u8 = GW_QUEUE_LENGTH;"],
+["c6", "telematics 4be1c7d2", "Close the extended session when the tester is silent. S3 timer was not started for the remote client.", "src/DcmSession.c", "@@ -70,8 +70,12 @@ static void Dcm_CheckS3Server(void)\n {\n-  if (Dcm_Client == DCM_CLIENT_CAN)\n+  if (Dcm_SessionActive)\n   {\n     Dcm_S3Timer_u16++;\n+    if (Dcm_S3Timer_u16 >= DCM_S3_TIMEOUT)\n+    {\n+      Dcm_SetSession(DCM_DEFAULT_SESSION);\n+      ComM_ReleaseNetwork(COMM_TELEMATICS);\n+    }"],
+["c7", "aeb-fusion #451", "Require confirmation by the camera for stationary targets with a high elevation angle.", "src/ObjectFusion.cpp", "@@ -210,7 +210,9 @@ bool ObjectFusion::isBrakeRelevant(const Track& track) const\n {\n-  return track.radarScore > kMinRadarScore;\n+  const bool overhead = track.elevationAngle > kMaxElevation;\n+  if (track.isStationary && overhead) { return false; }\n+  return track.radarScore > kMinRadarScore && track.cameraConfirmed;\n }"],
+["c9", "bms-core #97", "Bleed resistors were disabled for the plant and never enabled again. Read the variant from the coding.", "src/CellBalancing.c", "@@ -33,7 +33,7 @@ void Bal_MainFunction(void)\n-#define BAL_ENABLED STD_OFF\n+#define BAL_ENABLED STD_ON\n   for (i = 0u; i < BMS_CELL_COUNT; i++)\n   {\n     Bal_BleedSwitch[i] = (Cell_mV[i] > (Cell_Min_mV + BAL_WINDOW_MV));"],
+["c11", "cluster-hmi #630", "Yield after each tile, so that the supervision is served in time.", "src/MapRenderer.cpp", "@@ -88,8 +88,11 @@ void MapRenderer::drawTiles()\n   for (const auto& tile : visibleTiles_)\n   {\n     decodeAndBlit(tile);\n+    WdgM_CheckpointReached(WDGM_SE_HMI, WDGM_CP_TILE);\n+    Os_Schedule();\n   }"],
+["c16", "lane-camera #305", "Hold the last polynomial while the gain control settles.", "src/LaneTracker.cpp", "@@ -140,7 +140,10 @@ LaneModel LaneTracker::update(const Frame& frame)\n-  if (frame.confidence < kMinConfidence) { return LaneModel::invalid(); }\n+  if (frame.confidence < kMinConfidence)\n+  {\n+    if (holdTimer_ < kHoldTimeMs) { holdTimer_ += frame.dtMs; return lastModel_; }\n+    return LaneModel::invalid();\n+  }"],
+["c18", "body-access #77", "Only accept the gesture when the transponder was located in the outer rear zone.", "src/PowerLiftgate.c", "@@ -25,7 +25,7 @@ void Plg_CheckGesture(void)\n-  if (Kick_Detected_b)\n+  if (Kick_Detected_b && (Lf_KeyZone_e == LF_ZONE_REAR_OUTER))\n   {\n     Plg_RequestOpen();"],
+["c19", "light-assist 9d2f60ab", "New training data for the classifier, lower threshold for small light sources with pulse width modulation.", "src/BeamControl.c", "@@ -51,8 +51,8 @@ static boolean Hba_IsVehicleAhead(const Blob_t* Blob)\n-  return (Blob->Intensity > HBA_MIN_INTENSITY_HALOGEN);\n+  return (Blob->Intensity > HBA_MIN_INTENSITY_LED) || (Blob->FlickerHz > HBA_PWM_MIN_HZ);"],
+["c20", "trip-computer #19", "Use a sliding window for the mean consumption instead of the latest sample.", "src/RangeEstimator.c", "@@ -64,7 +64,9 @@ void Rng_Update(uint32 Energy_Wh, uint16 Km)\n-  Rng_Consumption_u16 = (uint16)(Energy_Wh / Km);\n+  Rng_Ring[Rng_Index_u8] = (uint16)(Energy_Wh / Km);\n+  Rng_Index_u8 = (Rng_Index_u8 + 1u) % RNG_WINDOW_KM;\n+  Rng_Consumption_u16 = Rng_Average(Rng_Ring, RNG_WINDOW_KM);"]
+],
+"fix_questions": [
+["Radome_SetHeater", ["c1"], "code"],
+["Temp_Valid", ["c1"], "code"],
+["CanTrcv_SetOpMode", ["c2"], "code"],
+["DCM_S3_TIMEOUT", ["c6"], "code"],
+["Lf_KeyZone_e", ["c18"], "code"],
+["Rng_Consumption_u16", ["c20"], "code"],
+["HBA_MIN_INTENSITY_LED", ["c19"], "code"],
+["Bal_BleedSwitch", ["c9"], "code"],
+["heater of the sensor cover is not switched on when a value is invalid", ["c1"], "means"],
+["transceiver leaves standby too early", ["c2"], "means"],
+["routing paths are loaded after the bus is on", ["c2"], "means"],
+["network is never released because the tester is silent", ["c6"], "means"],
+["default session after a timeout", ["c6"], "means"],
+["object with a high elevation angle must not lead to braking", ["c7"], "means"],
+["stationary target confirmed by the camera", ["c7"], "means"],
+["bleed resistor of the cells is disabled", ["c9"], "means"],
+["drawing map tiles takes too long for the supervision", ["c11"], "means"],
+["loop does not give the processor back", ["c11"], "means"],
+["use the last lane model while confidence is low", ["c16"], "means"],
+["gesture is accepted although the key is not behind the car", ["c18"], "means"],
+["threshold for small light sources with PWM", ["c19"], "means"],
+["sliding window for the mean consumption", ["c20"], "means"],
+["Mittelwert über mehrere Kilometer statt des letzten Wertes", ["c20"], "means"],
+["bộ sưởi không bật khi nhiệt độ không hợp lệ", ["c1"], "means"]
+]
+}

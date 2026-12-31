@@ -11,7 +11,7 @@ has to be found out what belongs to one:
 - Bitbucket Cloud has none. There, and when a reference is gone, the message of the commit that has
   merged it has its number: “Merged in fix/radar (pull request #12)”.
 
-Nothing of it is kept, except the words that the AI writes about it.
+What the AI has read of it stays with the case that somebody keeps, see fixes.py. Nothing else does.
 """
 
 import re
@@ -70,7 +70,11 @@ class Change:
     name: str
     messages: str = ""
     files: list[str] = field(default_factory=list)  # M src/Radome.c
-    lines: str = ""  # what was changed in them
+    code: dict[str, str] = field(default_factory=dict)  # what was changed in some of them
+
+    @property
+    def lines(self) -> str:
+        return "\n\n".join(f"{path}:\n{text}" for path, text in self.code.items())
 
     @property
     def told(self) -> str:
@@ -232,7 +236,7 @@ def _messages(git: Git, *which: str) -> str:
     return short(people.without("\n\n".join(dict.fromkeys(filter(None, texts)))), MOST_MESSAGES)
 
 
-def _lines(git: Git, rows: list[tuple[str, str, str, str]]) -> str:
+def _lines(git: Git, rows: list[tuple[str, str, str, str]]) -> dict[str, str]:
     """Of the files with source code first. Files that only moved, and those that are gone, are
     named. Large ones get no more room than others."""
     moved = {a for what, _, a, _ in rows if what == "D"} & {b for w, _, _, b in rows if w == "A"}
@@ -257,7 +261,7 @@ def _lines(git: Git, rows: list[tuple[str, str, str, str]]) -> str:
     for n, (path, text) in enumerate(sorted(found, key=lambda x: len(x[1]))):
         told[path] = short(text, room // (len(found) - n))
         room -= len(told[path])
-    return "\n\n".join(f"{path}:\n{told[path]}" for path, _ in found)
+    return {path: told[path] for path, _ in found}
 
 
 def _order(path: str) -> tuple[bool, bool, str]:
