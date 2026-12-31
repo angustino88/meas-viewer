@@ -78,7 +78,7 @@ export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, o
       {item('Write a comment here', () => newComment(row))}
       {several && item(`Copy ${formatCount(several.count)} rows`, several.copy, { keys: 'Ctrl C' })}
       {several && item(`Export ${formatCount(several.count)} rows`, several.save)}
-      {!several && item('Copy row', () => { void copyText(rowText(row, split(useColumns.getState().shown, fixed).flat(), start)).then((done) => useLayout.setState({ toast: done ? 'Row copied' : 'The browser did not allow to copy' })) }, { keys: fixed ? '' : 'Ctrl C' })}
+      {!several && item('Copy row', () => { void copyText(rowText(row, split(useColumns.getState().shown, fixed).flat(), start)).then((done) => useLayout.setState({ toast: done ? 'Row copied' : 'The browser did not allow to copy' })) })}
     </div>
   )
 }
