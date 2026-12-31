@@ -73,7 +73,7 @@ interface RowProps {
   previous?: string | null // data to compare with
   find?: string // bytes to mark
   place?: Place | null // of a signal, to mark too
-  selected: boolean
+  selected: boolean // alone, or with others
   marked?: boolean // the second one, to measure the time between them
   expanded: boolean
   marks: Marks
@@ -101,7 +101,7 @@ export function TraceRow({ row, start, fixed = false, previous = null, find = ''
   return (
     <div role="row" aria-selected={selected} aria-expanded={expanded} style={top === undefined ? undefined : { top }}
       className={`trace-row ${selected || marked ? 'selected' : ''} ${row.error ? 'is-error' : ''} ${top === undefined ? '' : 'stays'}`}
-      onMouseDown={(e) => { if (e.shiftKey || e.detail > 1) e.preventDefault() }} // otherwise it selects text
+      onMouseDown={(e) => { if (e.shiftKey || e.ctrlKey || e.metaKey || e.detail > 1) e.preventDefault() }} // otherwise it selects text
       onClick={onSelect} onDoubleClick={onToggle} onContextMenu={onMenu}>
       <div className="trace-id">
         <span className={`trace-mark ${marks.during ? 'during' : ''}`} title={markText(marks.here, mine) || undefined} onDoubleClick={(e) => { e.stopPropagation(); onMark() }}>

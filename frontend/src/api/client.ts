@@ -1,7 +1,7 @@
 import type {
   Aligned, CodeChange, CodeDifferenceLine, CodeFile, CodeFound, CodeLink, CodeName, CodeRepository, CodeToken, CodeVersion,
   AccessRequest, AiFoundList, AiOwnUsage, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, KnownProblems, OpenQuestion, Skills, StandardInput, StandardQuestion, StatusChoices, StatusMeaning, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, Change, ChangeableMessage, Changes, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, FittingDatabases, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
-  Frame, Group, HitList, HitQuery, Identifier, AccessTokens, TokenInput, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
+  Frame, Group, HitList, HitQuery, Identifier, AccessTokens, TokenInput, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, FramesExport, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, Ticket, TicketIssue, VideoState, SkillDraft, WrongAnswer,
 } from './types'
 
@@ -38,6 +38,13 @@ async function answer(path: string, init: RequestInit = {}): Promise<Response> {
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await answer(path, init)
   return response.status === 204 ? (undefined as T) : response.json()
+}
+
+/** A file that the server makes for this request. */
+async function fileFrom(path: string, body: { format: string }): Promise<{ name: string; blob: Blob }> {
+  const response = await answer(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? `export.${body.format}`
+  return { name, blob: await response.blob() }
 }
 
 const STALLED = 90_000 // ms without any progress
@@ -264,11 +271,7 @@ export const api = {
   changes: (id: string) => request<Changes>(`${m(id)}/changes`),
   changeable: (id: string, { channel, can_id, extended }: Pick<Identifier, 'channel' | 'can_id' | 'extended'>) =>
     request<ChangeableMessage>(`${m(id)}/changes/message?${new URLSearchParams({ channel: String(channel), can_id: String(can_id), extended: String(extended) })}`),
-  exportSignals: async (id: string, body: ExportRequest) => {
-    const response = await answer(`${m(id)}/export`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-    const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? `export.${body.format}`
-    return { name, blob: await response.blob() }
-  },
+  exportSignals: (id: string, body: ExportRequest) => fileFrom(`${m(id)}/export`, body),
 
   video: (id: string) => request<VideoState>(`${m(id)}/video`),
   videoFile: (id: string, video: string) => `${BASE}${m(id)}/video/${video}`,
@@ -457,6 +460,7 @@ export const api = {
 
   frames: (id: string, filter: TraceFilter, sort: TraceSort, offset: number, limit: number, signal?: AbortSignal) =>
     request<Frame[]>(`${m(id)}/frames?${traceParams(filter, { offset, limit }, sort)}`, { signal }),
+  exportFrames: (id: string, filter: TraceFilter, sort: TraceSort, body: FramesExport) => fileFrom(`${m(id)}/frames/export?${traceParams(filter, {}, sort)}`, body),
   frameCount: (id: string, filter: TraceFilter, signal?: AbortSignal) =>
     request<{ count: number }>(`${m(id)}/frames/count?${traceParams(filter)}`, { signal }),
   seek: (id: string, filter: TraceFilter, sort: TraceSort, t_ns: number) =>

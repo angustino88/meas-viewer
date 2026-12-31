@@ -2,7 +2,8 @@
 
 Only what was sent counts: a file fits a channel when it knows its identifiers. Between two files
 that know the same ones, for example two versions, the lengths and cycle times of the frames can
-decide, then what people have used before, and then the newer file.
+decide, then what this recording already has on another channel, then what people have used before,
+and then the newer file.
 """
 
 import logging
@@ -122,7 +123,14 @@ def suggest(s: Session, m: Measurement, storage: LocalStorage, only: list[str]) 
                 "identifiers": len(recording.rows[f.channel]),
                 "attached": _is_attached(f, recording),
                 "used_in": before.get(f.which),
-                "same": same,
+                "same": [
+                    {
+                        "database_id": x.database.id,
+                        "cluster": x.which[1],
+                        "filename": x.database.filename,
+                    }
+                    for x in same
+                ],
             }
             for f, same in chosen
         ],
@@ -193,7 +201,7 @@ def _is_enough(found: set[Key], left: int, messages: int) -> bool:
     return 2 * new >= left or 2 * new >= messages
 
 
-def _for_files(fits: list[Fit], recording: _Recording) -> list[tuple[Fit, list[str]]]:
+def _for_files(fits: list[Fit], recording: _Recording) -> list[tuple[Fit, list[Fit]]]:
     """An ARXML file can describe several channels, each with another of its buses."""
     chosen: list[Fit] = []
 
@@ -212,9 +220,10 @@ def _for_files(fits: list[Fit], recording: _Recording) -> list[tuple[Fit, list[s
 
 def _for_channels(
     fits: list[Fit], recording: _Recording, before: dict[Which, str], storage: LocalStorage
-) -> list[tuple[Fit, list[str]]]:
+) -> list[tuple[Fit, list[Fit]]]:
     """For each channel the best file, and others for the identifiers that it does not know."""
     result = []
+    used_here = {a.database_id for some in recording.attached.values() for a in some}
     for channel, rows in sorted(recording.rows.items()):
         here = [f for f in fits if f.channel == channel]
         open_yet = {(x.can_id, x.extended) for x in rows}
@@ -245,8 +254,10 @@ def _for_channels(
             most = max(map(points, likely))
             equal = [f for f in likely if points(f) == most]
             # The files are in the order of their age, and the first one is the newest.
-            best = next((f for f in equal if f.which in before), equal[0])
-            same = [f.database.filename for f in equal if f.database is not best.database]
+            here_too = next((f for f in equal if f.database.id in used_here), None)
+            best = here_too or next((f for f in equal if f.which in before), equal[0])
+            # Who has chosen a version for this recording is not asked again for each channel.
+            same = [] if here_too else [f for f in equal if f.database is not best.database]
             result.append((best, same))
             candidates.remove(best)
             open_yet -= best.found.keys()

@@ -145,6 +145,11 @@ class Order:
     def __len__(self) -> int:
         return len(self._sorted.frames)
 
+    @property
+    def frames(self) -> np.ndarray:
+        """Their numbers, from top to bottom"""
+        return self._sorted.frames
+
     def seek(self, t_ns: int) -> int:
         """Where the first frame at or after this time is."""
         frame = first_at(self.path, t_ns)

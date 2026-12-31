@@ -116,11 +116,24 @@ def test_when_versions_look_the_same(client, tmp_path):
     dbc(client, "v2.dbc", CAR)
     mid = record(client, tmp_path, "x.blf", BODY, CAR)
     (best,) = fitting(client, mid)["suggested"]
-    assert best["filename"] == "v2.dbc" and best["same"] == ["v1.dbc"]  # the newer one
+    assert best["filename"] == "v2.dbc"  # the newer one
+    assert best["same"] == [{"database_id": old, "cluster": "", "filename": "v1.dbc"}]
     # What people have used wins, also when it was on another channel.
     attach(client, record(client, tmp_path, "before.blf", CAR), old, 1)
     (best,) = fitting(client, mid)["suggested"]
     assert (best["filename"], best["used_in"]) == ("v1.dbc", "before.blf")
+
+
+def test_the_version_on_another_channel_is_suggested_again(client, tmp_path):
+    old = dbc(client, "v1.dbc", CAR)
+    dbc(client, "v2.dbc", CAR)
+    mid = record(client, tmp_path, "x.blf", CAR, CAR, CAR)
+    attach(client, mid, old, 1)
+    found = fitting(client, mid)["suggested"]
+    assert [(x["channel"], x["filename"], x["same"]) for x in found] == [
+        (2, "v1.dbc", []),
+        (3, "v1.dbc", []),
+    ]
 
 
 def test_a_file_that_somebody_brings_goes_where_it_fits(client, tmp_path):

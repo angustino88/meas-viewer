@@ -1,8 +1,9 @@
-import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { Frame, Group, Measurement, TraceColumn, TraceFilter, TraceSort } from '../../api/types'
+import { copyText } from '../../shared/clipboard'
 import { formatCount, formatSeconds, parseSeconds } from '../../shared/format'
 import { Empty, Icon, IconButton, Notice } from '../../shared/ui'
 import { useBookmarks } from '../analysis/bookmarks'
@@ -12,7 +13,8 @@ import { useDebounced } from '../workspace/data'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { byteCount } from './bytes'
-import { TRACE, useColumns } from './columns'
+import { COLUMNS, rowText, split, TRACE, useColumns } from './columns'
+import { ExportFrames } from './ExportFrames'
 import { FilterMenu } from './FilterMenu'
 import { FixedTrace } from './FixedTrace'
 import { CompareFrames } from './CompareFrames'
@@ -20,6 +22,7 @@ import { marksOf, openMark } from './marks'
 import { choiceText, keyOf } from './messages'
 import { MessagesDialog } from './MessagesDialog'
 import { readPattern } from './pattern'
+import { isPicked, MOST_COPIED, pickedCount, type Rows, span, tableText, togglePicked } from './picked'
 import { pinFilter, withPins } from './pins'
 import type { Place } from './place'
 import { revealBytes } from './reveal'
@@ -27,6 +30,7 @@ import { rowHeight } from './rowHeight'
 import { type MenuAt, RowMenu } from './RowMenu'
 import { nextSort } from './sort'
 import { changeFilter, changePlace, changeSorting, NO_FILTER, toggled, type TracePlace, useTrace, useTracePlace } from './state'
+import { windowOf } from '../../shared/windows'
 import { BackButton } from './TraceWindow'
 import { canExpand, FrameDetails, idLength, nameLength, TraceRow, TraceSheet } from './TraceRow'
 
@@ -41,7 +45,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   const { fixed, filter, typed, onlyFound, sorting, follow } = useTrace()
   const [choosing, setChoosing] = useState(false)
   const [found, setFound] = useState<{ row: Frame; number: number | null; pdu: string | null } | null>(null) // number: of the bytes that were found
-  const [menu, setMenu] = useState<MenuAt & { other: Frame | null } | null>(null)
+  const [menu, setMenu] = useState<MenuAt & { other: Frame | null; among: boolean } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const [place, setPlace] = useState<Place | null>(null) // of the signal that was clicked
   const [compared, setCompared] = useState<[Frame, Frame] | null>(null)
@@ -62,6 +66,10 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   const turn = useRef(0) // the last one to say where to go wins
   const [selected, setSelected] = useState<Frame | null>(null)
   const [marked, setMarked] = useState<Frame | null>(null) // the second row, with Shift
+  const [several, setSeveral] = useState<Rows>([]) // more than the selected row, with Shift or Ctrl
+  const ends = useRef<{ from: number; to: number } | null>(null) // of the selection with Shift. null: the row is not known with this filter
+  const [exporting, setExporting] = useState(false)
+  const client = useQueryClient()
   const sortText = JSON.stringify(sorting.all)
   const sort = useMemo((): TraceSort => JSON.parse(sortText), [sortText])
   const [goto, setGoto] = useState('')
@@ -115,6 +123,9 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   useEffect(() => { // other rows. Not when the trace has just come here, from or into its own window
     if (listed.current.applied === applied && listed.current.sort === sort) return
     listed.current = { applied, sort }
+    ends.current = null
+    setSeveral([])
+    setMarked(null)
     setBase(0)
     if (!led) changePlace({ open: [] })
     body.current?.scrollTo({ top: 0 })
@@ -168,6 +179,8 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
 
   function choose(frame: Frame | null, row: number) {
     setSelected(frame)
+    setSeveral([])
+    ends.current = frame && { from: row, to: row }
     changePlace(frame ? { selected: { row, frame: frame.frame }, middle: row } : { selected: null })
   }
 
@@ -195,7 +208,10 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
     if (total) showRow(Math.min(middle ?? 0, total - 1), selected && selected.row === middle && open.includes(selected.frame) ? 'start' : 'center')
     const [frame] = selected ? await api.frames(m.id, applied, sort, selected.row, 1).catch(() => []) : []
     if (mine !== turn.current) return
-    setSelected(frame?.frame === selected?.frame ? frame ?? null : null)
+    const there = !!frame && frame.frame === selected?.frame
+    setSelected(there ? frame : null)
+    setSeveral([])
+    ends.current = there ? { from: selected!.row, to: selected!.row } : null
     setMarked(null)
   }
 
@@ -319,10 +335,43 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   }, [arriving, applied])
   useEffect(() => setFound(null), [applied, sort, fixed, pattern]) // its number is another one now
 
-  /** With Shift, a second row: P1 and P2 go to the two frames, and the time between them is shown. */
+  /** The rows that are copied and exported. */
+  const picked: Rows = several.length ? several : selected && ends.current ? span(ends.current.from, ends.current.from) : []
+  const pickedRows = pickedCount(picked)
+  async function copy() {
+    const toast = (text: string) => useLayout.setState({ toast: text })
+    if (pickedRows > MOST_COPIED) return toast(`Up to ${formatCount(MOST_COPIED)} rows can be copied. Export has no such limit`)
+    try {
+      const rows: Frame[] = !pickedRows && selected ? [selected] : [] // its place can be unknown after sorting
+      for (const [first, last] of picked) {
+        for (let block = Math.floor(first / BLOCK); block * BLOCK <= last; block++) {
+          const found = await client.fetchQuery({ queryKey: ['frames', m.id, 'rows', applied, sort, block], queryFn: ({ signal }) => api.frames(m.id, applied, sort, block * BLOCK, BLOCK, signal), staleTime: Infinity })
+          rows.push(...found.filter((_, i) => block * BLOCK + i >= first && block * BLOCK + i <= last))
+        }
+      }
+      const shown = split(columns, false).flat()
+      const done = await copyText(tableText(shown.map((key) => COLUMNS[key].label), rows.map((row) => rowText(row, shown, m.start_time_ns))))
+      toast(!done ? 'The browser did not allow to copy' : rows.length === 1 ? 'Row copied' : `${formatCount(rows.length)} rows copied`)
+    } catch (e) {
+      setMessage((e as Error).message)
+    }
+  }
+  /** With Ctrl, one row more or less. Nothing else moves. */
+  function pick(row: Frame, at: number) {
+    if (!picked.length) return select(row, at)
+    setMarked(null)
+    const next = togglePicked(picked, at)
+    if (next.length) setSeveral(next)
+  }
+
+  /** With Shift, a second row: P1 and P2 go to the two frames, and the time between them is shown. All rows between them are selected. */
   function select(row: Frame, at: number, second = false) {
     if (second && selected && row.frame !== selected.frame) {
       setMarked(row)
+      if (ends.current) {
+        ends.current.to = at
+        setSeveral(span(ends.current.from, at))
+      }
       if (follow) {
         const { setProbe } = useWorkspace.getState()
         setProbe('p2', row.t_ns)
@@ -339,9 +388,9 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
       useWorkspace.getState().setProbe(activeProbe, row.t_ns)
     }
   }
-  function openMenu(row: Frame, other: Frame | null, e: MouseEvent) {
+  function openMenu(row: Frame, other: Frame | null, e: MouseEvent, among = false) {
     e.preventDefault()
-    setMenu({ row, other: other?.frame === row.frame ? null : other, x: e.clientX, y: e.clientY })
+    setMenu({ row, among, other: other?.frame === row.frame ? null : other, x: e.clientX, y: e.clientY })
   }
   function toggle(index: number) {
     const row = rowAt(index)
@@ -354,6 +403,25 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
     if (e.altKey && selected && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault()
       return step(selected, e.key === 'ArrowUp')
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+      const text = windowOf(body.current!).getSelection()
+      if ((!pickedRows && !selected) || (text && !text.isCollapsed && (e.target as Element).contains(text.anchorNode))) return // a part of a text
+      e.preventDefault()
+      return void copy()
+    }
+    if (e.key === 'Escape' && several.length) {
+      e.stopPropagation()
+      setMarked(null)
+      if (ends.current) ends.current.to = ends.current.from
+      return setSeveral([])
+    }
+    if (e.shiftKey && ends.current && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault()
+      const to = ends.current.to + (e.key === 'ArrowDown' ? 1 : -1), row = rowAt(to - base)
+      if (!row) return
+      select(row, to, true)
+      return virtual.scrollToIndex(to - base)
     }
     if (index === undefined) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -425,7 +493,9 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
         </label>
         {!fixed && marked && selected && <span className="small" title="Between the two chosen rows">Δt <b>{(Math.abs(marked.t_ns - selected.t_ns) / 1e6).toFixed(3)} ms</b> <button type="button" className="link" onClick={() => setCompared([selected, marked])}>Compare</button></span>}
         <div className="tools-end">
+          {!fixed && several.length > 0 && <span className="small" role="status">{formatCount(pickedRows)} selected <button type="button" className="link" title="With the columns that are shown, for a table in another program (Ctrl+C)" onClick={() => void copy()}>Copy</button></span>}
           <span className="muted small">{fixed ? `${formatCount(top.length + rest.length)} rows${latest.data && top.length < pins.length ? `, ${pins.length - top.length} pinned without a frame yet,` : ''} at ${moment === null ? 'the end' : `${formatSeconds(moment)} s`}` : count.isFetching ? 'Counting…' : sort && blocks.some((b) => b.isLoading) ? 'Sorting…' : `${formatCount(total)}${filtered ? ` of ${formatCount(m.frame_count!)}` : ''} frames`}</span>
+          <button type="button" aria-label="Export frames" title="Save the selected frames, or all in the trace, as CSV, BLF or ASC" onClick={() => setExporting(true)}>Export</button>
           <ColumnsButton of={TRACE} />
           <BackButton />
         </div>
@@ -450,8 +520,8 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
               return (
                 <div key={item.key} data-index={item.index} ref={virtual.measureElement} className="trace-item" style={{ transform: `translateY(${item.start - HEAD}px)` }}>
                   {row && marks ? (
-                    <TraceRow row={row} start={m.start_time_ns} place={place} previous={row.previous} find={pattern.text} selected={row.frame === selected?.frame} marked={row.frame === marked?.frame} expanded={expanded} marks={marks} mine={m.mine} onMark={() => openMark(row, marks.here, m.mine)}
-                      onSelect={(e) => select(row, base + item.index, e.shiftKey)} onMenu={(e) => openMenu(row, selected, e)} onToggle={() => toggle(item.index)} />
+                    <TraceRow row={row} start={m.start_time_ns} place={place} previous={row.previous} find={pattern.text} selected={several.length ? isPicked(several, base + item.index) : row.frame === selected?.frame} marked={row.frame === marked?.frame} expanded={expanded} marks={marks} mine={m.mine} onMark={() => openMark(row, marks.here, m.mine)}
+                      onSelect={(e) => { if (e.ctrlKey || e.metaKey) pick(row, base + item.index); else select(row, base + item.index, e.shiftKey) }} onMenu={(e) => openMenu(row, selected, e, isPicked(several, base + item.index))} onToggle={() => toggle(item.index)} />
                   ) : <div className="trace-row loading" />}
                   {row && expanded && <FrameDetails m={m} row={row} previous={row.previous} find={pattern.text} groups={groups} place={place} onPlace={setPlace} />}
                 </div>
@@ -464,10 +534,11 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
           : <Empty icon="frames">There are no frames in this recording.</Empty>)}
       </div>
       <MessagesDialog m={m} open={choosing} choice={filter.messages} onChange={(messages) => change({ messages })} onClose={() => setChoosing(false)} />
+      <ExportFrames m={m} open={exporting} onClose={() => setExporting(false)} filter={applied} sort={sort} rows={fixed ? [] : picked} total={total} channels={channels.data?.map((c) => c.channel) ?? []} />
       <CompareFrames m={m} frames={compared} onClose={() => setCompared(null)} />
       {menu && (
         <RowMenu key={`${menu.row.frame}/${menu.x}/${menu.y}`} at={menu} other={menu.other} groups={groups} choice={filter.messages} onChoice={(messages) => change({ messages })}
-          fixed={fixed} start={m.start_time_ns} onStep={step} onCompare={(a, b) => setCompared([a, b])} onClose={closeMenu} />
+          fixed={fixed} start={m.start_time_ns} onStep={step} onCompare={(a, b) => setCompared([a, b])} several={menu.among ? { count: pickedRows, copy: () => void copy(), save: () => setExporting(true) } : null} onClose={closeMenu} />
       )}
     </section>
   )

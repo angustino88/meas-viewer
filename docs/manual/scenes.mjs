@@ -215,6 +215,18 @@ async function together(t, name) {
   return bob
 }
 
+async function selectFrames(t) {
+  await t.size(1240, 820)
+  await t.open('log', { lanes: ['EngineSpeed'], bottom: 'trace', list: false, p1: 41.2 })
+  await higher(t, 300)
+  await t.settle()
+  const rows = t.page.locator('.trace-item .trace-row')
+  const at = await rows.evaluateAll((all) => all.findIndex((x) => x.getBoundingClientRect().top > x.closest('.trace-body').getBoundingClientRect().top + 60))
+  await rows.nth(at).click({ position: { x: 420, y: 8 } })
+  await rows.nth(at + 5).click({ position: { x: 420, y: 8 }, modifiers: ['Shift'] })
+  await rows.nth(at + 7).click({ position: { x: 420, y: 8 }, modifiers: ['Control'] })
+}
+
 export const SCENES = {
   // ------------------------------------------------------------------ first steps
   login: (t) => signedOut(t, 1240, 700),
@@ -778,6 +790,16 @@ export const SCENES = {
     await t.page.locator('.trace-row:has-text("SteeringAngle")').nth(1).click({ button: 'right', position: { x: 420, y: 8 } })
     await t.page.waitForSelector('.row-menu')
     return t.around(['.trace', '.row-menu'], 0)
+  },
+  'trace-select': async (t) => {
+    await selectFrames(t)
+    return t.around('.trace', 0)
+  },
+  'trace-export': async (t) => {
+    await selectFrames(t)
+    await t.button('Export frames').click()
+    await t.page.waitForSelector('dialog[open]')
+    return t.dialog()
   },
   'trace-filter': async (t) => {
     await t.size(1240, 820)

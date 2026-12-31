@@ -27,11 +27,12 @@ interface Props {
   onCompare: (a: Frame, b: Frame) => void
   fixed: boolean
   start: string | null // when the recording began
+  several: { count: number; copy: () => void; save: () => void } | null // this row is one of those that are selected
   onClose: () => void
 }
 
 /** What can be done with a row of the trace, with the right mouse button. */
-export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, other, onCompare, fixed, start, onClose }: Props) {
+export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, other, onCompare, fixed, start, several, onClose }: Props) {
   const menu = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => placeMenu(menu.current!, x, y), [x, y, row])
   useEffect(() => { // the row stays, but the trace below would move away
@@ -75,7 +76,9 @@ export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, o
       {item('Compare with the selected frame', () => onCompare(other!, row), { off: !other })}
       {item('Change this message', () => changeMessage(row), { off: !key || row.error || row.remote || busOf(row.channel) !== CAN })}
       {item('Write a comment here', () => newComment(row))}
-      {item('Copy row', () => { void copyText(rowText(row, split(useColumns.getState().shown, fixed).flat(), start)).then((done) => useLayout.setState({ toast: done ? 'Row copied' : 'The browser did not allow to copy' })) })}
+      {several && item(`Copy ${formatCount(several.count)} rows`, several.copy, { keys: 'Ctrl C' })}
+      {several && item(`Export ${formatCount(several.count)} rows`, several.save)}
+      {!several && item('Copy row', () => { void copyText(rowText(row, split(useColumns.getState().shown, fixed).flat(), start)).then((done) => useLayout.setState({ toast: done ? 'Row copied' : 'The browser did not allow to copy' })) }, { keys: fixed ? '' : 'Ctrl C' })}
     </div>
   )
 }

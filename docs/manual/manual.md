@@ -141,7 +141,7 @@ The tab of your browser says what is open: first **Meadas**, and then the name o
 
 1. **Upload.** Drop a recording anywhere on the page, or click **Upload**. The list shows how far it is.
 2. **Open.** When the status is **Ready**, click the name of the file.
-3. **Only for BLF and ASC:** click **Attach file** above the list of signals and choose the DBC or ARXML file. If a file of the library fits already, click **Attach this file** instead. Later recordings with the same messages get the same file by themselves.
+3. **Only for BLF and ASC:** click **Attach file** above the list of signals and choose the DBC or ARXML file. If a file of the library fits already, click **Attach** beside it instead. Later recordings with the same messages get the same file by themselves.
 4. **Draw.** Double-click a signal in the list on the left. Double-click some more: each one gets its own lane.
 5. **Zoom.** Turn the mouse wheel over the curves to change the time, or draw a rectangle around what you want to see. `F` fits everything again.
 6. **Measure.** Drag the line **P1**: the legend shows the values there. Click **2 probes** and drag the lines **P1** and **P2** for the values at both, and the difference.
@@ -852,12 +852,12 @@ This chapter is about BLF and ASC files. MF4 and ByteSoup files have no trace.
 
 Without such a file you see only raw frames. To get the names and values:
 
-1. Look above the list of signals. Meadas compares the IDs of the log with all files in the library of the workspace, and shows the ones that fit, each with its channel.
-2. Click **Attach this file**, or **Attach all** for several.
+1. Look above the list of signals. Meadas compares the IDs of the log with all files in the library of the workspace, and shows the ones that fit. Each file is there once, with all channels where it fits.
+2. Click **Attach**. The file goes to all channels that are shown with it. With several files, **Attach all** takes all of them.
 
 ![A log without a DBC file. Meadas has found the files for both channels](databases.png)
 
-**5 of 5 IDs** means that the file describes all 5 IDs on this channel. The cross hides the suggestion for this recording. When two versions of a file know the same IDs, the lengths and cycle times of the messages decide. If these are the same too, you see **Fits just as well** with the name of the other file. Then check which one is right.
+**5 of 5 IDs** means that the file describes all 5 IDs on this channel. With several channels, hold the mouse over a channel to see its number. To use only one of the channels, click **Attach file** and choose the **Channel** there. The cross hides the suggestion for this recording. When two versions of a file know the same IDs, the lengths and cycle times of the messages decide. If these are the same too, the version that this recording already has on another channel is suggested. If there is none, you see all of these files: choose the right one before you click **Attach**.
 
 Is the file not in the library yet?
 
@@ -882,7 +882,7 @@ Is there another version of an attached file in the library that fits better? Th
 ![Another version of the attached file knows one more ID](database-better.png)
 
 1. Click **Compare** to see in a new tab what is different between both.
-2. Click **Replace**. The values are read again with the new file, and later recordings get the new one too.
+2. Click **Replace**. If the old file is on several channels, they are below the reason, and it is replaced on all of them. The values are read again with the new file, and later recordings get the new one too.
 
 Signals with the same names stay in the graph, and also in computed signals and events. If the new file does not have a signal, it goes from the graph, and a message says which one. The cross keeps the old file for this recording, and hides the hint.
 
@@ -911,6 +911,27 @@ Is the new version not in the library yet? Click **Databases** above the list of
 | **DLC**, **Len** | The code in the frame, and the number of bytes |
 
 Shift+click a second row to measure the time between two frames. **Columns** shows more of them, such as **Send node**, **Date and time** and **Data as text**: see [Choose the columns](#columns).
+
+## Copy and export frames {#export-frames}
+
+1. Click a row. `Shift` and a click on another row selects all rows between them, and `Ctrl` and a click selects one more row, or takes it out again. `Shift` `↓` and `Shift` `↑` also select more rows.
+2. Press `Ctrl` `C`, or click **Copy** above the trace. Paste the rows into Excel or an e-mail. They have the columns that you see.
+
+![Seven rows are selected. Copy and Export are above the trace](trace-select.png)
+
+To get a file instead, click **Export** above the trace:
+
+1. **Frames:** choose **Selected**, **P1 to P2** or **All in the trace**. A filter of the trace holds for the file too, so you can export only one message. **P1 to P2** is there with **2 probes**.
+2. **File:** choose the format, and click **Download**.
+
+![Export the selected frames](trace-export.png)
+
+| Format | What you get |
+|---|---|
+| **CSV** | A table with one row for each frame: time, channel, ID, message, send node, direction, type, DLC, length and data |
+| **BLF**, **ASC** | A log for CANoe, CANalyzer or Meadas, with the times of the recording. Only the frames of CAN are in it |
+
+You can also right-click the selected rows and copy or export them there. For the values of signals, use **Export** at the top of the window: see [Export signals](#export). In **Fixed position**, you can copy one row with a right-click, and **Export** saves the frames of the whole trace.
 
 ## The trace in its own window {#trace-window}
 
@@ -3156,6 +3177,7 @@ The installation, the login and all settings of the server are described in the 
 | `Shift` `K` | AI Assistant |
 | `W` / `Shift` `W` | Export / import a signal list |
 | `Shift` `S`, `Shift` `C`, `Shift` `R` | Save a picture, copy it, save a video |
+| `Ctrl` `C` | In the trace: copy the selected rows |
 | `Shift` `E` | Change this log |
 | `Shift` `A` / `Shift` `O` | Compare / open more files as tabs |
 | `Shift` `J` | Collaborate: work on the recording together |

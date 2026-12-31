@@ -1,4 +1,4 @@
-import type { BetterDatabase, Database, DatabaseBus, DatabaseOnChannel } from '../../api/types'
+import type { Attachment, BetterDatabase, Database, DatabaseBus, DatabaseOnChannel, SuggestedDatabase } from '../../api/types'
 import { busOf, CAN, channelName } from '../../shared/buses'
 
 const messages = (n: number) => `${n} message${n === 1 ? '' : 's'}`
@@ -48,9 +48,30 @@ export function wanted<T extends Place & { attached?: boolean }>(id: string, sug
   return suggested.filter((x) => !x.attached && !no.includes(placeOf(id, x)))
 }
 
+function groupBy<T>(all: T[], key: (x: T) => string): T[][] {
+  const groups = new Map<string, T[]>()
+  for (const x of all) groups.set(key(x), [...(groups.get(key(x)) ?? []), x])
+  return [...groups.values()]
+}
+/** One entry for each file, with all channels that it is suggested for. */
+export const byFile = (suggested: SuggestedDatabase[]) =>
+  groupBy(suggested, (x) => JSON.stringify([x.database_id, x.cluster, x.same.map((s) => [s.database_id, s.cluster])]))
+
+export interface Replacement { old: Attachment; places: BetterDatabase[]; more: number; corrected: number }
+/** One entry for each new version, also when the old one is on several channels. */
+export const byVersion = (better: BetterDatabase[], attachments: Attachment[]): Replacement[] => {
+  const found = better.flatMap((x) => { const old = attachments.find((a) => a.id === x.attachment_id); return old ? [{ x, old }] : [] })
+  return groupBy(found, ({ x, old }) => `${old.database_id}/${x.database_id}`).map((all) => ({
+    old: all[0]!.old,
+    places: all.map(({ x }) => x),
+    more: Math.max(...all.map(({ x }) => x.more)),
+    corrected: Math.max(...all.map(({ x }) => x.corrected)),
+  }))
+}
+
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 /** Why another version of an attached file is suggested. */
 export function reasonFor({ more, corrected }: Pick<BetterDatabase, 'more' | 'corrected'>): string {
   const reasons = [more && `knows ${count(more, 'more ID')}`, corrected && `has the right length or cycle time for ${count(corrected, 'more message')}`].filter(Boolean)
-  return reasons.length ? `fits better: it ${reasons.join(', and ')}.` : 'is newer and fits just as well. The frames cannot show if a factor or a name has changed, so compare both first.'
+  return reasons.length ? `fits better: it ${reasons.join(', and ')}.` : 'is newer and fits just as well. Compare both first.'
 }
