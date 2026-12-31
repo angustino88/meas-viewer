@@ -77,7 +77,7 @@ export function SkillList({ space, edit, looks, setLooks, go }: { space: string;
             {some.map((s) => (
               <li key={s.id} className={s.state === 'on' || s.state === 'draft' ? '' : 'not-used'}>
                 <button type="button" className="entry" onClick={() => go(viewOf(s))}>
-                  <span className="skill-head"><span><b>{s.title}</b><State of={s.state} />{s.tags.map((t) => <span key={t} className="tag">{t}</span>)}</span>{s.answers > 0 && <span className="muted small">used in {count(s.answers, 'answer')}</span>}</span>
+                  <span><b>{s.title}</b><State of={s.state} />{s.tags.map((t) => <span key={t} className="tag">{t}</span>)}</span>
                   <span className="excerpt">{s.texts.when}</span>
                   <span className="muted small">{authorOf(s)}</span>
                 </button>
@@ -207,7 +207,7 @@ const BY_ITSELF = { id: '', title: 'The assistant chooses', about: 'It takes the
 const About = ({ of }: { of?: Skill }) => (of ? (
   <>
     <h4>{of.title}</h4>
-    <p className="muted small">{authorOf(of)}{of.answers > 0 && ` · used in ${count(of.answers, 'answer')}`}</p>
+    <p className="muted small">{authorOf(of)}</p>
     {of.state === 'draft' && <p className="small"><State of="draft" /> Only used when somebody chooses it</p>}
     <SkillText of={of.texts} />
   </>

@@ -2643,12 +2643,13 @@ Click **Skills** above the entries of **Knowledge**. **All skills** at the end o
 - Write a word into **Search in the skills** to find one. **Your team** shows only those that your team has written, and **Meadas** only those that come with it. The numbers say how many there are.
 - **Comes with Meadas** is the same in every workspace. The others are from your team, with their domain, who has written them, and the date and time of the last change.
 - The text below the title says when the assistant uses it. Click a skill to read all of it.
-- **used in 1 answer** says how often it was used. In the skill you also see for how many of these answers people have said what the cause was, and how often the assistant had named it.
 - Under **What the assistant did** you see which skills an answer has used, and why. Click the step to read the text, and click the name of the skill to open it.
 
 ![A skill of a team](skill.png)
 
 The box above the text says whether the assistant uses the skill: **In use**, **Draft**, **Outdated**, **Switched off** or **Replaced**. The button that changes this is in the same box.
+
+The line above the box says whether the skill helps: how many answers have used it, for how many of these people have said what the cause was, and how often the assistant had named it. Has no answer used a skill of your team? Then write into **When to use it** what people notice, because the assistant chooses a skill only by this and the title.
 
 **Write a skill**
 

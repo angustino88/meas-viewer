@@ -1075,8 +1075,6 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .skills .knowledge-list li { position: relative; }
 .skills .knowledge-list .entry { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 2px; padding: 10px 38px 10px 14px; }
 .skills .knowledge-list li > svg { position: absolute; top: calc(50% - 8px); right: 12px; color: var(--text-2); pointer-events: none; }
-.skill-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.skill-head > :last-child:not(:first-child) { flex: none; }
 .skill-state { display: flex; align-items: center; gap: 10px; margin: 10px 0; padding: 8px 8px 8px 12px; background: var(--plot); border: 1px solid var(--line); border-radius: 6px; }
 .skill-state > svg { flex: none; color: var(--text-2); }
 .skill-state.on > svg { color: var(--on-text); }
