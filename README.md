@@ -117,6 +117,28 @@ Put `--processes 2` after `loadtest` for another number of `API_PROCESSES`. Allo
 `docker-compose.loadtest.yml`. The browser, Nginx and the network are not part of it. **Memory** is without the files that Linux keeps in it, such as the unpacked samples.
 The test itself is in `backend/tests/load.py`.
 
+#### Big files
+
+How fast large recordings are read is measured with files of any size. One command writes an MF4 and a BLF file of 5 GB each, with invented signals
+and frames, in the folder `backend` and with the packages of [Develop](#develop):
+
+```bash
+python -m tests.big_files /data/big --read
+```
+
+| Option | What it does |
+|---|---|
+| `--size 2` | GB of each file. Above 10 GB, the tool does not accept them without a higher `MAX_UPLOAD_BYTES` |
+| `--only mf4`, `--only blf` | Only one of the two |
+| `--compress` | A compressed MF4 file. It holds more samples in the same size. BLF files are always compressed |
+| `--read` | Reads each file as an upload does, and prints how long that took. Storing and converting are not part of it |
+| `--processes 4` | For writing the BLF file, all CPU cores without it |
+
+- `big.mf4` has 40 signals with 1,000 Hz, 100 with 100 Hz and 200 with 10 Hz. 5 GB are about 8 hours without `--compress`.
+- `big.blf` has 20,000 frames per second on 3 channels of classic CAN and 1 of CAN FD, and several hundred million in 5 GB. `big.dbc` next to it
+  has the signals of the classic channels.
+- Writing the MF4 file needs more free space than its size while it runs.
+
 ### The authors
 
 `TOOL_AUTHOR` in `.env` is who made the tool. It is empty at first, and then nothing is shown. Write several people with `;` between them, up to 1000 characters
