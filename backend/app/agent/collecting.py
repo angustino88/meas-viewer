@@ -12,8 +12,9 @@ marked as `knowledge.UNREAD`, for people and for the assistant, until somebody h
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, defer
+from sqlalchemy.orm import Session
 
+from app.agent import case_draft
 from app.core.db import session_scope
 from app.domain.models import (
     Analysis,
@@ -28,15 +29,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.llm import ai
-from app.services import (
-    auto_checks,
-    case_draft,
-    domains,
-    evidence,
-    extraction,
-    kept_analyses,
-    knowledge,
-)
+from app.services import auto_checks, domains, evidence, extraction, kept_analyses, knowledge
 from app.services.errors import ServiceError
 from app.services.workspaces import Access
 
@@ -45,12 +38,8 @@ ASK_AFTER = timedelta(hours=12)  # nobody knows it right after the answer, but o
 ASK_AGAIN = timedelta(days=7)
 ASK_UNTIL = timedelta(days=90)  # then nobody remembers it
 MOST_SEARCHED = 100  # of the newest recordings, at once for the pattern of a new case
-MOST_LOOKED = 300  # of the newest answers, for rules and terms that nobody has decided on
-MOST_LESSONS = 10  # that are shown at once
 
 Answer = Analysis | KeptAnalysis
-# What the lists below do not need, and what is large
-_LIGHT = {x: (defer(x.steps), defer(x.signals)) for x in (Analysis, KeptAnalysis)}
 
 
 # ---------------------------------------------------------------- a case with one click
@@ -236,43 +225,6 @@ def decide(x: Answer, number: int, answer: str | None) -> None:
     x.result = {**x.result, "learned": given}
 
 
-def open_lessons(s: Session, workspace_id: str) -> tuple[list[dict], int]:
-    """What the newest answers have proposed and nobody has decided on, each title once"""
-    live = (
-        select(Analysis)
-        .join(Measurement, Measurement.id == Analysis.measurement_id)
-        .where(
-            Measurement.workspace_id == workspace_id,
-            Measurement.status == Status.READY,
-            Analysis.state == AnalysisState.DONE,
-            Analysis.test_id.is_(None),
-        )
-        .order_by(Analysis.created_at.desc())
-    )
-    kept = (
-        select(KeptAnalysis)
-        .where(KeptAnalysis.workspace_id == workspace_id, KeptAnalysis.outdated.is_(False))
-        .order_by(KeptAnalysis.created_at.desc())
-    )
-    answers = [
-        x
-        for table, rows in ((Analysis, live), (KeptAnalysis, kept))
-        for x in s.scalars(rows.options(*_LIGHT[table]).limit(MOST_LOOKED))
-    ]
-    found: dict[str, dict] = {}
-    of = domains.listed(s, workspace_id)
-    for x in sorted(answers, key=lambda x: x.created_at, reverse=True):
-        for n, y in enumerate((x.result or {}).get("learned", ())):
-            if y["answer"] is None:
-                given = {k: y[k] for k in ("kind", "title", "text")}
-                given["domain"] = domains.known(y.get("domain"), of)
-                here = {"analysis_id": x.id, "number": n, "question": kept_analyses.asked(x)}
-                found.setdefault(y["title"].casefold(), given | here)
-    there = knowledge.titles(s, workspace_id, found)
-    new = [x for title, x in found.items() if title not in there]
-    return new[:MOST_LESSONS], len(new)
-
-
 # ---------------------------------------------------------------- asking back
 
 
@@ -294,7 +246,7 @@ def ask_back(s: Session, user: User) -> dict | None:
             Analysis.updated_at < now - ASK_AFTER,
             Analysis.created_at > now - ASK_UNTIL,
         )
-        .options(*_LIGHT[Analysis])
+        .options(*kept_analyses.LIGHT[Analysis])
     ).all()
     kept = s.scalars(
         select(KeptAnalysis)
@@ -305,7 +257,7 @@ def ask_back(s: Session, user: User) -> dict | None:
             KeptAnalysis.outdated.is_(False),
             KeptAnalysis.created_at.between(now - ASK_UNTIL, now - ASK_AFTER),
         )
-        .options(*_LIGHT[KeptAnalysis])
+        .options(*kept_analyses.LIGHT[KeptAnalysis])
     )
     rows = [(a, m.workspace_id, m.id, m.filename) for a, m in live]
     rows += [(a, a.workspace_id, None, a.recording["filename"]) for a in kept]

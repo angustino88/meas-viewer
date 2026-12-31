@@ -8,6 +8,8 @@ from sqlalchemy import select
 from test_auth import entra  # noqa: F401
 from test_workspaces import me, person, share
 
+from app.agent.context import Context
+from app.agent.tools.knowledge import knows_nothing, read_case, search_knowledge
 from app.core.db import session_scope
 from app.domain.models import (
     HubCheck,
@@ -19,7 +21,6 @@ from app.domain.models import (
     utcnow,
 )
 from app.services import graph, hub, hybrid, publication
-from app.services.agent_tools import Tools
 
 pytestmark = pytest.mark.usefixtures("entra")
 H = f"{API}/hub"
@@ -61,10 +62,12 @@ def test_boundaries_and_assistant():
     uid = me(b)
     with session_scope() as s:
         tools = tools_of(s, uid)
-        assert not tools.knows_nothing()
-        assert any(x["id"] == "hub-" + entry for x in tools.search_knowledge("routing").sources)
+        assert not knows_nothing(tools)
+        assert any(x["id"] == "hub-" + entry for x in search_knowledge(tools, "routing").sources)
         tools.tags = ["release 5"]
-        assert not any(x["id"] == "hub-" + entry for x in tools.search_knowledge("routing").sources)
+        assert not any(
+            x["id"] == "hub-" + entry for x in search_knowledge(tools, "routing").sources
+        )
     assert a.put(f"{H}/{entry}/sharing", json={"mode": "local"}).status_code == 204
     assert b.get(f"{H}/{entry}").status_code == 404
     with session_scope() as s:
@@ -73,7 +76,7 @@ def test_boundaries_and_assistant():
 
 def tools_of(s, uid):
     """What the assistant of this person has"""
-    tools = Tools.__new__(Tools)
+    tools = Context.__new__(Context)
     tools.s, tools.workspace_id, tools.hub_user = s, uid, s.get_one(User, uid)
     tools.tags, tools.domains, tools.without = [], [], None
     tools.where, tools.may_see = "", lambda _: True
@@ -83,7 +86,7 @@ def tools_of(s, uid):
 def read(b, title):
     """What the assistant gets, and from which entries"""
     with session_scope() as s:
-        found = tools_of(s, me(b)).read_case(title)
+        found = read_case(tools_of(s, me(b)), title)
         return found.text, [x["id"] for x in found.sources]
 
 
@@ -101,7 +104,7 @@ def test_the_assistant_reads_the_right_case_of_another_team():
         x.evidence = {"steps": [{"title": "S", "detail": "", "text": "secret step"}],
                       "signals": [], "places": [], "code": []}  # fmt: skip
     with session_scope() as s:
-        told = tools_of(s, me(b)).search_knowledge("silent bus after wake-up").text
+        told = search_knowledge(tools_of(s, me(b)), "silent bus after wake-up").text
         assert f"read_case with hub-{one}" in told
     for title in (f"hub-{one}", f"Read hub-{one}.", "“silent  Bus”"):
         text, ids = read(b, title)
@@ -143,9 +146,9 @@ def everywhere(b, entry, text):
     with session_scope() as s:
         tools = tools_of(s, uid)
         for name, said in (
-            ("assistant search", tools.search_knowledge(text)),
-            ("assistant reads the ID", tools.read_case(f"hub-{entry}")),
-            ("assistant reads the title", tools.read_case(text)),
+            ("assistant search", search_knowledge(tools, text)),
+            ("assistant reads the ID", read_case(tools, f"hub-{entry}")),
+            ("assistant reads the title", read_case(tools, text)),
         ):
             # An answer can repeat the title that was asked for.
             if entry in str(said.sources) or "Late table" in said.text:
@@ -341,7 +344,7 @@ def test_a_fix_that_helped_and_an_expert():
     assert seen()["validation"].startswith("Checked by an expert")
     assert say(b, "outcome", True) == 204
     with session_scope() as s:
-        told = tools_of(s, me(b)).read_case("hub-" + entry).text
+        told = read_case(tools_of(s, me(b)), "hub-" + entry).text
         assert "It is right for: Up to version 5" in told and "of 1 other team," in told
     # It was about the text as it was.
     details = CASE | dict(title="Tried", tags=["component=Gateway"], sharing="auto")

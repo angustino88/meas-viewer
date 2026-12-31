@@ -14,6 +14,7 @@ from test_assistant import FINISH, action, ask, report, run, step, url
 from test_auth import entra, sign_in  # noqa: F401
 from test_workspaces import create, person, share
 
+from app.agent import told
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import (
@@ -28,7 +29,6 @@ from app.domain.models import (
 from app.processing import code_rule, code_scan, code_writes
 from app.processing.formula import Series
 from app.services import (
-    agent,
     cleanup,
     code_changes,
     code_in_answers,
@@ -1406,10 +1406,10 @@ def test_a_conversation_has_the_code_only_as_long_as_it_is_there(
     with session_scope() as s:
         # With other code, the lines are not told.
         one, two = s.get_one(Analysis, a["id"]), s.get_one(Analysis, b["id"])
-        assert "Sensors->" in agent._steps_of(s, one.user, two, [one])[0]["text"]
+        assert "Sensors->" in told.steps_of(s, one.user, two, [one])[0]["text"]
         two.context = {k: x for k, x in two.context.items() if k != "code"}
-        told = agent._steps_of(s, one.user, two, [one])
-        assert "cannot use" in told[0]["text"] and told[0]["places"] == []
+        steps = told.steps_of(s, one.user, two, [one])
+        assert "cannot use" in steps[0]["text"] and steps[0]["places"] == []
         s.rollback()
     with session_scope() as s:
         code_in_answers.forget(s, s.get_one(CodeVersion, code["id"]))

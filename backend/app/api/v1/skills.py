@@ -3,6 +3,7 @@ are entries of its knowledge, so they are written and deleted there. See service
 
 from fastapi import APIRouter, HTTPException
 
+from app.agent import skill_draft, tools
 from app.api.deps import CurrentUser, Db, EditWorkspace, OpenWorkspace, needs
 from app.api.schemas import (
     SkillAction,
@@ -14,7 +15,7 @@ from app.api.schemas import (
     SkillSwitch,
     WrongAnswer,
 )
-from app.services import agent, code_in_answers, roles, skill_draft, skills
+from app.services import code_in_answers, roles, skills
 
 router = APIRouter(prefix="/skills", tags=["skills"])
 
@@ -33,7 +34,7 @@ def _out(x: skills.Skill, usage: skills.Usage) -> SkillOut:
 def list_skills(s: Db, w: OpenWorkspace) -> SkillsOut:
     """Also those that are not used now, with the reason"""
     used, there = skills.usage(s, w.id), skills.listed(s, w.id)
-    actions = agent.possible(code=True, files=True, skilled=False, required=True)
+    actions = tools.possible(code=True, files=True, skilled=False, required=True)
     return SkillsOut(
         skills=[_out(x, used.get(x.id, skills.Usage())) for x in there],
         actions=[

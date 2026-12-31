@@ -35,9 +35,9 @@ from app.domain.models import (
     utcnow,
 )
 from app.llm import ai
-from app.llm.answers import Text
+from app.llm.answers import Text, Texts
 from app.processing import clash
-from app.services import agent, domains, fixes, knowledge, source_code, ticket_changes, ticket_links
+from app.services import domains, fixes, knowledge, source_code, ticket_changes, ticket_links
 from app.services.comparing import SYMPTOM, has, quote
 from app.services.errors import ServiceError
 from app.services.ticket_groups import (
@@ -66,7 +66,7 @@ TEXTS = ("symptom", "cause", "proof", "not_it", "fix", "lesson")
 
 
 class _Case(ai.Answer):
-    tickets: agent.Texts = []
+    tickets: Texts = []
     cause_says: Text = ""  # first the words, so that it does not look for some that fit later
     fix_says: Text = ""
     why_not: Text = ""
@@ -111,7 +111,7 @@ can check it in another recording. Empty if the tickets do not say it.
 - `not_it`: causes that the tickets have ruled out, each in an own line with the reason.
 - `fix`: what was changed, with the version if a ticket says it.
 - `lesson`: what to look at first the next time, only if the tickets show it.
-- `domain`: {agent.DOMAIN}
+- `domain`: {domains.TOLD}
 In all texts:
 - Write in the language of the tickets, in simple words and short sentences.
 - Write only what the tickets say. Never invent a number, a signal, a cause or a repair.

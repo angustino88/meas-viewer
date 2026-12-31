@@ -6,9 +6,10 @@ import pytest
 from conftest import API, query, signals_by_name, wait_for
 from sqlalchemy import select
 
+from app.agent import told
 from app.core.db import session_scope
 from app.domain.models import Job, Measurement, User
-from app.services import agent, workspaces
+from app.services import workspaces
 from app.storage.local import get_storage
 
 ENGINE = {"channel": 1, "can_id": 256, "extended": False, "message": "EngineStatus"}
@@ -163,6 +164,6 @@ def test_it_can_be_tried_again(client, blf):
         kinds = s.scalars(select(Job.kind).where(Job.measurement_id == m["id"])).all()
         assert kinds.count("change") == 2
         # The assistant knows that it is not real.
-        text = "\n".join(agent._changes_of(s.get_one(Measurement, m["id"]), True))
+        text = "\n".join(told.changes_of(s.get_one(Measurement, m["id"]), True))
         assert "EngineStatus.EngineSpeed is always 1234.5, from 5 s to 6 s" in text
-        assert "EngineSpeed" not in str(agent._changes_of(s.get_one(Measurement, m["id"]), False))
+        assert "EngineSpeed" not in str(told.changes_of(s.get_one(Measurement, m["id"]), False))

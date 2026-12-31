@@ -10,10 +10,11 @@ from test_evidence import CAUSE, DRAFT, KNOWLEDGE, brake, read, talk  # noqa: F4
 from test_knowledge import add, send
 from test_workspaces import create, person, share
 
+from app.agent import collecting
 from app.core.db import session_scope
 from app.domain.models import Knowledge, User, Workspace
 from app.llm import ai, ai_tokens
-from app.services import collecting, domains, knowledge, reading, sorting, workspaces
+from app.services import domains, knowledge, reading, sorting, workspaces
 
 BRAKES, BATTERY, GENERAL = "Chassis and brakes", "Battery and charging", domains.GENERAL
 USUAL = [*domains.USUAL, GENERAL]

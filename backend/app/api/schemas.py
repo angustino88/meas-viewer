@@ -14,6 +14,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.agent.asking import Mode as AskingMode
 from app.domain import buses
 from app.domain.models import (
     AnalysisState,
@@ -35,7 +36,6 @@ from app.processing.changes import Kind as ChangeKind
 from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
 from app.query.events import Operator
-from app.services.asking import Mode as AskingMode
 from app.services.cleanup import expires_at
 from app.services.notifications import Topic
 from app.services.skills import State as SkillState
@@ -1324,7 +1324,7 @@ SkillArea = Literal["recording", "code"]
 SkillId = Annotated[str, Field(max_length=100)]
 
 
-# As many as services/skill_draft.py reads
+# As many as agent/skill_draft.py reads
 WrongIds = Annotated[list[Annotated[str, Field(max_length=32)]], Field(max_length=5)]
 
 
@@ -1392,7 +1392,7 @@ class AskBackCause(BaseModel):
 
 
 class AskBack(BaseModel):
-    """An answer whose real cause nobody has said, see services/collecting.py"""
+    """An answer whose real cause nobody has said, see agent/collecting.py"""
 
     id: str
     workspace_id: str
@@ -2075,7 +2075,7 @@ class AnalysisStep(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: str  # E1, as the evidence of the causes calls it
-    action: str  # the tool, see ACTIONS in services/agent.py
+    action: str  # the tool, see agent/tools
     title: str
     why: str
     detail: str = ""
@@ -2158,7 +2158,7 @@ class AnalysisOut(AnalysisRow):
     steps: list[AnalysisStep]
     most_steps: int
     corrects: bool = False  # the server has found something wrong in a first answer
-    result: dict | None  # see agent.py
+    result: dict | None  # see agent/report.py
     ruled_out: dict[int, RuledOut]  # by the number of the cause
     case: CaseLink | None  # that was written for it, if the user can read it
     cause: int | None  # the one that it was
@@ -2323,7 +2323,7 @@ class StandardAnswer(BaseModel):
     why: str
     by: str | None  # who has corrected the verdict of the AI
     before: Verdict | None  # of the same question in the test before
-    result: dict | None  # see agent.py
+    result: dict | None  # see agent/report.py
 
 
 class StandardTestOut(StandardTestRow):

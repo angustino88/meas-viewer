@@ -35,16 +35,16 @@ To change one, open its file there, or in the draw.io desktop app. Then save it,
 
 | Principle | Why | Where in the code |
 |---|---|---|
-| The AI chooses, the server calculates | A model cannot read millions of samples, and is bad at counting. Every number comes from the original samples | `agent.py` `_run`, `agent_tools.py` |
-| Each cause names its evidence | An answer that nobody can check is worth nothing in a fault analysis | `agent.py` `_checked` |
+| The AI chooses, the server calculates | A model cannot read millions of samples, and is bad at counting. Every number comes from the original samples | `agent/loop.py`, `agent/tools` |
+| Each cause names its evidence | An answer that nobody can check is worth nothing in a fault analysis | `agent/report.py` |
 | The server checks what it can calculate, the AI decides the rest | A model does not find its own mistakes by reading its answer again. It can correct one that somebody shows to it | `report_check.py`, `query/cause.py` |
-| It looks for more than one cause | A model stops at the first cause that fits, and calls something missing that it has never looked for | `agent.py`, the rules in `_WORK` and `_WRITE` |
-| It can only read | None of its steps writes anything. A bookmark, a signal or a case is made when a person clicks | `agent.py` `ACTIONS` |
+| It looks for more than one cause | A model stops at the first cause that fits, and calls something missing that it has never looked for | The rules in `agent/prompts.py` |
+| It can only read | None of its steps writes anything. A bookmark, a signal or a case is made when a person clicks | `agent/tools`, the list `EVERY` |
 | It learns only from what people have confirmed | It would take its own mistakes for facts, see [How it learns](#how-it-learns) | `kept_analyses.py`, `evidence.py` |
 | The tool collects, a person only says yes | Nobody fills in a form after the problem is solved, see [How it collects](#how-it-collects) | `collecting.py` |
 | Nothing goes to another server than the endpoint in the settings | Recordings and source code are confidential | `llm/ai.py` |
 | It asks only what the recording cannot tell | A person has little time. But nobody can measure what a question means, or that a part was replaced | `asking.py` |
-| It needs no other service: no vector database, no queue of its own | A small team runs Meadas on one PC | `passages.py`, `agent_runs.py` |
+| It needs no other service: no vector database, no queue of its own | A small team runs Meadas on one PC | `passages.py`, `runner.py` |
 
 ## The parts
 
@@ -58,10 +58,10 @@ flowchart LR
   end
   subgraph Server["API processes"]
     api["api/v1<br/>analyses, knowledge, skills, kept_analyses, standard"]
-    runs["agent_runs.py<br/>threads that do the steps"]
-    agent["agent.py<br/>loop, prompts, report"]
+    runs["runner.py<br/>threads that do the steps"]
+    agent["loop.py, told.py, report.py<br/>loop, what the AI is told, report"]
     asking["asking.py<br/>when it may ask back"]
-    tools["agent_tools.py<br/>carries out one step"]
+    tools["agent/tools<br/>carries out one step"]
     calc["contrast.py, cause.py, sensor_check.py<br/>what begins first, tests a cause, checks the sensors"]
     check["report_check.py, said.py<br/>what is wrong in an answer"]
     collect["collecting.py<br/>a case with one click, asks back"]
@@ -106,13 +106,17 @@ flowchart LR
 |---|---|
 | `llm/ai.py` | One function, `ask`: instructions, question and a Pydantic form in, a checked form out. `ask_twice` asks again when the answer cannot be read. It speaks the chat completions of OpenAI, counts tokens, holds 8 questions at once in each process, and follows no redirects |
 | `llm/ai_tokens.py`, `ai_usage.py`, `answers.py` | Own tokens of people, how much each has asked, and fields that forgive how models fill in a form |
-| `services/agent.py` | The loop. It says what the AI is told, takes its choice, keeps the steps, and checks the report |
-| `services/agent_runs.py` | Threads in each process of the API that do one step after the other, also when the browser is closed |
-| `services/asking.py` | When the AI can ask the person back, its rules for this, and what it is told of the answer |
-| `services/agent_tools.py` | One method for each step. It returns a text for the AI, and signals, times and sources for people |
+| `agent/loop.py`, `steps.py` | The loop: takes the choice of the AI, carries it out, and keeps the steps |
+| `agent/runs.py` | Starts a question, stops it, goes on with it, and finds the ones of a recording |
+| `agent/prompts.py`, `told.py` | The rules for the AI, and what it is told of the recording, the steps and the conversation |
+| `agent/forms.py`, `report.py` | What the AI fills in, and how the report is made from it |
+| `agent/context.py` | What a question may use: recordings, signals, source code, knowledge |
+| `agent/runner.py` | Threads in each process of the API that do one step after the other, also when the browser is closed |
+| `agent/asking.py` | When the AI can ask the person back, its rules for this, and what it is told of the answer |
+| `agent/tools/` | One definition for each step: its name, what the AI is told of it, what it needs, and its function. That returns a text for the AI, and signals, times and sources for people |
 | `query/contrast.py` | Compares the time of events with the rest of a recording, for all signals, and says what begins before them |
 | `query/cause.py` | Whether a cause and its effect go together, for **Test a cause** |
-| `services/report_check.py` | What is wrong in an answer, whether another try is worth it, and which try was the best |
+| `agent/report_check.py` | What is wrong in an answer, whether another try is worth it, and which try was the best |
 | `processing/sensor_check.py` | Whether the sensors for the movement of the car fit to each other and to physics, for **Check a sensor** |
 | `processing/said.py`, `processing/said_time.py` | Which numbers and names of a text are in no result, and which moment a question means. Both without an AI |
 | `services/ai_signals.py` | Finds signals by words, and knows what **Look only in** allows |
@@ -120,15 +124,15 @@ flowchart LR
 | `decoders/requirements.py`, `services/requirement_status.py`, `processing/requirement.py` | [Requirements](#requirements): read the Excel or CSV file, know what each status means, and say whether one is met in the recording |
 | `services/skills.py`, `app/skills/*.md` | The skills that come with Meadas and those of a workspace, which of them a question can use, how often they have helped, and their files |
 | `services/evidence.py` | Copies the steps that prove a case into it, with the names of their signals |
-| `services/case_draft.py` | Lets the AI write the proposal of a case, rules and terms from a whole conversation |
-| `services/skill_draft.py` | Lists wrong answers whose real cause is known, and lets the AI propose a skill from some of them |
-| `services/collecting.py` | Makes a case with one click, keeps proposed rules and terms, and asks people what the cause was |
+| `agent/case_draft.py` | Lets the AI write the proposal of a case, rules and terms from a whole conversation |
+| `agent/skill_draft.py` | Lists wrong answers whose real cause is known, and lets the AI propose a skill from some of them |
+| `agent/collecting.py` | Makes a case with one click, keeps proposed rules and terms, and asks people what the cause was |
 | `services/domains.py` | The domains of a workspace, and whether a name that the AI says is one of them |
 | `services/sorting.py` | Lets the AI say to which domain entries belong that it has not written itself |
 | `services/kept_analyses.py` | What people have said about an answer, and the archive when the recording is deleted |
 | `services/open_questions.py` | Causes that people have ruled out, and questions that the knowledge could not answer |
 | `services/auto_checks.py` | Searches new recordings for the patterns of solved cases, without an AI |
-| `services/standard.py`, `benchmark_ai.py`, `benchmark_causes.py` | Measure how good the answers are, and how well the steps show the cause |
+| `agent/standard.py`, `benchmark_ai.py`, `benchmark_causes.py` | Measure how good the answers are, and how well the steps show the cause |
 | `services/jira.py`, `access_tokens.py` | Reads the tickets for a question, with the token of the person who asks |
 | `services/ticket_issues.py` | Lets the AI list the separate issues of the tickets, for **Find the issues** |
 | `services/ticket_text.py`, `ticket_people.py` | Make the texts of tickets clear: without marks, long logs and repeats, and without the names of people, also Chinese and Japanese ones |
@@ -141,8 +145,8 @@ flowchart LR
 sequenceDiagram
   actor P as Person
   participant A as API
-  participant R as agent_runs / agent
-  participant T as agent_tools
+  participant R as runner / loop
+  participant T as agent/tools
   participant M as AI endpoint
   P->>A: POST …/ai/analyses with the question
   A->>A: Read its Jira tickets, if it has some, each as a step
@@ -463,9 +467,9 @@ It was measured with two questions and a stand-in AI: 88% of the letters are the
 
 ### To add a step
 
-1. Write the method in `Tools`. It returns a `Result`: a text that is short and complete, and the signals, times and sources for people.
-2. Respect `self.may_see` (**Look only in**), and send no samples, no frames, no names of files or users.
-3. Add it to `ACTIONS`, `_run`, `_detail`, and to the instructions `_WORK`: which fields it uses, and when it helps.
+1. Write a function in the file of `agent/tools` that it belongs to. It gets the `Context` and returns a `Result`: a text that is short and complete, and the signals, times and sources for people.
+2. Respect `ctx.may_see` (**Look only in**), and send no samples, no frames, no names of files or users.
+3. Write its `Tool` below it: the name, which never changes, the title for people, `tells` (which fields it uses, and when it helps) and `needs`. Then give it a place in `EVERY` in `agent/tools/__init__.py`. A step with source code also has to be in `STEPS` of `services/code_in_answers.py`.
 4. Test it without an AI in `tests/`, and with one in `benchmark_ai.py`.
 5. Add it to the table in `README.md` and to **What the assistant can do** in the manual.
 
@@ -586,7 +590,7 @@ everything else that it is told, and most of them do not fit to the question. It
 or that an own version replaces. Those for source code only when there is some. When a person has chosen a skill, also a draft, the question begins with it: the server
 writes this step itself (`chosen`), without asking the AI, and offers no other one, so that somebody who tries a skill sees what this one does. Somebody who can only open the recording, but not the workspace, has the skills of Meadas.
 
-**The skills of Meadas are tried without an AI:** their steps were done by hand (`agent_tools.Tools`) on the sample recordings, where the cause is known. This shows whether a method can find it, but not whether an AI follows it. What it has shown:
+**The skills of Meadas are tried without an AI:** their steps were done by hand (`agent/tools`) on the sample recordings, where the cause is known. This shows whether a method can find it, but not whether an AI follows it. What it has shown:
 
 | Method | Result |
 |---|---|
@@ -613,7 +617,7 @@ flowchart LR
 
 A draft costs one click more than a rule, on purpose: a rule is one sentence, but a method changes how every question of its kind is answered.
 
-**From wrong answers** (`services/skill_draft.py`). In [a study](ai-assistant-research.md#assistants-that-look-for-causes), rules that came from checking wrong answers helped more than those that people wrote by hand. An answer is in the list when it is confirmed, has a case,
+**From wrong answers** (`agent/skill_draft.py`). In [a study](ai-assistant-research.md#assistants-that-look-for-causes), rules that came from checking wrong answers helped more than those that people wrote by hand. An answer is in the list when it is confirmed, has a case,
 and did not name the cause or had a cause that was ruled out. The AI gets the conversation, the reasons and the case, and first has to say what the assistant missed. This sentence is shown above the form, because it shows a person at once whether the AI has understood it.
 The danger is a skill that only says the cause of last time. So the AI is told to write a method and not the solution, a person has to read it, and the manual says what to look for. The skill keeps the IDs of its answers, so the list shows what was used already.
 

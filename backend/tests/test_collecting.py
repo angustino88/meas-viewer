@@ -12,9 +12,9 @@ from test_kept_analyses import FAST, KEPT, answered, id_of, overview, removed
 from test_known_problems import found, with_dbc
 from test_workspaces import create, person, share
 
+from app.agent import collecting
 from app.core.db import session_scope
 from app.domain.models import Analysis, KeptAnalysis, utcnow
-from app.services import collecting
 
 LESSONS = [
     {"kind": "rule", "title": "Brake first", "text": "S1 VehicleSpeed is in R1 too (E2).",

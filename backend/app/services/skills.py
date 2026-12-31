@@ -170,7 +170,7 @@ def switch(w: Workspace, name: str, on: bool) -> None:
 
 
 def told(there: Iterable[Skill]) -> list[str]:
-    """Also those in use, so that this text is the same in each step, see agent.py"""
+    """Also those in use, so that this text is the same in each step, see agent/told.py"""
     if not (lines := [f"- “{x.title}”{_for(x)}: {x.texts['when']}" for x in there]):
         return []
     return ["Skills, each with when to use it. use_skill gives all of one:", *lines]
@@ -209,7 +209,7 @@ def details(
     answers: Sequence[str] = (),
 ) -> dict:
     """What an entry has besides its texts, when it is a skill. `x`: that is changed. `answers`:
-    the wrong ones that it was made from, see services/skill_draft.py"""
+    the wrong ones that it was made from, see agent/skill_draft.py"""
     letters = sum(len(texts[k].strip()) for k in FIELDS)
     if letters > MOST_LETTERS:
         raise ServiceError(

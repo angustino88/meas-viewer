@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Query, UploadFile
 
+from app.agent import case_draft, collecting
 from app.api.deps import (
     CurrentUser,
     Db,
@@ -72,8 +73,6 @@ from app.llm import ai
 from app.services import (
     access_tokens,
     auto_checks,
-    case_draft,
-    collecting,
     domains,
     evidence,
     fixes,

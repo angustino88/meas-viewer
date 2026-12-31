@@ -10,11 +10,12 @@ from test_assistant import FINISH, action, ask, report, run
 from test_kept_analyses import removed
 
 from app import benchmark_faults
+from app.agent.tools import sensors
 from app.core.config import get_settings
 from app.processing import sensor_check
 from app.processing.formula import Series
 from app.processing.sensor_check import G
-from app.services import agent_tools, examples
+from app.services import examples
 
 S = 1_000_000_000
 WHEELS = ("wheel_speed_fl", "wheel_speed_fr", "wheel_speed_rl", "wheel_speed_rr")
@@ -160,5 +161,5 @@ def test_the_assistant_checks_sensors(client, broken, endpoint, monkeypatch):  #
 
 
 def test_the_first_look_leaves_out_what_is_right():
-    assert not agent_tools.wrong_sensor("S1 Wheel: DIFFERENT from the other wheels: 1 time")
-    assert agent_tools.wrong_sensor("S1 Wheel: IMPOSSIBLE for a real wheel.")
+    assert not sensors.wrong_sensor("S1 Wheel: DIFFERENT from the other wheels: 1 time")
+    assert sensors.wrong_sensor("S1 Wheel: IMPOSSIBLE for a real wheel.")

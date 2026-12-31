@@ -1,6 +1,6 @@
 """Works on the questions to the assistant, so that people can close the browser meanwhile.
 
-Threads in each process of the API do one step after the other, see `advance` in agent.py. They are
+Threads in each process of the API do one step after the other, see `advance` in loop.py. They are
 here and not in a worker: a step mostly waits for the AI, it reads samples like the requests here,
 and it can wait for a job, for which a worker has to be free.
 
@@ -9,7 +9,7 @@ finds the questions on which nobody works. That two processes take the same one 
 because `advance` lets only one do a step.
 
 A question that uses an own token is not done here. Only the browser of this person can open the
-token, see ai_tokens.py, so the browser asks for each step.
+token, see app/llm/ai_tokens.py, so the browser asks for each step.
 """
 
 import logging
@@ -20,11 +20,12 @@ from queue import SimpleQueue
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
+from app.agent import asking, loop, runs
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Analysis, AnalysisState, Measurement, Status, User, utcnow
 from app.llm import ai_tokens
-from app.services import agent, asking, roles
+from app.services import roles
 from app.services.errors import ServiceError
 from app.services.workspaces import Access
 from app.storage.local import get_storage
@@ -50,7 +51,7 @@ def possible(s: Session, user: User) -> bool:
 
 def begin(a: Analysis) -> None:
     """After the commit"""
-    if a.state == AnalysisState.RUNNING and agent.in_background(a):
+    if a.state == AnalysisState.RUNNING and runs.in_background(a):
         _take(a.id)
 
 
@@ -91,18 +92,18 @@ def _step(analysis_id: str) -> bool | None:
     """Returns whether the next one should wait a moment, or None when there is nothing to do."""
     with session_scope() as s:
         a = s.get(Analysis, analysis_id)
-        if a is None or a.state != AnalysisState.RUNNING or not agent.in_background(a):
+        if a is None or a.state != AnalysisState.RUNNING or not runs.in_background(a):
             return None
         if a.busy_until and a.busy_until > utcnow():
             return None  # another process works on it
         try:
             user, m = _allowed(s, a)
         except ServiceError as e:
-            agent.fail(s, a.id, e.message)
+            loop.fail(s, a.id, e.message)
             return None
         _steps.add(analysis_id)
         try:
-            return agent.advance(s, user, m, a, get_storage())
+            return loop.advance(s, user, m, a, get_storage())
         finally:
             _steps.discard(analysis_id)
 
@@ -150,7 +151,7 @@ def pick_up() -> None:
         ).all()
         for a in waiting:
             try:
-                if agent.not_answered(s, a):
+                if loop.not_answered(s, a):
                     found.append(a.id)
             except ServiceError:  # just now, somebody has answered
                 s.rollback()
@@ -170,7 +171,7 @@ def _after_a_stop(s: Session, analysis_id: str, context: dict) -> bool:
     ).rowcount
     s.commit()
     if mine and lost >= MOST_LOST:
-        agent.fail(s, analysis_id, "The server stopped several times while it worked on this.")
+        loop.fail(s, analysis_id, "The server stopped several times while it worked on this.")
         return False
     return bool(mine)
 

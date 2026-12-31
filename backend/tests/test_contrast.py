@@ -9,9 +9,9 @@ from asammdf import Signal as MdfSignal
 from conftest import API, upload_ready
 from test_assistant import FINISH, action, ask, clean, report, run  # noqa: F401
 
+from app.agent.tools import bus
 from app.query import contrast
 from app.query.contrast import Rule
-from app.services import agent_tools
 
 S = 1_000_000_000
 STARTS, ENDS = np.array([50, 130, 260, 390, 520]) * S, np.array([54, 133, 266, 392, 525]) * S
@@ -226,7 +226,7 @@ def test_a_list_of_objects_does_not_take_all_places(client, tmp_path, endpoint):
 
 
 def test_too_many_samples_to_compare(steps, monkeypatch):
-    monkeypatch.setattr(agent_tools, "MOST_READ", 1000)
+    monkeypatch.setattr("app.agent.tools.causes.MOST_READ", 1000)
     (x,) = steps(action("what_goes_with", conditions=STUCK))
     assert "too many samples to compare" in x["text"]
 
@@ -320,7 +320,7 @@ def test_frequencies(steps):
     ],
 )
 def test_the_status_of_a_dtc_in_words(status, told):
-    assert told in agent_tools._dtc_status(status)
+    assert told in bus.dtc_status(status)
 
 
 def test_a_status_that_changes():
@@ -328,9 +328,9 @@ def test_a_status_that_changes():
         return {"kind": kind, "status": status, "at_ns": at * S}
 
     history = [read(0x2F, 1), read(0x2F, 2), read(None, 3, "cleared"), read(0x28, 4)]
-    assert agent_tools._later_status(history).startswith("0x28 (only stored")
-    assert agent_tools._later_status(history).endswith("at 4 s")
-    assert agent_tools._later_status(history[:2]) == ""
+    assert bus.later_status(history).startswith("0x28 (only stored")
+    assert bus.later_status(history).endswith("at 4 s")
+    assert bus.later_status(history[:2]) == ""
 
 
 def test_a_code_was_set_before_it_was_read(client, endpoint):

@@ -7,6 +7,7 @@ from test_auth import entra  # noqa: F401
 from test_hub import CASE, H, save, tools_of
 from test_workspaces import me, person
 
+from app.agent.tools.knowledge import read_case
 from app.core.db import session_scope
 from app.domain.models import HubCompared, HubPair, SystemRole
 from app.processing import embedding, reranking
@@ -73,7 +74,7 @@ def test_the_same_problem_of_two_teams(model):
     # Only what a person has said gets to the assistant as a fact.
     def told():
         with session_scope() as s:
-            return tools_of(s, me(a)).read_case("Lamp while parking").text
+            return read_case(tools_of(s, me(a)), "Lamp while parking").text
 
     assert "another cause" in told() and "Lamp at speed" in told()
     assert "about the same problem" not in told()

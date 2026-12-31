@@ -13,13 +13,14 @@ from test_auth import entra  # noqa: F401
 from test_knowledge import URL, add
 from test_workspaces import create, person, share
 
+from app.agent import tools
 from app.core.db import session_scope
 from app.decoders import documents, requirements
 from app.decoders.documents import InvalidDocument
 from app.domain.models import Knowledge, StatusRule
 from app.processing import requirement
 from app.processing.code_rule import Steps
-from app.services import agent, knowledge
+from app.services import knowledge
 
 MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -562,7 +563,7 @@ def test_without_requirements_the_ai_is_not_told_of_them(client, blf, endpoint):
     endpoint.says(FINISH, report())
     a = run(client, blf["id"], ask(client, blf["id"]))
     assert "check_requirement" not in str(endpoint.asked) and a["result"]["requirements"] == []
-    assert "check_requirement" not in agent.possible(True, True, True)
+    assert "check_requirement" not in tools.possible(True, True, True)
     assert a["steps"] == [] and "find_requirements" not in str(endpoint.asked)
 
 

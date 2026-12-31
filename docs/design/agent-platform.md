@@ -72,32 +72,35 @@ Today the knowledge needs two things from the others: the steps behind a confirm
 ```text
 agent/
 ├── runs.py      start, stop, continue, ask back, delete
-├── loop.py      one step: choose, carry out, save
-├── context.py   what the AI is told
+├── loop.py      one step after the other: choose, carry out, save
+├── steps.py     what a step is, and those before the first question
+├── context.py   what a question may use
+├── forms.py     what the AI fills in
+├── prompts.py   the rules, as texts
+├── told.py      what the AI is told of the recording, the steps and the conversation
 ├── report.py    write, check, correct
-├── profile.py   which instructions, tools and limits an agent has
-├── prompts/     the rules, as texts
-├── tools/       signals, events, causes, bus, code, knowledge
+├── tools/       signals, events, causes, sensors, files, bus, knowledge, requirements, code, logic
 └── runner.py    the program of stage 2
 ```
 
-**One tool is one definition.** Its name, title, input, instructions, when it is possible, how it is told to people, and its function are together:
+Beside them is what works with answers: `asking`, `report_check`, `collecting`, `case_draft`, `skill_draft` and `standard`.
+
+**One tool is one definition.** Its name, title, instructions, when it is possible, how it is told to people, and its function are together, right below the function:
 
 ```python
-@tool(
+CHECK_SENSOR = Tool(
     "check_sensor",
-    title="Check a sensor",
-    input=SignalsAndTime,
+    "Check a sensor",           # for people
     tells="…",                  # for the rules of the AI
-    possible=lambda c: True,
+    needs=Needs.NOTHING,        # or a person, skills, knowledge, requirements, several files, code
+    run=lambda ctx, x, given: check_sensor(ctx, x.signals, given.start, given.end),
     of_a_time=True,
 )
-def check_sensor(c: Context, x: SignalsAndTime) -> Result: ...
 ```
 
 The names of tools are in the answers that people have kept. So a name never changes, and a tool that is taken out leaves its title for old answers.
 
-**A profile is an agent as data**: instructions, the names of its tools, skills, and the most steps and tokens. Today there is one, `investigator`. [Several agents](#several-agents) are several profiles, and not several programs.
+**A profile is an agent as data**: instructions, the names of its tools, skills, and the most steps and tokens. Today there is one, so it has no file yet: `profile.py` comes with the second one. [Several agents](#several-agents) are several profiles, and not several programs.
 
 ## The stages
 
@@ -107,8 +110,8 @@ Each stage works alone, and can be the last one. None needs a new setting in `.e
 
 | Step | What | State |
 |---|---|---|
-| 1 | `llm` gets the way to the AI, the circle of imports is cut, and `tests/test_borders.py` checks the borders | Tried out, not in use yet |
-| 2 | `agent` is cut into the files above, and each tool gets one definition | Proposed |
+| 1 | `llm` gets the way to the AI, the circle of imports is cut, and `tests/test_borders.py` checks the borders | Built |
+| 2 | `agent` is cut into the files above, and each tool gets one definition | Built |
 | 3 | `knowledge` gets one [interface](#the-contract-of-the-knowledge), and nobody else uses its tables | Proposed |
 
 The test has a short list of imports (`KNOWN`) that still go back, such as a service that starts a worker. It can only become shorter.
@@ -273,7 +276,7 @@ The rule of today stays: **rights are checked where the data is, with each call,
 
 - The API and the agent send **who** asks, in a token that they sign, which is valid for some minutes: person, organization, workspace, and the role there.
 - The knowledge checks the signature, and then decides by its own rules: sharing, policy, approval, confidential text. The caller cannot make these wider.
-- A step of the agent gets a new token each time, after the rights were checked again, as `agent_runs._allowed` does it now. So who loses access loses it with the next step.
+- A step of the agent gets a new token each time, after the rights were checked again, as `runner._allowed` does it now. So who loses access loses it with the next step.
 - The own token for the AI is never sent to another part. What needs the AI in the name of a person stays where the browser asks.
 - One test tries every call with a person of another workspace and of another organization, as `test_no_way_to_what_is_not_published` does now. It then runs against the program, too.
 

@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.agent import runner
 from app.api.deps import current_user, same_origin
 from app.api.v1 import (
     admin,
@@ -52,7 +53,6 @@ from app.api.v1 import (
 )
 from app.core.config import get_settings
 from app.core.tls import tls_context
-from app.services import agent_runs
 from app.services.errors import ServiceError
 from app.storage.local import get_storage
 
@@ -106,10 +106,10 @@ async def lifespan(app: FastAPI):
     if get_settings().job_backend == "thread":
         threading.Thread(target=_development_loop, args=(stop,), daemon=True).start()
     if get_settings().ai_background:
-        threading.Thread(target=agent_runs.run, args=(stop,), daemon=True).start()
+        threading.Thread(target=runner.run, args=(stop,), daemon=True).start()
     yield
     stop.set()
-    agent_runs.leave()
+    runner.leave()
 
 
 app = FastAPI(

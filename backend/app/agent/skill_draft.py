@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
+from app.agent import case_draft, report, told, tools
 from app.core.config import get_settings
 from app.domain.models import (
     Analysis,
@@ -27,14 +28,7 @@ from app.domain.models import (
 )
 from app.llm import ai
 from app.llm.answers import Text
-from app.services import (
-    agent,
-    case_draft,
-    code_in_answers,
-    evidence,
-    kept_analyses,
-    skills,
-)
+from app.services import code_in_answers, evidence, kept_analyses, skills
 from app.services.errors import ServiceError
 from app.services.knowledge import FIELDS
 
@@ -162,7 +156,7 @@ def write(s: Session, user: User, workspace_id: str, ids: Sequence[str]) -> dict
     if not of:
         raise ServiceError(404, "There is no case for these answers any more. Load the list again.")
     code = any(code_in_answers.chosen(x.context) for x in of)
-    actions = agent.possible(code=code, files=True, skilled=False, required=True)
+    actions = tools.possible(code=code, files=True, skilled=False, required=True)
     there = [x for x in skills.listed(s, workspace_id) if x.state not in skills.NOT_USED]
     there = [x for x in there if code or x.area != skills.CODE]
     room = get_settings().ai_list_chars // len(of)
@@ -180,15 +174,15 @@ def write(s: Session, user: User, workspace_id: str, ids: Sequence[str]) -> dict
     s.commit()
     found = ai.ask_twice(_RULES, "\n\n".join(parts), _SkillDraft, ai.asker(user, "assistant"))
 
-    texts = {k: _steps_only(agent.clean(getattr(found, k), {}, 10_000), actions) for k in FIELDS[
+    texts = {k: _steps_only(report.clean(getattr(found, k), {}, 10_000), actions) for k in FIELDS[
         KnowledgeKind.SKILL]}  # fmt: skip
     better = next((x for x in there if x.id == found.improves.strip()), None)
     of_code = {actions[x] for x in code_in_answers.STEPS if x in actions}
     return {
-        "title": agent.clean(found.title, {}, skills.MOST_TITLE), **texts,
+        "title": report.clean(found.title, {}, skills.MOST_TITLE), **texts,
         "when": texts["when"][: skills.MOST_WHEN],
         "area": skills.CODE if of_code & {*_BOLD.findall(texts["steps"])} else skills.RECORDING,
-        "tags": shared, "missed": agent.clean(found.missed, {}, 1000),
+        "tags": shared, "missed": report.clean(found.missed, {}, 1000),
         "improves": better and {"id": better.id, "title": better.title,
                                 "builtin": better.entry is None},
         "answers": [x.id for x in of],
@@ -218,7 +212,7 @@ def _told(s: Session, user: User, n: int, x: Answer, case: Knowledge, room: int)
     talk = evidence.talk_of(s, x)
     steps = case_draft.steps_of(s, user, talk)
     names = case_draft.names_of(s, talk, steps)
-    said = agent.clean(agent.conversation(talk, steps, room // 4, room // 2), names, room)
+    said = report.clean(told.conversation(talk, steps, room // 4, room // 2), names, room)
     notes = [
         f"- {y.result['causes'][int(i)]['title']}: {why['note'] or 'without a reason'}"
         for y in talk

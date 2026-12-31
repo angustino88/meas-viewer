@@ -1,12 +1,16 @@
 """Which part of the program may use which, see docs/design/agent-platform.md. Without a border in
-the code, no part could ever become a program of its own. It reads the source and imports nothing,
-so it also sees an import inside of a function."""
+the code, no part could ever become a program of its own. It reads the source, so it also sees an
+import inside of a function."""
 
 import ast
 from functools import cache
 from pathlib import Path
 
 import pytest
+
+from app.agent import tools
+from app.agent.tools.tool import Needs
+from app.services import code_in_answers
 
 ROOT = Path(__file__).parent.parent
 
@@ -58,7 +62,7 @@ def circles(graph: dict[str, set[str]]) -> list[list[str]]:
 
 def test_it_sees_a_circle():
     assert circles({"a": {"b"}, "b": {"c"}, "c": {"a"}, "d": {"a"}}) == [["a", "b", "c"]]
-    assert "app.services.knowledge" in uses()["app.services.agent"]
+    assert "app.services.knowledge" in uses()["app.agent.loop"]
     assert "app.workers.celery_app" in uses()["app.services.reading"], "inside of a function"
 
 
@@ -90,13 +94,7 @@ MAY_USE = {
 }
 # These calculate and store. They know nothing of people, rights, the AI or requests.
 LOW = tuple(f"app.{x}" for x in ("decoders", "parsers", "processing", "query", "storage"))
-HIGH = ("app.api", "app.llm", SERVICES, "app.workers")
-# Until they have a folder of their own
-KNOWLEDGE = ("comparing", "conflicts", "domains", "extraction", "fixes", "graph", "hub", "hybrid",
-             "insights", "issues", "knowledge", "publication", "reading", "requirement_status",
-             "skills", "sorting", "ticket_groups")  # fmt: skip
-AGENT = ("agent", "agent_runs", "agent_tools", "asking", "case_draft", "report_check",
-         "skill_draft", "standard")  # fmt: skip
+HIGH = ("app.agent", "app.api", "app.llm", SERVICES, "app.workers")
 
 
 def within(name: str, parts) -> bool:
@@ -122,27 +120,19 @@ def test_calculating_knows_nothing_of_people():
     assert between(LOW, HIGH) - KNOWN == set()
 
 
-def all_that(name: str) -> set[str]:
-    """Also what is only used by something that it uses"""
-    found, open_ones = set(), [name]
-    while open_ones:
-        x = open_ones.pop()
-        for y in uses()[x]:
-            if y not in found and (x, y) not in KNOWN:
-                found.add(y)
-                open_ones.append(y)
-    return found
-
-
-@pytest.mark.parametrize("name", KNOWLEDGE)
-def test_the_knowledge_does_not_know_the_agent(name):
-    """The agent asks the knowledge, and never the other way."""
-    agent = {f"{SERVICES}.{x}" for x in AGENT}
-    assert {f"{SERVICES}.{name}", *agent} <= uses().keys(), "It was moved: change the lists"
-    assert all_that(f"{SERVICES}.{name}") & agent == set()
+def test_only_the_api_uses_the_agent():
+    """It uses recordings and the knowledge, and never the other way."""
+    who = {x for x, _ in between(["app"], ["app.agent"]) if not within(x, ["app.agent", "app.api"])}
+    assert who == {"app.main", "app.benchmark_ai", "app.benchmark_causes"}
 
 
 def test_only_the_server_and_its_api_start_the_agent():
-    """`agent_runs` is what becomes a program of its own."""
-    who = {x for x, there in uses().items() if f"{SERVICES}.agent_runs" in there}
+    """`runner` is what becomes a program of its own."""
+    who = {x for x, there in uses().items() if "app.agent.runner" in there}
     assert who == {"app.main", "app.api.v1.analyses"}
+
+
+def test_the_code_in_answers_is_from_these_tools():
+    """services/code_in_answers.py cannot ask the agent for them."""
+    of_code = [x.name for x in tools.EVERY if x.needs == Needs.CODE]
+    assert of_code == list(code_in_answers.STEPS)

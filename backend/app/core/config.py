@@ -103,7 +103,7 @@ class Settings(BaseSettings):
     ai_base_url: str = ""  # without /chat/completions, e.g. "http://ai.example.com:8000/v1"
     ai_api_key: SecretStr = SecretStr("")
     ai_model: str = ""
-    # Seconds for a question. The report of the assistant has more, see agent.FOR_THE_REPORT. nginx
+    # Seconds for a question. The report of the assistant has more, see loop.FOR_THE_REPORT. nginx
     # waits 600 s, because each can be asked twice.
     ai_timeout: float = Field(default=90, ge=10, le=270)
     # The list of signals in one question. 40,000 characters are about 15,000 tokens.

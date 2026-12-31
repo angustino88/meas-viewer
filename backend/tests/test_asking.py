@@ -9,9 +9,9 @@ from test_assistant import FINISH, action, ask, report, run, step, url
 from test_auth import entra  # noqa: F401
 from test_workspaces import person, share
 
+from app.agent import asking, runner, steps
 from app.core.db import session_scope
 from app.domain.models import Analysis, utcnow
-from app.services import agent, agent_runs, asking
 
 WHICH = {
     "question": "Which stop do you mean?",
@@ -136,9 +136,9 @@ def test_the_first_look_goes_to_the_time_that_the_person_names():
     a = Analysis(question="Why did it stop?", context={"start_ns": None, "end_ns": None})
     m = type("M", (), {"duration_ns": 10**11})
     a.steps = []
-    assert agent._moment(a, m) is None
+    assert steps.moment_of(a, m) is None
     a.steps = [{"action": asking.ACTION, "questions": [WHICH | {"answer": "At 47.1 s"}]}]
-    assert agent._moment(a, m) == (47_100_000_000, 47_100_000_000)
+    assert steps.moment_of(a, m) == (47_100_000_000, 47_100_000_000)
 
 
 def test_what_can_be_asked_when():
@@ -164,7 +164,7 @@ class TestWithoutABrowser:
         share(b, space, name)
         assert read(bob, mid, a)["steps"][-1]["questions"], "others can see what it has asked"
         answer(bob, mid, a, ["x"], 403)
-        agent_runs.pick_up()
+        runner.pick_up()
         assert read(b, mid, a)["state"] == "asking"
         server.says(FINISH, report())
         assert answer(b, mid, a, ["At 12.3 s"])["background"]
@@ -178,7 +178,7 @@ class TestWithoutABrowser:
         steps = [*a["steps"][:-1], a["steps"][-1] | {"until": past.isoformat()}]
         change(a, updated_at=past, steps=steps)
         server.says(FINISH, report())
-        agent_runs.pick_up()
+        runner.pick_up()
         now = until(b, mid, a)
         assert "Nobody has answered in time" in now["steps"][-1]["text"]
         assert now["result"]["assumed"]

@@ -9,6 +9,9 @@ from test_auth import entra  # noqa: F401
 from test_evidence import CASE, KNOWLEDGE, talk  # noqa: F401
 from test_workspaces import create, me, person, share
 
+from app.agent import collecting
+from app.agent.context import Context
+from app.agent.tools.knowledge import search_knowledge
 from app.core.db import session_scope
 from app.domain.models import (
     Analysis,
@@ -22,8 +25,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing import clash
-from app.services import collecting, comparing, extraction, kept_analyses, sorting
-from app.services.agent_tools import Tools
+from app.services import comparing, extraction, kept_analyses, sorting
 from app.services.graph import View
 
 G = f"{API}/graph"
@@ -325,11 +327,11 @@ def test_two_limits_and_the_decision_of_a_person(two):
     def told():
         with session_scope() as s:
             space = s.get_one(Knowledge, low).workspace_id
-            tools = Tools.__new__(Tools)
+            tools = Context.__new__(Context)
             tools.s, tools.workspace_id, tools.hub_user = s, space, None
             tools.tags, tools.domains, tools.without = [], [], None
             tools.where, tools.may_see = "", lambda _: True
-            return tools.search_knowledge("pantograph docking").text
+            return search_knowledge(tools, "pantograph docking").text
 
     assert "It may contradict the rule “Docking limit”" in told()
     assert ann.put(where, json={"note": "11 V is for the 48 V system"}).status_code == 204

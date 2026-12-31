@@ -99,10 +99,10 @@ class KnowledgeState(StrEnum):
 
 
 class AnalysisState(StrEnum):
-    """Of a question to the assistant, see services/agent.py"""
+    """Of a question to the assistant, see agent/runs.py"""
 
     RUNNING = "running"
-    ASKING = "asking"  # the user back, and waits for the answer. See services/asking.py
+    ASKING = "asking"  # the user back, and waits for the answer. See agent/asking.py
     DONE = "done"
     STOPPED = "stopped"
     FAILED = "failed"
@@ -1343,7 +1343,7 @@ class Verdict(StrEnum):
 
 
 class StandardQuestion(Base):
-    """A question about a recording whose answer is known. See services/standard.py"""
+    """A question about a recording whose answer is known. See agent/standard.py"""
 
     __tablename__ = "standard_questions"
 

@@ -40,6 +40,8 @@ MOST_WORDS = 20  # of a search
 OF_STEP = ("id", "action", "title", "why", "detail", "state", "text", "signals", "ranges", "search",
            "sources", "recordings", "places", "logic", "setters", "rule", "requirement", "earlier",
            "ticket", "cause", "given")  # fmt: skip
+# What the lists below do not need, and what is large
+LIGHT = {x: (defer(x.steps), defer(x.signals)) for x in (Analysis, KeptAnalysis)}
 
 
 # ---------------------------------------------------------------- what people have said

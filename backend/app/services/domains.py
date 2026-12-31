@@ -29,6 +29,11 @@ USUAL = (
 )
 MOST = 20
 LONGEST = 40
+# To the AI: how it says which domain something belongs to
+TOLD = """the one of the listed domains in which the problem is noticed, exactly as it is \
+written there, because there somebody looks for it the next time. The cause can be somewhere \
+else. Names of signals and trouble codes help: P is for the powertrain, C for the chassis, B for \
+the body, and U for the network. Empty if it is not clear, or if no domains are listed."""
 
 
 def of(w: Workspace) -> list[str]:

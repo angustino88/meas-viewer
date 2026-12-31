@@ -1,9 +1,11 @@
 """Questions to the assistant about a recording. The server works on them, see
-services/agent_runs.py, or the browser asks for each step. The proxy in front waits longer for
+services/runner.py, or the browser asks for each step. The proxy in front waits longer for
 addresses with /ai/."""
 
 from fastapi import APIRouter, Response
 
+from app.agent import loop, runner, runs
+from app.agent.steps import most_steps
 from app.api.deps import (
     CurrentUser,
     Db,
@@ -25,8 +27,6 @@ from app.api.schemas import (
 from app.domain.models import Analysis, Measurement, User
 from app.services import (
     access_tokens,
-    agent,
-    agent_runs,
     code_in_answers,
     fixes,
     jira,
@@ -45,12 +45,12 @@ def _row(a: Analysis, user: User) -> dict:
     return {
         "id": a.id,
         "question": a.question,
-        "thread": agent.thread_of(a),
+        "thread": runs.thread_of(a),
         "begins": a.context.get("begins", ""),
         "tickets": a.context.get("tickets", []),
         "state": a.state,
-        "background": agent.in_background(a),
-        "paused": agent.paused(a),
+        "background": runs.in_background(a),
+        "paused": runs.paused(a),
         "by": a.user.display_name,
         "mine": a.user_id == user.id,
         "created_at": a.created_at,
@@ -60,7 +60,7 @@ def _row(a: Analysis, user: User) -> dict:
 
 def _beside(s: Db, m: Measurement, a: Analysis, user: User) -> list[dict]:
     given = a.context.get("beside", [])
-    there = {x.letter: x.m.filename for x in agent.beside(s, user, m, given)}
+    there = {x.letter: x.m.filename for x in runs.beside(s, user, m, given)}
     return [{"letter": x["letter"], "filename": there.get(x["letter"])} for x in given]
 
 
@@ -78,7 +78,7 @@ def _whole(s: Db, m: Measurement, a: Analysis, user: User) -> dict:
         "beside": _beside(s, m, a, user),
         "code": code and {**code, "hidden": why},
         "steps": steps,
-        "most_steps": agent.most_steps(a),
+        "most_steps": most_steps(a),
         "corrects": bool(a.context.get("drafts")),
         "result": result,
         "ruled_out": a.ruled_out,
@@ -91,35 +91,35 @@ def _whole(s: Db, m: Measurement, a: Analysis, user: User) -> dict:
 @router.get("")
 def list_analyses(measurement_id: str, s: Db, user: CurrentUser) -> list[AnalysisRow]:
     m = ready_measurement(s, measurement_id, user)
-    return [AnalysisRow(**_row(a, user)) for a in agent.listed(s, user, m)]
+    return [AnalysisRow(**_row(a, user)) for a in runs.listed(s, user, m)]
 
 
 @router.post("", status_code=201, dependencies=[FOR_MEMBERS])
 def ask(measurement_id: str, body: AnalysisIn, s: Db, user: CurrentUser) -> AnalysisOut:
     """Keeps the question, and begins to work on it. With an own token, the first `next` does."""
     m = ready_measurement(s, measurement_id, user)
-    after = agent.find(s, user, m, body.after) if body.after else None
+    after = runs.find(s, user, m, body.after) if body.after else None
     tickets = []
     if body.tickets:
-        agent.may_have_ticket(m)
+        runs.may_have_ticket(m)
         logins = access_tokens.for_jira(s, user)
         s.commit()  # gives the connection to the database back while Jira is asked
         tickets = jira.read(logins, body.tickets)
-    a = agent.start(
+    a = runs.start(
         s, user, m, body.question, body.where, body.tags, body.signals, body.start_ns, body.end_ns,
         [x for x in (body.code, *body.more_code) if x],
-        agent.beside(s, user, m, [x.model_dump() for x in body.beside]), after,
-        agent_runs.possible(s, user), body.skill, tickets, body.asking,
+        runs.beside(s, user, m, [x.model_dump() for x in body.beside]), after,
+        runner.possible(s, user), body.skill, tickets, body.asking,
     )  # fmt: skip
     s.commit()
-    agent_runs.begin(a)
+    runner.begin(a)
     return AnalysisOut(**_whole(s, m, a, user))
 
 
 @router.get("/{analysis_id}")
 def read(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> AnalysisOut:
     m = ready_measurement(s, measurement_id, user)
-    return AnalysisOut(**_whole(s, m, agent.find(s, user, m, analysis_id), user))
+    return AnalysisOut(**_whole(s, m, runs.find(s, user, m, analysis_id), user))
 
 
 @router.post("/{analysis_id}/next", dependencies=[FOR_MEMBERS])
@@ -129,16 +129,16 @@ def go_on(
     """The next step, for a question that the server does not work on by itself. It takes as long as
     the AI thinks."""
     m = ready_measurement(s, measurement_id, user)
-    wait = agent.advance(s, user, m, agent.find(s, user, m, analysis_id, own=True), storage)
-    a = agent.find(s, user, m, analysis_id)
+    wait = loop.advance(s, user, m, runs.find(s, user, m, analysis_id, own=True), storage)
+    a = runs.find(s, user, m, analysis_id)
     return AnalysisNext(**_whole(s, m, a, user), wait=wait)
 
 
 @router.post("/{analysis_id}/stop")
 def stop(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> AnalysisOut:
     m = ready_measurement(s, measurement_id, user)
-    a = agent.find(s, user, m, analysis_id, own=True)
-    agent.stop(s, a)
+    a = runs.find(s, user, m, analysis_id, own=True)
+    runs.stop(s, a)
     s.commit()
     return AnalysisOut(**_whole(s, m, a, user))
 
@@ -146,10 +146,10 @@ def stop(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> Ana
 @router.post("/{analysis_id}/continue", dependencies=[FOR_MEMBERS])
 def resume(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> AnalysisOut:
     m = ready_measurement(s, measurement_id, user)
-    a = agent.find(s, user, m, analysis_id, own=True)
-    agent.resume(s, user, m, a, agent_runs.possible(s, user))
+    a = runs.find(s, user, m, analysis_id, own=True)
+    runs.resume(s, user, m, a, runner.possible(s, user))
     s.commit()
-    agent_runs.begin(a)
+    runner.begin(a)
     return AnalysisOut(**_whole(s, m, a, user))
 
 
@@ -159,9 +159,9 @@ def answer(
 ) -> AnalysisOut:
     """To what the assistant has asked back. Without answers, it goes on without them."""
     m = ready_measurement(s, measurement_id, user)
-    a = agent.find(s, user, m, analysis_id, own=True)
-    agent.answer(s, a, body.step, body.answers, agent_runs.possible(s, user))
-    agent_runs.begin(a)
+    a = runs.find(s, user, m, analysis_id, own=True)
+    loop.answer(s, a, body.step, body.answers, runner.possible(s, user))
+    runner.begin(a)
     return AnalysisOut(**_whole(s, m, a, user))
 
 
@@ -171,7 +171,7 @@ def rule_out(
 ) -> AnalysisOut:
     """People know that this cause was wrong, or take that back."""
     m = ready_measurement(s, measurement_id, user)
-    a = agent.find(s, user, m, analysis_id)
+    a = runs.find(s, user, m, analysis_id)
     open_questions.rule_out(s, user, m, a, number, body.ruled_out, body.note)
     s.commit()
     return AnalysisOut(**_whole(s, m, a, user))
@@ -183,7 +183,7 @@ def settle(
 ) -> AnalysisOut:
     """There is nothing to confirm in this answer, or there is again."""
     m = require_ready(editable_measurement(s, measurement_id, user))
-    a = agent.find(s, user, m, analysis_id)
+    a = runs.find(s, user, m, analysis_id)
     kept_analyses.settle(a, body.settled)
     s.commit()
     return AnalysisOut(**_whole(s, m, a, user))
@@ -195,6 +195,6 @@ def delete(
 ) -> Response:
     """`conversation`: with all other questions of it"""
     m = ready_measurement(s, measurement_id, user)
-    agent.remove(s, user, m, analysis_id, conversation)
+    runs.remove(s, user, m, analysis_id, conversation)
     s.commit()
     return Response(status_code=204)

@@ -19,7 +19,7 @@ import os
 import sys
 import tempfile
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,11 +27,15 @@ from pathlib import Path
 from sqlalchemy import select
 
 from app import benchmark_ai, benchmark_faults
+from app.agent import words
+from app.agent.context import Context
+from app.agent.forms import Condition
+from app.agent.results import Result, Waiting
+from app.agent.tools import causes, sensors
 from app.benchmark_faults import HARD, USUAL, Made
 from app.core.db import get_engine, session_scope
 from app.domain.models import Base, ChannelGroup, Measurement, Signal
-from app.services import agent_tools, examples
-from app.services.agent_tools import Condition, Result, Tools, Waiting
+from app.services import examples
 from app.services.errors import ServiceError
 from app.storage.local import get_storage
 
@@ -78,12 +82,12 @@ def look(made: Made) -> Looked:
         known = {f"S{n}": x for n, x in enumerate(rows, 1)}
         s.commit()
 
-        def step(name: str, *given: object) -> Result:
+        def step(tool: Callable[..., Result], *given: object) -> Result:
             until = time.monotonic() + WAIT
             while True:
-                tools = Tools(s, m, get_storage(), m.workspace_id, "", dict(known), {})
+                ctx = Context(s, m, get_storage(), m.workspace_id, "", dict(known), {})
                 try:
-                    return getattr(tools, name)(*given)
+                    return tool(ctx, *given)
                 except Waiting:
                     if time.monotonic() > until:
                         raise RuntimeError(f"{made.name} could not be read.") from None
@@ -91,15 +95,15 @@ def look(made: Made) -> Looked:
                     s.expire_all()  # threads have converted the signals
                     time.sleep(1)
                 finally:
-                    tools.close()
+                    ctx.close()
 
         def tested(values: dict[str, float]) -> dict:
             text = " and ".join(f"{k} == {v:g}" for k, v in values.items())
-            row = step("test_cause", effect[:1], "all", 0, text, 0, agent_tools.END).cause
+            row = step(causes.test_cause, effect[:1], "all", 0, text, 0, words.END).cause
             assert row
             return row
 
-        goes = step("what_goes_with", effect[:1], "all", 0, "", 0, agent_tools.END)
+        goes = step(causes.what_goes_with, effect[:1], "all", 0, "", 0, words.END)
         assert goes.goes
         found.text = goes.text
         lists = goes.goes | {"before": [x["name"] for x in goes.goes["before"]]}
@@ -107,7 +111,7 @@ def look(made: Made) -> Looked:
                             if name in cause), None)  # fmt: skip
         at = round(made.at * 1e9)
         moment = at - 500_000_000, at + 1_000_000_000  # as the first look of the assistant
-        ids = step("what_changed", "", *moment).signals
+        ids = step(causes.what_changed, "", *moment).signals
         names = {x: s.get_one(Signal, x).name for x in ids}
         found.changed = next((i for i, x in enumerate(ids, 1) if names[x] in cause), None)
         if cause:
@@ -116,7 +120,7 @@ def look(made: Made) -> Looked:
         for k, v in list(fault.effect.items())[1:]:
             found.effects.append(tested({k: v})["order"])
         found.decoy = tested(made.other.cause)["state"]
-        found.sensor = agent_tools.wrong_sensor(step("check_sensor", [], 0, agent_tools.END).text)
+        found.sensor = sensors.wrong_sensor(step(sensors.check_sensor, [], 0, words.END).text)
     return found
 
 

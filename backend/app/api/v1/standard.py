@@ -1,10 +1,11 @@
-"""Standard questions of a workspace, and the tests with them. See services/standard.py. The proxy
+"""Standard questions of a workspace, and the tests with them. See agent/standard.py. The proxy
 in front waits longer for addresses with /ai/."""
 
 from typing import Literal
 
 from fastapi import APIRouter
 
+from app.agent import standard
 from app.api.deps import (
     CurrentUser,
     Db,
@@ -26,7 +27,7 @@ from app.api.schemas import (
     StandardVerdict,
 )
 from app.domain.models import StandardQuestion, StandardTest, User
-from app.services import roles, standard
+from app.services import roles
 
 router = APIRouter(prefix="/ai/standard", tags=["ai"])
 FOR_MEMBERS = needs(roles.Feature.AI)

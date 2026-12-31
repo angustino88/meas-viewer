@@ -13,10 +13,11 @@ from test_kept_analyses import removed
 from test_source_code import allowed, code, drives  # noqa: F401
 from test_workspaces import create, me, person, share
 
+from app.agent import steps, tools
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Workspace
-from app.services import agent, code_in_answers, skills
+from app.services import code_in_answers, skills
 from app.services.errors import ServiceError
 from app.services.skills import State
 
@@ -101,10 +102,10 @@ def test_a_skill_of_meadas(name):
     assert sum(map(len, x.texts.values())) <= skills.MOST_LETTERS
     assert len(x.texts["when"]) <= skills.MOST_WHEN
     # What is bold in the steps is a step of the assistant, with the name that people see.
-    possible = agent.possible(x.area == skills.CODE, True, False, required=True).values()
+    possible = tools.possible(x.area == skills.CODE, True, False, required=True).values()
     bold = set(re.findall(r"\*\*(.+?)\*\*", x.texts["steps"]))
     assert bold and bold <= set(possible), bold - set(possible)
-    of_code = {agent.ACTIONS[y] for y in code_in_answers.STEPS}
+    of_code = {tools.title(y) for y in code_in_answers.STEPS}
     assert bool(bold & of_code) == (x.area == skills.CODE)
 
 
@@ -145,7 +146,7 @@ def test_the_ai_uses_a_skill(client, blf, endpoint):
         assert asked.count(first["text"]) == 1
         assert f"Skills in use: E1 ({TITLE}). Go on as they say." in asked
     # It does not cost a step, and says nothing about the recording.
-    assert a["most_steps"] == agent.MOST_STEPS + 1
+    assert a["most_steps"] == steps.MOST_STEPS + 1
     assert "Actions left before the report: 12" in endpoint.question(1)
     cause = a["result"]["causes"][0]
     assert cause["evidence"] == [] and cause["likelihood"] == "low"
@@ -171,7 +172,7 @@ def test_not_too_many_of_them(client, blf, endpoint):
     *used, fourth, unknown = a["steps"]
     assert all(x["sources"] for x in used) and len(used) == skills.MOST_AT_ONCE
     assert "no room" in fourth["text"] and "no such skill" in unknown["text"]
-    assert a["most_steps"] == agent.MOST_STEPS + 3, "one that it has not got costs a step"
+    assert a["most_steps"] == steps.MOST_STEPS + 3, "one that it has not got costs a step"
 
 
 def test_without_any_skill_the_ai_is_not_told_of_them(client, blf, endpoint):
@@ -190,7 +191,7 @@ def test_skills_for_source_code_need_it(client, drives, code, endpoint, allowed)
     assert f"- “{title}”" in endpoint.question(0)
     assert a["steps"][0]["sources"][0]["id"] == "code-why-this-state"
     assert "is where_set" in a["steps"][0]["text"]
-    assert a["most_steps"] == agent.MOST_STEPS + agent.MORE_FOR_CODE + 1
+    assert a["most_steps"] == steps.MOST_STEPS + steps.MORE_FOR_CODE + 1
     client.delete(url(mid, a["id"]))
 
 

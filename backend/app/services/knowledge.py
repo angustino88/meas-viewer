@@ -467,7 +467,7 @@ def save(
     """A case, a rule, a term or a skill: a new one, or `x` with other texts. `recording`: where the
     case was found, which only people see. `pattern`: the search that finds a case in new
     recordings. `proof`: the steps that have proved a case, see services/evidence.py. `unread`: a
-    person has only said what the cause was, see services/collecting.py. `domain`: None leaves it as
+    person has only said what the cause was, see agent/collecting.py. `domain`: None leaves it as
     it is. `more`: of a skill, see `skills.details`, or from which tickets a case is."""
     if pattern and kind != KnowledgeKind.CASE:
         raise ServiceError(400, "Only a case can have a pattern.")

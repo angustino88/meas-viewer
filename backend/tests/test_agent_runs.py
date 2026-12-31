@@ -12,10 +12,10 @@ from test_assistant import FINISH, action, ask, report, step, url
 from test_auth import entra  # noqa: F401
 from test_workspaces import add, create, person, share
 
+from app.agent import runner, runs
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Analysis, User, utcnow
-from app.services import agent, agent_runs
 
 pytestmark = pytest.mark.usefixtures("entra")
 
@@ -23,9 +23,9 @@ pytestmark = pytest.mark.usefixtures("entra")
 @pytest.fixture
 def server(monkeypatch, endpoint):
     monkeypatch.setattr(get_settings(), "ai_background", 2)
-    monkeypatch.setattr(agent_runs, "SOON", 0.05)
+    monkeypatch.setattr(runner, "SOON", 0.05)
     yield endpoint
-    wait_for(lambda: not agent_runs._here)
+    wait_for(lambda: not runner._here)
 
 
 @pytest.fixture
@@ -102,7 +102,7 @@ def test_stopping_and_going_on(ann, server):
     a = ask(b, mid)
     wait_for(lambda: server.asked)
     assert b.post(url(mid, a["id"], "stop")).json()["state"] == "stopped"
-    wait_for(lambda: not agent_runs._here)
+    wait_for(lambda: not runner._here)
     assert read(b, mid, a)["steps"] == [] and len(server.asked) == 1
     server.says(FINISH, report())
     assert b.post(url(mid, a["id"], "continue")).json()["background"]
@@ -115,11 +115,11 @@ def test_an_own_token_needs_the_browser(ann, server):
     save(b, token="own-token-of-ann-1234")
     a = ask(b, mid)
     assert not a["background"] and not a["paused"]
-    agent_runs.pick_up()
-    assert not agent_runs._here
+    runner.pick_up()
+    assert not runner._here
     change(a, updated_at=utcnow() - timedelta(minutes=2))
-    agent_runs.pick_up()
-    assert not agent_runs._here, "the server cannot open the token, and must not use its own"
+    runner.pick_up()
+    assert not runner._here, "the server cannot open the token, and must not use its own"
     assert read(b, mid, a)["paused"] and listed(b, space, mid)[0]["paused"]
     server.says(action("find_signals", text="speed"))
     assert not step(b, mid, a)["paused"]
@@ -136,7 +136,7 @@ def test_an_own_token_needs_the_browser(ann, server):
 def lost(b, mid, monkeypatch, **values):
     """A question of a server that is not there any more"""
     with monkeypatch.context() as x:
-        x.setattr(agent_runs, "begin", lambda a: None)
+        x.setattr(runner, "begin", lambda a: None)
         a = ask(b, mid)
     change(a, updated_at=utcnow() - timedelta(minutes=5), **values)
     return a
@@ -145,23 +145,23 @@ def lost(b, mid, monkeypatch, **values):
 def test_after_a_restart(ann, server, monkeypatch):
     b, _, mid = ann
     a = lost(b, mid, monkeypatch, busy_until=utcnow() + timedelta(minutes=1))
-    agent_runs.pick_up()
-    assert not agent_runs._here, "another process works on it"
+    runner.pick_up()
+    assert not runner._here, "another process works on it"
     change(a, busy_until=utcnow() - timedelta(seconds=1))
     server.says(FINISH, report())
-    agent_runs.pick_up()
+    runner.pick_up()
     until(b, mid, a)
 
 
 def test_a_question_that_stops_the_server(ann, server, monkeypatch):
     b, _, mid = ann
     a = lost(b, mid, monkeypatch)
-    monkeypatch.setattr(agent_runs, "_take", lambda i: None)
-    for _ in range(agent_runs.MOST_LOST):
+    monkeypatch.setattr(runner, "_take", lambda i: None)
+    for _ in range(runner.MOST_LOST):
         assert read(b, mid, a)["state"] == "running"
         past = utcnow() - timedelta(minutes=5)
         change(a, busy_until=past, updated_at=past)
-        agent_runs.pick_up()
+        runner.pick_up()
     now = read(b, mid, a)
     assert now["state"] == "failed" and "stopped several times" in now["error"]
     assert server.asked == []
@@ -172,7 +172,7 @@ def test_a_planned_stop_gives_the_step_back(ann, server):
     server.says(slow(action("find_signals", text="speed")), FINISH, report())
     a = ask(b, mid)
     wait_for(lambda: server.asked)
-    agent_runs.leave()
+    runner.leave()
     with session_scope() as s:
         assert s.get_one(Analysis, a["id"]).busy_until is None
     until(b, mid, a)
@@ -195,7 +195,7 @@ def test_what_has_changed_since_the_question(ann, server, monkeypatch, what):
         assert b.delete(f"{API}/workspaces/{space}/members/{bobs_id}").status_code == 204
     if what == "recording":
         b.delete(f"{API}/measurements/{mid}")
-    agent_runs.pick_up()
+    runner.pick_up()
 
     def ended():
         with session_scope() as s:
@@ -225,7 +225,7 @@ def test_all_questions_go_on_side_by_side(ann, server):
 
 def test_the_number_of_the_step():
     def at(*states):
-        return agent.step_now(
+        return runs.step_now(
             Analysis(steps=[{"action": "", "state": x} for x in states], context={})
         )
 

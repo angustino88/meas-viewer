@@ -16,13 +16,15 @@ from app.domain.models import (
     KnowledgeKind,
     Measurement,
     Outcome,
+    Status,
 )
-from app.services import collecting, kept_analyses, knowledge
+from app.services import domains, kept_analyses, knowledge
 
 MOST_START = 50
 MOST_FREQUENT = 10
 MOST_LESSONS = 10
 MOST_WAITING = 10
+MOST_LOOKED = 300  # of the newest answers, for rules and terms that nobody has decided on
 MOST_UNREAD = 10
 
 
@@ -42,7 +44,7 @@ def of(s: Session, workspace_id: str) -> dict:
     waiting = kept_analyses.waiting(s, workspace_id)
     archive = kept_analyses.counts(s, workspace_id)
     answered, named = _answers(s, workspace_id)
-    learned, learned_total = collecting.open_lessons(s, workspace_id)
+    learned, learned_total = open_lessons(s, workspace_id)
     unread = [x for x in cases if x.details.get(knowledge.UNREAD)]
     letters = s.scalar(select(func.sum(Knowledge.size)).where(here)) or 0
     asked = (
@@ -104,3 +106,40 @@ def _answers(s: Session, workspace_id: str) -> tuple[int, int]:
     )
     both = [s.execute(x).one() for x in (live, kept)]
     return sum(n for n, _ in both), sum(n for _, n in both)
+
+
+def open_lessons(s: Session, workspace_id: str) -> tuple[list[dict], int]:
+    """What the newest answers have proposed and nobody has decided on, each title once"""
+    live = (
+        select(Analysis)
+        .join(Measurement, Measurement.id == Analysis.measurement_id)
+        .where(
+            Measurement.workspace_id == workspace_id,
+            Measurement.status == Status.READY,
+            Analysis.state == AnalysisState.DONE,
+            Analysis.test_id.is_(None),
+        )
+        .order_by(Analysis.created_at.desc())
+    )
+    kept = (
+        select(KeptAnalysis)
+        .where(KeptAnalysis.workspace_id == workspace_id, KeptAnalysis.outdated.is_(False))
+        .order_by(KeptAnalysis.created_at.desc())
+    )
+    answers = [
+        x
+        for table, rows in ((Analysis, live), (KeptAnalysis, kept))
+        for x in s.scalars(rows.options(*kept_analyses.LIGHT[table]).limit(MOST_LOOKED))
+    ]
+    found: dict[str, dict] = {}
+    of = domains.listed(s, workspace_id)
+    for x in sorted(answers, key=lambda x: x.created_at, reverse=True):
+        for n, y in enumerate((x.result or {}).get("learned", ())):
+            if y["answer"] is None:
+                given = {k: y[k] for k in ("kind", "title", "text")}
+                given["domain"] = domains.known(y.get("domain"), of)
+                here = {"analysis_id": x.id, "number": n, "question": kept_analyses.asked(x)}
+                found.setdefault(y["title"].casefold(), given | here)
+    there = knowledge.titles(s, workspace_id, found)
+    new = [x for title, x in found.items() if title not in there]
+    return new[:MOST_LESSONS], len(new)

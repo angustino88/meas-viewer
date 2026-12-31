@@ -15,7 +15,7 @@ from test_workspaces import person
 from app.core.config import Settings, get_settings
 from app.core.db import session_scope
 from app.domain.models import AccessToken, Base
-from app.services import access_tokens, agent, evidence, kept_analyses
+from app.services import access_tokens, evidence, kept_analyses
 from app.services.jira import key_of
 from app.services.ticket_people import People
 from app.services.ticket_text import plain
@@ -670,7 +670,7 @@ def test_no_question_without_the_ticket(signed_in, blf, jira):
 
 def test_not_where_everybody_could_read_it(signed_in, blf, jira, monkeypatch):
     workspace = signed_in.get(f"{API}/measurements/{blf['id']}").json()["workspace_id"]
-    monkeypatch.setattr(agent, "EXAMPLES", workspace)
+    monkeypatch.setattr("app.agent.runs.EXAMPLES", workspace)
     asked = len(jira.asked)
     detail = ask(signed_in, blf["id"], 403, tickets=["BRAKE-147"])["detail"]
     assert "Everybody on this server" in detail and len(jira.asked) == asked

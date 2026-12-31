@@ -17,6 +17,7 @@ from pydantic import BeforeValidator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, defer, joinedload
 
+from app.agent import loop, runs
 from app.core.config import get_settings
 from app.domain.models import (
     Analysis,
@@ -32,7 +33,6 @@ from app.domain.models import (
 )
 from app.llm import ai
 from app.llm.answers import Text
-from app.services import agent
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
 from app.storage.local import LocalStorage
@@ -253,7 +253,7 @@ def advance(s: Session, user: User, x: StandardTest, storage: LocalStorage) -> b
         return False
     if a.state != AnalysisState.DONE:
         m = s.get_one(Measurement, a.measurement_id)
-        return agent.advance(s, user, m, a, storage)
+        return loop.advance(s, user, m, a, storage)
     return _judge(s, user, a)
 
 
@@ -296,7 +296,7 @@ def go_on(s: Session, x: StandardTest, skip: bool) -> None:
     if skip:
         _change(a, verdict=Verdict.NONE, why=why, problem=None)
     else:
-        agent.go_on(s, a)
+        runs.go_on(s, a)
         _change(a, problem=None)
 
 
