@@ -1,5 +1,6 @@
-"""Writes layout.blf into a folder: a tester reads a DID of an invented ECU, whose data have a layout
-with bits. ../example/diagnostics_layout.csv describes it. Used as `python layout.py folder`."""
+"""Writes layout.blf into a folder: a tester reads a DID of an invented ECU, whose data have a
+layout with bits. ../example/diagnostics_layout.csv describes it.
+Used as `python layout.py folder`."""
 
 import math
 import sys
