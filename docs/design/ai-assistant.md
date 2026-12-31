@@ -19,11 +19,12 @@ It is **not** a chat about anything, it never changes a recording, and it does n
 
 ## At a glance
 
-What goes in, what is done with it, and what comes out:
+The main blocks. The server looks at the obvious places, the AI investigates and writes the answer, and the server checks it. What is not proven goes back to the AI.
+What a person confirms becomes knowledge for the next question:
 
-![Input, processing and output of the AI Assistant](pictures/ai-assistant-simple.png)
+![The main blocks of the AI Assistant](pictures/ai-assistant-simple.png)
 
-Which part of the server does it. [The parts](#the-parts) has all files:
+The same with the parts of the server. [One question](#one-question-from-start-to-end) shows it step by step, and [The parts](#the-parts) has all files:
 
 ![The architecture of the AI Assistant](pictures/ai-assistant-parts.png)
 
@@ -56,7 +57,8 @@ flowchart LR
     api["api/v1<br/>analyses, knowledge, skills, kept_analyses, standard"]
     runs["agent_runs.py<br/>threads that do the steps"]
     agent["agent.py<br/>loop, prompts, report"]
-    tools["agent_tools.py<br/>carries out one step"]
+    tools["agent_tools.py, cause.py<br/>carries out one step, tests a cause"]
+    check["report_check.py, said.py<br/>what is wrong in an answer"]
     collect["collecting.py<br/>a case with one click, asks back"]
     draft["case_draft.py<br/>writes a case, rules, terms"]
     know["knowledge.py, evidence.py, domains.py<br/>entries, search, proof"]
@@ -75,7 +77,8 @@ flowchart LR
   api --> runs --> agent
   api --> agent
   api -->|"with the token of the person"| ticket --> jira
-  agent -->|"first the requirements, then what the AI chooses"| tools --> files
+  agent -->|"first the requirements and the obvious places, then what the AI chooses"| tools --> files
+  agent -->|"the answer, again when something is wrong"| check
   tools --> know --> db
   tools --> required
   know --> required
