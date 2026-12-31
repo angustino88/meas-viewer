@@ -14,3 +14,14 @@
 .hub-panel .hub-findings { display: block; margin: 6px 0; padding: 0 0 0 20px; border: 0; background: none; list-style: disc; }
 .hub-panel .hub-findings li { display: list-item; padding: 2px 0; border: 0; }
 .hub-items .hub-found { color: var(--warning); opacity: 1; }
+.hub-issue { border-top: 1px solid var(--line); padding: 10px 0 14px; }
+.hub-issue h4 { margin: 0; }
+.hub-panel .hub-issue ul { display: block; margin: 6px 0; padding: 0 0 0 20px; border: 0; background: none; list-style: disc; }
+.hub-panel .hub-issue li { display: list-item; padding: 3px 0; border: 0; }
+.hub-issue li > .link.small { margin-left: 8px; }
+.hub-said { border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; margin: 10px 0; }
+.hub-issue, table.hub-numbers { margin-top: 10px; }
+.file-table.hub-numbers th, .file-table.hub-numbers td { height: 34px; }
+.file-table.hub-numbers tbody th { font-size: inherit; font-weight: 400; color: inherit; border-bottom-color: var(--grid); }
+.file-table.hub-numbers tbody tr:last-child th { border-bottom: 0; }
+.file-table.hub-numbers td:first-child:not(.empty) { min-width: 0; }

@@ -44,10 +44,12 @@ class SourceOut(BaseModel):
 
 class LinkOut(ThingOut):
     weight: float
+    relation: str  # from the thing in the middle to this one, such as “is solved by”
 
 
 class TrustedSource(SourceOut):
     trust: Trust
+    contradicted: bool  # another entry says something else, and nobody has decided it
 
 
 class ThingWhole(BaseModel):

@@ -451,7 +451,7 @@ runs jobs in its own process.
 cd backend
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.lock -e '.[dev]'
-python install_e5.py            # local multilingual search, also run by the Docker build
+python install_models.py        # local multilingual search, also run by the Docker build
 pip install ./native            # optional, needs Rust 1.88 or newer: BLF and ASC files are read and written much faster
 mkdir -p data && alembic upgrade head
 python -m tests.fake_entra &    # stands in for Microsoft, so no app registration is needed
@@ -2122,6 +2122,14 @@ With 72 recordings that no rule was made with (`--each 12 --seed 11`):
 In the 4 others, the cause is a broken wheel sensor, and **Check a sensor** finds it. It found all 42 of them, and said nothing in the 30 recordings without one. **Test a cause** said of 59 of 60 true causes that they fit, and of none of the innocent ones.
 All of these faults are made by the same script, so real ones can be harder. And a list that begins with the right cause does not prove that the AI chooses it: only `benchmark_ai` shows this.
 
+#### Measure the search with your own questions
+
+```bash
+docker compose exec backend python -m app.benchmark_search
+```
+
+It takes the questions whose cause people have confirmed with a case that was there before, and counts how often the search finds this case. It asks no AI, changes nothing and prints no texts. From 200 questions about 50 cases on, it also tries whether an order that is learned from them is better, on cases that it has not learned from. It never uses this order: with the 148 invented questions, the gain was so small that it can be chance. It also says when there would be enough questions to think about training a model: 2,000, with 10 % of the right cases not found.
+
 Members have **Ask the AI** in three places. It only suggests, and you decide. While it works, a moving bar and the seconds show that it still
 goes on. Where the system is set to show no animations, the bar only fades:
 
@@ -2544,7 +2552,7 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   and parts of long words. It uses the same words in English and German for common parts, such as `brake` and `bremse`.
 - Search also compares meanings on the CPU with the quantized ONNX export of `intfloat/multilingual-e5-small` (MIT, Xenova revision `761b726d`).
   The backend build downloads the two files from `researchbook-e5-multi@1.0.0` on registry.npmjs.org and verifies their SHA-256 hashes. In local development run
-  `python install_e5.py` in `backend` and restart the server. No additional service, API key or setting is needed.
+  `python install_models.py` in `backend` and restart the server. No additional service, API key or setting is needed.
   The model reads up to 512 tokens of the title, the heading and the passage together. A periodic job fills missing vectors.
   Word search works immediately and remains available if the model cannot run. Only the original passages go to the assistant.
 - PostgreSQL 18 needs pgvector. Compose includes it. For an external server install the extension and have an administrator run
@@ -2553,17 +2561,22 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   The top 100 results per ranking contribute to reciprocal rank fusion (RRF, k = 60), and those by meaning count three times. They need a cosine similarity of at least 0.79.
   When no word of the question is anywhere, as with a question in another language, the closest passages count from 0.75 on, up to 0.01 behind the best one. The assistant is told that they are uncertain.
   Exact requirement IDs still come first.
+- **The best passages are read again:** a second model on the CPU, `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (Apache 2.0, 118 MB, quantized), reads the question together with each of the best 12 passages (`processing/reranking.py`).
+  Its order and that of the search count the same. When it finds that none of them is about the question, nothing is shown. Passages with the exact name of a signal or a code of the question always stay. This is only for the assistant and the search in the **Knowledge Center**, because it takes about 0.3 s. The search while you type in **Knowledge** does not wait for it.
+  - `install_models.py` loads it from huggingface.co at a fixed revision and verifies its SHA-256 hash. The files come from `us.aws.cdn.hf.co`, so a firewall has to allow both. `HF_ENDPOINT` can name a mirror. If it cannot be loaded, the script only prints a warning, and the search works as before.
+  - When more than 5 s are needed, because the server is busy, the order of the search stays.
 - **How good the search is:** `python tests/search_quality.py` in `backend` asks 148 questions with known answers, about the user manual and about 45 invented entries of a vehicle. Nothing is trained: the model stays as it is. How often the right passage is among the first five:
 
-  | Questions | Only words | Words and meanings |
-  |---|---|---|
-  | Exact names and codes (12) | 100 % | 100 % |
-  | With words of the text (23) | 78 % | 91 % |
-  | With other words (80) | 49 % | 74 % |
-  | In German, Vietnamese, Chinese or Japanese, about English texts (33) | 6 % | 79 % |
-  | **All (148)** | **48 %** | **80 %** |
+  | Questions | Only words | Words and meanings | Read again |
+  |---|---|---|---|
+  | Exact names and codes (12) | 100 % | 100 % | 100 % |
+  | With words of the text (23) | 78 % | 87 % | 91 % |
+  | With other words (80) | 49 % | 74 % | 75 % |
+  | In German, Vietnamese, Chinese or Japanese, about English texts (33) | 6 % | 79 % | 85 % |
+  | **All (148)** | **48 %** | **79 %** | **82 %** |
+  | **All, on the first place** | **34 %** | **53 %** | **63 %** |
 
-  Among the first ten it is 89 %. The other side: of 32 questions that nothing in there answers, such as about the weather, 94 to 100 % find something all the same, because the model gives nearly every English sentence a similarity above 0.8. So a hit is no answer, and the assistant has to check it. A search takes about 10 ms here
+  The other side: of 36 questions about something else, such as the weather, 94 % found something, because the first model gives nearly every English sentence a similarity above 0.8. With the second one it is 56 %, and more than half of these are marked as uncertain. Of 28 questions about vehicles that nothing in there answers, it is 68 % and not 100 %. So a hit is still no answer, and the assistant has to check it. A search takes about 10 ms, and 0.2 to 0.3 s with the second model. The user manual is one of the texts, so the numbers change a little with each version of it.
 
   A question about something that is not there can still find passages, because the model finds most texts a little similar. Run the script again when you change the search.
 - **Tickets of Jira** can be added as the CSV or Excel file that Jira exports (`services/ticket_export.py`). A table is one if it has a column for the key, the type and the summary, in English, German, Chinese or Japanese, and most types are not `Requirement`. It needs no `JIRA_URL` and no token.
@@ -2608,11 +2621,16 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   - Without an AI, people choose the domain in the form, in the entry, or for many entries at once.
 - An entry has up to 10 **tags** of 30 characters, for the project, the vehicle and the version. When a folder is added, the names of its inner folders can
   become tags. A filter finds the entries with all chosen tags. The assistant also uses those without a tag, but never what is marked as **outdated**.
-- **Connections** shows which causes, signals, trouble codes, requirements, fixes, tickets, domains and tags belong together, in all entries and all finished answers of the assistant (`extraction.py`, `graph.py`).
+- **Connections** shows which causes, signals, trouble codes, requirements, fixes, tickets, symptoms, methods, versions of the software, domains and tags belong together, in all entries and all finished answers of the assistant (`extraction.py`, `graph.py`). Each line says how, such as **is solved by**.
   - A worker reads each source once, and again when it has changed: queue `checks`, each minute, up to 20 s, or every 30 s in development. It needs no AI and no tokens. Tests, the workspace **Examples** and skills are left out.
   - Of an answer, it takes the causes with the signals of their steps (only those that the answer names, if it names some), trouble codes, requirements and tickets. A conversation counts once: with its confirmed answer, else those with causes that were ruled out, else the last one. Up to 200 facts for each source, and the first 300,000 letters of a document. A name in a text is only a signal when a recording or a case has it.
-  - Each fact has a trust: confirmed, written down, only proposed, or ruled out. **The assistant only gets confirmed causes of cases**, up to 4 lines in a search, and never what it has only proposed itself.
+  - Each fact has a trust: confirmed, written down, only proposed, or ruled out. **The assistant only gets confirmed causes of cases**, up to 4 lines in a search, with the fix and the version of the software when the same case says them, and never what it has only proposed itself.
   - What a person can see is checked at each request. Of what other teams have published, only names from the shared text are shown, not those from its recording. Up to 8 connections of each kind, from up to 400 sources of a point.
+- **How sure an entry is** (`hub.LEVELS`): unchecked AI text, written down, shown by signals, confirmed cause, confirmed in several recordings, checked by an expert. Each step counts more in the search than all votes together. Whether the fix has helped other teams counts up to one step more or less, and an expert who says that it is wrong puts it down by about two.
+  - A workspace says once for each case of another team whether the fix has helped, and who can edit it can change that. Experts are up to 200 user names under **Organization policy**. An expert cannot check an own entry, and has to say where it is right. When two experts do not agree, it is not checked. All of it is for one text: after a change of the entry, it does not count any more.
+- **Recurring problems** (`services/issues.py`) compares each new or changed case with the 8 most similar ones of the organization, in the background and without an AI. The second model reads both causes. With invented cases, it finds 13 of 14 pairs about the same problem, and takes 1 of 15 others for the same. Without this model it finds 8 of 14.
+  - Only pairs are saved. The groups are made at each request from the cases that this person can see, so a case that was withdrawn is in none of them. The assistant only gets what a person has confirmed, and similar cases with another cause as something to rule out.
+- **Numbers** (`services/insights.py`) count problems by domain and language, for one workspace, or for all teams if an administrator asks. They never have names of people or of workspaces. The time until a cause was confirmed is only known for causes that were confirmed after this update.
 - **Contradictions** compares each case, rule and term with the 8 most similar entries of the workspace and up to 4 published ones, when it is new or has changed (`comparing.py`, `clash.py`). Documents are among the similar ones, but two documents are never compared with each other.
   - **Without an AI:** two different limits or values for the same thing, also in other units, one text that says the opposite of the other, and a case that has ruled out the cause of another one with the same symptom. English, German, Chinese and Japanese. They are marked as **Possible**.
   - **With an AI:** one question for each entry that was written in the last day, with up to 2,000 letters of each. It counts for `AI_DAY_TOKENS` of who has added the entry. With an own token, only the rules are used, because a worker cannot open it. Older entries are only compared by the rules, unless somebody clicks **Compare all again**.

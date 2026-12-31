@@ -722,12 +722,12 @@ export interface KnowledgeInput extends CaseTexts, SkillDetails { sharing?: 'loc
 export type GraphTrust = 'confirmed' | 'written' | 'proposed' | 'ruled_out'
 /** A cause, a signal, a trouble code and so on, which connects entries and answers. `count`: in how many of them it is */
 export interface GraphThing { kind: string; key: string; name: string; count: number; trust: GraphTrust | null }
-export interface GraphLink extends GraphThing { trust: GraphTrust; weight: number }
+export interface GraphLink extends GraphThing { trust: GraphTrust; weight: number; relation: string }
 /** `entries`, `sessions`: how many were read. `comparing`: entries that still wait to be compared with the others */
 export interface Graph { things: GraphThing[]; entries: number; sessions: number; comparing: number }
 /** An entry, an answer about a recording, or one whose recording was deleted. `local`: false if another team has published it */
 export interface GraphSource { id: string; origin: 'entry' | 'session' | 'archive'; kind: KnowledgeKind | null; title: string; local: boolean; at: string; measurement_id: string | null }
-export interface GraphPoint { kind: string; key: string; name: string; links: GraphLink[]; sources: (GraphSource & { trust: GraphTrust })[]; total: number; similar: GraphThing[] }
+export interface GraphPoint { kind: string; key: string; name: string; links: GraphLink[]; sources: (GraphSource & { trust: GraphTrust; contradicted: boolean })[]; total: number; similar: GraphThing[] }
 export interface GraphRelated extends GraphSource { via: { kind: string; key: string; name: string }[] }
 /** Two entries that do not fit together. `possible`: only rules have found it, without an AI. `note`: why both are right, when a person has said it */
 export interface KnowledgeConflict { id: string; kind: 'contradiction' | 'unclear' | 'possible'; why: string; sides: { id: string; title: string; kind: KnowledgeKind; says: string; local: boolean }[]; note: string | null; by: string | null; decided_at: string | null }

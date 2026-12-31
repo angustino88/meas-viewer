@@ -18,7 +18,7 @@ from app.domain.models import (
     Workspace,
     utcnow,
 )
-from app.services import graph, hub, publication
+from app.services import graph, hub, hybrid, publication
 from app.services.agent_tools import Tools
 
 pytestmark = pytest.mark.usefixtures("entra")
@@ -295,13 +295,62 @@ def hub_of(b):
 def test_evidence_counts_more_than_votes():
     def item(recordings, useful=0, failed=0):
         x = hub.Item("i", "t", "case", ["component=Gateway"], "", "published", "", False)
-        x.recordings, x.useful, x.failed = recordings, useful, failed
+        x.level, x.useful, x.failed = min(recordings, 2) + 2 if recordings else 1, useful, failed
         return x.priority(["component=Gateway"])
 
     assert item(2) > item(1) > item(0)
     assert item(0, useful=1) > item(0) > item(0, failed=1)
     assert item(1, failed=1000) > item(0, useful=1000)
     assert item(5) == item(2), "the same evidence, however popular"
+
+
+def test_a_fix_that_helped_and_an_expert():
+    a, _ = person("Has the case")
+    b, _ = person("Tries the fix")
+    c, name = person("Expert")
+    boss, _ = person("Boss", role=SystemRole.ADMIN)
+    entry = save(a, title="Tried", **CASE)
+
+    def seen(by=b):
+        return by.get(f"{H}/{entry}").json()
+
+    def say(by, what, value, **more):
+        body = {"revision": seen(by)["revision"], "value": value} | more
+        return by.put(f"{H}/{entry}/{what}", json=body).status_code
+
+    assert (seen()["level"], seen()["solved"], seen()["tried"]) == (1, 0, None)
+    assert say(a, "outcome", True) == 400, "its own team has already said it"
+    assert say(b, "outcome", True) == say(b, "outcome", True) == 204
+    assert (seen()["solved"], seen()["unsolved"], seen()["tried"]) == (1, 0, True)
+    assert say(b, "outcome", False) == 204
+    assert (seen()["solved"], seen()["unsolved"]) == (0, 1), "one voice for each team"
+    assert say(b, "outcome", None) == 204
+    assert (seen()["unsolved"], seen()["tried"]) == (0, None)
+
+    assert say(c, "opinion", True, why="Up to version 5") == 403
+    assert boss.put(f"{H}/experts", json={"names": ["nobody@x.example"]}).status_code == 400
+    assert b.put(f"{H}/experts", json={"names": [name]}).status_code == 403
+    before = seen()["revision"]
+    assert boss.put(f"{H}/experts", json={"names": [name.upper()]}).status_code == 204
+    assert seen()["revision"] == before, "approvals stay"
+    assert boss.get(H).json()["policy"]["experts"] == [name]
+    assert (seen(c)["expert"], seen()["expert"]) == (True, False)
+    assert say(c, "opinion", True, why=" ") == 400
+    assert say(c, "opinion", True, why="Up to version 5") == 204
+    assert (seen()["level"], seen()["right"], seen()["scope"]) == (5, True, "Up to version 5")
+    assert seen()["validation"].startswith("Checked by an expert")
+    assert say(b, "outcome", True) == 204
+    with session_scope() as s:
+        told = tools_of(s, me(b)).read_case("hub-" + entry).text
+        assert "It is right for: Up to version 5" in told and "of 1 other team," in told
+    # It was about the text as it was.
+    details = CASE | dict(title="Tried", tags=["component=Gateway"], sharing="auto")
+    assert a.put(f"{K}/{entry}", json=details | {"cause": "Another one"}).status_code == 200
+    assert (seen()["level"], seen()["solved"], seen()["right"]) == (1, 0, None)
+    assert say(c, "opinion", False, why="Wrong pin") == 204
+    assert seen()["right"] is False and "wrong" in seen()["validation"]
+    assert boss.put(f"{H}/experts", json={"names": []}).status_code == 204
+    assert seen()["right"] is None, "only those who are experts now"
 
 
 def test_the_same_recording_counts_once():
@@ -375,6 +424,55 @@ def test_policy_and_revisions():
         ).status_code
         == 204
     )
+
+
+def test_kept_results_show_nothing_that_was_withdrawn(monkeypatch):
+    """The catalog and the results of a search are kept, but only as long as nothing has changed
+    that decides who can read what."""
+    a, _ = person("Shares")
+    b, _ = person("Searches again")
+    one = save(a, title="Xylograph", text="xylograph sensor is loose")
+
+    def found():
+        r = b.get(H, params={"q": "xylograph"}).json()
+        return {x["id"]: x for x in r["items"]}
+
+    times = []
+    search = hub.knowledge.search
+    monkeypatch.setattr(hub.knowledge, "search", lambda *x, **y: times.append(1) or search(*x, **y))
+    assert one in found() and one in found()
+    with session_scope() as s:
+        postgresql = s.get_bind().dialect.name == "postgresql"
+    if postgresql and hybrid.fill() is not None:
+        found()
+        times.clear()
+        assert one in found() and not times, "nothing has changed"
+    b.put(f"{H}/{one}/vote", json={"revision": found()[one]["revision"], "value": True})
+    assert (found()[one]["useful"], found()[one]["vote"]) == (1, True)
+    assert a.get(H, params={"q": "xylograph"}).json()["items"][0]["vote"] is None
+
+    def change(**values):
+        with session_scope() as s:
+            x = s.get_one(Knowledge, one)
+            for name, value in values.items():
+                setattr(x, name, value)
+
+    change(sharing="local")
+    assert one not in found()
+    change(sharing="auto")
+    assert one in found()
+    change(outdated=True)
+    assert one not in found()
+    change(outdated=False)
+    space = me(a)
+    with session_scope() as s:
+        s.get_one(Workspace, space).hub_context = {"mode": "local", "labels": []}
+    assert one not in found()
+    with session_scope() as s:
+        s.get_one(Workspace, space).hub_context = None
+    assert one in found()
+    a.put(f"{K}/{one}", json={"kind": "rule", "title": "Other", "text": "Nothing", "tags": []})
+    assert one not in found()
 
 
 def test_withdrawn_trash_and_tenant():

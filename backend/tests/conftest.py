@@ -29,20 +29,29 @@ from fake_ai import endpoint  # noqa: E402, F401
 from fake_jira import jira  # noqa: E402, F401
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app import main  # noqa: E402
 from app.core.db import get_engine, session_scope  # noqa: E402
 from app.domain.models import Base, SystemRole, User, UserSession, utcnow  # noqa: E402
 from app.main import app  # noqa: E402
-from app.processing import embedding  # noqa: E402
+from app.processing import embedding, reranking  # noqa: E402
 from app.samples import write_all  # noqa: E402
 from app.services import auth, workspaces  # noqa: E402
 
 API = "/api/v1"
+# It would read and compare what the tests have just written, and ask the AI for it, whenever a run
+# takes longer than half a minute. The tests start these jobs themselves.
+main._development_loop = lambda stop: None
 
 
 @pytest.fixture(autouse=True)
 def _nothing_asked():
-    """Some tests replace the model."""
+    """Some tests replace the model. The reranker is only there when a test wants it: most of them
+    are about the rules of the search."""
     embedding._asked.clear()
+    # Not the fixture `monkeypatch`: it would then be undone after the fixtures of each test.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(reranking, "there", lambda: False)
+        yield
 
 
 @pytest.fixture(scope="session")

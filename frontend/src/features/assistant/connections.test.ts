@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { GraphLink } from '../../api/types'
 import { MOST_LINES, placed, ROW, shortened, width } from './connections'
 
-const link = (kind: string, key: string, weight = 1): GraphLink => ({ kind, key, name: key, count: 1, trust: 'written', weight })
+const link = (kind: string, key: string, weight = 1): GraphLink => ({ kind, key, name: key, count: 1, trust: 'written', weight, relation: 'is seen in' })
 
 describe('the picture of the connections', () => {
   it('has what is seen on the left, and what it means on the right', () => {

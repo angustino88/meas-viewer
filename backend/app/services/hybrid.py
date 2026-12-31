@@ -1,6 +1,7 @@
 """Local passage indexing and reciprocal rank fusion with the existing word index. Of a case, also
 the code of its fix, see fixes.py."""
 
+import re
 import time
 from collections.abc import Iterable, Iterator, Sequence
 from heapq import nlargest
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import among, session_scope
 from app.domain.models import CaseFix, Knowledge, KnowledgePart, KnowledgeState
-from app.processing import embedding
+from app.processing import embedding, reranking
 from app.services import fixes
 
 Key = tuple[int, int]
@@ -29,11 +30,19 @@ MEANING = 3
 NEAREST, NEARLY = 0.75, 0.01
 # What the assistant gets without having asked for it has to fit better.
 CLEARLY = 0.82
+# So many of the best passages are read again together with the question, see reranking.py. Both
+# orders count the same: the model does not know the names of signals, but it knows languages.
+AGAIN, SLOPE = 12, 10
+# If not even the best one gets this, nothing here is about the question. In between, the assistant
+# is told that it is uncertain.
+NOTHING, UNSURE = -6.0, -4.0
+# A word with a number, a _ or a capital letter in it: P0562, BMS_Volt, BrakePressure
+_NAME = re.compile(r"\b(?=\w*(?:\d|_|[a-zäöü][A-ZÄÖÜ]))\w{3,}\b")
 BATCH = 8
 READ = 64  # Texts of the same length together: a short one has to wait for the longest
 
 
-def _told(title: str, heading: str, text: str) -> str:
+def told(title: str, heading: str, text: str) -> str:
     """The title is often the only place with the name of a part."""
     return ". ".join(filter(None, (title, heading, text)))
 
@@ -55,7 +64,7 @@ def fill(seconds: float = 20) -> None:
         if not rows:
             return _fill_fixes(deadline)
         rows.sort(key=lambda x: len(x.text))
-        if (vectors := _encoded([_told(*x[2:]) for x in rows])) is None:
+        if (vectors := _encoded([told(*x[2:]) for x in rows])) is None:
             return
         # No open transaction during inference. Ignore deleted or replaced text.
         with session_scope() as s:
@@ -175,3 +184,28 @@ def ranked(
     candidates = ((score, -i, -n) for (i, n), score in scores.items())
     semantic = [(-i, -n) for _, i, n in nlargest(WINDOW, candidates)]
     return fuse(words, semantic), best < least
+
+
+def mixed(scores: Sequence[float]) -> list[int]:
+    """The order from both: that of the search, in which they are given, and that of the scores"""
+    every = range(len(scores))
+    place = {i: n for n, i in enumerate(sorted(every, key=lambda i: -scores[i]))}
+    return sorted(every, key=lambda i: -(1 / (SLOPE + i) + 1 / (SLOPE + place[i])))
+
+
+def read_again(
+    question: str, texts: Sequence[tuple[str, str, str]], named: bool
+) -> tuple[list[int], bool]:
+    """The order of these passages, given as their title, heading and text, and whether all of them
+    are uncertain. `named`: the question has the ID of a requirement that was found, so it is about
+    this knowledge. That is also so with the name of a signal, which the model does not know."""
+    as_before = list(range(len(texts)))
+    some = [(question, told(*x)) for x in texts[:AGAIN]]
+    if (scores := reranking.scores(some)) is None:
+        return as_before, False
+    if not named and (names := [x.casefold() for x in _NAME.findall(question)]):
+        read = "\n".join(x for _, x in some).casefold()
+        named = any(x in read for x in names)
+    if (best := max(scores)) < NOTHING and not named:
+        return [], True
+    return mixed(scores) + as_before[AGAIN:], best < UNSURE and not named

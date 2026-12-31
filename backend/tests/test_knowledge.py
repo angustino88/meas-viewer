@@ -459,7 +459,7 @@ def test_local_e5(client):
     from app.services import hybrid
 
     if not (embedding.MODEL / "model_quantized.onnx").exists():
-        pytest.skip("Run python install_e5.py for the offline model test")
+        pytest.skip("Run python install_models.py for the offline model test")
     write(client, kind="rule", title="Glass", text="Open the windows.")
     hybrid.fill()
     assert find(client, "Làm sao mở cửa sổ?") == ["Glass"]
@@ -524,7 +524,7 @@ def test_the_brake_lamp_in_another_language(client):
     from app.services import hybrid
 
     if not (embedding.MODEL / "model_quantized.onnx").exists():
-        pytest.skip("Run python install_e5.py for the offline model test")
+        pytest.skip("Run python install_models.py for the offline model test")
     texts = [
         "The gateway stops forwarding CAN messages after waking up from sleep.",
         "The car brakes automatically when an obstacle is detected.",

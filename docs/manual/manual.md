@@ -2630,7 +2630,7 @@ Not sure which one? See [Case, rule or skill](#knowledge-which).
 
 1. Open **Share** in a workspace and click **Knowledge Center**. Members and administrators can also open it from **Knowledge**.
 2. Choose **Organization** for contributions across projects. Search by words or meaning, or select a label. **This workspace** also shows local entries. The totals count entries, cases, confirmed causes and votes for the selected scope and label, before text search.
-3. Open a result to read its passages and follow **Related knowledge**. Mark **Useful** or **Did not help**. Each person has one vote per revision and can change it. A vote does not prove a diagnosis. **Confirmed in 3 recordings** says more: people have confirmed the same cause in three different recordings. Such cases come before others, however many votes these have.
+3. Open a result to read its passages and follow **Related knowledge**. Mark **Useful** or **Did not help**. Each person has one vote per revision and can change it. A vote does not prove a diagnosis. How sure an entry is counts more than votes, see [How sure is it?](#knowledge-evidence).
 4. Check the vehicle and software version before applying a solution. The assistant can include up to three organization passages alongside the knowledge of this workspace, and it can read all that is shared of a case.
 
 ![Knowledge Center with contributions from across the organization](knowledge-center.png)
@@ -2641,6 +2641,62 @@ Not sure which one? See [Case, rule or skill](#knowledge-which).
 - **Later, and for documents:** open the entry in the **Knowledge Center** under **This workspace**, and choose **Change sharing…**.
 
 Then the title, the tags and the text can be read by all members of the organization, and their assistant can use them. So do not share confidential text or pattern descriptions. Documents and unchecked AI text always need approval. **Workspace only** ends the sharing for all later searches. People may still have copies of earlier answers.
+
+## How sure is it? {#knowledge-evidence}
+
+Below the title of each entry you see how well it is proved. The search shows entries with a better proof before others, however many votes these have:
+
+| Words | What it means |
+|---|---|
+| **Unchecked AI text** | An AI has written it, and nobody has read it yet |
+| **Contributed**, **Reported case** | A person has written it down |
+| **Shown by signals** | The case has the steps and signals that prove it |
+| **Confirmed cause** | A person has [confirmed the cause](#assistant-confirm) in a recording |
+| **Confirmed in 3 recordings** | People have confirmed the same cause in three different recordings |
+| **Checked by an expert** | An expert has read it, and says for which vehicles and versions it is right |
+
+![A case of another team, with the question whether its fix has helped](knowledge-tried.png)
+
+**Have you tried the fix of another team?** Then tell it:
+
+1. Open the case in the **Knowledge Center**.
+2. Click **It helped** or **It did not help**. This counts once for your workspace. Click the same button again to take it back.
+
+**Are you an expert?** Administrators choose the experts. Then you see **You are an expert. Is this right?** in each shared entry that somebody else has written:
+
+1. Write for which vehicles and versions it is right, or what is wrong.
+2. Click **Right** or **Wrong**. Everybody can read what you have written. **Take back** deletes it.
+
+When somebody changes the text of the entry, the results of the fix and the checks of the experts do not count any more, because they were about the old text.
+
+## Recurring problems: the same problem in several teams {#knowledge-issues}
+
+Two teams often write a case about the same problem, in other words or in another language. Meadas compares the causes of all cases and puts those together that seem to be the same.
+
+![Recurring problems, with the cases of three teams](knowledge-issues.png)
+
+1. Open the **Knowledge Center** and click **Recurring problems**. The problem that people have confirmed in the most recordings comes first.
+2. Click a case to read it.
+3. Look at **Same symptoms, but another cause**. Rule these causes out before you change something in the vehicle.
+
+**Only proposed** means that only Meadas has compared the cases. It can be wrong, so read them. Experts and administrators can decide it:
+
+- **All of these are the same problem** confirms it. From then on, the assistant knows it too.
+- **Another problem** takes one case out. Meadas does not put it back.
+
+This never changes or deletes a case. You only see cases of your workspace, and those that other teams have shared.
+
+## Numbers: how well does it work? {#knowledge-numbers}
+
+Click **Numbers** in the **Knowledge Center**. You see how often the assistant has found the right cause, how long it took until a person has confirmed it, and how good the entries are.
+
+![The numbers of the knowledge](knowledge-numbers.png)
+
+- **By domain** shows where knowledge is missing: many problems, and few entries that are proved. Write cases for these first.
+- The assistant can only be counted when you say what it was. So [confirm the cause](#assistant-confirm), or rule it out.
+- A percentage of three problems says nothing. So below five you only see the numbers, such as 2 of 3.
+- The numbers count problems and entries, and never people. Nobody can see here who has asked or confirmed something.
+- Administrators can also choose **All teams**.
 
 ## Meadas looks for confidential text {#knowledge-check}
 
@@ -2676,6 +2732,8 @@ Under **Confidential words**, administrators enter what may not be shared by its
 ![Words that limit the sharing](knowledge-words.png)
 
 A rule can also be stricter about what Meadas finds by itself: with the condition `contains=E-mail address` and **Workspace only**, no entry with an e-mail address is shared.
+
+Under **Experts**, administrators enter the user names of people who can [check an entry](#knowledge-evidence) and decide which cases are [the same problem](#knowledge-issues). Put commas between the names, and click **Save experts**. This does not change what was approved.
 
 ## Case, rule or skill: which one? {#knowledge-which}
 
@@ -3174,9 +3232,9 @@ Which causes had this trouble code before? Which signals show a worn tire? **Con
 
 1. Click **Connections** above the entries.
 2. Search for a cause, a signal or a trouble code, or choose a kind such as **Causes** or **Signals**. Then click a line of the list.
-3. The picture shows what you have chosen in the middle. On the left is what you see in a recording: signals, trouble codes, requirements and tickets. On the right is what it means: causes, fixes, domains and tags. A thicker line was seen more often, and in fewer other places.
+3. The picture shows what you have chosen in the middle. On the left is what you see: symptoms, signals, trouble codes, requirements, tickets, and the methods that have shown the cause. On the right is what it means: causes, fixes, versions of the software, domains and tags. Each box says how it belongs to the middle, such as **is solved by** or **is seen in**. A thicker line was seen more often, and in fewer other places.
 4. Click another box to put it in the middle. **Choose something else** goes back to the list.
-5. **Who says it** lists the entries and answers behind the picture. Click one to open it.
+5. **Who says it** lists the entries and answers behind the picture. Click one to open it. **Contradicted** means that another entry says something else, and nobody has [settled it](#knowledge-conflicts).
 
 The lines and marks say how sure it is:
 

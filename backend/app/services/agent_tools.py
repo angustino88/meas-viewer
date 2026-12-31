@@ -70,6 +70,7 @@ from app.services import (
     folders,
     graph,
     hub,
+    issues,
     jobs,
     knowledge,
     learned,
@@ -1429,7 +1430,7 @@ class Tools:
         lines, sources, tickets, unsure = [], [], False, False
         for hit in knowledge.search(
             self.s, self.workspace_id, text, MOST_PASSAGES, self.tags, True, self.without,
-            domains.known(domain, self.domains),
+            domains.known(domain, self.domains), again=True,
         ):  # fmt: skip
             tickets |= bool(hit.entry.details.get(knowledge.TICKETS))
             unsure |= hit.unsure
@@ -1473,9 +1474,9 @@ class Tools:
             lines.append("Event searches that people have saved as automatic checks:")
             lines += [f"“{x.name}”: {auto_checks.described(x.content)}" for x in checks]
         if unsure:
-            lines.append("No word of the search is in some of these passages, and their meaning is "
-                         "only the closest that there is. They can be about something else: use "
-                         "one only if it is really about the question.")  # fmt: skip
+            lines.append("Some of these passages are only the closest that there is. They can be "
+                         "about something else: use one only if it is really about the "
+                         "question.")  # fmt: skip
         if tickets:
             lines.append("A ticket tells what people have written about another case. Check with "
                          "this recording whether it is the same problem. One without a resolution "
@@ -1542,6 +1543,7 @@ class Tools:
         shared = hub.external(self.s, self.hub_user, self.workspace_id)
         doubts = conflicts.told(self.s, self.workspace_id, shared, [x.id])
         lines += [f"Attention: {said}" for said in doubts.get(x.id, ())]
+        lines += issues.told(self.s, x.id, shared, self.workspace_id, self.tags, self.without)
         if others:
             lines.append("This is the case of this workspace. Other teams have published one with "
                          f"the same title:\n{self._listed(others)}")  # fmt: skip
@@ -1581,6 +1583,12 @@ class Tools:
         lines = [f"The solved case “{x.title}” of another team ({item.validation}, "
                  f"{', '.join(item.labels)}):"]  # fmt: skip
         lines += [p.text for p in hub.passages_of(self.s, entry, MOST_SHARED)]
+        if item.scope:
+            said = "checked it. It is right for" if item.right else "says that it is wrong"
+            lines.append(f"An expert {said}: {item.scope}")
+        if item.solved or item.unsolved:
+            lines.append(f"The fix has solved the problem of {_count(item.solved, 'other team')}, "
+                         f"and not that of {item.unsolved}.")  # fmt: skip
         if item.useful or item.failed:
             lines.append(f"Votes of readers: useful {item.useful}, did not help {item.failed}. "
                          "They prove nothing.")  # fmt: skip
@@ -1591,6 +1599,7 @@ class Tools:
         shared = hub.external(self.s, self.hub_user, self.workspace_id)
         doubts = conflicts.told(self.s, self.workspace_id, shared, [entry])
         lines += [f"Attention: {said}" for said in doubts.get(entry, ())]
+        lines += issues.told(self.s, entry, shared, self.workspace_id, self.tags, self.without)
         source = {"name": "K1", "id": hub.PREFIX + entry, "kind": x.kind, "title": x.title,
                   "page": None, "part": 0}  # fmt: skip
         return Result("\n".join(lines), sources=[source])

@@ -67,7 +67,7 @@ def confirm(
     one. Returns the answer if it is in the archive."""
     if (x := answer(s, workspace_id, analysis_id)) is None:
         return None
-    x.outcome, x.case_id = Outcome.CONFIRMED, case_id
+    x.outcome, x.case_id, x.confirmed_at = Outcome.CONFIRMED, case_id, utcnow()
     x.cause = number if number is not None and number < len(x.result["causes"]) else None
     _settle_others(s, x)
     extraction.again(s, [x.id])
@@ -121,7 +121,7 @@ def forget_cases(s: Session, ids: list[str]) -> None:
     for table in (Analysis, KeptAnalysis):
         for x in s.scalars(select(table).where(table.case_id.in_(ids))):
             x.outcome = Outcome.WRONG if all_wrong(x) else at_first(x.result)
-            x.case_id = x.cause = None
+            x.case_id = x.cause = x.confirmed_at = None
             extraction.again(s, [x.id])
 
 
@@ -210,6 +210,7 @@ def keep(s: Session, m: Measurement) -> None:
                 outcome=a.outcome or at_first(a.result),
                 case_id=a.case_id,
                 cause=a.cause,
+                confirmed_at=a.confirmed_at,
                 text=_text(m, a, signals),
                 created_at=a.created_at,
             )

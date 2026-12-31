@@ -22,7 +22,7 @@ from test_workspaces import create, person, share
 
 from app.core.db import session_scope
 from app.domain.models import Knowledge, SystemRole, User, Workspace
-from app.services import knowledge
+from app.services import hybrid, knowledge
 
 KNOWLEDGE = f"{API}/knowledge"
 CAUSE = {"title": "Red light", "likelihood": "high", "why": "It was red.", "evidence": ["E2"]}
@@ -130,6 +130,7 @@ def test_the_assistant_reads_a_whole_case(client, blf, talk, endpoint):
     assert step["sources"][0]["title"] == "Stops at a light"
     # The words of a search are enough.
     assert run(client, m, ask(client, m))["steps"][0]["text"] == told
+    hybrid.fill()  # its vector is a bit similar to anything
     assert "There is no solved case" in run(client, m, ask(client, m))["steps"][0]["text"]
     # What the user hides is hidden here too.
     told = run(client, m, ask(client, m, where="Engine*"))["steps"][0]["text"]

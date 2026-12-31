@@ -11,3 +11,4 @@ backend/data
 docs/manual/build
 docs/example/film
 backend/e5
+backend/reranker
