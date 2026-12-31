@@ -24,8 +24,9 @@ from app.domain.models import (
     User,
     utcnow,
 )
+from app.knowledge.library import Library
 from app.llm import ai
-from app.services import ai_signals, jira, skills, source_code
+from app.services import ai_signals, jira, source_code
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
 from app.services.workspaces import EXAMPLES, Access
@@ -92,7 +93,7 @@ def start(
         context["tickets"] = before
     method = None
     if skill:
-        method = skills.choose(s, Access(s, user).memory(m), skill, bool(code))
+        method = Library(s, user, Access(s, user).memory(m)).method(skill, bool(code))
         context["skill"] = method.id
     elif talk and (before := talk[-1].context.get("skill")):
         context["skill"] = before  # so that the AI can use a draft again

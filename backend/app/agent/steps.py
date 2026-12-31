@@ -10,8 +10,10 @@ from app.agent.results import Result, Waiting
 from app.agent.tools.knowledge import requirements_for
 from app.core.config import get_settings
 from app.domain.models import Analysis, Measurement, utcnow
+from app.knowledge import skill_texts
+from app.knowledge.contract import PREFIX
 from app.processing import said_time
-from app.services import hub, jira, skills
+from app.services import jira
 from app.services.errors import ServiceError
 
 MOST_STEPS = 12
@@ -72,7 +74,7 @@ def most_steps(a: Analysis) -> int:
     most = MOST_STEPS + MORE_FOR_CODE * bool(a.context.get("code"))
     looked = sum(x["action"] == FIND_REQUIREMENTS or x.get("given", False) for x in a.steps)
     looked += sum(bool(x.get("questions")) for x in a.steps)  # that a person had to answer
-    return most + len(skills.used(a.steps)) + len(tickets_in(a.steps)) + looked
+    return most + len(skill_texts.used(a.steps)) + len(tickets_in(a.steps)) + looked
 
 
 def tickets_in(steps: list[dict]) -> list[dict]:
@@ -183,7 +185,7 @@ def carry_out(step: dict, ctx: Context) -> None:
     if x.action != "use_skill":  # which looks at its room itself
         found.text = shortened_text(found.text)
     detail = tools.detail(ctx, x)
-    if x.action == "read_case" and hub.PREFIX in x.text:  # people do not know it by its ID
+    if x.action == "read_case" and PREFIX in x.text:  # people do not know it by its ID
         detail = found.sources[0]["title"] if found.sources else "A case of another team"
     step |= {"state": "done", "memo": {}, "detail": detail, **asdict(found)}
 

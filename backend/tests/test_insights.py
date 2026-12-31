@@ -1,4 +1,4 @@
-"""The numbers about the knowledge, see app/services/insights.py"""
+"""The numbers about the knowledge, see knowledge/insights.py"""
 
 import uuid
 from datetime import timedelta
@@ -10,7 +10,7 @@ from test_workspaces import me, person
 
 from app.core.db import session_scope
 from app.domain.models import HubOutcome, KeptAnalysis, Knowledge, SystemRole, utcnow
-from app.services import insights
+from app.knowledge import insights
 
 pytestmark = pytest.mark.usefixtures("entra")
 

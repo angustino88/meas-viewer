@@ -11,8 +11,8 @@ from test_workspaces import me, person
 from app import benchmark_search
 from app.core.db import session_scope
 from app.domain.models import KeptAnalysis, utcnow
+from app.knowledge import entries, hybrid
 from app.processing import reranking
-from app.services import hybrid, knowledge
 
 REAL = reranking.there  # before conftest.py replaces it
 
@@ -53,7 +53,7 @@ def test_in_the_search(monkeypatch):
 
     def found(**more):
         with session_scope() as s:
-            return [x.entry.title for x in knowledge.search(s, me(a), "umbra", 1, **more)]
+            return [x.entry.title for x in entries.search(s, me(a), "umbra", 1, **more)]
 
     assert found() == ["Close"]
     judge(monkeypatch, {"what it is": 5, "umbra": -5})

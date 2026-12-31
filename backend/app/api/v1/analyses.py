@@ -25,10 +25,10 @@ from app.api.schemas import (
     SettledIn,
 )
 from app.domain.models import Analysis, Measurement, User
+from app.knowledge import contract, fixes
 from app.services import (
     access_tokens,
     code_in_answers,
-    fixes,
     jira,
     kept_analyses,
     open_questions,
@@ -65,7 +65,7 @@ def _beside(s: Db, m: Measurement, a: Analysis, user: User) -> list[dict]:
 
 
 def _whole(s: Db, m: Measurement, a: Analysis, user: User) -> dict:
-    steps = fixes.without_code(a.steps, lambda i: fixes.may_see(s, user, i))
+    steps = contract.without_code(a.steps, lambda i: fixes.may_see(s, user, i))
     result, code = a.result, a.context.get("code")
     if why := source_code.hidden(s, user, a):
         steps = code_in_answers.without_code(steps, why)

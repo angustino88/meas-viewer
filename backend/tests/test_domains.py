@@ -13,10 +13,12 @@ from test_workspaces import create, person, share
 from app.agent import collecting
 from app.core.db import session_scope
 from app.domain.models import Knowledge, User, Workspace
+from app.knowledge import domains, entries, reading, sorting
+from app.knowledge.contract import GENERAL
 from app.llm import ai, ai_tokens
-from app.services import domains, knowledge, reading, sorting, workspaces
+from app.services import workspaces
 
-BRAKES, BATTERY, GENERAL = "Chassis and brakes", "Battery and charging", domains.GENERAL
+BRAKES, BATTERY, GENERAL = "Chassis and brakes", "Battery and charging", GENERAL
 USUAL = [*domains.USUAL, GENERAL]
 CASE = {"kind": "case", "symptom": "The sensor reports a fault", "cause": "Low voltage"}
 
@@ -293,7 +295,7 @@ def found(domain, text="sensor fault voltage", most=3, **more):
     with session_scope() as s:
         newest = select(Knowledge.workspace_id).order_by(Knowledge.updated_at.desc())
         workspace_id = s.scalar(newest.limit(1))
-        hits = knowledge.search(s, workspace_id, text, most, for_ai=True, domain=domain, **more)
+        hits = entries.search(s, workspace_id, text, most, for_ai=True, domain=domain, **more)
         return [x.entry.title for x in hits]
 
 

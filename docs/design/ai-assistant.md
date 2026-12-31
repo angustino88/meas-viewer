@@ -120,15 +120,15 @@ flowchart LR
 | `processing/sensor_check.py` | Whether the sensors for the movement of the car fit to each other and to physics, for **Check a sensor** |
 | `processing/said.py`, `processing/said_time.py` | Which numbers and names of a text are in no result, and which moment a question means. Both without an AI |
 | `services/ai_signals.py` | Finds signals by words, and knows what **Look only in** allows |
-| `services/knowledge.py`, `processing/passages.py` | Entries, passages, and the search by words (BM25). `services/hybrid.py` adds the one by meaning. `fitting` finds the requirements for a question |
-| `decoders/requirements.py`, `services/requirement_status.py`, `processing/requirement.py` | [Requirements](#requirements): read the Excel or CSV file, know what each status means, and say whether one is met in the recording |
-| `services/skills.py`, `app/skills/*.md` | The skills that come with Meadas and those of a workspace, which of them a question can use, how often they have helped, and their files |
+| `knowledge/entries.py`, `processing/passages.py` | Entries, passages, and the search by words (BM25). `knowledge/hybrid.py` adds the one by meaning. `fitting` finds the requirements for a question |
+| `decoders/requirements.py`, `knowledge/requirement_status.py`, `processing/requirement.py` | [Requirements](#requirements): read the Excel or CSV file, know what each status means, and say whether one is met in the recording |
+| `knowledge/skills.py`, `app/skills/*.md` | The skills that come with Meadas and those of a workspace, which of them a question can use, how often they have helped, and their files |
 | `services/evidence.py` | Copies the steps that prove a case into it, with the names of their signals |
 | `agent/case_draft.py` | Lets the AI write the proposal of a case, rules and terms from a whole conversation |
 | `agent/skill_draft.py` | Lists wrong answers whose real cause is known, and lets the AI propose a skill from some of them |
 | `agent/collecting.py` | Makes a case with one click, keeps proposed rules and terms, and asks people what the cause was |
-| `services/domains.py` | The domains of a workspace, and whether a name that the AI says is one of them |
-| `services/sorting.py` | Lets the AI say to which domain entries belong that it has not written itself |
+| `knowledge/domains.py` | The domains of a workspace, and whether a name that the AI says is one of them |
+| `knowledge/sorting.py` | Lets the AI say to which domain entries belong that it has not written itself |
 | `services/kept_analyses.py` | What people have said about an answer, and the archive when the recording is deleted |
 | `services/open_questions.py` | Causes that people have ruled out, and questions that the knowledge could not answer |
 | `services/auto_checks.py` | Searches new recordings for the patterns of solved cases, without an AI |
@@ -519,7 +519,7 @@ So the time that is allowed only counts from the beginning of a situation. In `v
 **Always searched, not only when the AI thinks of it.** The AI was told to look for the requirement of a function before it calls something a fault. Whether it did, depended on the model and on the words of the question, and it cost one of 12 steps. So the server searches before the first step (`_requirements_step` in `agent.py`), and shows it as a step, because people have to see
 what the AI has read. The AI decides what matters: words alone cannot. A wrong passage is worse than none, because it is read with every step. So only those come that fit at least half as well as the best one, and one word that is in most of the requirements finds nothing. It does not count as a search in the knowledge for the open questions: nobody has missed something there.
 
-**The meaning of a status is never guessed.** Each project has other names for it. The AI could propose what "30" means, but a wrong guess hides a valid requirement, and nobody notices what is missing. So unknown words count, the file says so, and a person decides once for the workspace (`services/requirement_status.py`). When this person says that "Not agreed" counts, the AI is told so, because it reads the words too.
+**The meaning of a status is never guessed.** Each project has other names for it. The AI could propose what "30" means, but a wrong guess hides a valid requirement, and nobody notices what is missing. So unknown words count, the file says so, and a person decides once for the workspace (`knowledge/requirement_status.py`). When this person says that "Not agreed" counts, the AI is told so, because it reads the words too.
 A search with the ID finds a rejected one too, with a remark. Otherwise the AI would say that it does not exist, although the ticket names it.
 
 **Chinese and Japanese.** Pairs of letters as words need no dictionary and no other library, and work for both. They also find some wrong texts, which share a pair by chance, but these are ranked lower. The index has the single letters too, only for a search with one letter.

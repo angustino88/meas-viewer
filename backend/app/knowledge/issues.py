@@ -33,10 +33,11 @@ from app.domain.models import (
     Workspace,
     utcnow,
 )
+from app.knowledge import conflicts, entries, hub
+from app.knowledge.contract import PREFIX
+from app.knowledge.extraction import first
 from app.processing import embedding, reranking
-from app.services import conflicts, hub, knowledge
 from app.services.errors import ServiceError
-from app.services.extraction import first
 
 SAME, ALIKE = "same", "alike"
 NEAREST = 8  # cases that are compared with a new one
@@ -324,10 +325,10 @@ def told(
     ).order_by(k.id))  # fmt: skip
     lines: dict[str, list[str]] = {SAME: [], ALIKE: []}
     for x in seen:
-        own = without and knowledge.found_in(x.details) == without
-        if own or not (knowledge.fits(x.tags, tags) or not x.tags):
+        own = without and entries.found_in(x.details) == without
+        if own or not (entries.fits(x.tags, tags) or not x.tags):
             continue
-        name = f"“{x.title}”" + ("" if x.workspace_id == space else f" ({hub.PREFIX}{x.id})")
+        name = f"“{x.title}”" + ("" if x.workspace_id == space else f" ({PREFIX}{x.id})")
         lines[of[x.id]].append(f"{name}: {_short(x, 'cause')}")
     result = []
     if lines[SAME]:

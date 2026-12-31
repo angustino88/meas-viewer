@@ -83,13 +83,13 @@ class CheckState(StrEnum):
 
 
 class KnowledgeKind(StrEnum):
-    """See services/knowledge.py"""
+    """See knowledge/entries.py"""
 
     DOCUMENT = "document"
     CASE = "case"
     RULE = "rule"
     TERM = "term"  # an abbreviation or a word, and what it means here
-    SKILL = "skill"  # a method that the assistant follows, see services/skills.py
+    SKILL = "skill"  # a method that the assistant follows, see knowledge/skills.py
 
 
 class KnowledgeState(StrEnum):
@@ -293,9 +293,9 @@ class Workspace(Base):
     last_used_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     # How the bus health of every recording is judged, see services/auto_checks.py
     bus_check: Mapped[dict | None] = mapped_column(JSON)
-    # Of its knowledge, see services/domains.py. None: the usual ones
+    # Of its knowledge, see knowledge/domains.py. None: the usual ones
     domains: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
-    # Skills that come with Meadas and that the assistant does not use here, see services/skills.py
+    # Skills that come with Meadas and that the assistant does not use here, see knowledge/skills.py
     skills_off: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
     # Whoever has this key in a link takes part by opening it. None: only chosen people
     link_key: Mapped[str | None] = mapped_column(String(32))
@@ -1104,7 +1104,7 @@ class Learned(Base):
 
 class Knowledge(Base):
     """What a workspace knows about its vehicles: a document, a case that somebody has confirmed, a
-    rule, a term, or a skill of the assistant. See services/knowledge.py"""
+    rule, a term, or a skill of the assistant. See knowledge/entries.py"""
 
     __tablename__ = "knowledge"
     # Who can find it: local (this workspace), review (others after an approval) or auto (others)
@@ -1123,7 +1123,7 @@ class Knowledge(Base):
     size: Mapped[int] = mapped_column(Integer)  # letters
     details: Mapped[dict] = mapped_column(JSON, default=dict)  # what was typed in, by its field
     tags: Mapped[list[str]] = mapped_column(JSON, default=list)
-    # The part of the vehicle, see services/domains.py. None: nobody has sorted it yet
+    # The part of the vehicle, see knowledge/domains.py. None: nobody has sorted it yet
     domain: Mapped[str | None] = mapped_column(String(40))
     outdated: Mapped[bool] = mapped_column(default=False)  # people still find it, the assistant not
     # What new colleagues read first, see services/overview.py
@@ -1258,7 +1258,7 @@ class KnowledgePart(Base):
     page: Mapped[int | None] = mapped_column(Integer)
     heading: Mapped[str] = mapped_column(String(200))
     text: Mapped[str] = mapped_column(Text)
-    # Of a requirement: rejected, draft, or None, see services/requirement_status.py
+    # Of a requirement: rejected, draft, or None, see knowledge/requirement_status.py
     state: Mapped[str | None] = mapped_column(String(8))
     # Of its first passage: the columns that can be a status, so that people can choose another one
     fields: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True))
@@ -1266,7 +1266,7 @@ class KnowledgePart(Base):
 
 class TicketGroup(Base):
     """Tickets of an export that are probably about the same problem, and the case that the AI
-    proposes for them. See services/ticket_groups.py and services/ticket_cases.py"""
+    proposes for them. See knowledge/ticket_groups.py and services/ticket_cases.py"""
 
     __tablename__ = "ticket_groups"
 
@@ -1289,7 +1289,7 @@ class TicketGroup(Base):
 
 class CaseFix(Base):
     """A part of the change of the source code that has solved a case. Only people who can edit the
-    workspace see it. See services/fixes.py"""
+    workspace see it. See knowledge/fixes.py"""
 
     __tablename__ = "case_fixes"
 
@@ -1320,7 +1320,7 @@ class KnowledgeWord(Base):
 
 class StatusRule(Base):
     """What people have said about the status of requirements, for files with the same columns. See
-    services/requirement_status.py"""
+    knowledge/requirement_status.py"""
 
     __tablename__ = "status_rules"
 
@@ -1500,7 +1500,7 @@ class HubPolicy(Base):
     version: Mapped[str] = mapped_column(String(32), default=new_id)
     rules: Mapped[list] = mapped_column(JSON)
     # Words that limit the sharing of an entry with one of them, such as names of customers:
-    # {"text", "mode"}, see services/publication.py
+    # {"text", "mode"}, see knowledge/publication.py
     terms: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     # IDs of the people who may say that an entry is technically right
     experts: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
@@ -1509,7 +1509,7 @@ class HubPolicy(Base):
 class HubCheck(Base):
     """What was found in the text of a shared entry that others should perhaps not read. It is only
     kept to be fast: without a row, or with one of an older text, the entry is checked again. See
-    services/publication.py"""
+    knowledge/publication.py"""
 
     __tablename__ = "hub_checks"
     entry_id: Mapped[str] = mapped_column(
@@ -1580,7 +1580,7 @@ class HubOpinion(Base):
 
 class HubPair(Base):
     """Two cases that are probably about the same problem, or that have the same symptoms and
-    another cause, and what a person has said about it. See services/issues.py"""
+    another cause, and what a person has said about it. See knowledge/issues.py"""
 
     __tablename__ = "hub_pairs"
     a_id: Mapped[str] = mapped_column(
@@ -1611,7 +1611,7 @@ class HubCompared(Base):
 
 class Extraction(Base):
     """An entry of the knowledge or an answer of the assistant whose facts are in the graph, see
-    services/graph.py. Its row is the queue too: one that is missing or `stale` is read again."""
+    knowledge/graph.py. Its row is the queue too: one that is missing or `stale` is read again."""
 
     __tablename__ = "knowledge_extractions"
 
@@ -1623,7 +1623,7 @@ class Extraction(Base):
     seen: Mapped[datetime | None] = mapped_column(UtcDateTime)  # `updated_at` of the entry
     stale: Mapped[bool] = mapped_column(default=False)
     # How it is still to be compared with other entries: rules, ai, or None when it is done. See
-    # services/comparing.py
+    # knowledge/comparing.py
     compare: Mapped[str | None] = mapped_column(String(8), index=True)
     asked_by: Mapped[str | None] = mapped_column(String(32))  # who wants it. None: who wrote it
 
@@ -1649,7 +1649,7 @@ class Fact(Base):
 
 
 class Conflict(Base):
-    """Two entries of the knowledge that do not fit together. See services/conflicts.py"""
+    """Two entries of the knowledge that do not fit together. See knowledge/conflicts.py"""
 
     __tablename__ = "knowledge_conflicts"
     __table_args__ = (UniqueConstraint("workspace_id", "a_id", "b_id", name="uq_conflict"),)
@@ -1658,7 +1658,7 @@ class Conflict(Base):
     workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
     a_id: Mapped[str] = mapped_column(ForeignKey("knowledge.id", ondelete="CASCADE"), index=True)
     b_id: Mapped[str] = mapped_column(ForeignKey("knowledge.id", ondelete="CASCADE"), index=True)
-    kind: Mapped[str] = mapped_column(String(16))  # see services/conflicts.py
+    kind: Mapped[str] = mapped_column(String(16))  # see knowledge/conflicts.py
     why: Mapped[str] = mapped_column(Text)
     a_says: Mapped[str] = mapped_column(Text)  # the words of each that do not fit
     b_says: Mapped[str] = mapped_column(Text)

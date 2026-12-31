@@ -24,8 +24,9 @@ from sqlalchemy.orm import Session, defer
 
 from app.core.db import session_scope
 from app.domain.models import Analysis, KeptAnalysis, Knowledge, Measurement, Outcome
+from app.knowledge import entries, hybrid
 from app.processing import reranking
-from app.services import hybrid, kept_analyses, knowledge
+from app.services import kept_analyses
 
 ENOUGH = 200  # questions to learn an order from
 ENOUGH_CASES = 50  # and so many different cases, because else it learns these cases
@@ -150,7 +151,7 @@ def main(given: list[str] | None = None) -> int:
     with session_scope() as s:
         asked = questions(s)
         for space, text, case in asked:
-            hits = knowledge.search(s, space, text, hybrid.AGAIN, for_ai=True)
+            hits = entries.search(s, space, text, hybrid.AGAIN, for_ai=True)
             right = [x.entry.id == case for x in hits]
             texts = [hybrid.told(x.entry.title, x.part.heading, x.part.text) for x in hits]
             x = judged(case, text, texts, right)

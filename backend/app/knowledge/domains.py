@@ -2,22 +2,22 @@
 
 Several teams can use one workspace, and words such as “sensor”, “fault” or “voltage” are in the
 entries of all of them. So each entry has a domain. Nobody has to choose it: the AI says it when it
-writes an entry, or sorts the others, see services/sorting.py.
+writes an entry, or sorts the others, see knowledge/sorting.py.
 
 A domain only changes the order of what the assistant finds. Nothing is hidden, because a cause is
 often in another part of the vehicle: a low battery voltage can make a radar report a fault. What
 must not be mixed, such as the limits of two vehicles, is separated by tags.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 
 from sqlalchemy import case, update
 from sqlalchemy.orm import Session
 
 from app.domain.models import Extraction, Knowledge, Workspace
+from app.knowledge.contract import GENERAL, known
 from app.services.errors import ServiceError
 
-GENERAL = "General"  # for all of them, or not clear. It is always there
 USUAL = (
     "ADAS",
     "Chassis and brakes",
@@ -29,11 +29,6 @@ USUAL = (
 )
 MOST = 20
 LONGEST = 40
-# To the AI: how it says which domain something belongs to
-TOLD = """the one of the listed domains in which the problem is noticed, exactly as it is \
-written there, because there somebody looks for it the next time. The cause can be somewhere \
-else. Names of signals and trouble codes help: P is for the powertrain, C for the chassis, B for \
-the body, and U for the network. Empty if it is not clear, or if no domains are listed."""
 
 
 def of(w: Workspace) -> list[str]:
@@ -43,22 +38,6 @@ def of(w: Workspace) -> list[str]:
 def listed(s: Session, workspace_id: str | None) -> list[str]:
     """Those of a workspace. None: nobody may see its knowledge"""
     return of(s.get_one(Workspace, workspace_id)) if workspace_id else []
-
-
-def known(name: str | None, there: Iterable[str]) -> str | None:
-    """As it is in the list. None: it is not, for example because it was renamed meanwhile."""
-    wanted = " ".join((name or "").split()).casefold()
-    return next((x for x in there if x.casefold() == wanted), None)
-
-
-def pick(name: str | None, there: Iterable[str]) -> str:
-    """What the AI has said. If it is not sure, the entry is for all of them."""
-    return known(name, there) or GENERAL
-
-
-def told(there: Sequence[str]) -> str:
-    """For the AI. Without a list there is nothing to choose."""
-    return f"Domains of the knowledge: {'; '.join(there)}." if len(there) > 1 else ""
 
 
 def change(s: Session, w: Workspace, given: Iterable[tuple[str, str | None]]) -> list[str]:

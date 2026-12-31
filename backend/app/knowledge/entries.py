@@ -39,19 +39,18 @@ from app.domain.models import (
     Status,
     utcnow,
 )
-from app.processing import passages
-from app.services import (
-    auto_checks,
+from app.knowledge import (
+    contract,
     domains,
-    evidence,
     extraction,
     fixes,
     hybrid,
-    kept_analyses,
     requirement_status,
-    ticket_export,
     ticket_groups,
 )
+from app.knowledge.contract import FIELDS, GENERAL
+from app.processing import passages
+from app.services import auto_checks, evidence, kept_analyses, ticket_export
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
 from app.storage.local import LocalStorage, get_storage
@@ -79,19 +78,6 @@ MOST_FITTING, MOST_NAMED = 5, 10  # requirements that a question gets at once: b
 # a few requirements, all can be about the same.
 COMMON, FEW = 0.2, 50
 OF_DRAFT = 0.5  # how much one counts for the assistant that nobody has approved yet
-# What is typed in, by its kind, and how it is called in the text
-FIELDS = {
-    KnowledgeKind.CASE: {
-        "symptom": "Symptom", "cause": "Cause", "proof": "How it was proved",
-        "not_it": "What it was not", "fix": "Fix", "lesson": "Lesson learned",
-    },
-    KnowledgeKind.RULE: {"text": ""},
-    KnowledgeKind.TERM: {"text": ""},
-    KnowledgeKind.SKILL: {
-        "when": "When to use it", "needs": "What it needs", "steps": "How to do it",
-        "decide": "How to decide", "avoid": "What to watch out for",
-    },
-}  # fmt: skip
 UNREAD = "unread"  # in the details: nobody has read the texts, which are not from a person
 NEEDED = {
     "symptom": "Describe the symptom.", "cause": "Enter the cause.", "text": "Enter a text.",
@@ -534,14 +520,14 @@ def trust(x: Knowledge) -> str:
 
 def made_for(x: Knowledge) -> str:
     """What the AI is told behind the title: the domain and the tags"""
-    of = [*([x.domain] if x.domain and x.domain != domains.GENERAL else []), *x.tags]
+    of = [*([x.domain] if x.domain and x.domain != GENERAL else []), *x.tags]
     return f" ({', '.join(of)})" if of else ""
 
 
 def _domain(s: Session, x: Knowledge, wanted: str | None) -> str | None:
     if wanted is None:
         return x.domain
-    if found := domains.known(wanted, domains.listed(s, x.workspace_id)):
+    if found := contract.known(wanted, domains.listed(s, x.workspace_id)):
         return found
     raise ServiceError(409, f"There is no domain “{wanted}” any more. Choose another one.")
 
@@ -570,7 +556,7 @@ def describe(
         x.title = title
         if x.state == KnowledgeState.READY:
             _index(s, x, parts(s, x))
-            # They have the title in them, see services/hybrid.py
+            # They have the title in them, see knowledge/hybrid.py
             own = update(KnowledgePart).where(KnowledgePart.knowledge_id == x.id)
             s.execute(own.values(embedding=None))
 
@@ -625,7 +611,7 @@ def mark(
 
 def _set_domain(s: Session, workspace_id: str, ids: Collection[str], wanted: str) -> None:
     """The date of the entries stays: nothing that they say has changed."""
-    if not (found := domains.known(wanted, domains.listed(s, workspace_id))):
+    if not (found := contract.known(wanted, domains.listed(s, workspace_id))):
         raise ServiceError(409, f"There is no domain “{wanted}” any more. Choose another one.")
     s.execute(
         update(Knowledge)
@@ -716,7 +702,7 @@ def search(
         if (i := place.get(entry_id)) is not None:
             found[word].append((i, at))
     weights = None
-    if domain and domain != domains.GENERAL and not only:
+    if domain and domain != GENERAL and not only:
         weights = [_weight(x.domain, domain) for x in entries]
     named = named_in(text)
     # A newer version first, for people who also find what is outdated
@@ -897,7 +883,7 @@ def is_empty(s: Session, workspace_id: str, tags: Collection[str] = ()) -> bool:
 def _weight(has: str | None, wanted: str) -> float:
     if has == wanted:
         return 1
-    return FOR_ALL if has in (None, domains.GENERAL) else OTHER
+    return FOR_ALL if has in (None, GENERAL) else OTHER
 
 
 def _first(

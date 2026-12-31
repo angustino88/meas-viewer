@@ -17,7 +17,7 @@ Contents: [In short](#in-short) · [Today](#today) · [The parts](#the-parts) ·
 
 | Stage | What is separated | State |
 |---|---|---|
-| 1 | The code: `llm`, `knowledge`, `agent`, with checked borders | Proposed |
+| 1 | The code: `llm`, `knowledge`, `agent`, with checked borders | Built |
 | 2 | The agent runs in a container of its own | Proposed |
 | 3 | The two search models run once, in a small service | Proposed |
 | 4 | The knowledge is a service of its own | Prepared, needs a [reason](#stage-4-the-knowledge-as-a-service) |
@@ -112,9 +112,13 @@ Each stage works alone, and can be the last one. None needs a new setting in `.e
 |---|---|---|
 | 1 | `llm` gets the way to the AI, the circle of imports is cut, and `tests/test_borders.py` checks the borders | Built |
 | 2 | `agent` is cut into the files above, and each tool gets one definition | Built |
-| 3 | `knowledge` gets one [interface](#the-contract-of-the-knowledge), and nobody else uses its tables | Proposed |
+| 3 | `knowledge` gets one [interface](#the-contract-of-the-knowledge), and the assistant only uses that | Built |
 
-The test has a short list of imports (`KNOWN`) that still go back, such as a service that starts a worker. It can only become shorter.
+The interface is `app/knowledge/library.py` (the questions, one object for the person who asks), and `contract.py` (the answers, plain data). In stage 4, only `library.py` is written again.
+
+Some other modules still read tables of the knowledge themselves, such as the search for patterns of cases and the cleaning at night. `READ_ITS_TABLES` in the test names them. This list has to be empty before stage 4.
+
+The test also has a short list of imports (`KNOWN`) that still go back, such as a service that starts a worker. It can only become shorter.
 
 **Proof:** users notice nothing. All texts that the tests send to the AI are recorded before and after, and have to be the same, letter by letter.
 

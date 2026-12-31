@@ -68,16 +68,12 @@ from app.agent.tools.knowledge import knows_nothing
 from app.agent.tools.sensors import wrong_sensor
 from app.core.config import get_settings
 from app.domain.models import Analysis, AnalysisState, Measurement, User, utcnow
+from app.knowledge import skill_texts
+from app.knowledge.contract import Scope
+from app.knowledge.library import Library
 from app.llm import ai
 from app.llm.answers import Text
-from app.services import (
-    code_in_answers,
-    kept_analyses,
-    knowledge,
-    open_questions,
-    skills,
-    source_code,
-)
+from app.services import code_in_answers, kept_analyses, open_questions, source_code
 from app.services.errors import ServiceError
 from app.services.workspaces import Access
 from app.storage.local import LocalStorage
@@ -217,10 +213,11 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
     ]  # fmt: skip
     earlier = steps_of(s, user, a, talk)
     tags, wanted = a.context.get("tags", ()), a.context.get("skill")
-    offered = skills.for_question(s, place, tags, bool(code), wanted)
+    library, scope = Library(s, user, place), Scope(tags)
+    offered = library.methods(scope, bool(code), wanted)
     if any(x.get("chosen") for x in steps):
         offered = [x for x in offered if x.id == wanted]
-    methods = [x for x in steps if skills.used([x])]
+    methods = [x for x in steps if skill_texts.used([x])]
 
     def context_for(memo: dict) -> Context:
         read = read_lines([*earlier, *steps])
@@ -233,7 +230,7 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
     if not steps or steps[-1]["state"] != "waiting":
         look = context_for({})
         # Only to choose the next step. For the report, nobody needs them.
-        required = knowledge.has_requirements(s, place, tags)
+        required = library.has_requirements(scope)
         if required and (step := requirements_step(a, steps, earlier, look)):
             _save(s, analysis_id, steps=[*steps, step])
             return False
@@ -250,7 +247,7 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         # The first search stays: open_questions.py needs it to know what the knowledge lacks.
         searched = any(x["action"] == "search_knowledge" for x in steps)
         empty = searched and knows_nothing(look)
-        about += "".join(f"\n{x}" for x in skills.told(offered))
+        about += "".join(f"\n{x}" for x in skill_texts.told(offered))
         room = get_settings().ai_list_chars
         tickets = tickets_of(a, [*earlier, *steps])
         about += "".join(f"\n\n{told_ticket(x)}" for x in tickets if x not in steps)
@@ -311,7 +308,7 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
             gap = open_questions.gap_of(steps, result) if alone else None
             outcome = None if testing else kept_analyses.at_first(result)
             context = {k: v for k, v in a.context.items() if k not in ("drafts", "looked")}
-            context |= {"skills": used} if (used := skills.used(steps)) else {}
+            context |= {"skills": used} if (used := skill_texts.used(steps)) else {}
             _save(
                 s, analysis_id, state=AnalysisState.DONE, result=result, signals=known, gap=gap,
                 outcome=outcome, steps=[*relied_on(result, earlier), *steps], context=context,

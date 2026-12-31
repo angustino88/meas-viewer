@@ -35,7 +35,7 @@ Each tenant has an ordered display of rules. All selectors in a rule must match.
 
 ## Confidential text
 
-`processing/sensitive.py` knows the rules, `services/publication.py` applies them to entries, and `hub.catalog` counts the result like any other restriction: the strictest one wins.
+`processing/sensitive.py` knows the rules, `knowledge/publication.py` applies them to entries, and `hub.catalog` counts the result like any other restriction: the strictest one wins.
 
 | Decision | Reason |
 |---|---|
@@ -81,7 +81,7 @@ The related entries of the Knowledge Center are computed from shared classificat
 
 ## The same problem in several teams
 
-`services/issues.py` compares cases in the background. Whole texts do not tell whether two cases are the same: “ABS lamp while parking” and “ABS lamp at high speed” are nearly the same text. So the vectors only choose the 8 nearest cases, and then the second model reads both causes, in both directions. Measured with invented pairs in `tests/search_quality.json`:
+`knowledge/issues.py` compares cases in the background. Whole texts do not tell whether two cases are the same: “ABS lamp while parking” and “ABS lamp at high speed” are nearly the same text. So the vectors only choose the 8 nearest cases, and then the second model reads both causes, in both directions. Measured with invented pairs in `tests/search_quality.json`:
 
 | How | Same problem found, of 14 | Taken for the same by mistake, of 15 |
 |---|---|---|
@@ -99,7 +99,7 @@ The related entries of the Knowledge Center are computed from shared classificat
 
 ## Numbers
 
-`services/insights.py` computes them at each request, from the answers and entries. A conversation is one problem. Each share has what it was counted of, and the interface shows no percentage below five. There is nothing about people: nobody would say any more that an answer was wrong. All teams together are only for administrators, and without the names of workspaces. `confirmed_at` is new, so the time to a confirmed cause begins with this version.
+`knowledge/insights.py` computes them at each request, from the answers and entries. A conversation is one problem. Each share has what it was counted of, and the interface shows no percentage below five. There is nothing about people: nobody would say any more that an answer was wrong. All teams together are only for administrators, and without the names of workspaces. `confirmed_at` is new, so the time to a confirmed cause begins with this version.
 
 ## Facts, connections and contradictions
 

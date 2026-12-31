@@ -42,8 +42,10 @@ from app.domain.models import (
     Outcome,
     utcnow,
 )
+from app.knowledge import ticket_groups
+from app.knowledge.contract import NOT_CONFIRMED
 from app.processing import passages
-from app.services import code_in_answers, evidence, ticket_groups
+from app.services import code_in_answers, evidence
 from app.services.workspaces import EXAMPLES
 
 log = logging.getLogger(__name__)
@@ -52,8 +54,6 @@ AT_ONCE = 50  # sources that are looked up together
 MOST_FACTS = 200  # of one source
 MOST_READ = 300_000  # letters of a document
 LONGEST = 200  # letters of a name
-# Before a fix that nobody has confirmed, see collecting.py
-NOT_CONFIRMED = "Proposed by the assistant, not confirmed:"
 # The AI only compares what was written lately. Else it would be asked again
 # about an old entry whose text is the same, for example when only its answer has changed.
 NEW = timedelta(days=1)

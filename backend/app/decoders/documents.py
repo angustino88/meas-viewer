@@ -35,7 +35,7 @@ class Piece:
     page: int | None = None
     heading: bool = False
     # Of the requirement below this heading: its columns that can be a status. Of a ticket: what
-    # services/ticket_groups.py has to know
+    # knowledge/ticket_groups.py has to know
     fields: dict[str, str] | None = None
 
 

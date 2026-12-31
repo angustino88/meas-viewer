@@ -16,8 +16,8 @@ from app.agent.told import short_names
 from app.agent.tools.code import line_that_was_read
 from app.agent.words import END, to_ns
 from app.domain.models import Measurement
+from app.knowledge import contract
 from app.processing.formula import FormulaError
-from app.services import domains, knowledge
 from app.services.errors import ServiceError
 
 log = logging.getLogger(__name__)
@@ -59,7 +59,7 @@ def lessons(
     """Rules and terms that the AI proposes, for a person to decide. `there`: the domains"""
     found = [
         {"kind": x.kind if x.kind == "term" else "rule", "title": clean(x.title, names, 200),
-         "text": clean(x.text, names), "domain": domains.pick(x.domain, there),
+         "text": clean(x.text, names), "domain": contract.pick(x.domain, there),
          "evidence": steps_in(x.evidence, known)}
         for x in given
     ]  # fmt: skip
@@ -73,7 +73,7 @@ def _learned(r: Report, ctx: Context, safe: dict[str, str], known: Collection[st
         return []
     given = lessons(r.learned, safe, known, len(r.learned), ctx.domains)
     found = [x for x in given if x["evidence"]]
-    there = knowledge.titles(ctx.s, ctx.workspace_id, [x["title"] for x in found])
+    there = ctx.library.titles([x["title"] for x in found])
     new: dict[str, dict] = {}
     for x in found:
         if (title := x["title"].casefold()) not in there:
@@ -154,7 +154,7 @@ def checked_report(
         # The AI can forget it, but people have to know that their answer was missing.
         "assumed": [written(x) for x in r.assumed[:5] if x.strip()] or [
             f"Nobody has answered: “{x}”" for x in asking.open_ones(steps)],
-        "domain": domains.pick(r.domain, ctx.domains) if ctx.domains else None,
+        "domain": contract.pick(r.domain, ctx.domains) if ctx.domains else None,
         "learned": _learned(r, ctx, safe, done),
         "requirements": list(requirements.values()),
         "said": clean(r.said, safe, 1000),

@@ -71,8 +71,9 @@ from app.domain.models import (
     WorkspaceMember,
     new_id,
 )
+from app.knowledge import skills
 from app.llm import ai
-from app.services import examples, jobs, skills, source_code
+from app.services import examples, jobs, source_code
 from app.services.errors import ServiceError
 from app.storage.local import get_storage
 

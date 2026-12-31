@@ -38,8 +38,9 @@ from app.domain.models import (  # noqa: E402
     User,
     Workspace,
 )
+from app.knowledge import entries, fixes, hybrid, issues  # noqa: E402
 from app.processing import embedding, reranking  # noqa: E402
-from app.services import fixes, hybrid, issues, knowledge, ticket_changes  # noqa: E402
+from app.services import ticket_changes  # noqa: E402
 
 MOST, FIRST = 10, 5  # so many passages are looked at. The assistant gets about the first ones
 SETS = [("manual", "manual"), ("entries", "entry_questions")]
@@ -86,7 +87,7 @@ def fill(given: dict) -> dict[str, str]:
             )  # fmt: skip
             s.add(x)
             s.flush()
-            knowledge._put(s, x, pieces)
+            entries._put(s, x, pieces)
             return x.id
 
         for key, kind, title, text in given["entries"]:
@@ -111,7 +112,7 @@ def add_fixes(given: dict, names: dict[str, str]) -> None:
             x = s.get_one(Knowledge, ids[key])
             fixes.save(s, x.id, fixes.pieces([change]))
             own = select(KnowledgePart).where(KnowledgePart.knowledge_id == x.id)
-            knowledge._index(s, x, s.scalars(own.order_by(KnowledgePart.number)).all())
+            entries._index(s, x, s.scalars(own.order_by(KnowledgePart.number)).all())
     hybrid.fill(600)
 
 
@@ -125,8 +126,8 @@ def ranks(
             for text, right, kind in given[of]:
                 place = 0
                 # Of a single document, two passages at most would come
-                knowledge.OF_ENTRY = MOST if where == "manual" else 2
-                for i, hit in enumerate(knowledge.search(s, where, text, MOST, again=again), 1):
+                entries.OF_ENTRY = MOST if where == "manual" else 2
+                for i, hit in enumerate(entries.search(s, where, text, MOST, again=again), 1):
                     key = hit.part.heading if where == "manual" else hit.entry.id
                     if names.get(key) in right:
                         place = i
@@ -167,7 +168,7 @@ def without_answer(given: dict, again: bool = False) -> None:
         for kind, name in NOTHING.items():
             texts = [text for text, k in given["nothing"] if k == kind]
             hits = [
-                knowledge.search(s, w, x, FIRST, again=again)
+                entries.search(s, w, x, FIRST, again=again)
                 for w in ("manual", "entries")
                 for x in texts
             ]
@@ -184,7 +185,7 @@ def times(given: dict, again: bool = False) -> None:
         for text, *_ in given["entry_questions"]:
             embedding._asked.clear()
             began = time.perf_counter()
-            knowledge.search(s, "entries", text, FIRST, again=again)
+            entries.search(s, "entries", text, FIRST, again=again)
             took.append(1000 * (time.perf_counter() - began))
     half, most = np.percentile(took, [50, 95])
     print(f"\nA search takes {half:.0f} ms, and {most:.0f} ms for the slowest 5 %")
@@ -195,9 +196,9 @@ def learned_order(given: dict, names: dict[str, str]) -> None:
     every = []
     with session_scope() as s:
         for where, of in SETS:
-            knowledge.OF_ENTRY = MOST if where == "manual" else 2
+            entries.OF_ENTRY = MOST if where == "manual" else 2
             for text, right, _ in given[of]:
-                hits = knowledge.search(s, where, text, hybrid.AGAIN)
+                hits = entries.search(s, where, text, hybrid.AGAIN)
                 keys = [
                     names.get(x.part.heading if where == "manual" else x.entry.id) for x in hits
                 ]
@@ -212,7 +213,7 @@ def learned_order(given: dict, names: dict[str, str]) -> None:
 
 def same_problems(given: dict) -> None:
     """How well the causes of two cases tell whether they are about the same problem, see
-    app/services/issues.py"""
+    knowledge/issues.py"""
     cases = {key: text for key, kind, _, text in given["entries"] if kind == "case"}
 
     def cause(text: str) -> str:

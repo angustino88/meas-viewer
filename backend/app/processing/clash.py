@@ -2,7 +2,7 @@
 limits for the same thing, or one says that something is so and the other that it is not.
 
 This only finds what is worth a look. Two limits can be of two vehicles, so a person or the AI
-decides, see services/conflicts.py. Better to miss one than to warn all the time: whoever sees ten
+decides, see knowledge/conflicts.py. Better to miss one than to warn all the time: whoever sees ten
 wrong warnings does not read the eleventh.
 """
 

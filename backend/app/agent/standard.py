@@ -14,7 +14,7 @@ from collections import Counter
 from typing import Annotated
 
 from pydantic import BeforeValidator
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, defer, joinedload
 
 from app.agent import loop, runs
@@ -22,8 +22,6 @@ from app.core.config import get_settings
 from app.domain.models import (
     Analysis,
     AnalysisState,
-    Knowledge,
-    KnowledgeState,
     Measurement,
     StandardQuestion,
     StandardTest,
@@ -31,6 +29,7 @@ from app.domain.models import (
     User,
     Verdict,
 )
+from app.knowledge.library import Library
 from app.llm import ai
 from app.llm.answers import Text
 from app.services.errors import ServiceError
@@ -203,14 +202,9 @@ def start(s: Session, workspace_id: str, user: User, where: str, note: str) -> S
         raise ServiceError(400, "Add a standard question first.")
     if len(tests(s, workspace_id)) >= MOST_TESTS:
         raise ServiceError(409, f"{MOST_TESTS} tests are kept. Delete one first.")
-    entries = select(func.count()).where(
-        Knowledge.workspace_id == workspace_id,
-        Knowledge.state == KnowledgeState.READY,
-        Knowledge.outdated.is_(False),
-    )
     x = StandardTest(
         workspace_id=workspace_id, user_id=user.id, note=note.strip(),
-        model=get_settings().ai_model[:200], entries=s.scalar(entries) or 0,
+        model=get_settings().ai_model[:200], entries=Library(s, user, workspace_id).count(),
     )  # fmt: skip
     s.add(x)
     s.flush()

@@ -9,7 +9,8 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Knowledge, KnowledgeState, utcnow
-from app.services import jobs, knowledge, sorting
+from app.knowledge import entries, sorting
+from app.services import jobs
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ def send_waiting() -> None:
         busy = Knowledge.state == KnowledgeState.WAITING, Knowledge.busy_until > utcnow()
         if s.scalar(select(Knowledge.id).where(*busy).limit(1)):
             return
-        found = s.scalar(select(Knowledge.id).where(*knowledge.waits()).limit(1))
+        found = s.scalar(select(Knowledge.id).where(*entries.waits()).limit(1))
     if found:
         send()
 
@@ -44,7 +45,7 @@ def send_waiting() -> None:
 def read_waiting() -> None:
     """Reads one after the other. When it takes long, another message goes on with the rest."""
     end, read = time.monotonic() + AT_ONCE, []
-    while entry_id := knowledge.read_next():
+    while entry_id := entries.read_next():
         read.append(entry_id)
         if time.monotonic() > end:
             send()

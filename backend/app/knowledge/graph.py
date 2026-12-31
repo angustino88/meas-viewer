@@ -29,9 +29,11 @@ from app.domain.models import (
     Status,
     User,
 )
+from app.knowledge import conflicts, entries, hub
+from app.knowledge.contract import PREFIX
+from app.knowledge.extraction import Thing, Trust, key_of
 from app.processing import passages
-from app.services import conflicts, hub, kept_analyses, knowledge
-from app.services.extraction import Thing, Trust, key_of
+from app.services import kept_analyses
 
 MOST_THINGS = 60  # in the list to choose from
 MOST_SOURCES = 400  # of one thing. What people have confirmed comes first
@@ -377,9 +379,9 @@ class View:
         found: dict[tuple[str, str], list[tuple[str, str]]] = defaultdict(list)
         for name, why, x in rows:
             own = without and (x.details.get("recording") or {}).get("id") == without
-            if own or not (knowledge.fits(x.tags, tags) or not x.tags):
+            if own or not (entries.fits(x.tags, tags) or not x.tags):
                 continue
-            of = "" if x.workspace_id == self.space else f" ({hub.PREFIX}{x.id})"
+            of = "" if x.workspace_id == self.space else f" ({PREFIX}{x.id})"
             found[name, why].append((x.id, f"“{x.title}”{of}"))
         best = sorted(found.items(), key=lambda x: -len({i for i, _ in x[1]}))[:MOST_TOLD]
         more = self._further({(i, why) for (_, why), cases in best for i, _ in cases})

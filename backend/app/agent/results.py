@@ -28,7 +28,7 @@ class Result:
     compared: dict | None = None  # the other version of the source code
     cause: dict | None = None  # and how it goes together with its effect, see `test_cause`
     goes: dict | None = None  # what begins before something, see `what_goes_with`
-    fix: str | None = None  # the case whose code is at the end of the text, see services/fixes.py
+    fix: str | None = None  # the case whose code is at the end of the text, see knowledge/fixes.py
 
 
 @dataclass

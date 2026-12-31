@@ -30,11 +30,11 @@ from app.domain.models import (
     User,
     Workspace,
 )
+from app.knowledge import entries, publication
 from app.processing import reranking
-from app.services import knowledge, publication, roles
+from app.services import roles
 
 MODES = ("auto", "review", "local")
-PREFIX = "hub-"  # before the ID of an entry of another team, wherever both can be meant
 
 
 def member(user: User) -> bool:
@@ -211,9 +211,9 @@ def _reads(tenant: str, one: str | None, manage: bool) -> dict[str, Select]:
         return rows.join(User, w.owner_id == User.id).where(*where)
 
     mine = of_these(k.id)  # and not their IDs: there can be more than a statement can have
-    entries = of_these(
+    rows = of_these(
         k.id, k.title, k.kind, k.tags, k.domain, k.sharing, k.updated_at, k.size,
-        k.details[knowledge.UNREAD].as_boolean().label("unread"), k.workspace_id,
+        k.details[entries.UNREAD].as_boolean().label("unread"), k.workspace_id,
         c.seen, c.version, c.found, k.evidence.is_not(None).label("shown"),
     )  # fmt: skip
     p, o, e = HubPolicy, HubOutcome, HubOpinion
@@ -223,7 +223,7 @@ def _reads(tenant: str, one: str | None, manage: bool) -> dict[str, Select]:
     votes = select(v.entry_id, v.revision, func.count().label("n"), useful)
     return {
         "policy": select(p.version, p.rules, p.terms, p.experts).where(p.tenant == tenant),
-        "entries": entries.outerjoin(c, c.entry_id == k.id).order_by(k.updated_at.desc(), k.id),
+        "entries": rows.outerjoin(c, c.entry_id == k.id).order_by(k.updated_at.desc(), k.id),
         # After the entries, so that none is there without the limits of its workspace.
         "spaces": spaces.where(User.tenant_id == tenant),
         "decisions": select(d.entry_id, d.revision, d.approved, d.decided_at)
@@ -383,7 +383,7 @@ def search(
     domain: str | None = None,
     most: int = 20,
     tags: Collection[str] = (),
-) -> list[knowledge.Hit]:
+) -> list[entries.Hit]:
     if not items:
         return []
     key = _key(s, space, text, items, context, domain, most, tags)
@@ -392,15 +392,15 @@ def search(
         if all(found):
             return found
     missed = reranking.missed
-    hits = knowledge.search(
+    hits = entries.search(
         s, space, text, most * 3, tags=tags, for_ai=True, domain=domain, eligible=list(items),
         again=True,
     )  # fmt: skip
-    ids = knowledge.named_in(text)
+    ids = entries.named_in(text)
 
     def score(pair):
         index, hit = pair
-        named = hit.part.heading.casefold() in ids and hit.entry.details.get(knowledge.REQUIREMENTS)
+        named = hit.part.heading.casefold() in ids and hit.entry.details.get(entries.REQUIREMENTS)
         return (bool(named), items[hit.entry.id].priority(context) * 2 - index)
 
     best = [hit for _, hit in sorted(enumerate(hits), key=score, reverse=True)[:most]]
@@ -429,9 +429,9 @@ def _key(s: Session, space: str, text: str, items: dict[str, Item], context, dom
     return stamp, states, space, text, tuple(context), domain, most, tuple(tags), reranking.there()
 
 
-def _hit(s: Session, entry: str, number: int, unsure: bool) -> knowledge.Hit | None:
+def _hit(s: Session, entry: str, number: int, unsure: bool) -> entries.Hit | None:
     x, part = s.get(Knowledge, entry), s.get(KnowledgePart, (entry, number))
-    return knowledge.Hit(x, part, unsure) if x and part else None
+    return entries.Hit(x, part, unsure) if x and part else None
 
 
 def _belongs(s: Session, user: User | None, space: str | None) -> bool:

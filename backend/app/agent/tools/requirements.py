@@ -7,8 +7,8 @@ from app.agent.results import Result
 from app.agent.tools.rules import LEAST_DELAY, end_of, on_bus, steps_on_bus, values_during
 from app.agent.tools.tool import Needs, Tool, the_text
 from app.agent.words import BEFORE, MOST_EVENTS, counted, seconds, span_of, standing
+from app.knowledge.contract import Requirement
 from app.processing import requirement
-from app.services import knowledge
 from app.services.errors import ServiceError
 
 _MET = {
@@ -67,13 +67,13 @@ def check_requirement(
     be true always, or untrue only for `delay` at a time. The text is always the one of the
     knowledge, so that people can compare it with the formulas. Without `must`, it cannot be
     checked, because of `why`."""
-    wanted = knowledge.requirements(ctx.s, ctx.workspace_id, name, ctx.tags)
+    wanted = ctx.library.requirements(name, ctx.scope())
     if not wanted:
         raise ServiceError(400, f"The knowledge has no requirement “{name.strip()[:100]}”. "
                                 "Search for it first, and use its whole ID.")  # fmt: skip
     of = wanted[0]
     row: dict = {
-        "id": of.id, "text": of.text, "entry": of.entry.id, "title": of.entry.title,
+        "id": of.id, "text": of.text, "entry": of.entry, "title": of.title,
         "part": of.part, "standing": of.state, "valid": of.valid, "when": "",
         "must": "", "state": "unknown", "why": "", "signals": [],
         "delay_ns": delay, "applied": 0, "short": 0, "total": 0, "different_ns": 0,
@@ -112,8 +112,8 @@ def check_requirement(
     return _requirement(ctx, row, wanted)
 
 
-def _requirement(ctx: Context, row: dict, wanted: list[knowledge.Requirement]) -> Result:
-    others = [f"“{x.entry.title}”" for x in wanted[1:4] if x.text != wanted[0].text]
+def _requirement(ctx: Context, row: dict, wanted: list[Requirement]) -> Result:
+    others = [f"“{x.title}”" for x in wanted[1:4] if x.text != wanted[0].text]
     text = _requirement_told(row)
     if others:
         text += (f"\nAnother text for this ID is in {', '.join(others)}. This is the one of "

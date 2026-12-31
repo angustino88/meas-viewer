@@ -31,7 +31,8 @@ from app.domain.models import (
     Workspace,
     utcnow,
 )
-from app.services import conflicts, domains, hub, knowledge
+from app.knowledge import conflicts, entries, hub
+from app.knowledge.contract import GENERAL
 
 OLD = timedelta(days=730)  # an entry that nobody has changed since should be read again
 FIRST = 3  # causes of an answer that people really look at
@@ -66,7 +67,7 @@ def of(s: Session, spaces: Collection[str]) -> dict:
         by_domain[x["domain"]].append(x)
         by_language[x["language"]].append(x)
     entries, together = _entries(s, spaces)
-    names = sorted(by_domain.keys() | entries.keys(), key=lambda x: (x == domains.GENERAL, x))
+    names = sorted(by_domain.keys() | entries.keys(), key=lambda x: (x == GENERAL, x))
     empty = dict.fromkeys(together, 0)
     return {
         "all": _counted(problems) | together,
@@ -110,7 +111,7 @@ def _problems(s: Session, spaces: Collection[str]) -> list[dict]:
         right = next((x for x in talk if x.outcome == Outcome.CONFIRMED), None)
         last = right or talk[-1]
         found.append({
-            "domain": next((x.domain for x in reversed(talk) if x.domain), domains.GENERAL),
+            "domain": next((x.domain for x in reversed(talk) if x.domain), GENERAL),
             "language": language(talk[0].question),
             "outcome": last.outcome or Outcome.OPEN,
             "cause": right.cause if right else None,
@@ -151,7 +152,7 @@ def _entries(s: Session, spaces: Collection[str]) -> tuple[dict[str, dict], dict
     rows = s.execute(
         select(
             k.id, k.kind, k.domain, k.sharing, k.updated_at, k.evidence.is_not(None).label("shown"),
-            k.details[knowledge.UNREAD].as_boolean().label("unread"),
+            k.details[entries.UNREAD].as_boolean().label("unread"),
         ).where(k.id.in_(here))
     ).all()  # fmt: skip
     recordings = hub.confirmed_in(s, here)
@@ -176,7 +177,7 @@ def _entries(s: Session, spaces: Collection[str]) -> tuple[dict[str, dict], dict
             "solved": sum(tried[x.id]) if x.id in tried else 0,
             "unsolved": sum(not y for y in tried[x.id]) if x.id in tried else 0,
         }  # fmt: skip
-        for of in (whole, found.setdefault(x.domain or domains.GENERAL, dict.fromkeys(names, 0))):
+        for of in (whole, found.setdefault(x.domain or GENERAL, dict.fromkeys(names, 0))):
             for name, value in one.items():
                 of[name] += value
     return found, whole

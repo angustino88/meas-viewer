@@ -9,7 +9,8 @@ from test_knowledge import URL, add, empty  # noqa: F401
 from test_ticket_export import HEAD, row, table
 from test_workspaces import person
 
-from app.services import ticket_groups, ticket_links
+from app.knowledge import ticket_groups
+from app.services import ticket_links
 
 CODE = "https://bitbucket.example.com/projects/BRK/repos/radar/pull-requests/12"
 RADAR = [

@@ -31,20 +31,15 @@ from app.domain.models import (
     Status,
     User,
 )
+from app.knowledge import skill_texts
+from app.knowledge.contract import Scope
+from app.knowledge.library import Library
 from app.processing.compute import read_series
 from app.processing.formula import FUNCTIONS, Formula, FormulaError, Series
 from app.processing.names import same_state
 from app.query import contrast
 from app.query import course as courses
-from app.services import (
-    ai_signals,
-    code_links,
-    conversion,
-    domains,
-    event_search,
-    folders,
-    skills,
-)
+from app.services import ai_signals, code_links, conversion, event_search, folders
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
@@ -75,7 +70,7 @@ class Context:
         read: Collection[tuple[str, int, int]] = (),
         listed: Collection[str] = (),
         beside: Collection[Beside] = (),
-        offered: Sequence[skills.Skill] = (),
+        offered: Sequence[skill_texts.Skill] = (),
         methods: Sequence[dict] = (),
         hub_user: User | None = None,
     ):
@@ -83,7 +78,7 @@ class Context:
         self.hub_user = hub_user
         self.workspace_id = workspace_id  # None: this user cannot see what else is in it
         self.tags = tags  # of the knowledge that may be used
-        self.domains = domains.listed(s, workspace_id)
+        self.domains = self.library.domains()
         # The source code, each with its folder. One alone has none.
         self.versions = versions
         self.has_read = read  # which lines of it the AI has seen
@@ -109,6 +104,15 @@ class Context:
         if self._tmp:
             self._tmp.cleanup()
             self._tmp = None
+
+    @cached_property
+    def library(self) -> Library:
+        """What this person may know"""
+        return Library(self.s, self.hub_user, self.workspace_id)
+
+    def scope(self, domain: str = "") -> Scope:
+        """Of the knowledge that may be used. `domain`: whose passages come first"""
+        return Scope(self.tags, domain, self.without)
 
     @cached_property
     def alike(self) -> dict[str, int]:

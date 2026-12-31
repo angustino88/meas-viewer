@@ -9,13 +9,14 @@ that. Others find the case, but not the lines.
 """
 
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 
 from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.domain.models import CaseFix, Knowledge, User
+from app.knowledge.contract import BEGINS
 from app.processing import names
 from app.services import source_code
 from app.services.errors import ServiceError
@@ -26,8 +27,6 @@ MOST_NAMES = 80  # in the words of a case
 MOST_TOLD = 8_000  # letters for the AI
 MOST_READ = 1_200  # letters of a passage that become a vector
 
-# What comes after this line in a step of the assistant is only for people who may see source code.
-BEGINS = "The code of the fix. Only people who can edit the workspace see it:"
 
 _NAME = re.compile(r"[A-Za-z_]\w{2,79}")
 _COMMENT = re.compile(r"/\*(.*?)(?:\*/|\Z)|//([^\n]*)", re.DOTALL)
@@ -136,14 +135,3 @@ def told(s: Session, user: User | None, case: Knowledge) -> str:
         f"{BEGINS}\nLines with - were there before, and lines with + are new. It is the software "
         f"of that case, which can be another one than in this vehicle.\n{text}"
     )
-
-
-def without_code(steps: list[dict], may: Callable[[str], bool] = lambda _: False) -> list[dict]:
-    """The steps of the assistant without the code of those cases that `may` says no to. Without
-    it, for everybody."""
-    found = []
-    for x in steps:
-        if (case := x.get("fix")) and not may(case):
-            x = x | {"text": x["text"].partition(BEGINS)[0].rstrip(), "fix": None}
-        found.append(x)
-    return found

@@ -1,6 +1,5 @@
 """Skills, and what the team and other teams know"""
 
-import re
 from collections.abc import Callable, Collection, Iterable, Mapping
 
 from app.agent.context import Context
@@ -9,50 +8,33 @@ from app.agent.results import Result
 from app.agent.tools.tool import Given, Needs, Tool, the_text
 from app.agent.words import counted, standing, told_of
 from app.core.config import get_settings
-from app.domain.models import Check, Knowledge, KnowledgeKind, Workspace
+from app.domain.models import Check, KnowledgeKind
+from app.knowledge import skill_texts
+from app.knowledge.contract import FIELDS, GENERAL, Case, Passage, Team, known
 from app.processing.passages import words_of
-from app.services import (
-    auto_checks,
-    conflicts,
-    domains,
-    evidence,
-    fixes,
-    graph,
-    hub,
-    issues,
-    knowledge,
-    requirement_status,
-    skills,
-    ticket_groups,
-)
+from app.services import auto_checks, evidence
 from app.services.errors import ServiceError
 
 OF_SKILLS = 2  # and all skills together this one
 MOST_PASSAGES = 6
-MOST_SHARED = 20  # passages of a case of another team
 MOST_CHECKS = 5
 
 
-def passage(number: int, hit: knowledge.Hit) -> tuple[str, dict]:
+def passage(number: int, x: Passage) -> tuple[str, dict]:
     """For the AI, and as a source of the step"""
-    x, p = hit.entry, hit.part
-    place = knowledge.made_for(x)
-    place += f", page {p.page}" if p.page else ""
-    required = bool(x.details.get(knowledge.REQUIREMENTS)) and bool(p.heading)
-    ticket = bool(x.details.get(knowledge.TICKETS))
-    chapter = "requirement" if required else "ticket" if ticket else "chapter"
-    place += f", {chapter} “{p.heading}”" if p.heading else ""
-    place += standing(p.state, requirement_status.said_valid(x, p))
-    place += knowledge.trust(x)
+    place = x.made_for
+    place += f", page {x.page}" if x.page else ""
+    place += f", {x.what} “{x.heading}”" if x.heading else ""
+    place += standing(x.state, x.valid) + x.trust
     source = {
         "name": f"K{number}", "id": x.id, "kind": x.kind, "title": x.title,
-        "page": p.page, "part": p.number,
-    } | ({"requirement": p.heading} if required else {})  # fmt: skip
-    return f"K{number} {x.kind} “{x.title}”{place}:\n{p.text}", source
+        "page": x.page, "part": x.part,
+    } | ({"requirement": x.heading} if x.what == "requirement" else {})  # fmt: skip
+    return f"K{number} {x.kind} “{x.title}”{place}:\n{x.text}", source
 
 
 def _fitting_checks(
-    checks: list[Check], text: str, where: str, may_see: Callable[[str, str], bool]
+    checks: Iterable[Check], text: str, where: str, may_see: Callable[[str, str], bool]
 ) -> list[Check]:
     wanted = set(words_of(text))
     return [
@@ -66,73 +48,48 @@ def _fitting_checks(
 def use_skill(ctx: Context, text: str, actions: Mapping[str, str], room: int) -> Result:
     """All of the skill with this title. `actions`: that the AI has, by their titles. `room`:
     letters for all skills of the question"""
-    x = skills.called(ctx.offered, text)
+    x = skill_texts.called(ctx.offered, text)
     if x is None:
         raise ServiceError(400, "There is no such skill. Use a title of the list, or work "
                                 "without one.")  # fmt: skip
     if x.id in ctx.methods:
         return Result(f"You have this skill already, see {ctx.methods[x.id]['id']}.")
-    told = skills.whole(x, actions)
+    told = skill_texts.whole(x, actions)
     room -= sum(len(y["text"]) for y in ctx.methods.values())
-    if ctx.methods and (len(ctx.methods) >= skills.MOST_AT_ONCE or len(told) > room):
+    if ctx.methods and (len(ctx.methods) >= skill_texts.MOST_AT_ONCE or len(told) > room):
         return Result("There is no room for another skill. Go on with those that you have.")
     if len(told) > room:
         told = f"{told[:room]}\n… (cut off, because it is too long)"
     source = {"name": "Skill", "id": x.id, "kind": KnowledgeKind.SKILL, "title": x.title,
-              "page": None, "part": 0, "builtin": x.entry is None}  # fmt: skip
+              "page": None, "part": 0, "builtin": x.builtin}  # fmt: skip
     return Result(told, sources=[source])
 
 
 def knows_nothing(ctx: Context) -> bool:
     """Whether a search in the knowledge can find nothing at all"""
-    return not ctx.workspace_id or (
-        knowledge.is_empty(ctx.s, ctx.workspace_id, ctx.tags)
-        and not auto_checks.searches(ctx.s, ctx.workspace_id)
-        and not hub.external(ctx.s, ctx.hub_user, ctx.workspace_id)
+    return ctx.library.is_empty(ctx.scope()) and not (
+        ctx.workspace_id and auto_checks.searches(ctx.s, ctx.workspace_id)
     )
+
+
+def _of_team(x: Passage, line: str) -> str:
+    more = f" read_case with {x.id} gives all of it." if x.kind == KnowledgeKind.CASE else ""
+    return (f"Organization reference ({x.team.validation}, {', '.join(x.team.labels)}). "
+            f"Verify applicability to this recording.{more} {line}")  # fmt: skip
 
 
 def search_knowledge(ctx: Context, text: str, domain: str = "") -> Result:
     """`domain`: whose passages come first"""
     if not ctx.workspace_id:
         raise ServiceError(403, "The user cannot open the knowledge of this workspace.")
-    lines, sources, tickets, unsure = [], [], False, False
-    for hit in knowledge.search(
-        ctx.s, ctx.workspace_id, text, MOST_PASSAGES, ctx.tags, True, ctx.without,
-        domains.known(domain, ctx.domains), again=True,
-    ):  # fmt: skip
-        tickets |= bool(hit.entry.details.get(knowledge.TICKETS))
-        unsure |= hit.unsure
-        line, source = passage(len(lines) + 1, hit)
-        lines.append(line)
+    lines, sources = [], []
+    found = ctx.library.search(text, ctx.scope(domain), MOST_PASSAGES)
+    for n, x in enumerate(found, 1):
+        line, source = passage(n, x)
+        line = _of_team(x, line) if x.team else line
+        lines.append(line + "".join(f"\nAttention: {said}" for said in x.doubts))
         sources.append(source)
-    shared = hub.external(ctx.s, ctx.hub_user, ctx.workspace_id)
-    if shared:
-        context = ctx.s.get_one(Workspace, ctx.workspace_id).hub_context or {}
-        labels = [*context.get("labels", []), *ctx.tags]
-        for hit in hub.search(
-            ctx.s, ctx.workspace_id, text, shared, labels, domain, most=3, tags=ctx.tags
-        ):
-            item = shared[hit.entry.id]
-            line, source = passage(len(lines) + 1, hit)
-            more = (
-                f" read_case with {hub.PREFIX}{item.id} gives all of it."
-                if item.kind == KnowledgeKind.CASE
-                else ""
-            )
-            lines.append(
-                f"Organization reference ({item.validation}, {', '.join(item.labels)}). "
-                f"Verify applicability to this recording.{more} {line}"
-            )
-            sources.append(source | {"id": hub.PREFIX + item.id})
-            unsure |= hit.unsure
-    ids = {x["id"].removeprefix(hub.PREFIX) for x in sources}
-    doubts = conflicts.told(ctx.s, ctx.workspace_id, shared, ids)
-    for n, x in enumerate(sources):
-        for said in doubts.get(x["id"].removeprefix(hub.PREFIX), ()):
-            lines[n] += f"\nAttention: {said}"
-    known = graph.View(ctx.s, ctx.hub_user, ctx.workspace_id, shared)
-    if causes := known.told(text, ctx.tags, ctx.without):
+    if causes := ctx.library.similar(text, ctx.scope()):
         lines.append("Causes that people have confirmed in solved cases with these signals or "
                      "codes. Read the case before you rely on one:")  # fmt: skip
         lines += causes
@@ -142,11 +99,11 @@ def search_knowledge(ctx: Context, text: str, domain: str = "") -> Result:
     if checks:
         lines.append("Event searches that people have saved as automatic checks:")
         lines += [f"“{x.name}”: {auto_checks.described(x.content)}" for x in checks]
-    if unsure:
+    if any(x.unsure for x in found):
         lines.append("Some of these passages are only the closest that there is. They can be "
                      "about something else: use one only if it is really about the "
                      "question.")  # fmt: skip
-    if tickets:
+    if any(x.what == "ticket" and not x.team for x in found):
         lines.append("A ticket tells what people have written about another case. Check with "
                      "this recording whether it is the same problem. One without a resolution "
                      "was not solved.")  # fmt: skip
@@ -164,14 +121,14 @@ def requirements_for(
 ) -> tuple[Result, list[str]]:
     """What the server looks for by itself, and the IDs of what it has found. `known`: the entry
     and the passage of those that the conversation has already."""
-    hits = knowledge.fitting(ctx.s, ctx.workspace_id, question, tickets, ctx.tags)
-    hits = [x for x in hits if (x.entry.id, x.part.number) not in known]
-    if not hits:
+    found = ctx.library.fitting(question, tickets, ctx.scope())
+    found = [x for x in found if (x.id, x.part) not in known]
+    if not found:
         return Result("No requirement has the words of the question. There can still be one "
                       "for it with other words, or in another language."), []  # fmt: skip
-    told = [passage(n, x) for n, x in enumerate(hits, 1)]
+    told = [passage(n, x) for n, x in enumerate(found, 1)]
     text = "\n\n".join(line for line, _ in told)
-    return Result(text, sources=[x for _, x in told]), [x.part.heading for x in hits]
+    return Result(text, sources=[x for _, x in told]), [x.heading for x in found]
 
 
 def read_case(ctx: Context, title: str) -> Result:
@@ -179,28 +136,35 @@ def read_case(ctx: Context, title: str) -> Result:
     signal, whether this recording has it too."""
     if not ctx.workspace_id:
         raise ServiceError(403, "The user cannot open the knowledge of this workspace.")
-    if m := re.search(rf"{hub.PREFIX}(\w+)", title):
-        return _shared_case(ctx, m[1])
-    given = ctx.s, ctx.workspace_id, title, ctx.tags, ctx.without
-    x, others = knowledge.case_called(*given), _published(ctx, title)
-    if x is None and len(others) == 1:
-        return _shared_case(ctx, others[0])
-    if x is None and others:
+    found = ctx.library.read(title, ctx.scope())
+    if x := found.case:
+        return _shared_case(x) if x.team else _own_case(ctx, x, found.others)
+    if found.withdrawn:
+        return Result("This case of another team cannot be read, or not any more. Search "
+                      "again, and do not use what it said.")  # fmt: skip
+    if found.others:
         return Result("Several teams have published a case with this title. Read the one that "
-                      "fits, by its ID:\n" + _listed(ctx, others))  # fmt: skip
-    if x is None:
-        x = knowledge.case_like(*given)
-    if x is None:
-        return Result(f"There is no solved case “{title.strip()[:200]}”. Use its title as "
-                      "search_knowledge gives it.")  # fmt: skip
-    lines = [f"The solved case “{x.title}”{knowledge.made_for(x)}{knowledge.trust(x)}:"]
-    for name, called in knowledge.FIELDS[KnowledgeKind.CASE].items():
-        if text := x.details.get(name):
-            lines.append(f"{called}: {text}")
-    if of := x.details.get(ticket_groups.FROM):
-        lines.append(f"Its tickets: {', '.join(of['keys'])}")
-        if changes := [y["url"] for y in of["links"] if y["code"]]:
-            lines.append(f"The change in the source code: {' '.join(changes)}")
+                      "fits, by its ID:\n" + _listed(found.others))  # fmt: skip
+    return Result(f"There is no solved case “{title.strip()[:200]}”. Use its title as "
+                  "search_knowledge gives it.")  # fmt: skip
+
+
+def _listed(others: Mapping[str, Team]) -> str:
+    return "\n".join(f"- {i} ({x.validation}, {', '.join(x.labels)})" for i, x in others.items())
+
+
+def _source(x: Case) -> dict:
+    return {"name": "K1", "id": x.id, "kind": x.kind, "title": x.title, "page": None, "part": 0}
+
+
+def _own_case(ctx: Context, x: Case, others: Mapping[str, Team]) -> Result:
+    lines = [f"The solved case “{x.title}”{x.made_for}{x.trust}:"]
+    called = FIELDS[KnowledgeKind.CASE]
+    lines += [f"{called[name]}: {text}" for name, text in x.texts.items()]
+    if x.tickets:
+        lines.append(f"Its tickets: {', '.join(x.tickets)}")
+    if x.changes:
+        lines.append(f"The change in the source code: {' '.join(x.changes)}")
     if x.pattern and told_of(x.pattern, ctx.where, ctx.may_see):
         count = len(auto_checks.sightings(ctx.s, x.id))
         lines.append(f"Its pattern: {auto_checks.described(x.pattern)}. "
@@ -211,73 +175,36 @@ def read_case(ctx: Context, title: str) -> Result:
         signals = _proved_with(ctx, told, lines)
         if len(told["steps"]) < len(proof["steps"]):
             lines.append("Some steps are left out, because of “Look only in”.")
-    shared = hub.external(ctx.s, ctx.hub_user, ctx.workspace_id)
-    doubts = conflicts.told(ctx.s, ctx.workspace_id, shared, [x.id])
-    lines += [f"Attention: {said}" for said in doubts.get(x.id, ())]
-    lines += issues.told(ctx.s, x.id, shared, ctx.workspace_id, ctx.tags, ctx.without)
+    lines += [f"Attention: {said}" for said in x.doubts]
+    lines += x.alike
     if others:
         lines.append("This is the case of this workspace. Other teams have published one with "
-                     f"the same title:\n{_listed(ctx, others)}")  # fmt: skip
-    source = {"name": "K1", "id": x.id, "kind": x.kind, "title": x.title, "page": None,
-              "part": 0}  # fmt: skip
-    # Last, because others see the step without it.
-    if code := fixes.told(ctx.s, ctx.hub_user, x):
-        lines += ["", code]
-    return Result("\n".join(lines), signals, sources=[source], fix=x.id if code else None)
+                     f"the same title:\n{_listed(others)}")  # fmt: skip
+    if x.code:  # last, because others see the step without it
+        lines += ["", x.code]
+    return Result("\n".join(lines), signals, sources=[_source(x)], fix=x.id if x.code else None)
 
 
-def _published(ctx: Context, title: str) -> list[str]:
-    """The cases of other teams with this title, which the assistant may use"""
-    wanted = knowledge.as_title(title)
-    shared = hub.external(ctx.s, ctx.hub_user, ctx.workspace_id)
-    found = [i for i, x in shared.items() if knowledge.as_title(x.title) == wanted]
-    return [i for i in found if _shared(ctx, i)]
-
-
-def _shared(ctx: Context, entry: str) -> tuple[hub.Item, Knowledge] | None:
-    """Checked again each time: it can have been withdrawn since the search."""
-    item = hub.may_read(ctx.s, ctx.hub_user, ctx.workspace_id, entry)
-    if not item or item.kind != KnowledgeKind.CASE:
-        return None
-    x = ctx.s.get_one(Knowledge, entry)
-    return (item, x) if knowledge.fits(x.tags, ctx.tags) or not x.tags else None
-
-
-def _listed(ctx: Context, entries: Iterable[str]) -> str:
-    found = ((i, _shared(ctx, i)) for i in entries)
-    return "\n".join(f"- {hub.PREFIX}{i} ({x[0].validation}, {', '.join(x[0].labels)})"
-                     for i, x in found if x)  # fmt: skip
-
-
-def _shared_case(ctx: Context, entry: str) -> Result:
+def _shared_case(x: Case) -> Result:
     """Only its published passages. Its recording and its steps stay with its team."""
-    if not (found := _shared(ctx, entry)):
-        return Result("This case of another team cannot be read, or not any more. Search "
-                      "again, and do not use what it said.")  # fmt: skip
-    item, x = found
-    lines = [f"The solved case “{x.title}” of another team ({item.validation}, "
-             f"{', '.join(item.labels)}):"]  # fmt: skip
-    lines += [p.text for p in hub.passages_of(ctx.s, entry, MOST_SHARED)]
-    if item.scope:
-        said = "checked it. It is right for" if item.right else "says that it is wrong"
-        lines.append(f"An expert {said}: {item.scope}")
-    if item.solved or item.unsolved:
-        lines.append(f"The fix has solved the problem of {counted(item.solved, 'other team')}, "
-                     f"and not that of {item.unsolved}.")  # fmt: skip
-    if item.useful or item.failed:
-        lines.append(f"Votes of readers: useful {item.useful}, did not help {item.failed}. "
+    of = x.team
+    lines = [f"The solved case “{x.title}” of another team ({of.validation}, "
+             f"{', '.join(of.labels)}):", *x.passages]  # fmt: skip
+    if of.scope:
+        said = "checked it. It is right for" if of.right else "says that it is wrong"
+        lines.append(f"An expert {said}: {of.scope}")
+    if of.solved or of.unsolved:
+        lines.append(f"The fix has solved the problem of {counted(of.solved, 'other team')}, "
+                     f"and not that of {of.unsolved}.")  # fmt: skip
+    if of.useful or of.failed:
+        lines.append(f"Votes of readers: useful {of.useful}, did not help {of.failed}. "
                      "They prove nothing.")  # fmt: skip
     lines.append("It is about another recording, and maybe about another vehicle or version. "
                  "Its cause is only an idea until this recording shows it. When a "
                  "requirement of this workspace says something else, it counts: "
                  "name both.")  # fmt: skip
-    shared = hub.external(ctx.s, ctx.hub_user, ctx.workspace_id)
-    doubts = conflicts.told(ctx.s, ctx.workspace_id, shared, [entry])
-    lines += [f"Attention: {said}" for said in doubts.get(entry, ())]
-    lines += issues.told(ctx.s, entry, shared, ctx.workspace_id, ctx.tags, ctx.without)
-    source = {"name": "K1", "id": hub.PREFIX + entry, "kind": x.kind, "title": x.title,
-              "page": None, "part": 0}  # fmt: skip
-    return Result("\n".join(lines), sources=[source])
+    lines += [f"Attention: {said}" for said in x.doubts]
+    return Result("\n".join([*lines, *x.alike]), sources=[_source(x)])
 
 
 def _proved_with(ctx: Context, proof: dict, lines: list[str]) -> list[str]:
@@ -311,13 +238,13 @@ def _use_skill(ctx: Context, x: AnyAction, given: Given) -> Result:
 
 
 def _title_of_skill(ctx: Context, x: AnyAction) -> str:
-    skill = skills.called(ctx.offered, x.text)
+    skill = skill_texts.called(ctx.offered, x.text)
     return skill.title if skill else x.text
 
 
 def _searched(ctx: Context, x: AnyAction) -> str:
-    first = domains.known(x.domain, ctx.domains)
-    return f"{x.text}, first in {first}" if first and first != domains.GENERAL else x.text
+    first = known(x.domain, ctx.domains)
+    return f"{x.text}, first in {first}" if first and first != GENERAL else x.text
 
 
 USE_SKILL = Tool(

@@ -53,7 +53,7 @@ _STATES = (
     "ステータス", "状態", "承認状態",
 )  # fmt: skip
 # What a status can mean for the assistant: it uses the requirement, it prefers others, or it leaves
-# it out. What is not in these lists is for a person to say, see services/requirement_status.py.
+# it out. What is not in these lists is for a person to say, see knowledge/requirement_status.py.
 USED, DRAFT, REJECTED = "used", "draft", "rejected"
 _REJECTED = re.compile(
     r"(?<!\bnot )(?<!\bnicht )(?<!\bnon.)\b(rejected|declined|obsolete|deprecated|superseded|"

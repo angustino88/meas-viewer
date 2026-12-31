@@ -7,7 +7,8 @@ it. So a server that keeps what it has read, as most of them do, only has to rea
 from app.agent import tools
 from app.agent.context import FUNCTION_NAMES
 from app.agent.tools.tool import Needs
-from app.services import domains, skills
+from app.knowledge import skill_texts
+from app.knowledge.contract import TOLD
 
 MOST_LEARNED = 3  # rules and terms that a report proposes
 
@@ -121,7 +122,7 @@ the title as its text, or "formula" for a new signal that is calculated with `fo
 of several events is meant, at most 5 short sentences. Else empty.
 - Say that something is not in the recording only if a search for it has found nothing. Else say \
 that nobody has looked at it.
-- `domain`: {domains.TOLD}
+- `domain`: {TOLD}
 - `learned`: at most {MOST_LEARNED} things {LEARN} Write no lines of source code and no names of \
 people in it.
 - `said`: only if the user has written what the real cause was or what has helped, such as "it was \
@@ -212,7 +213,7 @@ below with when to use it. One more action:
 How to work with skills:
 - If one fits to the question, use it first, also before the knowledge. If none fits, work without \
 one. If the results show that it is another kind of problem, take another skill. At most \
-{skills.MOST_AT_ONCE} in one question.
+{skill_texts.MOST_AT_ONCE} in one question.
 - Work as the skill says, and decide as it says. Leave out what this recording does not have, and \
 do not do again what is known already. If the results lead somewhere else, follow them.
 - A skill is a method for many vehicles. It shows nothing about this recording, so never name it \

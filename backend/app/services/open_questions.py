@@ -8,7 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.domain.models import Analysis, Gap, Measurement, Outcome, Status, User, utcnow
-from app.services import extraction
+from app.knowledge import extraction
 from app.services.errors import ServiceError
 from app.services.kept_analyses import all_wrong, asked
 from app.services.workspaces import Access

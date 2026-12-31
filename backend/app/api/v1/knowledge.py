@@ -1,5 +1,5 @@
 """What a workspace knows: documents, confirmed cases, rules, terms, and skills of the assistant.
-See services/knowledge.py, and skills.py for what only skills have."""
+See knowledge/entries.py, and skills.py for what only skills have."""
 
 from typing import Annotated
 
@@ -69,23 +69,27 @@ from app.domain.models import (
     User,
     Workspace,
 )
+from app.knowledge import (
+    contract,
+    domains,
+    entries,
+    fixes,
+    reading,
+    requirement_status,
+    skills,
+    sorting,
+)
+from app.knowledge.contract import FIELDS
 from app.llm import ai
 from app.services import (
     access_tokens,
     auto_checks,
-    domains,
     evidence,
-    fixes,
     jobs,
     kept_analyses,
-    knowledge,
     open_questions,
     overview,
-    reading,
-    requirement_status,
     roles,
-    skills,
-    sorting,
     source_code,
     ticket_cases,
     workspaces,
@@ -102,10 +106,10 @@ MOST_SIGHTINGS = 20
 def _out(x: Knowledge) -> dict:
     fields = ("id", "kind", "title", "filename", "pages", "size", "details", "updated_at")
     fields += ("pattern", "tags", "domain", "outdated", "start_here", "state", "error")
-    details = {k: y for k, y in x.details.items() if k != knowledge.UNREAD}
+    details = {k: y for k, y in x.details.items() if k != entries.UNREAD}
     return {
         **{k: getattr(x, k) for k in fields}, "by": x.added_by.display_name, "details": details,
-        "unread": bool(x.details.get(knowledge.UNREAD)),
+        "unread": bool(x.details.get(entries.UNREAD)),
     }  # fmt: skip
 
 
@@ -114,7 +118,7 @@ def _whole(s: Db, x: Knowledge) -> dict:
     seen = auto_checks.sightings(s, x.id) if x.kind == KnowledgeKind.CASE else []
     first = (x.details.get("recording") or {}).get("id")
     shown = seen[:MOST_SIGHTINGS]
-    there = knowledge.still_there(s, [first, *(y.measurement_id for y in shown)])
+    there = entries.still_there(s, [first, *(y.measurement_id for y in shown)])
     answer = kept_analyses.answer_of(s, x) if x.kind == KnowledgeKind.CASE else None
     return {
         "recording_there": first in there,
@@ -149,7 +153,7 @@ def _find(s: Db, user: User, entry_id: str, needs: Role = Role.VIEW) -> Knowledg
 
 @router.get("")
 def list_knowledge(s: Db, w: OpenWorkspace) -> list[KnowledgeOut]:
-    return [KnowledgeOut(**_out(x)) for x in knowledge.entries(s, w.id)]
+    return [KnowledgeOut(**_out(x)) for x in entries.entries(s, w.id)]
 
 
 @router.get("/search")
@@ -158,7 +162,7 @@ def search(
     domain: str | None = None,
 ) -> list[KnowledgeHit]:  # fmt: skip
     """The search of the assistant, but also with what is outdated. `domain`: only this one"""
-    hits = knowledge.search(
+    hits = entries.search(
         s, w.id, text[:500], MOST_HITS, tag or (), domain=domain, only=domain is not None
     )
     return [KnowledgeHit(**_passage(x.part), entry=KnowledgeOut(**_out(x.entry))) for x in hits]
@@ -166,7 +170,7 @@ def search(
 
 @router.get("/summary")
 def summary(s: Db, w: OpenWorkspace) -> KnowledgeSummary:
-    waiting, together, of = knowledge.summary(s, w.id)
+    waiting, together, of = entries.summary(s, w.id)
     sets = [KnowledgeSet(tags=list(tags), count=n) for tags, n in together.items()]
     return KnowledgeSummary(
         waiting=waiting, sets=sets, unsorted=of[None], sort_at_once=sorting.AT_ONCE,
@@ -229,26 +233,26 @@ def close_question(analysis_id: str, s: Db, w: EditWorkspace) -> None:
 
 @router.post("/known")
 def known(body: KnowledgeFiles, s: Db, w: OpenWorkspace) -> list[str]:
-    return knowledge.known(s, w.id, body.checksums)
+    return entries.known(s, w.id, body.checksums)
 
 
 @router.post("/similar")
 def similar(body: KnowledgeNew, s: Db, w: OpenWorkspace) -> list[KnowledgeOut]:
     """Rules and terms that say nearly the same, or the opposite"""
-    found = knowledge.similar(s, w.id, body.title, body.text, body.without)
+    found = entries.similar(s, w.id, body.title, body.text, body.without)
     return [KnowledgeOut(**_out(x)) for x in found]
 
 
 @router.post("/marks", status_code=204)
 def mark(body: KnowledgeMarks, s: Db, w: EditWorkspace) -> None:
-    knowledge.mark(s, w.id, body.ids, body.add, body.remove, body.outdated, body.read, body.domain,
+    entries.mark(s, w.id, body.ids, body.add, body.remove, body.outdated, body.read, body.domain,
                    body.draft)  # fmt: skip
     s.commit()
 
 
 @router.post("/remove", status_code=204)
 def remove(body: KnowledgeChosen, s: Db, w: EditWorkspace, storage: Storage) -> None:
-    knowledge.remove(s, storage, w.id, body.ids)
+    entries.remove(s, storage, w.id, body.ids)
 
 
 @router.post("/documents", status_code=201)
@@ -265,11 +269,11 @@ def add_document(
     name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     if not name.lower().endswith(EXTENSIONS):
         raise HTTPException(400, ONLY)
-    content = file.file.read(knowledge.MOST_BYTES + 1)
-    if len(content) > knowledge.MOST_BYTES:
-        megabytes = knowledge.MOST_BYTES // 1_000_000
+    content = file.file.read(entries.MOST_BYTES + 1)
+    if len(content) > entries.MOST_BYTES:
+        megabytes = entries.MOST_BYTES // 1_000_000
         raise HTTPException(413, f"A document can have {megabytes} MB.")
-    x, new = knowledge.add_document(s, storage, w.id, user.id, name, content, tag or (), domain)
+    x, new = entries.add_document(s, storage, w.id, user.id, name, content, tag or (), domain)
     s.commit()
     if new:
         reading.send()
@@ -301,12 +305,12 @@ def _save(
     elif body.analysis_id and (y := s.get(KeptAnalysis, body.analysis_id)):
         if y.workspace_id == workspace_id:
             recording = {k: y.recording[k] for k in ("id", "filename")}
-    texts = body.model_dump(include=set().union(*knowledge.FIELDS.values()))
+    texts = body.model_dump(include=set().union(*FIELDS.values()))
     more = None
     if body.kind == KnowledgeKind.SKILL:
         of = body.area, body.draft, body.replaces
         more = skills.details(s, workspace_id, texts, *of, x, body.answers)
-    x = knowledge.save(
+    x = entries.save(
         s, workspace_id, user.id, KnowledgeKind(body.kind), body.title, texts, recording, x,
         body.tags, body.outdated, body.pattern and body.pattern.model_dump(), body.start_here,
         _proof(s, workspace_id, body, x), unread, body.domain, more,
@@ -389,7 +393,7 @@ def confirm(
             jobs.dispatch(job)
     if ai.available() and roles.may(user, roles.Feature.AI):
         afterwards.add_task(
-            collecting.complete, case.id, analysis_id, body.cause_number, body.said.strip(),
+            collecting.complete, w.id, case.id, analysis_id, body.cause_number, body.said.strip(),
             user.id, user.cookie,
         )  # fmt: skip
     return case
@@ -409,7 +413,7 @@ def decide(
         return LessonOut(answer="no" if body.keep is False else None, entry=None)
     here = {"measurement_id": x.measurement_id} if isinstance(x, Analysis) else {}
     given = {k: of[k] for k in ("kind", "title", "text")}
-    given["domain"] = domains.known(of.get("domain"), domains.of(w))
+    given["domain"] = contract.known(of.get("domain"), domains.of(w))
     tags = x.context.get("tags", [])
     # Without the ID of the answer: this does not solve it, so an open question stays open.
     entry = _sort(afterwards, user, _save(s, user, w.id, KnowledgeIn(**given, tags=tags, **here)))
@@ -448,7 +452,7 @@ def found_in(measurement_id: str, s: Db, user: CurrentUser) -> KnownProblems:
 @router.get("/{entry_id}")
 def read(entry_id: str, s: Db, user: CurrentUser) -> KnowledgeText:
     x = _find(s, user, entry_id)
-    parts = [PassageOut(**_passage(p)) for p in knowledge.parts(s, x)]
+    parts = [PassageOut(**_passage(p)) for p in entries.parts(s, x)]
     return KnowledgeText(**_out(x), **_whole(s, x), parts=parts)
 
 
@@ -490,7 +494,7 @@ def choose_status(entry_id: str, body: StatusIn, s: Db, user: CurrentUser) -> St
 @router.put("/{entry_id}/about")
 def describe(entry_id: str, body: KnowledgeAbout, s: Db, user: CurrentUser) -> KnowledgeOut:
     x = _find(s, user, entry_id, Role.EDIT)
-    knowledge.describe(s, x, body.title, body.tags, body.outdated, body.start_here, body.domain)
+    entries.describe(s, x, body.title, body.tags, body.outdated, body.start_here, body.domain)
     s.commit()
     return KnowledgeOut(**_out(x))
 
@@ -506,7 +510,7 @@ def read_fix(entry_id: str, s: Db, user: CurrentUser) -> list[FixPart]:
 
 def _tickets(s: Db, user: User, entry_id: str, needs: Role) -> Knowledge:
     x = _find(s, user, entry_id, needs)
-    if not x.details.get(knowledge.TICKETS):
+    if not x.details.get(entries.TICKETS):
         raise HTTPException(400, "This entry has no tickets.")
     return x
 
@@ -555,4 +559,4 @@ def decide_case(
 @router.delete("/{entry_id}", status_code=204)
 def delete(entry_id: str, s: Db, user: CurrentUser, storage: Storage) -> None:
     x = _find(s, user, entry_id, Role.EDIT)
-    knowledge.remove(s, storage, x.workspace_id, [x.id])
+    entries.remove(s, storage, x.workspace_id, [x.id])

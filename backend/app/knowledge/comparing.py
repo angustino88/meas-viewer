@@ -36,13 +36,15 @@ from app.domain.models import (
     User,
     utcnow,
 )
+from app.knowledge import entries, hub
+from app.knowledge.conflicts import CONTRADICTION, FITS, POSSIBLE, UNCLEAR
+from app.knowledge.contract import FIELDS
+from app.knowledge.extraction import COMPARED
 from app.llm import ai, ai_tokens
 from app.llm.answers import Text, as_list
 from app.processing import clash
-from app.services import hub, knowledge, roles
-from app.services.conflicts import CONTRADICTION, FITS, POSSIBLE, UNCLEAR
+from app.services import roles
 from app.services.errors import ServiceError
-from app.services.extraction import COMPARED
 
 log = logging.getLogger(__name__)
 
@@ -209,10 +211,10 @@ def _compare(entry_id: str, with_ai: bool, asked_by: str | None) -> None:
 def _others(s: Session, x: Knowledge) -> list[_Other]:
     """What a search finds for it, and what did not fit before"""
     about = " ".join([x.title, *_texts(x).values()])[:MOST_LETTERS]
-    hits = knowledge.search(s, x.workspace_id, about, 3 * MOST_LOCAL, (), True)
+    hits = entries.search(s, x.workspace_id, about, 3 * MOST_LOCAL, (), True)
     found: dict[str, _Other] = {}
 
-    def add(hits: list[knowledge.Hit], most: int) -> None:
+    def add(hits: list[entries.Hit], most: int) -> None:
         room = len(found) + most
         for h in hits:
             if h.entry.id != x.id and h.entry.id not in found and len(found) < room:
@@ -222,7 +224,7 @@ def _others(s: Session, x: Knowledge) -> list[_Other]:
     add(hits, MOST_LOCAL)
     author = s.get(User, x.added_by_id)
     if shared := hub.external(s, author, x.workspace_id):
-        more = knowledge.search(s, x.workspace_id, about, 2 * MOST_PUBLISHED, (), True,
+        more = entries.search(s, x.workspace_id, about, 2 * MOST_PUBLISHED, (), True,
                                 eligible=list(shared))  # fmt: skip
         add(more, MOST_PUBLISHED)
     for c in s.scalars(_of(x.id, x.workspace_id)):
@@ -235,16 +237,16 @@ def _others(s: Session, x: Knowledge) -> list[_Other]:
 
 def _for_the_same(a: Knowledge, b: Knowledge) -> bool:
     """The limits of two versions can differ. An entry without tags is for all of them."""
-    return knowledge.fits(a.tags, b.tags) or knowledge.fits(b.tags, a.tags)
+    return entries.fits(a.tags, b.tags) or entries.fits(b.tags, a.tags)
 
 
 def _texts(x: Knowledge) -> dict[str, str]:
-    return {k: x.details.get(k, "") for k in knowledge.FIELDS.get(KnowledgeKind(x.kind), {})}
+    return {k: x.details.get(k, "") for k in FIELDS.get(KnowledgeKind(x.kind), {})}
 
 
 def _text(x: Knowledge, part: str) -> str:
     """A case or a rule is short, and of a document only the passage counts."""
-    names = knowledge.FIELDS.get(KnowledgeKind(x.kind), {})
+    names = FIELDS.get(KnowledgeKind(x.kind), {})
     said = [f"{names[k]}: {t}" if names[k] else t for k, t in _texts(x).items() if t]
     return "\n".join(said)[:MOST_LETTERS] if said else part[:MOST_LETTERS]
 
@@ -285,7 +287,7 @@ def _ruled_out(x: Knowledge, y: Knowledge) -> tuple[str, str] | None:
 
 def _told(x: Knowledge, others: list[_Other]) -> str:
     def one(name: str, y: Knowledge, text: str) -> str:
-        return f"{name}: {y.kind} “{y.title}”{knowledge.made_for(y)}\n{text}"
+        return f"{name}: {y.kind} “{y.title}”{entries.made_for(y)}\n{text}"
 
     told = [one(f"K{n}", o.entry, o.text) for n, o in enumerate(others, 1)]
     return "\n\n".join([one("The new entry", x, _text(x, "")), "The others:", *told])

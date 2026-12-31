@@ -6,7 +6,7 @@ The report of each answer also proposes rules and terms, which a person keeps or
 asked something is asked back later, because the real cause is often only known after days.
 
 What a person has clicked is true, and what the AI has written is not checked. So such a case is
-marked as `knowledge.UNREAD`, for people and for the assistant, until somebody has read it.
+marked as unread, for people and for the assistant, until somebody has read it.
 """
 
 from datetime import datetime, timedelta
@@ -20,16 +20,17 @@ from app.domain.models import (
     Analysis,
     AnalysisState,
     KeptAnalysis,
-    Knowledge,
-    KnowledgeKind,
     Measurement,
     Outcome,
     Status,
     User,
     utcnow,
 )
+from app.knowledge import contract
+from app.knowledge.contract import GENERAL
+from app.knowledge.library import Library
 from app.llm import ai
-from app.services import auto_checks, domains, evidence, extraction, kept_analyses, knowledge
+from app.services import auto_checks, evidence, kept_analyses
 from app.services.errors import ServiceError
 from app.services.workspaces import Access
 
@@ -56,9 +57,9 @@ def case_of(s: Session, x: Answer, cause: int | None, said: str) -> dict:
     right = None if cause is None else causes[cause]
     if right is None and not said:
         raise ServiceError(400, "Say what it was.")
-    there = domains.listed(s, _workspace(s, x))
+    library = Library(s, None, _workspace(s, x))
     given = {"analysis_id": x.id, "cause_number": cause, "tags": x.context.get("tags", []),
-             "domain": domains.known(x.result.get("domain"), there),
+             "domain": contract.known(x.result.get("domain"), library.domains()),
              "symptom": _asked(x), "not_it": _safe(x, _not_it(x, cause))}  # fmt: skip
     if right is None:
         return given | {"title": _first(said), "cause": said}
@@ -69,8 +70,8 @@ def case_of(s: Session, x: Answer, cause: int | None, said: str) -> dict:
         "cause": "\n".join(filter(None, (_safe(x, right["why"] or right["title"]), said))),
         "proof": _safe(x, _proof(x, right["evidence"])),
         # Nobody has said that it has helped.
-        "fix": _safe(x, "\n".join([extraction.NOT_CONFIRMED, *fixes])) if fixes else "",
-        "pattern": found[0] if found and knowledge.room_for_pattern(s, _workspace(s, x)) else None,
+        "fix": _safe(x, "\n".join([contract.NOT_CONFIRMED, *fixes])) if fixes else "",
+        "pattern": found[0] if found and library.room_for_pattern() else None,
     }
 
 
@@ -164,43 +165,43 @@ def _named(search: dict, signals: dict[str, dict]) -> dict | None:
 
 
 def complete(
-    case_id: str, analysis_id: str, cause: int | None, said: str, user_id: str, cookie: str
-) -> None:
+    workspace_id: str, case_id: str, analysis_id: str, cause: int | None, said: str, user_id: str,
+    cookie: str,
+) -> None:  # fmt: skip
     """After the click, when the person has gone on: the AI writes the texts of the case from the
     whole conversation. If it cannot, or if somebody has changed the case, it stays as it is."""
     ai.patiently(
-        lambda: _complete(case_id, analysis_id, cause, said, user_id, cookie),
+        lambda: _complete(workspace_id, case_id, analysis_id, cause, said, user_id, cookie),
         f"complete case {case_id}",
     )
 
 
 def _complete(
-    case_id: str, analysis_id: str, cause: int | None, said: str, user_id: str, cookie: str
-) -> None:
+    workspace_id: str, case_id: str, analysis_id: str, cause: int | None, said: str, user_id: str,
+    cookie: str,
+) -> None:  # fmt: skip
     with session_scope() as s:
-        user, x = s.get_one(User, user_id), s.get(Knowledge, case_id)
-        a = x and kept_analyses.answer(s, x.workspace_id, analysis_id)
+        user = s.get_one(User, user_id)
+        library = Library(s, user, workspace_id)
+        before = library.unread(case_id)
+        a = before and kept_analyses.answer(s, workspace_id, analysis_id)
         if not a:
             return
         user.cookie = cookie  # opens the own token, if this person uses one
-        workspace_id, before, domain = x.workspace_id, x.updated_at, x.domain
         given = {"cause": said} if said else {}
         written = case_draft.write(s, user, a, workspace_id, cause, given)["case"]
         s.expire_all()
-        x = s.get(Knowledge, case_id, with_for_update=True)
-        if x is None or x.updated_at != before or not x.details.get(knowledge.UNREAD):
+        x = library.unread(case_id, change=True)
+        if x is None or x.changed != before.changed:
             return
-        texts = {k: written[k] or x.details.get(k, "") for k in case_draft.CASE}
+        texts = {k: written[k] or x.texts.get(k, "") for k in case_draft.CASE}
         new = None
-        if x.domain == domain:  # else a person has chosen another one meanwhile
-            sure = written["domain"] not in (None, domains.GENERAL)
-            new = written["domain"] if sure else domain or domains.GENERAL
+        if x.domain == before.domain:  # else a person has chosen another one meanwhile
+            sure = written["domain"] not in (None, GENERAL)
+            new = written["domain"] if sure else x.domain or GENERAL
         has = [y["id"] for y in x.evidence["steps"]] if x.evidence else []
         proof = evidence.of_answer(s, a, cause, [*has, *written["evidence"]])
-        knowledge.save(
-            s, workspace_id, user_id, KnowledgeKind.CASE, written["title"] or x.title, texts, None,
-            x, x.tags, x.outdated, x.pattern, x.start_here, proof, True, new,
-        )  # fmt: skip
+        library.complete(x, written["title"] or x.title, texts, new, proof)
         s.commit()
 
 

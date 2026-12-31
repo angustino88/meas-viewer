@@ -24,9 +24,10 @@ from app.domain.models import (
     Workspace,
     utcnow,
 )
+from app.knowledge import comparing, extraction, sorting
+from app.knowledge.graph import View
 from app.processing import clash
-from app.services import comparing, extraction, kept_analyses, sorting
-from app.services.graph import View
+from app.services import kept_analyses
 
 G = f"{API}/graph"
 # Words that no other test has, because what is published there can be read here

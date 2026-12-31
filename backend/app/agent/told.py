@@ -20,18 +20,10 @@ from app.domain.models import (
     Signal,
     User,
 )
+from app.knowledge import contract, skill_texts
+from app.knowledge.library import Library
 from app.processing import changes as engine
-from app.services import (
-    auto_checks,
-    code_changes,
-    code_in_answers,
-    domains,
-    fixes,
-    knowledge,
-    open_questions,
-    skills,
-    source_code,
-)
+from app.services import auto_checks, code_changes, code_in_answers, open_questions, source_code
 
 MOST_SHOWN = 20  # signals of the graph, and bookmarks, that it knows from the start
 MOST_KNOWN = 5  # solved cases that it is told, because their pattern is there
@@ -53,7 +45,7 @@ def now_told(question: str, names: dict[str, str], steps: list[dict], doubts: st
     told = question.replace("|", " ")  # find_signals has a table
     if left := [x for label, x in names.items() if label not in told]:
         parts.append(f"Signals so far, besides those above: {', '.join(left)[:MOST_NAMES]}")
-    if used := [f"{x['id']} ({x['detail']})" for x in steps if skills.used([x])]:
+    if used := [f"{x['id']} ({x['detail']})" for x in steps if skill_texts.used([x])]:
         parts.append(f"Skills in use: {', '.join(used)}. Go on as they say.")
     if steps and (notes := steps[-1].get("notes")):
         parts.append(f"Your notes so far:\n{notes}")
@@ -97,7 +89,7 @@ def about_recording(s: Session, m: Measurement, a: Analysis, ctx: Context) -> st
     for x in checked.items if checked else ():
         if x["kind"] == "search" and x.get("total") and not a.context["where"]:
             lines.append(f"The automatic check “{x['name']}” was true {x['total']} times.")
-    if of_all := domains.told(ctx.domains):
+    if of_all := contract.told(ctx.domains):
         lines.append(of_all)
     if ctx.workspace_id:
         lines += _known(s, m, a, ctx)
@@ -150,16 +142,17 @@ def _known(s: Session, m: Measurement, a: Analysis, ctx: Context) -> list[str]:
     """Solved cases whose pattern is in this recording"""
     wanted = {x.casefold() for x in a.context.get("tags", ())}
     lines = []
-    for x, found in auto_checks.known_problems(s, m):
+    problems = [(x.id, found) for x, found in auto_checks.known_problems(s, m)]
+    cases = ctx.library.cases([i for i, _ in problems])
+    for x, found in ((cases[i], found) for i, found in problems if i in cases):
         if x.tags and not wanted <= {t.casefold() for t in x.tags}:
             continue
         if not told_of(x.pattern, a.context["where"], ctx.may_see):
             continue
-        texts = (f"{name}: {' '.join(x.details[k].split())[:600]}"
-                 for k, name in knowledge.FIELDS[KnowledgeKind.CASE].items()
-                 if x.details.get(k))  # fmt: skip
+        names = contract.FIELDS[KnowledgeKind.CASE]
+        texts = (f"{names[k]}: {' '.join(y.split())[:600]}" for k, y in x.texts.items())
         lines.append(
-            f"- “{x.title}”{knowledge.trust(x)}. Its pattern “{found['pattern']}” is true "
+            f"- “{x.title}”{x.trust}. Its pattern “{found['pattern']}” is true "
             f"{found['total']} times here, first at {seconds(found['first_ns'])}. {' '.join(texts)}"
         )
     if lines:
@@ -190,7 +183,7 @@ def steps_of(s: Session, user: User, a: Analysis, talk: list[Analysis]) -> list[
     found: dict[str, dict] = {}
     for x in talk:
         steps = [y for y in x.steps if y["state"] == "done" and not y.get("repeated")]
-        steps = fixes.without_code(steps, lambda i: fixes.may_send(s, user, i))
+        steps = contract.without_code(steps, Library(s, user, None).may_send_code)
         if source_code.hidden(s, user, x) or versions(x) != versions(a):
             why = "This step has used source code that this question cannot use."
             steps = [y | {"places": []} for y in code_in_answers.without_code(steps, why)]
@@ -223,7 +216,7 @@ def conversation(
             break
     room, results = of_steps, []
     for x in reversed(steps):
-        text = _A_SKILL if skills.used([x]) else x["text"]
+        text = _A_SKILL if skill_texts.used([x]) else x["text"]
         text = text if len(text) <= room else f"{text[:SHORTENED]}\n… (shortened)"
         if len(text) > room:
             results.append("Older steps are left out.")
@@ -269,7 +262,7 @@ def to_shorten(steps: list[dict], room: int) -> set[str]:
     shortened at once: else each new step would change an old one, and the server of the AI would
     have to read everything after it again. For the same reason, one that was shortened stays so."""
     short: set[str] = set()
-    whole = {x["id"] for x in steps if skills.used([x]) or x.get("ticket")}
+    whole = {x["id"] for x in steps if skill_texts.used([x]) or x.get("ticket")}
     letters = {x["id"]: len(x["text"]) for x in steps}
     for n in range(1, len(steps) + 1):
         there = [x["id"] for x in steps[:n]]

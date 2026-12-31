@@ -32,13 +32,13 @@ from app.domain.models import (
     SystemRole,
     Verdict,
 )
+from app.knowledge.skill_texts import State as SkillState
 from app.processing.changes import Kind as ChangeKind
 from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
 from app.query.events import Operator
 from app.services.cleanup import expires_at
 from app.services.notifications import Topic
-from app.services.skills import State as SkillState
 from app.services.workspaces import Access, FolderColor, Role
 
 
@@ -1341,7 +1341,7 @@ class KnowledgeIn(BaseModel):
     fix: Paragraphs = ""
     lesson: Paragraphs = ""  # what to do or to look at the next time
     text: Paragraphs = ""  # of a rule or a term
-    when: Paragraphs = ""  # of a skill, see services/skills.py. The AI chooses it by this
+    when: Paragraphs = ""  # of a skill, see knowledge/skills.py. The AI chooses it by this
     needs: Paragraphs = ""
     steps: Paragraphs = ""
     decide: Paragraphs = ""
@@ -1540,7 +1540,7 @@ class KnowledgeSet(BaseModel):
 
 
 class DomainOut(BaseModel):
-    """A part of the vehicle, see services/domains.py"""
+    """A part of the vehicle, see knowledge/domains.py"""
 
     name: str
     count: int  # entries
@@ -1666,7 +1666,7 @@ class TicketCase(BaseModel):
 
 class TicketCases(BaseModel):
     tickets: int
-    left_out: dict[str, int]  # by the reason, see services/ticket_groups.py
+    left_out: dict[str, int]  # by the reason, see knowledge/ticket_groups.py
     code: bool  # changes of the source code can be read too
     problems: int
     waiting: int  # that the AI has not read yet
@@ -1731,7 +1731,7 @@ class SkillTexts(BaseModel):
 
 
 class SkillOut(BaseModel):
-    """A method that the assistant can follow, see services/skills.py"""
+    """A method that the assistant can follow, see knowledge/skills.py"""
 
     id: SkillId
     title: str

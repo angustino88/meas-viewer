@@ -14,14 +14,17 @@ from app.agent import prompts, report, told
 from app.agent.forms import Lessons, Texts
 from app.core.config import get_settings
 from app.domain.models import Analysis, KeptAnalysis, KnowledgeKind, User
+from app.knowledge import contract
+from app.knowledge.contract import FIELDS, TOLD, Scope
+from app.knowledge.library import Library
 from app.llm import ai
 from app.llm.answers import Text
-from app.services import code_in_answers, domains, evidence, fixes, knowledge, source_code
+from app.services import code_in_answers, evidence, source_code
 from app.services.errors import ServiceError
 
 MOST_MORE = 5  # rules and terms
 MOST_KNOWN = 6  # entries of the knowledge that the AI is told, so that it does not repeat them
-CASE = tuple(knowledge.FIELDS[KnowledgeKind.CASE])
+CASE = tuple(FIELDS[KnowledgeKind.CASE])
 
 
 class _Lessons(ai.Answer):
@@ -68,7 +71,7 @@ with which signals and limits, and what the result was here.
 the reason.
 - `fix`: what to repair or to change. If nobody has done it yet, say that it is a proposal.
 - `lesson`: what to do or to look at first the next time.
-- `domain`: {domains.TOLD}
+- `domain`: {TOLD}
 - `evidence`: the steps without which the cause would not be proved, at most 6, such as \
 ["E2", "E5"].
 {_MORE}
@@ -96,8 +99,8 @@ def write(
     talk = evidence.talk_of(s, x)
     steps = steps_of(s, user, talk)
     question = _told(s, x, talk, steps, workspace_id, cause, given, case)
-    names, there = names_of(s, talk, steps), domains.listed(s, workspace_id)
-    if of_all := domains.told(there):
+    names, there = names_of(s, talk, steps), Library(s, user, workspace_id).domains()
+    if of_all := contract.told(there):
         question = f"{of_all}\n\n{question}"
     ids = {y["id"] for y in evidence.usable(talk)}
     form, rules = (_CaseDraft, _DRAFT) if case else (_Lessons, _ONLY_MORE)
@@ -110,7 +113,7 @@ def write(
     texts = {name: report.clean(getattr(found, name), names) for name in CASE}
     title = report.clean(found.title, names, 200)
     of = report.steps_in(found.evidence, ids)[: evidence.MOST_STEPS]
-    case = {"title": title, **texts, "domain": domains.known(found.domain, there), "evidence": of}
+    case = {"title": title, **texts, "domain": contract.known(found.domain, there), "evidence": of}
     return {"case": case, "more": more}
 
 
@@ -120,7 +123,7 @@ def steps_of(s: Session, user: User, talk: list[Analysis | KeptAnalysis]) -> lis
     for x in talk:
         done = [y for y in x.steps if y["state"] == "done"]
         steps = [y for y in done if not y.get("repeated")]
-        steps = fixes.without_code(steps, lambda i: fixes.may_send(s, user, i))
+        steps = contract.without_code(steps, Library(s, user, None).may_send_code)
         if not _may_read_code(s, user, x):
             steps = code_in_answers.without_code(steps, "The source code cannot be read here.")
         for y in steps:
@@ -171,11 +174,12 @@ def _told(
             "conversation. Keep all facts of it, and make it complete and easy to read:", *written,
         ]))  # fmt: skip
     about = " ".join([right["title"] if right else "", x.result["summary"], given.get("title", "")])
-    known = knowledge.search(s, workspace_id, about, MOST_KNOWN, x.context.get("tags", ()), True)
+    scope = Scope(x.context.get("tags", ()))
+    known = Library(s, None, workspace_id).own(about, scope, MOST_KNOWN)
     if known:
         parts.append("\n\n".join([
             "What the knowledge already has about it. Do not propose it again in `more`:",
-            *(f"{h.entry.kind} “{h.entry.title}”: {h.part.text[:600]}" for h in known),
+            *(f"{y.kind} “{y.title}”: {y.text[:600]}" for y in known),
         ]))  # fmt: skip
     return "\n\n".join(parts)
 

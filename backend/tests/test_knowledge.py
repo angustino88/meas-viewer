@@ -13,8 +13,9 @@ from app.core.db import session_scope
 from app.decoders import documents
 from app.decoders.documents import InvalidDocument, Piece
 from app.domain.models import Knowledge, KnowledgeKind, KnowledgePart, KnowledgeWord, utcnow
+from app.knowledge import entries, reading
+from app.knowledge.contract import FIELDS
 from app.processing import passages
-from app.services import knowledge, reading
 from app.storage.local import get_storage
 
 URL = f"{API}/knowledge"
@@ -224,7 +225,7 @@ def test_similar_entries_have_an_order_and_a_limit(client):
         body = {"title": "Voltage", "text": said.format(4), **more}
         return [x["id"] for x in client.post(f"{URL}/similar", json=body).json()]
 
-    assert similar()[0] == ids[3] and len(similar()) == knowledge.MOST_ALIKE
+    assert similar()[0] == ids[3] and len(similar()) == entries.MOST_ALIKE
     assert ids[3] not in similar(without=ids[3]), "an entry that is changed is like itself"
     # Somebody has decided against it, which people should know.
     client.post(f"{URL}/marks", json={"ids": [ids[3]], "outdated": True})
@@ -258,12 +259,12 @@ def test_a_document_is_there_once_and_can_be_renamed(client):
 
 
 def test_limits(client, monkeypatch):
-    monkeypatch.setattr("app.services.knowledge.MOST_BYTES", 10)
+    monkeypatch.setattr("app.knowledge.entries.MOST_BYTES", 10)
     send(client, "a.txt", b"x" * 11, status=413)
     assert "Only PDF" in send(client, "a.xls", b"", status=400)["detail"]
-    monkeypatch.setattr("app.services.knowledge.MOST_LETTERS", 20)
+    monkeypatch.setattr("app.knowledge.entries.MOST_LETTERS", 20)
     assert "Delete something" in write(client, 409, kind="rule", title="a", text="b" * 21)["detail"]
-    monkeypatch.setattr("app.services.knowledge.MOST", 1)
+    monkeypatch.setattr("app.knowledge.entries.MOST", 1)
     write(client, kind="rule", title="a", text="b")
     assert "Delete one" in write(client, 409, kind="rule", title="a", text="b")["detail"]
 
@@ -298,7 +299,7 @@ def test_documents_wait_until_a_worker_reads_them(client, monkeypatch):
     reading.send_waiting()
     wait_for(lambda: len(done(client)) == 2)
     assert set(find(client, "tire")) == {"1", "2"} and not any(x.exists() for x in files)
-    assert knowledge.read_next() is None
+    assert entries.read_next() is None
 
 
 def test_other_work_comes_between_many_documents(client, monkeypatch):
@@ -318,7 +319,7 @@ def test_a_file_that_stops_the_worker_is_given_up(client, monkeypatch):
     x = send(client, "a.txt", b"Tire")
     with session_scope() as s:
         s.execute(update(Knowledge).where(Knowledge.id == x["id"]).values(tries=3))
-    assert knowledge.read_next()
+    assert entries.read_next()
     assert "several times" in done(client)[0]["error"]
 
 
@@ -339,7 +340,7 @@ def test_tags_and_what_is_outdated(client):
     with session_scope() as s:
         space = s.get_one(Knowledge, new["id"]).workspace_id
         ask = lambda *tags: {  # noqa: E731
-            x.entry.title for x in knowledge.search(s, space, "pressure", 6, tags, for_ai=True)
+            x.entry.title for x in entries.search(s, space, "pressure", 6, tags, for_ai=True)
         }
         assert ask("Release 4") == {"New limits", "For all"}
         assert ask() == {"Old limits", "New limits", "For all"}
@@ -352,7 +353,7 @@ def test_tags_and_what_is_outdated(client):
         "For all": (["Brakes"], True),
     }
     with session_scope() as s:
-        found = knowledge.search(s, space, "pressure", 6, for_ai=True)
+        found = entries.search(s, space, "pressure", 6, for_ai=True)
         assert [x.entry.title for x in found] == ["New limits"]
     assert len(find(client, "pressure")) == 3  # people still find it
     chosen = {"ids": [old["id"], rule["id"]]}
@@ -384,7 +385,7 @@ def test_the_template_has_the_fields_and_can_be_added():
     """The file of Download template, see docs/manual/template.py"""
     path = Path(__file__).parents[2] / "frontend/src/features/assistant/knowledge-template.docx"
     pieces = documents.read(path.name, path.read_bytes()).pieces
-    names = [*knowledge.FIELDS[KnowledgeKind.CASE].values(), "Pattern in the recording", "Tags"]
+    names = [*FIELDS[KnowledgeKind.CASE].values(), "Pattern in the recording", "Tags"]
     (case,) = (x.text for x in pieces if x.text.startswith("Field | Example"))
     assert [row.split(" | ")[0] for row in case.split("\n")] == ["Field", "Title", *names]
     assert any(x.text.startswith("Title | Rule | Tags") for x in pieces)
@@ -392,7 +393,7 @@ def test_the_template_has_the_fields_and_can_be_added():
 
 
 def test_fusion_keeps_the_tail_and_prefers_the_meaning():
-    from app.services.hybrid import WINDOW, fuse
+    from app.knowledge.hybrid import WINDOW, fuse
 
     words = [(0, i) for i in range(WINDOW + 2)]
     semantic = [(1, 1), (0, 1), words[-1]]
@@ -405,8 +406,8 @@ def test_fusion_keeps_the_tail_and_prefers_the_meaning():
 def test_semantic_search_respects_tags_and_changes(client, monkeypatch):
     import numpy as np
 
+    from app.knowledge import hybrid
     from app.processing import embedding
-    from app.services import hybrid
 
     def encode(texts, *, query=False):
         return np.eye(1, 384, dtype=np.float32).repeat(len(texts), axis=0)
@@ -419,8 +420,8 @@ def test_semantic_search_respects_tags_and_changes(client, monkeypatch):
     assert find(client, "fenêtre", tag="A") == ["Doors"]
     with session_scope() as s:
         workspace = s.get(Knowledge, x["id"]).workspace_id
-        assert not knowledge.search(s, "other", "fenêtre", 5)
-        assert not knowledge.search(s, workspace, "fenêtre", 5, without=None, only=True, domain="X")
+        assert not entries.search(s, "other", "fenêtre", 5)
+        assert not entries.search(s, workspace, "fenêtre", 5, without=None, only=True, domain="X")
         found, _ = hybrid.ranked(s, "fenêtre", [], {x["id"]: 0}, None, {(0, 0): 0})
         assert not list(found)
     client.put(f"{URL}/{x['id']}", json={"kind": "rule", "title": "Other", "text": "Changed"})
@@ -435,8 +436,8 @@ def test_semantic_search_respects_tags_and_changes(client, monkeypatch):
 def test_the_title_of_a_document_is_a_part_of_its_meaning(client, monkeypatch):
     import numpy as np
 
+    from app.knowledge import hybrid
     from app.processing import embedding
-    from app.services import hybrid
 
     told = []
 
@@ -455,8 +456,8 @@ def test_the_title_of_a_document_is_a_part_of_its_meaning(client, monkeypatch):
 
 
 def test_local_e5(client):
+    from app.knowledge import hybrid
     from app.processing import embedding
-    from app.services import hybrid
 
     if not (embedding.MODEL / "model_quantized.onnx").exists():
         pytest.skip("Run python install_models.py for the offline model test")
@@ -469,8 +470,8 @@ def test_what_is_nearest_when_no_word_fits(client, monkeypatch):
     """A question in another language is a bit further away from everything, see hybrid.py"""
     import numpy as np
 
+    from app.knowledge import hybrid
     from app.processing import embedding
-    from app.services import hybrid
 
     # How similar each text is to every question
     near = {"Lamp": 0.785, "Wiper": 0.778, "Door": 0.77, "Seat": 0.74}
@@ -489,7 +490,7 @@ def test_what_is_nearest_when_no_word_fits(client, monkeypatch):
         space = s.get(Knowledge, ids["Lamp"]["id"]).workspace_id
 
         def found(text):
-            hits = knowledge.search(s, space, text, 5, ["Near"])
+            hits = entries.search(s, space, text, 5, ["Near"])
             return {x.entry.title: x.unsure for x in hits}
 
         assert found("fenêtre") == {"Lamp": True, "Wiper": True}, "only what is nearly as close"
@@ -520,8 +521,8 @@ def test_a_question_is_only_encoded_once(monkeypatch):
 
 def test_the_brake_lamp_in_another_language(client):
     """No word is the same, and its similarity is below the usual limit."""
+    from app.knowledge import hybrid
     from app.processing import embedding
-    from app.services import hybrid
 
     if not (embedding.MODEL / "model_quantized.onnx").exists():
         pytest.skip("Run python install_models.py for the offline model test")

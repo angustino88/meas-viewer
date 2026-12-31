@@ -1,5 +1,5 @@
 """The skills of the assistant: those that come with Meadas, and those of a workspace. The latter
-are entries of its knowledge, so they are written and deleted there. See services/skills.py."""
+are entries of its knowledge, so they are written and deleted there. See knowledge/skills.py."""
 
 from fastapi import APIRouter, HTTPException
 
@@ -15,17 +15,17 @@ from app.api.schemas import (
     SkillSwitch,
     WrongAnswer,
 )
-from app.services import code_in_answers, roles, skills
+from app.knowledge import skill_texts, skills
+from app.services import code_in_answers, roles
 
 router = APIRouter(prefix="/skills", tags=["skills"])
 
 
-def _out(x: skills.Skill, usage: skills.Usage) -> SkillOut:
-    entry = x.entry
+def _out(x: skill_texts.Skill, usage: skills.Usage) -> SkillOut:
     return SkillOut(
-        id=x.id, title=x.title, builtin=entry is None, area=x.area, state=x.state,
+        id=x.id, title=x.title, builtin=x.builtin, area=x.area, state=x.state,
         replaces=x.replaces, tags=list(x.tags), domain=x.domain, texts=x.texts,
-        by=entry and entry.added_by.display_name, updated_at=entry and entry.updated_at,
+        by=x.by, updated_at=x.changed,
         answers=usage.answers, solved=usage.solved, named=usage.named,
     )  # fmt: skip
 
@@ -43,8 +43,8 @@ def list_skills(s: Db, w: OpenWorkspace) -> SkillsOut:
             if x != "finish"
         ],
         most=skills.MOST,
-        most_letters=skills.MOST_LETTERS,
-        most_when=skills.MOST_WHEN,
+        most_letters=skill_texts.MOST_LETTERS,
+        most_when=skill_texts.MOST_WHEN,
     )
 
 
@@ -73,4 +73,4 @@ def save_as_file(skill_id: str, s: Db, w: OpenWorkspace) -> SkillFile:
     x = next((x for x in skills.listed(s, w.id) if x.id == skill_id), None)
     if x is None:
         raise HTTPException(404, "This skill does not exist or was deleted.")
-    return SkillFile(name=f"{skills.filename(x)}.md", text=skills.write(x))
+    return SkillFile(name=f"{skill_texts.filename(x)}.md", text=skill_texts.write(x))

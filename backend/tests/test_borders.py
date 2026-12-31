@@ -62,15 +62,16 @@ def circles(graph: dict[str, set[str]]) -> list[list[str]]:
 
 def test_it_sees_a_circle():
     assert circles({"a": {"b"}, "b": {"c"}, "c": {"a"}, "d": {"a"}}) == [["a", "b", "c"]]
-    assert "app.services.knowledge" in uses()["app.agent.loop"]
-    assert "app.workers.celery_app" in uses()["app.services.reading"], "inside of a function"
+    assert "app.knowledge.library" in uses()["app.agent.loop"]
+    assert "app.workers.celery_app" in uses()["app.knowledge.reading"], "inside of a function"
 
 
 # These go back on purpose, or are left from before. Nothing may be added, only taken out.
 SERVICES = "app.services"
 KNOWN = {
     # To start a worker, or to do its work in this process during development
-    *((f"{SERVICES}.{x}", "app.workers.celery_app") for x in ("jobs", "reading", "sorting")),
+    *((f"{SERVICES}.{x}", "app.workers.celery_app") for x in ("jobs",)),
+    *((f"app.knowledge.{x}", "app.workers.celery_app") for x in ("reading", "sorting")),
     (f"{SERVICES}.jobs", "app.workers.runner"),
     # Forms of the API that are also used inside
     *((f"{SERVICES}.{x}", "app.api.schemas")
@@ -94,7 +95,7 @@ MAY_USE = {
 }
 # These calculate and store. They know nothing of people, rights, the AI or requests.
 LOW = tuple(f"app.{x}" for x in ("decoders", "parsers", "processing", "query", "storage"))
-HIGH = ("app.agent", "app.api", "app.llm", SERVICES, "app.workers")
+HIGH = ("app.agent", "app.api", "app.knowledge", "app.llm", SERVICES, "app.workers")
 
 
 def within(name: str, parts) -> bool:
@@ -118,6 +119,52 @@ def test_a_part_only_uses_what_it_may(part):
 
 def test_calculating_knows_nothing_of_people():
     assert between(LOW, HIGH) - KNOWN == set()
+
+
+# What the agent sees of the knowledge: the questions, and answers that are plain data
+FRONT = {f"app.knowledge.{x}" for x in ("contract", "library", "skill_texts")}
+# Others that read or change the tables of the knowledge themselves. Before it can become a program
+# of its own, this list has to be empty. The API of the knowledge belongs to it.
+READ_ITS_TABLES = {
+    *(f"{SERVICES}.{x}" for x in (
+        "auto_checks", "cleanup", "database_usage", "kept_analyses", "maintenance", "overview",
+        "ticket_cases", "workspaces",
+    )),
+    "app.api.v1.hub", "app.api.v1.knowledge", "app.benchmark_search",
+}  # fmt: skip
+
+
+def test_the_agent_asks_the_knowledge_only_in_one_way():
+    used = {y for _, y in between(["app.agent"], ["app.knowledge"])}
+    assert used == FRONT
+
+
+def test_the_answers_of_the_knowledge_are_plain_data():
+    """So they can come from another program one day."""
+    for x in ("app.knowledge.contract", "app.knowledge.skill_texts"):
+        code = (ROOT / f"{x.replace('.', '/')}.py").read_text("utf-8")
+        assert "sqlalchemy" not in code and "Session" not in code
+        assert not tables_in(x)
+
+
+def tables_in(name: str) -> set[str]:
+    """Which tables of the knowledge a module names"""
+    tables = {
+        "CaseFix", "Conflict", "Extraction", "Fact", "HubCheck", "HubCompared", "HubDecision",
+        "HubOpinion", "HubOutcome", "HubPair", "HubPolicy", "HubVote", "Knowledge",
+        "KnowledgePart", "KnowledgeWord",
+    }  # fmt: skip
+    path = ROOT / f"{name.replace('.', '/')}.py"
+    if not path.exists():  # a package
+        return set()
+    found = (x for x in ast.walk(ast.parse(path.read_text("utf-8")))
+             if isinstance(x, ast.ImportFrom) and x.module == "app.domain.models")  # fmt: skip
+    return {a.name for x in found for a in x.names} & tables
+
+
+def test_who_reads_the_tables_of_the_knowledge():
+    who = {x for x in uses() if not within(x, ["app.knowledge"]) and tables_in(x)}
+    assert who == READ_ITS_TABLES
 
 
 def test_only_the_api_uses_the_agent():

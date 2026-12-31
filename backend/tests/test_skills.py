@@ -17,9 +17,10 @@ from app.agent import steps, tools
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Workspace
-from app.services import code_in_answers, skills
+from app.knowledge import skill_texts, skills
+from app.knowledge.skill_texts import State
+from app.services import code_in_answers
 from app.services.errors import ServiceError
-from app.services.skills import State
 
 SKILLS, KNOWLEDGE = f"{API}/skills", f"{API}/knowledge"
 TEMPLATE = Path(__file__).parents[2] / "frontend/src/features/assistant/skill-template.md"
@@ -97,23 +98,23 @@ def test_a_skill_of_meadas(name):
     head = yaml.safe_load(text.split("---")[1])
     assert head["name"] == name and re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name)
     assert (head["title"], head["description"]) == (x.title, x.texts["when"])
-    assert head["area"] == x.area and x.area in skills.AREAS
+    assert head["area"] == x.area and x.area in skill_texts.AREAS
     assert all(x.texts.values()), "every part is there"
-    assert sum(map(len, x.texts.values())) <= skills.MOST_LETTERS
-    assert len(x.texts["when"]) <= skills.MOST_WHEN
+    assert sum(map(len, x.texts.values())) <= skill_texts.MOST_LETTERS
+    assert len(x.texts["when"]) <= skill_texts.MOST_WHEN
     # What is bold in the steps is a step of the assistant, with the name that people see.
-    possible = tools.possible(x.area == skills.CODE, True, False, required=True).values()
+    possible = tools.possible(x.area == skill_texts.CODE, True, False, required=True).values()
     bold = set(re.findall(r"\*\*(.+?)\*\*", x.texts["steps"]))
     assert bold and bold <= set(possible), bold - set(possible)
     of_code = {tools.title(y) for y in code_in_answers.STEPS}
-    assert bool(bold & of_code) == (x.area == skills.CODE)
+    assert bool(bold & of_code) == (x.area == skill_texts.CODE)
 
 
 def test_every_skill_of_meadas_has_an_own_title():
     titles = {x.title.casefold() for x in skills.built_in().values()}
     assert len(titles) == len(skills.built_in()) >= 16
     areas = [x.area for x in skills.built_in().values()]
-    assert areas.count(skills.RECORDING) >= 8 and areas.count(skills.CODE) >= 4
+    assert areas.count(skill_texts.RECORDING) >= 8 and areas.count(skill_texts.CODE) >= 4
 
 
 # ---------------------------------------------------------------- in an analysis
@@ -167,10 +168,10 @@ def test_it_stays_complete_when_there_is_no_room(client, blf, endpoint, monkeypa
 
 
 def test_not_too_many_of_them(client, blf, endpoint):
-    titles = [x.title for x in skills.built_in().values() if x.area == skills.RECORDING]
+    titles = [x.title for x in skills.built_in().values() if x.area == skill_texts.RECORDING]
     a = one(client, blf["id"], endpoint, *map(use, titles[:4]), use("Nothing"), FINISH, report())
     *used, fourth, unknown = a["steps"]
-    assert all(x["sources"] for x in used) and len(used) == skills.MOST_AT_ONCE
+    assert all(x["sources"] for x in used) and len(used) == skill_texts.MOST_AT_ONCE
     assert "no room" in fourth["text"] and "no such skill" in unknown["text"]
     assert a["most_steps"] == steps.MOST_STEPS + 3, "one that it has not got costs a step"
 
@@ -205,7 +206,7 @@ def test_a_skill_of_the_team(client, blf, endpoint):
     mine = there[x["id"]]
     assert next(iter(there)) == x["id"], "the own ones first"
     assert (mine["state"], mine["builtin"], mine["by"]) == ("on", False, "Test")
-    assert mine["texts"] == {k: BRAKE[k] for k in skills.FIELDS}
+    assert mine["texts"] == {k: BRAKE[k] for k in skill_texts.FIELDS}
     a = one(client, blf["id"], endpoint, use("Soft pedal"), FINISH, report())
     text = a["steps"][0]["text"]
     assert text.startswith("Skill “Soft pedal”\n\nWhen to use it: The pedal feels soft")
@@ -361,7 +362,7 @@ def test_a_skill_as_a_file_and_back(client):
 @pytest.mark.parametrize("name", skills.built_in())
 def test_a_skill_of_meadas_as_a_file_and_back(client, name):
     r = client.get(f"{SKILLS}/{name}/file").json()
-    x = skills.read(r["text"])
+    x = skill_texts.read(r["text"])
     of = skills.built_in()[name]
     assert r["name"] == f"{name}.md"
     assert (x.title, x.area, x.texts) == (of.title, of.area, of.texts)
@@ -370,7 +371,7 @@ def test_a_skill_of_meadas_as_a_file_and_back(client, name):
 def test_the_template_to_download(client):
     text = TEMPLATE.read_text("utf-8")
     head = yaml.safe_load(text.split("---")[1])
-    x = skills.read(text)
+    x = skill_texts.read(text)
     assert (head["title"], head["description"]) == (x.title, x.texts["when"])
     assert all(x.texts.values()), "every part is there, with the name that Meadas knows"
     assert "#" not in "".join(x.texts.values()), "what is only for people is left out"
@@ -383,7 +384,7 @@ def test_the_template_to_download(client):
     assert every.split(", ") == [y["title"] for y in steps if not y["code"]]
     assert of_code.split(", ") == [y["title"] for y in steps if y["code"]]
     assert set(re.findall(r"\*\*(.+?)\*\*", x.texts["steps"])) <= set(every.split(", "))
-    for limit in (skills.MOST_WHEN, skills.MOST_LETTERS):
+    for limit in (skill_texts.MOST_WHEN, skill_texts.MOST_LETTERS):
         assert f"up to {limit:,} letters" in lines
     entry = send(client, text, name="Meadas skill template.md")
     assert entry["title"] == head["title"] and entry["tags"] == [] and entry["details"]["draft"]
@@ -438,10 +439,10 @@ def test_files_that_are_no_skill(client, monkeypatch):
 
 def test_a_strange_head_does_no_harm():
     head = '---\nname: !!python/object:os.system x\ndescription: "a\\\nb: [}\n---\nText'
-    x = skills.read(head)
+    x = skill_texts.read(head)
     assert x.texts["steps"] == "Text" and x.texts["when"]
     with pytest.raises(ServiceError):
-        skills.read("---\n" * 50_000)
+        skill_texts.read("---\n" * 50_000)
 
 
 # ---------------------------------------------------------------- how much they help

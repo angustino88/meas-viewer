@@ -20,7 +20,7 @@ from app.domain.models import (
     Workspace,
     utcnow,
 )
-from app.services import graph, hub, hybrid, publication
+from app.knowledge import graph, hub, hybrid, publication
 
 pytestmark = pytest.mark.usefixtures("entra")
 H = f"{API}/hub"
@@ -441,8 +441,8 @@ def test_kept_results_show_nothing_that_was_withdrawn(monkeypatch):
         return {x["id"]: x for x in r["items"]}
 
     times = []
-    search = hub.knowledge.search
-    monkeypatch.setattr(hub.knowledge, "search", lambda *x, **y: times.append(1) or search(*x, **y))
+    search = hub.entries.search
+    monkeypatch.setattr(hub.entries, "search", lambda *x, **y: times.append(1) or search(*x, **y))
     assert one in found() and one in found()
     with session_scope() as s:
         postgresql = s.get_bind().dialect.name == "postgresql"

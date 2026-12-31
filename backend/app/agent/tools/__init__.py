@@ -26,7 +26,6 @@ from app.agent.tools import (
 )
 from app.agent.tools.tool import Given, Needs, Tool, describe
 from app.agent.words import END, to_ns
-from app.services import knowledge as knowledge_service
 from app.services.errors import ServiceError
 
 ASK_BACK = Tool(asking.ACTION, "Ask back", needs=Needs.PERSON)
@@ -99,7 +98,7 @@ def possible(
 
 def run(ctx: Context, x: AnyAction, most_letters: int) -> Result:
     def actions() -> dict[str, str]:
-        required = knowledge_service.has_requirements(ctx.s, ctx.workspace_id, ctx.tags)
+        required = ctx.library.has_requirements(ctx.scope())
         there = possible(bool(ctx.versions), bool(ctx.beside), False, required=required)
         return {title: name for name, title in there.items()}
 

@@ -19,8 +19,9 @@ from app.domain.models import (
     new_id,
     utcnow,
 )
+from app.knowledge import hub, insights, issues
 from app.processing import sensitive
-from app.services import hub, insights, issues, roles
+from app.services import roles
 
 router = APIRouter(prefix="/hub", tags=["knowledge"])
 Mode = Literal["auto", "review", "local"]

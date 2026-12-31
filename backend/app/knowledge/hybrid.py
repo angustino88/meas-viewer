@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 
 from app.core.db import among, session_scope
 from app.domain.models import CaseFix, Knowledge, KnowledgePart, KnowledgeState
+from app.knowledge import fixes
 from app.processing import embedding, reranking
-from app.services import fixes
 
 Key = tuple[int, int]
 WINDOW = 100

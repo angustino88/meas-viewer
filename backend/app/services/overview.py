@@ -18,7 +18,8 @@ from app.domain.models import (
     Outcome,
     Status,
 )
-from app.services import domains, kept_analyses, knowledge
+from app.knowledge import contract, domains, entries
+from app.services import kept_analyses
 
 MOST_START = 50
 MOST_FREQUENT = 10
@@ -45,7 +46,7 @@ def of(s: Session, workspace_id: str) -> dict:
     archive = kept_analyses.counts(s, workspace_id)
     answered, named = _answers(s, workspace_id)
     learned, learned_total = open_lessons(s, workspace_id)
-    unread = [x for x in cases if x.details.get(knowledge.UNREAD)]
+    unread = [x for x in cases if x.details.get(entries.UNREAD)]
     letters = s.scalar(select(func.sum(Knowledge.size)).where(here)) or 0
     asked = (
         select(func.count())
@@ -59,9 +60,9 @@ def of(s: Session, workspace_id: str) -> dict:
     )
     return {
         "counts": dict(s.execute(counts).all()),
-        "most": knowledge.MOST,
+        "most": entries.MOST,
         "letters": letters,
-        "most_letters": knowledge.MOST_LETTERS,
+        "most_letters": entries.MOST_LETTERS,
         "proved": sum(bool(x.evidence and x.evidence["steps"]) for x in cases),
         "answers": s.scalar(asked) or 0,
         "start": list(s.scalars(start.limit(MOST_START))),
@@ -137,9 +138,9 @@ def open_lessons(s: Session, workspace_id: str) -> tuple[list[dict], int]:
         for n, y in enumerate((x.result or {}).get("learned", ())):
             if y["answer"] is None:
                 given = {k: y[k] for k in ("kind", "title", "text")}
-                given["domain"] = domains.known(y.get("domain"), of)
+                given["domain"] = contract.known(y.get("domain"), of)
                 here = {"analysis_id": x.id, "number": n, "question": kept_analyses.asked(x)}
                 found.setdefault(y["title"].casefold(), given | here)
-    there = knowledge.titles(s, workspace_id, found)
+    there = entries.titles(s, workspace_id, found)
     new = [x for title, x in found.items() if title not in there]
     return new[:MOST_LESSONS], len(new)

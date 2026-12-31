@@ -1,4 +1,4 @@
-"""The same problem in the cases of several teams, see app/services/issues.py"""
+"""The same problem in the cases of several teams, see knowledge/issues.py"""
 
 import numpy as np
 import pytest
@@ -10,8 +10,8 @@ from test_workspaces import me, person
 from app.agent.tools.knowledge import read_case
 from app.core.db import session_scope
 from app.domain.models import HubCompared, HubPair, SystemRole
+from app.knowledge import hybrid, issues
 from app.processing import embedding, reranking
-from app.services import hybrid, issues
 
 pytestmark = pytest.mark.usefixtures("entra")
 

@@ -1,4 +1,4 @@
-/** What limits the sharing of an entry, as the server has found it. See backend/app/services/publication.py */
+/** What limits the sharing of an entry, as the server has found it. See backend/app/knowledge/publication.py */
 export type Finding = { kind: string; mode: 'review' | 'local'; text: string; part: number | null }
 /** A word of the administrators */
 export type Term = { text: string; mode: 'review' | 'local' }

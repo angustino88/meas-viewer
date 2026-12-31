@@ -1,5 +1,5 @@
 """How the knowledge and the answers of a workspace belong together, and which entries contradict
-each other. See services/graph.py and services/conflicts.py"""
+each other. See knowledge/graph.py and knowledge/conflicts.py"""
 
 from datetime import datetime
 from typing import Literal
@@ -8,9 +8,9 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.api.deps import CurrentUser, Db, EditWorkspace, OpenWorkspace
-from app.services import comparing, conflicts
-from app.services.extraction import Thing
-from app.services.graph import View
+from app.knowledge import comparing, conflicts
+from app.knowledge.extraction import Thing
+from app.knowledge.graph import View
 
 router = APIRouter(prefix="/graph", tags=["knowledge"])
 

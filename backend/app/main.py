@@ -62,15 +62,8 @@ log = logging.getLogger(__name__)
 
 def _development_loop(stop: threading.Event) -> None:
     """Does the work of Celery beat when jobs run inside this process."""
-    from app.services import (
-        comparing,
-        examples,
-        extraction,
-        hybrid,
-        issues,
-        maintenance,
-        publication,
-    )
+    from app.knowledge import comparing, extraction, hybrid, issues, publication
+    from app.services import examples, maintenance
     from app.services.jobs import reconcile, run_in_background
     from app.services.notifications import send_waiting
 
