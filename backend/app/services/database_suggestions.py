@@ -6,9 +6,11 @@ decide, then what people have used before, and then the newer file.
 """
 
 import logging
+import re
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -30,6 +32,8 @@ log = logging.getLogger(__name__)
 
 # A short identifier can be in the file of any car by chance. One with 29 bits hardly ever is.
 LEAST = 3
+SAME_FILE = 0.8  # share of the identifiers that another version of a file knows too
+VERSION_WORDS = {"v", "ver", "version", "r", "rev", "revision", "final", "new", "copy"}
 LONGEST = 5.0  # seconds to read files that have no index yet. The caller asks again for the others
 MOST_MEASURED = 100  # identifiers of one channel whose frames are looked at
 
@@ -87,9 +91,14 @@ def suggest(s: Session, m: Measurement, storage: LocalStorage, only: list[str]) 
         and (fit := _fit(database, cluster, channel, rows)).known
     ]
     before = _used_before(s, m)
-    chosen = (
-        _for_files(fits, recording) if only else _for_channels(fits, recording, before, storage)
-    )
+    better = []
+    if only:
+        chosen = _for_files(fits, recording)
+    else:
+        chosen = _for_channels(fits, recording, before, storage)
+        added = [f for f, _ in chosen]
+        others = [f for f in fits if all(f is not x for x in added)]
+        better = _replacements(others, recording, storage)
     return {
         "complete": complete,
         "fits": [
@@ -116,6 +125,19 @@ def suggest(s: Session, m: Measurement, storage: LocalStorage, only: list[str]) 
                 "same": same,
             }
             for f, same in chosen
+        ],
+        "replacements": [
+            {
+                "attachment_id": a.id,
+                "database_id": f.database.id,
+                "cluster": f.which[1],
+                "filename": f.database.filename,
+                "created_at": f.database.created_at,
+                "channel": f.channel,
+                "more": more,
+                "corrected": corrected,
+            }
+            for a, f, more, corrected in better
         ],
     }
 
@@ -212,7 +234,9 @@ def _for_channels(
             if not likely:
                 break
             if not measured and len(likely) > 1:
-                _count_wrong(likely, rows, recording.m, storage)
+                counted = _count_wrong(likely, rows, recording.m, storage)
+                for f, wrong in zip(likely, counted, strict=True):
+                    f.wrong = wrong
                 measured = True
 
             def points(f: Fit, left: set[Key] = open_yet) -> int:
@@ -229,10 +253,71 @@ def _for_channels(
     return result
 
 
+def _replacements(
+    fits: list[Fit], recording: _Recording, storage: LocalStorage
+) -> list[tuple[DatabaseAttachment, Fit, int, int]]:
+    """Other versions of the attached files that fit better, or that are newer and fit as well.
+    With how many more identifiers they know, and how many more lengths and cycle times are right.
+    """
+    result = []
+    for channel, attachments in recording.attached.items():
+        here = [f for f in fits if f.channel == channel]
+        attached = [f for f in here if _is_attached(f, recording)]
+        for a in attachments:
+            now = next((f for f in attached if f.which == (a.database_id, a.cluster)), None)
+            if now is None:
+                continue
+            others = {key for f in attached if f is not now for key in f.found}
+            versions = [
+                f
+                for f in here
+                if not _is_attached(f, recording)
+                and len(f.found.keys() & now.found.keys()) >= SAME_FILE * now.known
+            ]
+            if not versions:
+                continue
+            versions.sort(key=lambda f: f.database.created_at, reverse=True)
+            is_wrong, *wrong = _count_wrong(
+                [now, *versions], recording.rows[channel], recording.m, storage
+            )
+            best, most = None, 0
+            for f, its_wrong in zip(versions, wrong, strict=True):
+                more = len(f.found.keys() - now.found.keys() - others)
+                fewer = len(now.found.keys() - f.found.keys() - others)
+                right = is_wrong - its_wrong
+                good, bad = more + max(right, 0), fewer + max(-right, 0)
+                if good > database_fit.CLEAR * bad and good - bad > most:
+                    best, most = (a, f, more, max(right, 0)), good - bad
+                elif best is None and not good and not bad and _is_newer(f, now):
+                    best = (a, f, 0, 0)
+            if best:
+                result.append(best)
+    return result
+
+
+def _is_newer(f: Fit, now: Fit) -> bool:
+    """A file with the same name but for its number or date, that was uploaded later. The frames
+    cannot tell that a factor or a name has changed."""
+    if f.database.created_at <= now.database.created_at or f.which[1] != now.which[1]:
+        return False
+    words, numbers = _parts(f.database.filename)
+    old_words, old_numbers = _parts(now.database.filename)
+    return words == old_words and numbers >= old_numbers
+
+
+def _parts(filename: str) -> tuple[list[str], list[int]]:
+    """The words and the numbers: "Car_v2.1.dbc" has "car", and 2 and 1."""
+    found = re.findall(r"[^\W\d_]+|\d+", Path(filename).stem.lower())
+    words = [x for x in found if not x.isdecimal() and x not in VERSION_WORDS]
+    return words, [int(x) for x in found if x.isdecimal()]
+
+
 def _count_wrong(
     fits: list[Fit], rows: list[FrameIdSummary], m: Measurement, storage: LocalStorage
-) -> None:
-    """Looks at the frames of the messages about which the files say different things."""
+) -> list[int]:
+    """How many messages of each file are not as in the recording, among those about which the
+    files say different things."""
+    result = [0] * len(fits)
     doubtful = {}
     for x in rows:
         told = [
@@ -248,11 +333,12 @@ def _count_wrong(
         length, cycle = measured.get((x.can_id, x.extended), (None, None))
         if x.frame_count < database_fit.LEAST_FRAMES:
             cycle = None
-        for f in fits:
+        for n, f in enumerate(fits):
             if not (match := f.found.get((x.can_id, x.extended))):
                 continue
             told = database_index.told(match)
-            f.wrong += any(
+            result[n] += any(
                 told[what] and now is not None and not database_fit.is_like(what, now, told)
                 for what, now in (("length", length), ("cycle_ns", cycle))
             )
+    return result

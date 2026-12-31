@@ -1003,7 +1003,13 @@ that you uploaded before get them when you open them. The list of files says fro
   close or detach is not suggested again for this recording in this browser.
 - **Automatic, where it fits:** a file that you choose goes to the channel where it knows most IDs, and each bus of an ARXML or KCD file to its own channel. One common ID is enough for that, because you
   have chosen the file. If there is none, nothing is attached, and the file stays in the library.
-- **A new version of a file:** detach the old one and attach the new one. New recordings get the new one.
+- **A new version of a file:** when the library has another version of an attached file that fits better, it is shown below the attached one with the reason. **Replace** changes the file in one step, and new recordings get
+  the new one. Another version is a file that knows at least 80% of the IDs that the attached one finds on this channel. It fits better when it knows more of the other IDs, or when lengths and cycle times are right for more messages, and
+  this is more than twice of what it does worse. A file that does neither better nor worse is only shown when it was uploaded later and has the same name except for numbers and words such as "v" or "final", because frames cannot
+  show changed factors or names. **Compare** shows them.
+  - Signals with the same name in the same message (the same ID, or else the same name of the message) stay the same signals, so the graph, computed signals and events keep them. Others go from the graph, and computed signals that use
+    them say what is missing. Values are read again.
+  - This is not possible while signals are being read.
 - Only your own recordings and files are used. The files of your last 30 recordings are remembered, also after a recording has
   expired.
 

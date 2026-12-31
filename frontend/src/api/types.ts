@@ -1293,10 +1293,23 @@ export interface SuggestedDatabase extends DatabaseOnChannel {
   same: string[] // other files that fit just as well
 }
 
+/** Another version of an attached file, that fits better or is newer */
+export interface BetterDatabase {
+  attachment_id: string
+  database_id: string
+  cluster: string
+  filename: string
+  created_at: string
+  channel: number
+  more: number // IDs that only this one knows
+  corrected: number // messages whose length or cycle time is right only here. Both 0: as good
+}
+
 export interface FittingDatabases {
   complete: boolean // false: some files were not read yet, so ask again
   fits: DatabaseOnChannel[]
   suggested: SuggestedDatabase[]
+  replacements: BetterDatabase[]
 }
 
 export interface CanChannel {

@@ -58,6 +58,7 @@
   "computed-signal": [1240, 700],
   "containers": [1240, 700],
   "database": [1240, 700],
+  "database-better": [1240, 640],
   "database-bits": [1240, 700],
   "database-buses": [1240, 380],
   "database-compare": [1240, 700],

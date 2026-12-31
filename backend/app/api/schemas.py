@@ -2614,10 +2614,29 @@ class SuggestedDatabase(DatabaseOnChannel):
     same: list[str]  # other files that fit just as well
 
 
+class BetterDatabase(BaseModel):
+    """Another version of an attached file, that fits better or is newer"""
+
+    attachment_id: str
+    database_id: str
+    cluster: str
+    filename: str
+    created_at: datetime
+    channel: int
+    more: int  # identifiers that only this one knows
+    corrected: int  # messages whose length or cycle time is right only here. Both 0: as good
+
+
+class ReplaceRequest(BaseModel):
+    database_id: str
+    cluster: str = Field(default="", max_length=255)
+
+
 class FittingDatabases(BaseModel):
     complete: bool  # False: some files were not read yet, so ask again
     fits: list[DatabaseOnChannel]
     suggested: list[SuggestedDatabase]
+    replacements: list[BetterDatabase]
 
 
 class AttachmentOut(BaseModel):

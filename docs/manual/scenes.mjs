@@ -625,6 +625,11 @@ export const SCENES = {
     await t.open('nameless', { bottom: 'trace', list: true })
     await t.page.waitForSelector('.suggested-databases')
   },
+  'database-better': async (t) => {
+    await t.size(1240, 640)
+    await t.open('other', { lanes: ['v_Fzg_angez', 'LRW_Winkel'], view: [20, 60], better: true })
+    await t.page.waitForSelector('.better-database')
+  },
   database: async (t) => {
     await library(t, 'vehicle.dbc')
     await t.page.getByRole('row', { name: /VehicleStatus/ }).click()

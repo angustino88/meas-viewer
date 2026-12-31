@@ -160,7 +160,10 @@ export async function setup(folder, ann, bob, page) {
   await addDatabase(ann, supplier, 'vehicle.dbc', readFileSync(join(EXAMPLE, 'vehicle.dbc')))
   await addDatabase(ann, supplier, 'vehicle_v2.dbc', nextVersion())
   ids.other = await upload(ann, other, join(EXAMPLE, 'motorway.blf'), 'other_car.blf')
-  await attach(ann, other, ids.other, [[otherNames(), 1, 'other_car.dbc']])
+  // The first version does not know one message yet, so that the second one is suggested instead of it.
+  const names = otherNames()
+  await attach(ann, other, ids.other, [[Buffer.from(names.toString('latin1').replace(/BO_ 1315 Lane_NextRight[^]*?\r?\n\r?\n/, ''), 'latin1'), 1, 'other_car.dbc']])
+  await addDatabase(ann, other, 'other_car_v2.dbc', names)
   await written
   await run(PYTHON, [join(import.meta.dirname, 'checksums.py'), samples])
   ids.checksums = await upload(ann, other, join(samples, 'checksums.blf'), 'body.blf')

@@ -218,3 +218,14 @@ describe('people who can see only some signals at once', () => {
     expect(count()).toBe(5)
   })
 })
+
+it('takes only the signals away that another version of a file does not have', () => {
+  for (const id of ['a', 'b']) s().add(signal(id), group)
+  s().add(signal('c'), { id: 'other', name: 'Not listed' } as Group)
+  s().remove('b')
+  s().restore()
+  s().refresh([{ ...group, signals: [{ ...signal('a'), unit: 'mph' }] } as Group])
+  expect(Object.keys(s().signals)).toEqual(['a', 'c'])
+  expect(s().signals.a!.unit).toBe('mph')
+  expect(s().panes.flatMap((p) => p.signals)).toEqual(['a', 'c'])
+})

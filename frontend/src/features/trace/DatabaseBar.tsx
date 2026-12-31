@@ -1,14 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { Attachment, Group, SuggestedDatabase } from '../../api/types'
+import type { Attachment, BetterDatabase, Group, SuggestedDatabase } from '../../api/types'
 import { busOf, CAN, channelName, ETHERNET } from '../../shared/buses'
 import { formatCount } from '../../shared/format'
-import { IconButton, Notice, Spinner } from '../../shared/ui'
+import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { forgetMissing } from '../analysis/events'
+import { addressOf } from '../databases/address'
 import { spaceOf } from '../spaces/spaces'
+import { forgetResults, reloadGroups } from '../workspace/groups'
+import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { ACCEPT_DATABASES, byFit, refuse, wanted } from './databases'
+import { ACCEPT_DATABASES, byFit, reasonFor, refuse, wanted } from './databases'
 
 /** Asks again while files of the library are still read for the first time. */
 const fitting = (id: string) => ({ queryKey: ['fitting', id], queryFn: () => api.fittingDatabases(id), refetchInterval: (q: { state: { data?: { complete: boolean } } }) => (q.state.data?.complete === false ? 500 : false) })
@@ -43,6 +46,21 @@ export function DatabaseBar({ measurementId, mine }: { measurementId: string; mi
   const [, redraw] = useState(0)
   const suggested = mine ? wanted(measurementId, fits.data?.suggested ?? []) : []
   const attach = useMutation({ mutationFn: (files: SuggestedDatabase[]) => attachAll(measurementId, files), onSettled: refresh })
+  const better = mine ? wanted(measurementId, fits.data?.replacements ?? []) : []
+  const replace = useMutation({
+    mutationFn: (x: BetterDatabase) => api.replaceDatabase(measurementId, x.attachment_id, x),
+    onSuccess: async (_, x) => {
+      const drawn = () => Object.values(useWorkspace.getState().signals).filter((s) => !s.recording)
+      const before = drawn()
+      await refresh()
+      await reloadGroups(measurementId) // the same signals, with other units and texts
+      void forgetResults(measurementId)
+      const now = new Set(drawn().map((s) => s.id))
+      const lost = before.filter((s) => !now.has(s.id)).map((s) => s.name)
+      if (lost.length) useLayout.setState({ notice: `${x.filename} does not have these signals, so they are no longer in the graph: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ' …' : ''}.` })
+    },
+    onError: refresh,
+  })
 
   return (
     <div className="databases">
@@ -62,6 +80,14 @@ export function DatabaseBar({ measurementId, mine }: { measurementId: string; mi
           {a.matched_messages === 0 && !a.warnings.length && (
             <Notice tone="warning">No message of this file is on {channelName(a.can_channel)}. Is it the right channel?</Notice>
           )}
+          {better.filter((x) => x.attachment_id === a.id).map((x) => (
+            <div key={x.database_id} className="better-database small">
+              <p><b>{x.filename}</b>{x.filename === a.filename && `, uploaded on ${new Date(x.created_at).toLocaleDateString()},`} {reasonFor(x)}</p>
+              <button type="button" className="small" title="Signals with the same names stay in the graph" disabled={replace.isPending} onClick={() => replace.mutate(x)}>{replace.isPending ? 'Replacing…' : 'Replace'}</button>
+              <a className="link" target="_blank" rel="noreferrer" href={addressOf({ space: spaceOf(measurementId), first: { id: a.database_id, cluster: a.cluster }, second: { id: x.database_id, cluster: x.cluster }, overview: false, node: null, pairs: null })}>Compare <Icon name="outside" /></a>
+              <IconButton icon="close" label={`Keep ${a.filename} for this recording`} onClick={() => { refuse(measurementId, [x]); redraw((n) => n + 1) }} />
+            </div>
+          ))}
         </div>
       ))}
       {suggested.length > 0 && !open && (
@@ -81,7 +107,7 @@ export function DatabaseBar({ measurementId, mine }: { measurementId: string; mi
         </div>
       )}
       {open && <AttachForm measurementId={measurementId} onChange={refresh} onDone={() => setOpen(false)} />}
-      {[detach.error, attach.error].map((x, i) => x && <Notice key={i} tone="error">{x.message}</Notice>)}
+      {[detach.error, attach.error, replace.error].map((x, i) => x && <Notice key={i} tone="error">{x.message}</Notice>)}
     </div>
   )
 }

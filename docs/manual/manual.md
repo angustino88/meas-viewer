@@ -866,7 +866,7 @@ Is the file not in the library yet?
 
 Under **or use one from the server**, the files that fit best come first. To decide yourself, choose the **Channel** before the file.
 
-You do this once: later recordings with the same messages get the same files on the same channels by themselves. For a new version of a file, detach the old one and attach the new one.
+You do this once: later recordings with the same messages get the same files on the same channels by themselves. When there is a new version of a file, see [Replace a DBC or ARXML file with a newer version](#replace-database).
 
 | Bus | File | Attach it to |
 |---|---|---|
@@ -874,6 +874,23 @@ You do this once: later recordings with the same messages get the same files on 
 | LIN | ARXML | **LIN 1** … |
 | FlexRay | ARXML | **FlexRay 1** … |
 | Ethernet | ARXML | **Ethernet PDU 1** …, because the signals are in the PDUs inside the frames |
+
+## Replace a DBC or ARXML file with a newer version {#replace-database}
+
+Is there another version of an attached file in the library that fits better? Then you see it below the attached file, with the reason: it knows more IDs, or the lengths and cycle times are right for more messages.
+
+![Another version of the attached file knows one more ID](database-better.png)
+
+1. Click **Compare** to see in a new tab what is different between both.
+2. Click **Replace**. The values are read again with the new file, and later recordings get the new one too.
+
+Signals with the same names stay in the graph, and also in computed signals and events. If the new file does not have a signal, it goes from the graph, and a message says which one. The cross keeps the old file for this recording, and hides the hint.
+
+::: note
+A file can also be **newer and fits just as well**. The frames of a log cannot show if a factor or a name has changed. So click **Compare** first.
+:::
+
+Is the new version not in the library yet? Click **Databases** above the list of files and upload it there, then open the recording. Nothing is ever replaced without your click.
 
 ## Read the trace {#read-trace}
 

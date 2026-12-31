@@ -2,11 +2,14 @@
 
 import can
 import pytest
-from conftest import API, upload_ready
+from conftest import API, upload_ready, wait_for
+from sqlalchemy import select
 
 from app import samples_network
+from app.core.db import session_scope
 from app.decoders.dbc import load
-from app.services import database_index, database_suggestions
+from app.domain.models import ChannelGroup, GroupState, Signal
+from app.services import database_index, database_suggestions, live
 from app.services.workspaces import Access
 from app.storage.local import get_storage
 
@@ -199,3 +202,153 @@ def test_only_who_can_attach_sees_the_library(client, tmp_path, monkeypatch):
     monkeypatch.setattr(Access, "can_edit", lambda *_: False)
     r = client.get(f"{API}/measurements/{mid}/databases/fitting")
     assert r.status_code == 403 and "car.dbc" not in r.text
+
+
+# Another version of a file that is attached
+
+
+def better(client, mid):
+    return [(x["filename"], x["more"], x["corrected"]) for x in replacements(client, mid)]
+
+
+def replacements(client, mid):
+    return fitting(client, mid)["replacements"]
+
+
+def replace(client, mid, attachment, database, status=200):
+    url = f"{API}/measurements/{mid}/databases/{attachment}"
+    r = client.put(url, json={"database_id": database})
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def test_a_version_that_fits_better(client, tmp_path):
+    old = dbc(client, "car_v1.dbc", list(CAR)[:8], length=6)
+    mid = record(client, tmp_path, "x.blf", CAR)
+    attachment = attach(client, mid, old, 1)
+    assert better(client, mid) == []
+    dbc(client, "other.dbc", [*list(CAR)[:4], *range(0x500, 0x520)])  # half of it is no version
+    dbc(client, "platform.dbc", list(CAR)[:9], length=6)
+    assert better(client, mid) == [("platform.dbc", 1, 0)]
+    new = dbc(client, "car_v2.dbc", CAR)
+    assert better(client, mid) == [("car_v2.dbc", 2, 8)]
+    a = replace(client, mid, attachment, new)
+    assert (a["id"], a["filename"], a["matched_messages"]) == (attachment, "car_v2.dbc", 10)
+    assert better(client, mid) == []
+    # New recordings get the new one, and it is not possible twice.
+    later = record(client, tmp_path, "later.blf", CAR)
+    names = [x["filename"] for x in client.get(f"{API}/measurements/{later}/databases").json()]
+    assert names == ["car_v2.dbc"]
+    replace(client, mid, attachment, new, 409)
+    replace(client, mid, attachment, "no", 404)
+    replace(client, mid, "no", old, 404)
+
+
+def test_a_newer_version_that_looks_the_same(client, tmp_path):
+    first = dbc(client, "Car_v2.dbc", CAR)
+    mid = record(client, tmp_path, "x.blf", CAR)
+    attach(client, mid, first, 1)
+    dbc(client, "car_v1.dbc", CAR)  # uploaded later, but its number is smaller
+    dbc(client, "truck_v3.dbc", CAR)
+    assert better(client, mid) == []
+    dbc(client, "car-V2.1 final.dbc", CAR)
+    assert better(client, mid) == [("car-V2.1 final.dbc", 0, 0)]
+    dbc(client, "car_v2.2.dbc", [*CAR][:5])  # it knows less
+    assert better(client, mid) == [("car-V2.1 final.dbc", 0, 0)]
+    dbc(client, "car_v3.dbc", CAR, cycle=0)
+    assert better(client, mid) == [("car_v3.dbc", 0, 0)]  # the newest of both
+
+
+def values(client, mid, *ids):
+    body = {"signal_ids": ids, "max_points": 100}
+
+    def done():
+        found = client.post(f"{API}/measurements/{mid}/signals/query", json=body).json()["signals"]
+        return None if any(x["status"] == "pending" for x in found) else found
+
+    return wait_for(done)
+
+
+VERSION = """VERSION "{0}"
+
+BU_: ECU
+
+BO_ 256 Motion: 8 ECU
+ SG_ Speed : 0|8@1+ ({0},0) [0|0] "{1}" ECU
+ SG_ {2} : 8|8@1+ (1,0) [0|0] "" ECU
+
+BO_ {3} Brake: 8 ECU
+ SG_ Pressure : 0|8@1+ (1,0) [0|0] "bar" ECU
+
+"""
+
+
+def test_signals_stay_the_same_with_another_version(client, tmp_path):
+    path = tmp_path / "x.blf"
+    with can.Logger(path) as writer:
+        for i in range(20):
+            for x in (0x100, 0x200, 0x201):
+                writer(can.Message(1 + i / 10, x, False, data=bytes([10] * 8), channel=0))
+    mid = upload_ready(client, path, SPACE["id"])["id"]
+    old = add(client, "a_1.dbc", VERSION.format(1, "km/h", "Gone", 0x200).encode())
+    new = add(client, "a_2.dbc", VERSION.format(2, "mph", "Fresh", 0x201).encode())
+    attachment = attach(client, mid, old, 1)
+
+    def signals():
+        groups = client.get(f"{API}/measurements/{mid}/channels").json()
+        return {x["name"]: (x["id"], g["id"], x["unit"]) for g in groups for x in g["signals"]}
+
+    before = signals()
+    speed, gone = before["Speed"][0], before["Gone"][0]
+    computed = [
+        client.post(
+            f"{API}/measurements/{mid}/computed",
+            json={"name": n, "unit": "", "formula": "2 * a", "inputs": {"a": i}},
+        ).json()["id"]
+        for n, i in (("Twice", speed), ("Lost", gone))
+    ]
+    drawn = [speed, before["Pressure"][0], *computed]
+    assert [max(x["values"]) for x in values(client, mid, *drawn)] == [10, 10, 20, 20]
+    with session_scope() as s:
+        stamp = live.signals_stamp(s, mid)
+        file = get_storage().processed_dir(mid) / s.get_one(Signal, speed).file
+    assert file.exists()
+
+    replace(client, mid, attachment, new)
+    after = signals()
+    assert after.keys() == {"Speed", "Fresh", "Pressure", "Twice", "Lost"}
+    assert after["Speed"] == (*before["Speed"][:2], "mph")
+    assert after["Pressure"] == before["Pressure"]  # its message has another identifier now
+    *found, lost = values(client, mid, *drawn)
+    assert [max(x["values"]) for x in found] == [20, 10, 40]
+    assert lost["status"] == "failed" and not file.exists()
+    with session_scope() as s:
+        assert live.signals_stamp(s, mid) != stamp
+
+
+def test_nothing_is_replaced_while_signals_are_read(client, tmp_path):
+    old, new = dbc(client, "a1.dbc", CAR), dbc(client, "a2.dbc", CAR)
+    mid = record(client, tmp_path, "x.blf", CAR)
+    attachment = attach(client, mid, old, 1)
+    with session_scope() as s:
+        group = s.scalars(select(ChannelGroup).where(ChannelGroup.measurement_id == mid)).first()
+        group.state = GroupState.QUEUED
+    assert "being read" in replace(client, mid, attachment, new, 409)["detail"]
+
+
+def test_replacing_beside_other_files(client, tmp_path):
+    """The one that was attached first wins, and no message is there twice."""
+    a, b = dbc(client, "a1.dbc", CAR[:6]), dbc(client, "b.dbc", CAR[4:])
+    mid = record(client, tmp_path, "x.blf", CAR)
+    first, second = attach(client, mid, a, 1), attach(client, mid, b, 1)
+
+    def names():
+        groups = client.get(f"{API}/measurements/{mid}/channels").json()
+        return sorted(g["name"] for g in groups)
+
+    every = sorted(f"M{x:X}" for x in CAR)
+    assert names() == every
+    replace(client, mid, first, dbc(client, "a2.dbc", CAR))
+    assert names() == every
+    replace(client, mid, second, dbc(client, "b2.dbc", CAR[2:]))
+    assert names() == every

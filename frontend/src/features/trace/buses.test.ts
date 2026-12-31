@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Database, Frame, Group, SuggestedDatabase } from '../../api/types'
 import { rowData } from './bytes'
 import { cellText } from './columns'
-import { byFit, refuse, wanted } from './databases'
+import { byFit, reasonFor, refuse, wanted } from './databases'
 import { keyOf } from './messages'
 import { rowOf } from './pins'
 import { messageOf } from './place'
@@ -88,4 +88,10 @@ it('does not suggest a file again that was refused', () => {
   store.set('refused-databases', '{"damaged')
   expect(wanted('m', all)).toEqual(all.slice(0, 2))
   vi.unstubAllGlobals()
+})
+
+it('says why another version is suggested', () => {
+  expect(reasonFor({ more: 1, corrected: 0 })).toBe('fits better: it knows 1 more ID.')
+  expect(reasonFor({ more: 3, corrected: 2 })).toBe('fits better: it knows 3 more IDs, and has the right length or cycle time for 2 more messages.')
+  expect(reasonFor({ more: 0, corrected: 0 })).toContain('is newer and fits just as well.')
 })

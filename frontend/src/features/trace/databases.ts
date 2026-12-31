@@ -1,4 +1,4 @@
-import type { Database, DatabaseBus, DatabaseOnChannel, SuggestedDatabase } from '../../api/types'
+import type { BetterDatabase, Database, DatabaseBus, DatabaseOnChannel } from '../../api/types'
 import { busOf, CAN, channelName } from '../../shared/buses'
 
 const messages = (n: number) => `${n} message${n === 1 ? '' : 's'}`
@@ -43,7 +43,14 @@ export function refuse(id: string, places: Place[]) {
   const now = places.map((x) => placeOf(id, x))
   try { localStorage.setItem(REFUSED, JSON.stringify([...refused().filter((x) => !now.includes(x)), ...now].slice(-MOST))) } catch { /* storage full or not available */ }
 }
-export function wanted(id: string, suggested: SuggestedDatabase[]): SuggestedDatabase[] {
+export function wanted<T extends Place & { attached?: boolean }>(id: string, suggested: T[]): T[] {
   const no = refused()
   return suggested.filter((x) => !x.attached && !no.includes(placeOf(id, x)))
+}
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+/** Why another version of an attached file is suggested. */
+export function reasonFor({ more, corrected }: Pick<BetterDatabase, 'more' | 'corrected'>): string {
+  const reasons = [more && `knows ${count(more, 'more ID')}`, corrected && `has the right length or cycle time for ${count(corrected, 'more message')}`].filter(Boolean)
+  return reasons.length ? `fits better: it ${reasons.join(', and ')}.` : 'is newer and fits just as well. The frames cannot show if a factor or a name has changed, so compare both first.'
 }

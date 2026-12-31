@@ -502,6 +502,9 @@ export const api = {
     request<FittingDatabases>(`${m(id)}/databases/fitting?${new URLSearchParams(files.map((x) => ['file', x]))}`),
   attach: (id: string, database_id: string, can_channel: number, cluster = '') =>
     send<Attachment>('POST', `${m(id)}/databases`, { database_id, can_channel, ...(cluster && { cluster }) }),
+  /** Another version of an attached file. Signals with the same names stay the same. */
+  replaceDatabase: (id: string, attachment: string, { database_id, cluster }: { database_id: string; cluster: string }) =>
+    send<Attachment>('PUT', `${m(id)}/databases/${attachment}`, { database_id, cluster }),
   detach: (id: string, attachment: string) =>
     send<void>('DELETE', `${m(id)}/databases/${attachment}`),
 }
