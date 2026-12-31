@@ -1153,7 +1153,7 @@ export const SCENES = {
     return t.around(['.ask-settings', '.choice-list:popover-open'], 12)
   },
   'assistant-ticket': async (t) => {
-    await withTicket(t)
+    await withTicket(t, 900, 380)
     return t.around('.bottom', 0)
   },
   'ticket-issues': async (t) => {
@@ -1164,7 +1164,7 @@ export const SCENES = {
     return t.around('.bottom', 0)
   },
   'assistant-tickets': async (t) => {
-    await withTicket(t, 900, 370)
+    await withTicket(t, 900, 330)
     await choose(t.page, 'Add a linked ticket', /BRAKE-98/)
     await t.button('What the AI gets of BRAKE-98').waitFor()
     return t.around('.bottom', 0)
