@@ -1421,11 +1421,12 @@ class Tools:
         """`domain`: whose passages come first"""
         if not self.workspace_id:
             raise ServiceError(403, "The user cannot open the knowledge of this workspace.")
-        lines, sources = [], []
+        lines, sources, tickets = [], [], False
         for hit in knowledge.search(
             self.s, self.workspace_id, text, MOST_PASSAGES, self.tags, True, self.without,
             domains.known(domain, self.domains),
         ):  # fmt: skip
+            tickets |= bool(hit.entry.details.get(knowledge.TICKETS))
             line, source = _passage(len(lines) + 1, hit)
             lines.append(line)
             sources.append(source)
@@ -1459,6 +1460,10 @@ class Tools:
         if checks:
             lines.append("Event searches that people have saved as automatic checks:")
             lines += [f"“{x.name}”: {auto_checks.described(x.content)}" for x in checks]
+        if tickets:
+            lines.append("A ticket tells what people have written about another case. Check with "
+                         "this recording whether it is the same problem. One without a resolution "
+                         "was not solved.")  # fmt: skip
         if not lines and self.knows_nothing():
             return Result("The knowledge of the team is still empty, so other words do not help. "
                           "Go on with the signals.")  # fmt: skip
@@ -1499,7 +1504,7 @@ class Tools:
             lines.append(f"Its pattern: {auto_checks.described(x.pattern)}. "
                          f"{_count(count, 'recording')} of the team had it so far.")  # fmt: skip
         signals = []
-        if proof := evidence.of_case(self.s, x):
+        if proof := x.evidence:
             told = evidence.seen_by(proof, self.may_see) if self.where.strip() else proof
             signals = self._proved_with(told, lines)
             if len(told["steps"]) < len(proof["steps"]):
@@ -2236,7 +2241,8 @@ def _passage(number: int, hit: knowledge.Hit) -> tuple[str, dict]:
     place = knowledge.made_for(x)
     place += f", page {p.page}" if p.page else ""
     required = bool(x.details.get(knowledge.REQUIREMENTS)) and bool(p.heading)
-    chapter = "requirement" if required else "chapter"
+    ticket = bool(x.details.get(knowledge.TICKETS))
+    chapter = "requirement" if required else "ticket" if ticket else "chapter"
     place += f", {chapter} “{p.heading}”" if p.heading else ""
     place += _standing(p.state, requirement_status.said_valid(x, p))
     place += knowledge.trust(x)

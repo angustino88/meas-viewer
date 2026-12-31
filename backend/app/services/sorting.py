@@ -2,7 +2,8 @@
 
 Cases, rules and terms that it writes itself already have one. This is for the others: what a
 person has typed is sorted right after it was saved, and documents after a worker has read them.
-Older entries are sorted when somebody asks for it. Then the AI only proposes, and a person saves.
+Entries that still have none are sorted when somebody asks for it. Then the AI only proposes, and a
+person saves.
 """
 
 import logging

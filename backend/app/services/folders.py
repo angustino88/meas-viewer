@@ -7,7 +7,7 @@ one again. Who can edit the workspace can change them. Deleting a folder deletes
 from collections.abc import Iterable
 from typing import get_args
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.domain.models import Folder, Measurement, Workspace
@@ -74,7 +74,6 @@ def change(
 
 def remove(s: Session, x: Folder) -> None:
     """Its recordings stay in the workspace, also those that are among the deleted ones."""
-    s.execute(update(Measurement).where(Measurement.folder_id == x.id).values(folder_id=None))
     s.delete(x)
 
 

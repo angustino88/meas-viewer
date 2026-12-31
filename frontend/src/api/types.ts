@@ -649,7 +649,7 @@ export interface KnowledgeEntry {
   filename: string | null // of a document
   pages: number | null
   size: number // letters
-  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string }; requirements?: number; rejected?: number; drafts?: number; status?: StatusColumn; replaces?: { new: number; changed: number; removed: number } } // what was typed. `requirements`: how many a document has, and how many of them are rejected or a draft. `replaces`: what is different from its version before
+  details: CaseTexts & SkillDetails & { text?: string; recording?: { id: string; filename: string }; requirements?: number; tickets?: number; solved?: number; rejected?: number; drafts?: number; status?: StatusColumn; replaces?: { new: number; changed: number; removed: number } } // what was typed. `requirements`: how many a document has, and how many of them are rejected or a draft. `replaces`: what is different from its version before
   pattern: NamedSearch | null // of a case, to find it in new recordings
   tags: string[]
   domain: string | null // the part of the vehicle. null: nobody has sorted it yet
@@ -744,7 +744,7 @@ export interface TicketIssue { ticket: string; title: string; solved: boolean }
 export interface AnalysisStep {
   ticket?: TicketRow | null // that it has read
   id: string // E1, as the evidence of the causes calls it
-  action?: string // the tool of the server that it has used
+  action: string // the tool of the server that it has used
   title: string
   why: string
   detail: string
@@ -815,9 +815,9 @@ export type Offer = { title: string } & (
   | { kind: 'formula'; formula: string; unit: string; inputs: Record<string, string> })
 /** How a cause and its effect go together. `met`: effects at whose beginning it was there. `alone`: how often it was there without the effect */
 export type TestedState = 'fits' | 'starts' | 'partly' | 'always' | 'no' | 'never'
-/** Which of both began first, if this is clear. together: too close for the bus to tell. mixed: not the same each time. Older answers have none */
+/** Which of both began first, if this is clear. together: too close for the bus to tell. mixed: not the same each time. */
 export type TestedOrder = 'before' | 'together' | 'after' | 'mixed' | ''
-export interface TestedCause { state: TestedState; order?: TestedOrder; cause: string; effect: string; effects: number; met: number; causes: number; alone: number; during: number; share: number; begins_ns: number | null; missed: TimeRange[] }
+export interface TestedCause { state: TestedState; order: TestedOrder; cause: string; effect: string; effects: number; met: number; causes: number; alone: number; during: number; share: number; begins_ns: number | null; missed: TimeRange[] }
 /** `test`: the step that has tested it, and `tested`: what it says. Empty: it was not tested */
 export interface Cause { title: string; why: string; likelihood: 'high' | 'medium' | 'low'; evidence: string[]; test?: string; tested?: TestedState | ''; order?: TestedOrder; area?: CauseArea | ''; places?: { path: string; line: number }[] }
 export interface Advice { kind: 'fix' | 'test'; text: string; why: string; evidence: string[] }

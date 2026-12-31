@@ -110,7 +110,7 @@ def _whole(s: Db, x: Knowledge) -> dict:
     return {
         "recording_there": first in there,
         "kept_analysis": kept_analyses.of_case(s, x),
-        "evidence": evidence.of_case(s, x),
+        "evidence": x.evidence,
         "answer": answer and answer.id,
         "cause": answer and answer.cause,
         "seen_in": len(seen),
@@ -322,8 +322,7 @@ def _proof(s: Db, workspace_id: str, body: KnowledgeIn, x: Knowledge | None) -> 
         return evidence.of_answer(s, a, body.cause_number, body.evidence)
     if x is None:
         return None
-    has = evidence.of_case(s, x)
-    return has if body.evidence is None else evidence.only(has, body.evidence)
+    return x.evidence if body.evidence is None else evidence.only(x.evidence, body.evidence)
 
 
 def _sort(afterwards: BackgroundTasks, user: User, x: KnowledgeOut) -> KnowledgeOut:

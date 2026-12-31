@@ -219,7 +219,8 @@ def start(s: Session, workspace_id: str, user: User, where: str, note: str) -> S
         s.add(
             Analysis(
                 measurement_id=q.measurement_id, user_id=user.id, question=q.question,
-                context={"where": where, "tags": q.tags, "start_ns": None, "end_ns": None},
+                context={"where": where, "tags": q.tags, "start_ns": None, "end_ns": None,
+                         "shown": []},
                 signals={}, steps=[], state=AnalysisState.RUNNING, test_id=x.id, test=about,
             )
         )  # fmt: skip

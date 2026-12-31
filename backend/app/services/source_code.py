@@ -476,7 +476,7 @@ def without_code(steps: list[dict], why: str) -> list[dict]:
     """For who may not see it, for the archive, and after it was deleted. The places stay."""
     return [
         without_logic(x) | {"text": why, "compared": None}
-        if x.get("places") or x.get("logic") or x.get("action") in STEPS
+        if x.get("places") or x.get("logic") or x["action"] in STEPS
         else x
         for x in steps
     ]

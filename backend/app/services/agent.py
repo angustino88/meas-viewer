@@ -139,8 +139,8 @@ _OF_REQUIREMENTS = ("check_requirement",)  # only when the knowledge has some
 # Only the server does these, before the first step of the AI
 READ_TICKET, FIND_REQUIREMENTS = "read_ticket", "find_requirements"
 _AT_FIRST = ("use_skill", READ_TICKET, FIND_REQUIREMENTS, asking.ACTION)
-# These show nothing about the recording. Older answers have a step that has checked the answer.
-_NO_PROOF = ("use_skill", "check_answer", READ_TICKET, asking.ACTION)
+# These show nothing about the recording
+_NO_PROOF = ("use_skill", READ_TICKET, asking.ACTION)
 _OF_A_TIME = ("statistics", "state_changes", "what_changed", "what_goes_with", "frequencies",
               "test_cause", "check_sensor")  # fmt: skip
 AREAS = ("software", "calibration", "vehicle", "bus", "design")  # where a cause is
@@ -1370,13 +1370,13 @@ def most_steps(a: Analysis) -> int:
     if "most" in a.context:  # an answer is corrected
         return a.context["most"]
     most = MOST_STEPS + MORE_FOR_CODE * bool(a.context.get("code"))
-    looked = sum(x.get("action") == FIND_REQUIREMENTS or x.get("given", False) for x in a.steps)
+    looked = sum(x["action"] == FIND_REQUIREMENTS or x.get("given", False) for x in a.steps)
     looked += sum(bool(x.get("questions")) for x in a.steps)  # that a person had to answer
     return most + len(skills.used(a.steps)) + len(_tickets(a.steps)) + looked
 
 
 def _tickets(steps: list[dict]) -> list[dict]:
-    """The steps that have read one. Older ones of the archive have no action."""
+    """The steps that have read one"""
     return [x for x in steps if x.get("ticket")]
 
 
@@ -1665,10 +1665,7 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
     view = a.context["start_ns"], a.context["end_ns"]
     if None not in view:
         lines.append(f"The user looks at the time from {seconds(view[0])} to {seconds(view[1])}.")
-    at_first = a.context.get("shown")
-    if at_first is None:  # it was begun by an older version
-        at_first = [i for n, i in a.signals.items() if int(n[1:]) <= MOST_SHOWN]
-    shown = _signals(s, tools.ids, at_first)
+    shown = _signals(s, tools.ids, a.context["shown"])
     if shown:
         lines.append(f"Signals in the graph of the user: {', '.join(map(tools.named, shown))}")
     checked = s.get(CheckResult, m.id)
@@ -1957,7 +1954,7 @@ def _checked(
         cause = {"title": written(x.title), "why": written(x.why), "likelihood": likely,
                  "evidence": evidence, "test": test,
                  "tested": tested[test]["state"] if test else "",
-                 "order": tested[test].get("order", "") if test else ""}  # fmt: skip
+                 "order": tested[test]["order"] if test else ""}  # fmt: skip
         if isinstance(x, _CodeCause):
             places = _places(x.places, tools)
             area = x.area if x.area in AREAS else ""

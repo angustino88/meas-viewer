@@ -1292,6 +1292,12 @@ export const SCENES = {
     await t.page.waitForSelector('.knowledge-entry .text h4')
     return t.around('.knowledge-dialog[open]', 0)
   },
+  'knowledge-tickets': async (t) => {
+    await knowledge(t, 1000, 'supplier')
+    await t.page.locator('.knowledge-dialog .entry', { hasText: 'Jira tickets 2026' }).click()
+    await t.page.waitForSelector('.knowledge-entry .text h4')
+    return t.around('.knowledge-dialog[open]', 0)
+  },
   'requirement-status': async (t) => {
     await knowledge(t, 900, 'supplier')
     await t.page.locator('.knowledge-dialog .entry', { hasText: 'Sensor requirements' }).click()

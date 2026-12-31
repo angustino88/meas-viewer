@@ -38,6 +38,8 @@ def test_the_server_answers_when_very_many_ask(client):
     begin = time.monotonic()
     assert {r.status_code for r in asyncio.run(run())} == {200}
     assert time.monotonic() - begin < 20  # it was 30 s, the time a thread waits for a connection
+    while get_engine().pool.checkedout() and time.monotonic() - begin < 20:  # by a job
+        time.sleep(0.02)
     assert get_engine().pool.checkedout() == 0
     assert get_engine().pool.size() + get_engine().pool._max_overflow == MOST
 

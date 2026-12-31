@@ -218,7 +218,9 @@ export async function setup(folder, ann, bob, page) {
   const newer = await document(ann, supplier, 'Brake requirements.csv', REQUIREMENTS, 'Model A')
   await until(async () => (await ask(ann, 'GET', `/knowledge/${newer}`)).state === 'ready', 'the requirements')
   const theirs = await document(ann, supplier, 'Sensor requirements.csv', SUPPLIER_REQUIREMENTS, 'Model A')
+  const tickets = await document(ann, supplier, 'Jira tickets 2026.csv', TICKETS, 'Model A')
   await until(async () => (await ask(ann, 'GET', `/knowledge/${theirs}`)).state === 'ready', 'the requirements of the supplier')
+  await until(async () => (await ask(ann, 'GET', `/knowledge/${tickets}`)).state === 'ready', 'the tickets')
   const about = `/measurements/${ids.required}/ai/analyses`
   const { id: requirements } = await ask(ann, 'POST', about, { question: REQUIRED_QUESTION })
   await answered(ann, `${about}/${requirements}`)
@@ -266,6 +268,13 @@ BRK-14;No locked front wheel;While the vehicle drives faster than 15 km/h, no fr
 BRK-17;Temperature;The brake discs shall never be hotter than 550 °C.;Approved
 BRK-19;Pedal travel;The driver shall not press the pedal further than 60 mm.;Rejected
 BRK-21;Emergency stop;When the vehicle brakes with more than 7 m/s² from above 60 km/h, the hazard lights shall be on after 0.5 s at the latest.;In review
+`
+
+/** As Jira exports them. The names are invented, and Meadas takes them out */
+const TICKETS = `Summary,Issue key,Issue id,Issue Type,Status,Resolution,Assignee,Reporter,Created,Component/s,Description,Custom field (Root Cause),Comment,Comment
+Radar reports blindness after a cold start,VEH-101,20001,Bug,Closed,Fixed,Max Example,Eva Sample,05/Jan/26 9:12 AM,Radar,"FrntRdr_Blind is 1 for about 40 s after the start, but only below -10 °C. Eva Sample has seen it in three vehicles.",The heater of the radome was off because the outside temperature was not known yet,05/Jan/26 9:12 AM;max;Could be ice on the radome.,09/Jan/26 2:40 PM;eva;Software 3.4 heats when the temperature is not known. Tested at -15 °C: no fault any more.
+ABS lamp comes on while parking,VEH-114,20014,Bug,Closed,Fixed,Max Example,Eva Sample,12/Jan/26 8:05 AM,Brakes,The ABS lamp lights up at walking pace with full steering lock. Trouble code C0035.,The gap of the wheel speed sensor at the front left was too large,14/Jan/26 11:20 AM;max;WheelSpeedFL drops to 0 for 200 ms each time.,
+Display restarts while driving,VEH-120,20020,Bug,Open,,Max Example,Eva Sample,20/Jan/26 7:30 AM,Display,The display goes dark for 3 s and starts again. It was seen twice on the motorway.,,,
 `
 
 /** The same with a status that Meadas cannot know */

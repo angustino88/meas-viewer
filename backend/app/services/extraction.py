@@ -10,7 +10,7 @@ until a person has said what it was. People see it in the graph, but the assista
 it could take its own mistakes for facts, see kept_analyses.py.
 
 The rows of `Extraction` are the queue. One that is missing, or that is older than its source, is
-done next, so nothing is lost when the server stops, and older data is read by itself.
+done next, so nothing is lost when the server stops.
 """
 
 import logging
@@ -50,15 +50,15 @@ AT_ONCE = 50  # sources that are looked up together
 MOST_FACTS = 200  # of one source
 MOST_READ = 300_000  # letters of a document
 LONGEST = 200  # letters of a name
-# The AI only compares what was written lately. Else the first start after an update would ask it
-# about every entry, and the tokens would count for those who have written them.
+# The AI only compares what was written lately. Else it would be asked again
+# about an old entry whose text is the same, for example when only its answer has changed.
 NEW = timedelta(days=1)
 _CODE = re.compile(r"\b[PCBU][0-3][0-9A-F]{3}(?:-?[0-9A-F]{2})?\b")
 # What can be the name of a signal or the ID of a requirement: BrakePressure, BMS_Volt, BRK-12
 _NAME = re.compile(r"[^\W_][\w.\-]{2,}[^\W_]")
 _LIKE_A_NAME = re.compile(r"_|\d|[a-zäöü][A-ZÄÖÜ]")
 _LETTER = re.compile(r"[^\W\d_]")
-SEARCHES = ("find_signals", "Find signals")  # they also list what does not matter
+SEARCH = "find_signals"  # they also list what does not matter
 COMPARED = (KnowledgeKind.CASE, KnowledgeKind.RULE, KnowledgeKind.TERM)
 
 
@@ -179,6 +179,8 @@ def _of_entry(s: Session, x: Knowledge) -> tuple[list[Found], str]:
     if x.domain:
         found.append(Found(Thing.DOMAIN, x.domain, Trust.WRITTEN))
     found += [Found(Thing.TAG, y, Trust.WRITTEN) for y in x.tags]
+    if x.details.get("tickets"):  # thousands of problems in one file, which have nothing in common
+        return found, text
     return [*found, *_codes(text), *_names(text)], text
 
 
@@ -206,7 +208,7 @@ def _of_session(s: Session, x: Analysis | KeptAnalysis) -> list[Found]:
         found.append(Found(Thing.CAUSE, name, trust))
         shown = dict.fromkeys(
             i for e in cause["evidence"] if (y := steps.get(e))
-            and y.get("action") not in SEARCHES and y["title"] not in SEARCHES
+            and y["action"] != SEARCH
             for i in y["signals"] if i in signals
         )  # fmt: skip
         said = "\n".join([cause["title"], cause["why"], x.result["summary"], x.question])

@@ -564,29 +564,6 @@ def test_the_report_has_more_time(client, blf, endpoint, monkeypatch):
     assert left > 2 * agent.FOR_THE_REPORT, "nobody else may begin the same step meanwhile"
 
 
-def test_older_answers_with_a_check(client, blf, endpoint):
-    """They have a step "Check the answer", with what the AI has thought. It is no evidence."""
-    endpoint.says(action("find_signals", text="brake"), FINISH, report())
-    a = run(client, blf["id"], ask(client, blf["id"]))
-    with session_scope() as s:
-        x = s.get(Analysis, a["id"])
-        asked = {**x.steps[0]["asked"], "action": "check_answer", "text": "The pedal"}
-        new = {"id": "E2", "action": "check_answer", "title": "Check the answer", "check": True}
-        x.steps = [*x.steps, x.steps[0] | new | {"asked": asked, "detail": "“The pedal”"}]
-    shown = client.get(url(blf["id"], a["id"])).json()["steps"]
-    assert [(x["id"], x["title"]) for x in shown] == [
-        ("E1", "Find signals"), ("E2", "Check the answer"),
-    ]  # fmt: skip
-    steps = client.get(f"{API}/knowledge/answers/{a['id']}/steps").json()["steps"]
-    assert [x["id"] for x in steps] == ["E1"]
-
-    cause = {"title": "The pedal", "likelihood": "high", "evidence": ["E1", "E2"]}
-    endpoint.says(FINISH, report(causes=[cause]))
-    b = run(client, blf["id"], ask(client, blf["id"], question="And why?", after=a["id"]))
-    assert b["state"] == "done" and b["result"]["causes"][0]["evidence"] == ["E1"]
-    assert "check_answer" not in str(agent.possible(True, True, True))
-
-
 def test_stopping_while_the_ai_thinks(client, blf, endpoint):
     a = ask(client, blf["id"])
 

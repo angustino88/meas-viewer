@@ -116,7 +116,7 @@ def catalog(s: Session, user: User, space: str, *, manage=False, one=None) -> di
             )
         )
         base = max(
-            mode or "local",
+            mode,
             context.get("mode", "auto"),
             "review" if unread or kind == KnowledgeKind.DOCUMENT else "auto",
             key=MODES.index,

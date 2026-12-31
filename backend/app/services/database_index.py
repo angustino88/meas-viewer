@@ -72,7 +72,7 @@ def read(database_id: str, storage: LocalStorage) -> list[Cluster] | None:
 
 
 def make(database_id: str, storage: LocalStorage) -> None:
-    """For a file from before there was an index."""
+    """For a file whose index is missing, or that `VERSION` has made invalid."""
     keep(load(storage.database_path(database_id)), storage.database_index_path(database_id))
 
 

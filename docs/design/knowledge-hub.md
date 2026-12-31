@@ -23,7 +23,7 @@ flowchart LR
   Feedback --> Rank
 ```
 
-An organization is the tenant of the source workspace owner. Only active members and administrators in that tenant participate. Visitors, skills, archived entries, trash and other tenants are excluded. Every entry is local until an editor opts in: rules, terms, cases and documents, new and existing ones, also those that a click on an answer has made. Once shared, documents and machine-written cases await review. Raw files, chat, author identity, evidence objects and recording links stay on the original access path. Authors must keep confidential text out of shared titles, labels and passages, including pattern descriptions.
+An organization is the tenant of the source workspace owner. Only active members and administrators in that tenant participate. Visitors, skills, archived entries, trash and other tenants are excluded. Every entry is local until an editor opts in: rules, terms, cases and documents, also those that a click on an answer has made. Once shared, documents and machine-written cases await review. Raw files, chat, author identity, evidence objects and recording links stay on the original access path. Authors must keep confidential text out of shared titles, labels and passages, including pattern descriptions.
 
 ## Classification and policy
 
@@ -76,6 +76,8 @@ The related entries of the Knowledge Center still come from shared labels. **Con
 
 ## Retrieval and scaling
 
+Words and meanings are ranked separately and put together by rank (RRF). Meaning counts three times, and the title of the entry is a part of each vector. Both were measured with `backend/tests/search_quality.py`: the right passage is among the first five for 78 % of 148 questions, and for 49 % only by words. No model is trained. An export of Jira tickets is a document whose chapters are tickets (`ticket_export.py`), so that old problems can be found from the first day.
+
 Workspace search, requirement validation, executable skills and automatic checks retain their local semantics. The assistant's knowledge search supplements local evidence with organization passages. Selected knowledge tags apply to shared search as well. Up to three external passages are appended after local hits. A shared case is a lead to verify on the current recording. The source workspace does not grant access to its recordings. No external embedding service or new environment variables are needed.
 
 The first implementation evaluates policy over tenant metadata at read time. PostgreSQL and SQLite perform exact vector search. For larger installations measure catalog latency, retrieval recall and memory before introducing a materialized audience index or approximate vector search. Any future cache must include tenant, policy and source revisions and invalidate on trash, access changes and edits.
@@ -85,7 +87,7 @@ The first implementation evaluates policy over tenant metadata at read time. Pos
 
 | Resource | Responsibility |
 |---|---|
-| `knowledge.sharing` | Per-entry minimum restriction. Null is local for pre-migration rows, and new rows are `local`. |
+| `knowledge.sharing` | Per-entry minimum restriction. A new entry is `local`. |
 | `workspaces.hub_context` | Inherited labels, restriction, lock and revision. Moves with the source when handing over a personal workspace. |
 | `hub_policies` | One versioned ruleset per Entra tenant. A stale policy write returns HTTP 409. |
 | `hub_decisions` | Administrator decision for the exact source and policy revision. |
@@ -96,6 +98,6 @@ The first implementation evaluates policy over tenant metadata at read time. Pos
 | `PUT /api/v1/hub/policy`, `/{id}/decision` | Administrators manage the tenant policy and publication decisions. |
 | `PUT /api/v1/hub/{id}/vote` | Members record whether a published contribution helped. |
 
-## Deployment and rollback
+## Deployment
 
-Back up the database and apply Alembic through 0015 before starting updated workers and servers. Verify membership and the rules on a test workspace. Use a global rule with no conditions and mode review for a staged rollout. Test that a second workspace can read an approved entry and loses it on withdrawal. Returning to 0014 removes the facts and the contradictions with their decisions. Returning to 0013 also removes sharing configuration, decisions and votes, while keeping the original workspace knowledge. Stop writers before downgrading.
+One migration, `0001_initial_schema`, creates the whole database, so a server starts with an empty one. On PostgreSQL it also creates the extension `vector`. Verify membership and the rules on a test workspace. Use a global rule with no conditions and mode review for a staged rollout. Test that a second workspace can read an approved entry and loses it on withdrawal.

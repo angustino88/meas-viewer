@@ -25,9 +25,6 @@ from app.services.instruments import suggest_instruments
 from app.services.matching import LIKELY, Row, rows_of, score, the_one, usable
 
 MOST_SETUPS = 100  # per user
-# Kept with the options: 1 without the single doors, 2 with them, 3 with the brake light as well,
-# 4 with the pressure of the brakes and the speed of the steering wheel
-_HAD_DASHBOARD = "had_dashboard"
 
 
 @dataclass
@@ -317,22 +314,12 @@ def remembered(s: Session, measurement_id: str, owner: str) -> VehicleSetupOut |
             if not there:
                 continue
             # What the dashboard of this car has is only suggested when it differs from the one for
-            # which the user chose the signals, or when there was no dashboard at that time.
+            # which the user chose the signals. Else they have taken away what is not there.
             signals = {key: x.id for key, x in there.items()}
-            had = int(setup.options.get(_HAD_DASHBOARD) or 0)
-            missing = any(key in _DASHBOARD and not x for key, x in found.items())
-            if had < 4 or missing:
+            if any(key in _DASHBOARD and not x for key, x in found.items()):
                 used = set(signals.values())
                 rows = [x for x in rows_of(s, measurement_id) if usable(x) and x.id not in used]
-                more = suggest_instruments(rows, set(setup.signals))
-                if had and not missing:  # the user has taken away what else is not there
-                    new = vocabulary.FORCES + (vocabulary.DOORS if had == 1 else ())
-                    more = {key: x for key, x in more.items() if key in new}
-                signals = more | signals
-            if had < 3 and "brake" in there and "brake_light" not in found:
-                rows = [x for x in rows_of(s, measurement_id) if usable(x)]
-                lamps = suggest_lamps(rows)
-                signals |= {key: x for key, x in lamps.items() if key == "brake_light"}
+                signals = suggest_instruments(rows, set(setup.signals)) | signals
             return VehicleSetupOut(
                 known=True,
                 signals=signals,
@@ -360,6 +347,5 @@ def remember(s: Session, owner: str, body: VehicleSetupIn) -> None:
         s.add(row)
         old = [x.id for x in setups[MOST_SETUPS - 1 :]]
         s.execute(delete(VehicleSetup).where(VehicleSetup.id.in_(old)))
-    options = body.options.model_dump() | {_HAD_DASHBOARD: 4}
-    row.signals, row.options, row.updated_at = signals, options, utcnow()
+    row.signals, row.options, row.updated_at = signals, body.options.model_dump(), utcnow()
     s.commit()

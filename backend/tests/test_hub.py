@@ -108,14 +108,14 @@ def test_policy_and_revisions():
     )
 
 
-def test_legacy_trash_tenant_and_graph():
+def test_withdrawn_trash_and_tenant():
     a, _ = person("Owner")
     b, _ = person("Peer")
     one, two = save(a), save(a, title="Timeout")
     assert two in [x["id"] for x in b.get(f"{H}/{one}").json()["related"]]
     with session_scope() as s:
         x = s.get_one(Knowledge, two)
-        x.sharing = None
+        x.sharing = "local"
     assert b.get(f"{H}/{two}").status_code == 404
     with session_scope() as s:
         w = s.get_one(Workspace, s.get_one(Knowledge, one).workspace_id)

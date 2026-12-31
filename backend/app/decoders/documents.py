@@ -5,6 +5,7 @@ import io
 import re
 import time
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from xml.etree import ElementTree
 
@@ -43,9 +44,19 @@ class Document:
     pages: int | None = None
     # With requirements. The heading of each piece is its ID
     table: requirements.Table | None = None
+    # Of an export of Jira: how many tickets, and those with a resolution
+    tickets: int = 0
+    solved: int = 0
 
 
-def read(filename: str, content: bytes) -> Document:
+def no_other(tables: requirements.Rows) -> None:
+    return None
+
+
+def read(
+    filename: str, content: bytes, other: Callable[[requirements.Rows], Document | None] = no_other
+) -> Document:
+    """`other`: reads a table that has no requirements, or says None"""
     name = filename.lower()
     if name.endswith(".pdf"):
         found = _pdf(content)
@@ -54,7 +65,7 @@ def read(filename: str, content: bytes) -> Document:
     elif name.endswith((".md", ".txt")):
         found = _text(content, name.endswith(".md"))
     elif name.endswith(TABLES):
-        found = _table(name, content)
+        found = _table(name, content, other)
     else:
         raise InvalidDocument(ONLY)
     found.pieces = [x for x in found.pieces if x.text]
@@ -132,9 +143,15 @@ def _said(p: ElementTree.Element) -> str:
     return "".join(said).strip()
 
 
-def _table(name: str, content: bytes) -> Document:
+def _table(
+    name: str, content: bytes, other: Callable[[requirements.Rows], Document | None]
+) -> Document:
     try:
-        found = requirements.read(name, content, _decoded(content) if name[-4:] == ".csv" else "")
+        text = _decoded(content) if name.endswith(".csv") else ""
+        tables = requirements.rows_of(name, content, text)
+        if of_others := other(tables):
+            return of_others
+        found = requirements.of_rows(tables)
     except requirements.InvalidTable as e:
         raise InvalidDocument(str(e)) from e
     pieces = []

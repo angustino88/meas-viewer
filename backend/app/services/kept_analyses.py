@@ -39,7 +39,7 @@ MOST_WORDS = 20  # of a search
 # What people read of a step. The rest is only for the AI, or to go on with it.
 OF_STEP = ("id", "action", "title", "why", "detail", "state", "text", "signals", "ranges", "search",
            "sources", "recordings", "places", "logic", "setters", "rule", "requirement", "earlier",
-           "check", "ticket", "cause", "given")  # fmt: skip
+           "ticket", "cause", "given")  # fmt: skip
 
 
 # ---------------------------------------------------------------- what people have said

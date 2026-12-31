@@ -2986,6 +2986,32 @@ You only do this once. Meadas remembers it for the workspace, and uses it for al
 - **To change it later,** open the file and click **Change** or **Choose a column** at the end of the gray text. Do this too if your status has a name that Meadas does not notice.
 - A column can only be chosen if it has 50 different values or fewer. Columns with people and dates are not in the list.
 
+## Add many tickets of Jira {#knowledge-tickets}
+
+Your team has probably solved many problems before it has used Meadas. They are in Jira. Add them all at once. Then the search and the assistant find the ticket of an old problem that looks like the new one, with its cause and its solution.
+
+You need no token for this, and your administrator does not have to connect Jira.
+
+1. In Jira, search for the tickets, for example for all bugs of a project that are closed.
+2. Click **Export**, and choose CSV with all fields. You can also save the table as Excel (.xlsx).
+3. Open **Knowledge**, and click **Add documents**. Choose the file, or several files. Jira often exports only 1,000 tickets at once.
+4. Enter **Tags** for the vehicle, such as `Model A`.
+5. Click **Add the document**.
+
+![The tickets of an export, with what people have written about the cause](knowledge-tickets.png)
+
+- **What is read:** the title, the description, the solution, fields of your project such as `Root Cause`, and the comments. Of very long comments, the newest ones stay.
+- **Names of people** are taken out, in the columns for them and in the texts of the ticket. E-mail addresses too. Other names, for example of customers, stay. Look into the file first.
+- **To find a ticket,** type its key into the search, such as `VEH-101`, or say in your own words what is wrong.
+- **What the assistant does with it:** it reads the tickets that fit your question, and checks with your recording whether it is the same problem. It knows which tickets were never solved.
+- **Export again** when there are new tickets. If you use the same name and tags and the file has the older tickets too, Meadas marks the older file as **Outdated** by itself. A file with only the newest tickets is added to the others.
+- **A ticket is no case.** It has no pattern, so Meadas does not look for it in new recordings. For an important problem, write a [case](#knowledge-case) too.
+- Tickets of the type `Requirement` stay [requirements](#knowledge-requirements).
+
+::: note
+Everybody in the workspace can read the tickets, also people who cannot open them in Jira. The tickets that fit a question are sent to the AI of your server. Ask first if your company allows this.
+:::
+
 ## Add many documents {#knowledge-many}
 
 You can add a thousand documents at once.
@@ -3028,7 +3054,7 @@ When it is not clear, the domain is **General**: for all parts of the vehicle.
 - To change many entries, set the check marks on the left, then choose **Set the domain**.
 - The [assistant](#assistant) first looks into the domain in which the problem is noticed. It still finds the entries of the others, because the cause is often somewhere else: a weak battery can make a radar report a fault.
 
-**When entries have no domain yet,** for example those from before there were domains, or documents that you have added while you use [your own token](#ai-token), Meadas says so above the list:
+**When entries have no domain yet,** for example documents that you have added while you use [your own token](#ai-token), Meadas says so above the list:
 
 1. Click **Sort with AI**. The AI proposes a domain for each of them.
 2. Look at the list, and choose another domain where it is wrong.

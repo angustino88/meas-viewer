@@ -413,9 +413,9 @@ class Measurement(Base):
     workspace_id: Mapped[str | None] = mapped_column(
         ForeignKey("workspaces.id", name="fk_measurement_workspace"), index=True
     )
-    # Not a foreign key: SQLite can only add one by making the table again, which would delete
-    # everything that belongs to the recordings. services/folders.py empties it.
-    folder_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    folder_id: Mapped[str | None] = mapped_column(
+        ForeignKey("folders.id", name="fk_measurement_folder", ondelete="SET NULL"), index=True
+    )
     shared: Mapped[bool] = mapped_column(default=False)  # with everyone who can sign in
     filename: Mapped[str] = mapped_column(String(255))
     format: Mapped[str] = mapped_column(String(8))
@@ -1086,7 +1086,8 @@ class Knowledge(Base):
     rule, a term, or a skill of the assistant. See services/knowledge.py"""
 
     __tablename__ = "knowledge"
-    sharing: Mapped[str | None] = mapped_column(String(12))
+    # Who can find it: local (this workspace), review (others after an approval) or auto (others)
+    sharing: Mapped[str] = mapped_column(String(12), default="local")
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     workspace_id: Mapped[str] = mapped_column(
@@ -1109,7 +1110,7 @@ class Knowledge(Base):
     # Of a case: the event search that finds it in new recordings, see services/auto_checks.py
     pattern: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     # Of a case: the steps of the assistant that have proved it, with their signals, see
-    # services/evidence.py. None: it was written before they were kept, or without the assistant
+    # services/evidence.py. None: it was written without the assistant
     evidence: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     state: Mapped[str] = mapped_column(String(8), default=KnowledgeState.READY)
     error: Mapped[str | None] = mapped_column(Text)
@@ -1341,9 +1342,10 @@ class Analysis(Base):
     ruled_out: Mapped[dict] = mapped_column(JSON, default=dict)
     gap: Mapped[str | None] = mapped_column(String(8))  # see Gap
     outcome: Mapped[str | None] = mapped_column(String(10))  # see Outcome. None: no answer yet
-    # The case that was written for it, and which cause of the answer it was, if it was one. Not a
-    # foreign key: SQLite can only add one by making the table again
-    case_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    # The case that was written for it, and which cause of the answer it was, if it was one
+    case_id: Mapped[str | None] = mapped_column(
+        ForeignKey("knowledge.id", name="fk_analysis_case", ondelete="SET NULL"), index=True
+    )
     cause: Mapped[int | None] = mapped_column(Integer)
     # Only in a test: the ID of the standard question, its answer, and the verdict
     test_id: Mapped[str | None] = mapped_column(
@@ -1380,7 +1382,9 @@ class KeptAnalysis(Base):
     result: Mapped[dict] = mapped_column(JSON)
     ruled_out: Mapped[dict] = mapped_column(JSON)
     outcome: Mapped[str] = mapped_column(String(10))
-    case_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    case_id: Mapped[str | None] = mapped_column(
+        ForeignKey("knowledge.id", name="fk_kept_analysis_case", ondelete="SET NULL"), index=True
+    )
     cause: Mapped[int | None] = mapped_column(Integer)
     outdated: Mapped[bool] = mapped_column(default=False)
     text: Mapped[str] = mapped_column(Text)  # what a search looks through, in small letters

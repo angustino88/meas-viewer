@@ -62,9 +62,9 @@ const MOST_FAILED = 20
 const WRITING = 180_000 // ms, in which the AI has written a case after one click
 export const count = (n: number, one: string, more = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : more}`
 export const date = (text: string) => new Date(text).toLocaleDateString('en-GB', { dateStyle: 'medium' })
-const kindOf = (x: KnowledgeEntry) => (x.details.requirements ? 'Requirements' : KINDS[x.kind])
+const kindOf = (x: KnowledgeEntry) => (x.details.requirements ? 'Requirements' : x.details.tickets ? 'Tickets' : KINDS[x.kind])
 /** `when`: how the time is written */
-export const factsOf = (x: KnowledgeEntry, when = date) => [x.details.requirements ? count(x.details.requirements, 'requirement') : KINDS[x.kind], x.domain, x.pages && `${formatCount(x.pages)} page${x.pages === 1 ? '' : 's'}`, x.by, when(x.updated_at)].filter(Boolean).join(' · ')
+export const factsOf = (x: KnowledgeEntry, when = date) => [x.details.requirements ? count(x.details.requirements, 'requirement') : x.details.tickets ? `${count(x.details.tickets, 'ticket')}, ${formatCount(x.details.solved ?? 0)} solved` : KINDS[x.kind], x.domain, x.pages && `${formatCount(x.pages)} page${x.pages === 1 ? '' : 's'}`, x.by, when(x.updated_at)].filter(Boolean).join(' · ')
 const changesOf = (x: { new: number; changed: number; removed: number }) => `${formatCount(x.new)} new, ${formatCount(x.changed)} changed and ${formatCount(x.removed)} removed`
 /** Of a long document those around the wanted one, because thousands make the page slow */
 const shownParts = (all: Passage[], wanted = 0) => { const first = Math.max(0, Math.min(all.findIndex((p) => p.number === wanted) - 20, all.length - MOST_PARTS)); return all.slice(first, first + MOST_PARTS) }
@@ -178,7 +178,7 @@ function List({ space, edit, kind = null, domain = null, text, setText, go }: { 
         <input type="search" aria-label="Search the knowledge" placeholder="Search, for example: battery voltage at cold start" value={text} onChange={(e) => setText(e.target.value)} />
         {edit && (
           <>
-            <button type="button" title="PDF, Word (.docx), Markdown or text, and requirements as Excel (.xlsx) or CSV. Only the text is kept, not the file" disabled={sending} onClick={() => choose(false)}><Icon name="upload" /> Add documents</button>
+            <button type="button" title="PDF, Word (.docx), Markdown or text, and requirements or tickets of Jira as Excel (.xlsx) or CSV. Only the text is kept, not the file" disabled={sending} onClick={() => choose(false)}><Icon name="upload" /> Add documents</button>
             <button type="button" title="All documents in a folder of your computer, also in the folders inside of it" disabled={sending} onClick={() => choose(true)}><Icon name="folder" /> Add a folder</button>
             <button type="button" title="A problem that was solved: how it was noticed, its cause and the fix" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', tags: filter.tags, domain: filter.domain } })}><Icon name="plus" /> New case</button>
             <button type="button" title="What must be true, such as a limit" onClick={() => go({ show: 'form', fill: { kind: 'rule', title: '', tags: filter.tags, domain: filter.domain } })}><Icon name="plus" /> New rule</button>

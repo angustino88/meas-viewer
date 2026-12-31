@@ -391,13 +391,14 @@ def test_the_template_has_the_fields_and_can_be_added():
     assert {"Cases", "Case 1", "Rules"} <= {x.text for x in pieces if x.heading}
 
 
-def test_fusion_keeps_the_tail_and_breaks_ties_by_word_rank():
+def test_fusion_keeps_the_tail_and_prefers_the_meaning():
     from app.services.hybrid import WINDOW, fuse
 
     words = [(0, i) for i in range(WINDOW + 2)]
     semantic = [(1, 1), (0, 1), words[-1]]
     result = list(fuse(words, semantic))
-    assert result[:3] == [(0, 1), (0, 0), (1, 1)]
+    # What means the same counts more, and most of all what both of them have found.
+    assert result[:4] == [(0, 1), (1, 1), words[-1], (0, 0)]
     assert len(result) == len(set(result)) == len(words) + 1
 
 
@@ -427,6 +428,28 @@ def test_semantic_search_respects_tags_and_changes(client, monkeypatch):
     monkeypatch.setattr(embedding, "encode", lambda *a, **kw: None)
     assert find(client, "fenêtre") == []
     assert find(client, "changed") == ["Other"]
+
+
+def test_the_title_of_a_document_is_a_part_of_its_meaning(client, monkeypatch):
+    import numpy as np
+
+    from app.processing import embedding
+    from app.services import hybrid
+
+    told = []
+
+    def encode(texts, *, query=False):
+        told.extend(texts)
+        return np.eye(1, 384, dtype=np.float32).repeat(len(texts), axis=0)
+
+    monkeypatch.setattr(embedding, "encode", encode)
+    x = add(client, "Wiper.md", "# Fault\nIt stops at once.")
+    hybrid.fill()
+    assert told == ["Wiper. Fault. It stops at once."]
+    r = client.put(f"{URL}/{x['id']}/about", json={"title": "Rear wiper", "tags": []})
+    assert r.status_code == 200, r.text
+    hybrid.fill()
+    assert told[1:] == ["Rear wiper. Fault. It stops at once."]
 
 
 def test_local_e5(client):
