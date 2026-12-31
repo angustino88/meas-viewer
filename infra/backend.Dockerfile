@@ -1,3 +1,10 @@
+# The part in Rust, see backend/native/README.md. The compiler does not get into the image of the backend.
+FROM rust:1-slim-trixie AS native
+COPY --from=python:3.14-slim-trixie /usr/local /usr/local
+RUN ldconfig
+COPY backend/native /native
+RUN pip wheel --no-cache-dir --wheel-dir /wheels /native
+
 # trixie: the internal wheels need glibc 2.38
 FROM python:3.14-slim-trixie
 
@@ -9,6 +16,8 @@ RUN useradd --uid 10001 --create-home app && mkdir /data && chown app:app /data
 WORKDIR /srv
 COPY backend/requirements.lock .
 RUN pip install --no-cache-dir -r requirements.lock
+COPY --from=native /wheels /tmp/native
+RUN pip install --no-cache-dir /tmp/native/*.whl && python -c "import meadas_native"
 # Reads ByteSoup files. It is internal and optional, see infra/wheels/README.md.
 COPY infra/wheels/ /tmp/wheels/
 RUN set -e; if ls /tmp/wheels/*.whl > /dev/null 2>&1; then \
