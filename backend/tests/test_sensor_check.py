@@ -7,6 +7,7 @@ import pytest
 from conftest import API, upload_ready
 from fake_ai import endpoint  # noqa: F401
 from test_assistant import FINISH, action, ask, report, run
+from test_kept_analyses import removed
 
 from app import benchmark_faults
 from app.core.config import get_settings
@@ -132,7 +133,8 @@ def test_the_assistant_checks_sensors(client, broken, endpoint, monkeypatch):  #
     dbc = (examples.FOLDER / "vehicle.dbc").read_bytes()
     r = client.post(f"{API}/databases", files={"file": ("sensors.dbc", dbc)})
     assert r.status_code == 201, r.text
-    file = {"database_id": r.json()["id"], "can_channel": 1}
+    database = r.json()["id"]
+    file = {"database_id": database, "can_channel": 1}
     r = client.post(f"{API}/measurements/{mid}/databases", json=file)
     assert r.status_code in (201, 409), r.text  # 409: after other tests, it is found by itself
     endpoint.says(
@@ -152,6 +154,9 @@ def test_the_assistant_checks_sensors(client, broken, endpoint, monkeypatch):  #
     assert one["ranges"] and one["detail"] == "WheelSpeedRL; 0 s to 119 s"
     assert "Only the speeds of the wheels" in other["text"] and not other["ranges"]
     assert "fits to the other wheels" in first["text"] and len(first["ranges"]) == 3
+    # Else it is attached by itself in the recordings of other tests.
+    removed(client, f"{API}/measurements/{mid}")
+    assert client.delete(f"{API}/databases/{database}").status_code == 204
 
 
 def test_the_first_look_leaves_out_what_is_right():
