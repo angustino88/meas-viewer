@@ -241,7 +241,7 @@ The price is one evaluation after each change, 1.1 s with 20,000 entries. The ti
 
 ## Deployment
 
-The migration `0001_initial_schema` creates the whole database, so a server starts with an empty one. `0002_publication_checks` adds the check for confidential text to an existing one. Entries that were shared before are checked by the job within minutes, and need an approval until then. `0003_evidence_and_issues` adds the results of fixes, experts and recurring problems, and has all facts read again in the background. On PostgreSQL, `0001` also creates the extension `vector`. Verify membership and the rules on a test workspace. Use a global rule with no conditions and mode review for a staged rollout. Test that a second workspace can read an approved entry and loses it on withdrawal.
+The migration `0001_initial_schema` creates the whole database, so a server starts with an empty one. `0003_publication_checks` adds the check for confidential text to an existing one. Entries that were shared before are checked by the job within minutes, and need an approval until then. `0004_evidence_and_issues` adds the results of fixes, experts and recurring problems, and has all facts read again in the background. On PostgreSQL, `0001` also creates the extension `vector`. Verify membership and the rules on a test workspace. Use a global rule with no conditions and mode review for a staged rollout. Test that a second workspace can read an approved entry and loses it on withdrawal.
 
 ## What is open
 
