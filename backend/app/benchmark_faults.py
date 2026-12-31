@@ -1,8 +1,13 @@
-"""Made recordings for app/benchmark_ai.py: sample recordings with a fault whose cause is known.
+"""Made recordings for app/benchmark_ai.py and app/benchmark_causes.py: sample recordings with a
+fault whose cause is known.
 
 Each fault happens three times: first its cause, and a moment later what people notice. Next to one
 of the three, another part has a problem too, a moment before. Who only looks at this moment takes
 the wrong one, and who compares it with the other two does not. The question is about this moment.
+
+The usual ones are easy in one way: the cause always begins well before its effect, and it is always
+the part that everybody thinks of. An assistant that only knows this would look good. So there are
+harder ones too, see `HARD`.
 
 The same number always makes the same recordings, so that two models get the same questions.
 """
@@ -20,6 +25,14 @@ ENGINE, ELECTRIC = "motorway.blf", "city.blf"  # these have none of the faults b
 WINDOWS = (12, 34), (46, 68), (80, 104)  # s, each with one of the three times
 MOST = 60
 AT_ONCE = 4  # recordings that are written
+USUAL = "usual"
+HARD = {
+    "fast": "the cause begins only up to 50 ms before its effect",
+    "late": "the same, but the bus tells of the cause after its effect",
+    "once": "it happens only once",
+    "hidden": "the cause is not in the recording",
+    "innocent": "another part is the cause, and the one that everybody thinks of is not",
+}
 
 
 @dataclass(frozen=True)
@@ -60,6 +73,8 @@ FAULTS = {
         {"TrunkOpen": 1}, "trunk|tailgate|boot|heckklappe|kofferraum", "wheel",
     ),
 }  # fmt: skip
+# Here the part next to it could really be the cause: these functions need both.
+BOTH_POSSIBLE = ("radar", "camera", "trunk")
 
 
 @dataclass
@@ -69,6 +84,21 @@ class Made:
     fault: str
     changes: list[tuple[float, float, dict[str, float]]]  # from and to in s, and the values
     at: float  # when the effect of the question begins
+    kind: str = USUAL
+
+    @property
+    def source(self) -> Fault | None:
+        """The one whose cause is the right answer. None: the recording does not show it"""
+        if self.kind == "hidden":
+            return None
+        fault = FAULTS[self.fault]
+        return FAULTS[fault.beside] if self.kind == "innocent" else fault
+
+    @property
+    def other(self) -> Fault:
+        """The one that has a problem too, but only at the moment of the question"""
+        fault = FAULTS[self.fault]
+        return fault if self.kind == "innocent" else FAULTS[fault.beside]
 
     @property
     def text(self) -> str:
@@ -94,6 +124,35 @@ def plan(count: int, seed: int = 1) -> list[Made]:
                 changes.append((start - before, start + long + 1, also))
         base = fault.bases[(n // len(FAULTS)) % len(fault.bases)]
         every.append(Made(f"made_{n + 1:02}.blf", base, name, changes, at))
+    return every
+
+
+def hard(count: int, seed: int = 1) -> list[Made]:
+    """Each kind of `HARD` in turn, and of each kind all faults in turn"""
+    every = []
+    for n in range(count):
+        kind, k = list(HARD)[n % len(HARD)], n // len(HARD)
+        rng = random.Random(f"{seed} {kind} {k}")  # noqa: S311
+        names = BOTH_POSSIBLE if kind == "innocent" else tuple(FAULTS)
+        name, base = names[k % len(names)], k // len(names)
+        made = Made(f"hard_{n + 1:02}.blf", "", name, [], 0.0, kind)
+        made.base = FAULTS[name].bases[base % len(FAULTS[name].bases)]
+        asked = rng.randrange(len(WINDOWS))
+        for i, (first, last) in enumerate(WINDOWS):
+            if kind == "once" and i != asked:
+                continue
+            start, long = round(rng.uniform(first, last), 1), rng.uniform(3, 6)
+            soon = kind in ("fast", "late")
+            late = rng.uniform(0, 0.05) if soon else rng.uniform(0.2, 0.5)
+            told = rng.uniform(0.05, 0.1) if kind == "late" else 0.0  # the cause, by the bus
+            stays = rng.uniform(0, 1)  # a warning often goes on for a while
+            if made.source:
+                made.changes.append((start + told, start + long + told, made.source.cause))
+            made.changes.append((start + late, start + long + late + stays, FAULTS[name].effect))
+            if i == asked:
+                made.at, before = start + late, rng.uniform(0.2, 0.9)
+                made.changes.append((start - before, start + long + 1, made.other.cause))
+        every.append(made)
     return every
 
 

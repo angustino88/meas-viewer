@@ -13,7 +13,9 @@ the tool, with the same steps and limits. There are three kinds of questions:
   helps.
 
 - "made": only with --made. The same as "why" for recordings with a made fault, as many as you want,
-  because 31 questions are too few to compare two versions. See app/benchmark_faults.py.
+  because 31 questions are too few to compare two versions. See app/benchmark_faults.py. Those of
+  --hard are traps: a cause that is told too late, that happens once, that nobody has recorded, or
+  that is not the one that everybody thinks of.
 
 --save keeps the results, and --compare tells whether another run was really better, or only lucky.
 
@@ -88,10 +90,11 @@ class Question:
     file: str = ""  # of the source code, where the cause is
     lines: tuple[int, int] = (1, 1_000_000)  # from and to, in this file
     shown: tuple[str, ...] = ()  # signals of a made fault. The evidence has to have one of them
+    made: str = ""  # how the fault was made, see `benchmark_faults`
 
     @property
     def kind(self) -> str:
-        if self.shown:
+        if self.made:
             return "made"
         if self.file:
             return "code"
@@ -264,10 +267,10 @@ def is_right(
 
 
 def made_questions(made: Iterable[benchmark_faults.Made]) -> list[Question]:
-    faults = benchmark_faults.FAULTS
     return [
         Question(f"{x.name[:-4].replace('_', '-')}-{x.fault}", x.name, x.text,
-                 cause=faults[x.fault].words, shown=tuple(faults[x.fault].cause))
+                 cause=x.source.words if x.source else "", unknown=x.source is None,
+                 shown=tuple(x.source.cause) if x.source else (), made=x.kind)
         for x in made
     ]  # fmt: skip
 
@@ -342,6 +345,13 @@ def ask(q: Question, with_code: bool = True) -> Tried:
     )  # fmt: skip
 
 
+def own_place(folder: Path) -> None:
+    """Before anything reads the settings, so that the data of the server is never opened"""
+    os.environ |= {"DATA_DIR": str(folder), "DATABASE_URL": f"sqlite:///{folder}/benchmark.db",
+                   "JOB_BACKEND": "thread", "EXAMPLES": "true",
+                   "AI_SOURCE_CODE": "server"}  # fmt: skip
+
+
 def prepare(
     folder: Path, with_skills: bool = True, made: Sequence[benchmark_faults.Made] = ()
 ) -> None:
@@ -354,10 +364,16 @@ def prepare(
             (files / x.name).symlink_to(x.resolve())
     _broken_sensor(files)
     benchmark_faults.write(made, files / "vehicle.dbc", files, files)
+    read(files, READING * (1 + len(made) / 10))
+    _own_workspace(software, with_skills)
+
+
+def read(files: Path, most: float) -> None:
+    """All recordings of a folder, with the DBC file that is there. `most`: seconds"""
     examples.FOLDER = files
     examples.fill()
     names = {x.name for x in files.glob("*.blf")}
-    until = time.monotonic() + READING * (1 + len(made) / 10)
+    until = time.monotonic() + most
     while True:
         with session_scope() as s:
             rows = s.execute(select(Measurement.filename, Measurement.status, Measurement.error))
@@ -370,7 +386,6 @@ def prepare(
         if not names or not states or time.monotonic() > until:
             raise RuntimeError("The sample recordings could not be read.")
         time.sleep(SOON)
-    _own_workspace(software, with_skills)
 
 
 def _broken_sensor(files: Path) -> None:
@@ -405,7 +420,7 @@ def _own_workspace(software: Path, with_skills: bool) -> None:
             source_code.add_folder(s, get_storage(), w, user, folder, "Assist", version)
 
 
-def _stop_jobs() -> None:
+def stop_jobs() -> None:
     """The automatic checks can still be running, and need the files that are deleted next."""
     logging.disable()  # that they are canceled is no news
     with session_scope() as s:
@@ -513,9 +528,13 @@ def run(
         for kind, of in of_kind.items():
             if of:
                 print(f"  {KINDS[kind]}: {sum(x.right for x in of)} of {len(of)}")
-    if made := of_kind["made"]:
-        shown = sum(x.shown for x in made)
-        print(f"  Of a made fault, and shown by a step with its signal: {shown} of {len(made)}")
+    if of_kind["made"]:
+        could = [x for q in questions if q.shown for x in tried[q.name]]
+        shown = sum(x.shown for x in could)
+        print(f"  Of a made fault, and shown by a step with its signal: {shown} of {len(could)}")
+        for kind, about in benchmark_faults.HARD.items():
+            if of := [x for q in questions if q.made == kind for x in tried[q.name]]:
+                print(f"    {kind}, {about}: {sum(x.right for x in of)} of {len(of)}")
     if unproved := sum(bool(x.unproved) for x in every):
         print(f"  With numbers or names that are in no step: {unproved} of {len(every)}")
     print(f"In all: {time.monotonic() - start:.0f} s, {_cost(every)}")
@@ -556,6 +575,10 @@ def main(given: list[str] | None = None) -> int:
                    choices=range(benchmark_faults.MOST + 1),
                    help="also questions about N recordings with a made fault, up to "
                    f"{benchmark_faults.MOST}. They are the same each time")  # fmt: skip
+    p.add_argument("--hard", type=int, default=0, metavar="N",
+                   choices=range(benchmark_faults.MOST + 1),
+                   help="the same with N harder faults, such as one that happens only once, or "
+                   "whose cause is not in the recording")  # fmt: skip
     p.add_argument("--save", type=Path, metavar="FILE", help="keep the results, to compare them")
     p.add_argument("--compare", type=Path, metavar="FILE", help="with the results of another run")
     p.add_argument(
@@ -571,7 +594,7 @@ def main(given: list[str] | None = None) -> int:
     x = p.parse_args(given)
     if x.repeat < 1:
         p.error("--repeat must be at least 1")
-    made = benchmark_faults.plan(x.made)
+    made = [*benchmark_faults.plan(x.made), *benchmark_faults.hard(x.hard)]
     every = [*QUESTIONS, *made_questions(made)]
     if x.only and (wrong := set(x.only) - {q.name for q in every}):
         p.error(f"there is no question {', '.join(sorted(wrong))}. --list shows them")
@@ -579,7 +602,7 @@ def main(given: list[str] | None = None) -> int:
         p.error(f"there is no file {x.compare}")
     questions = [q for q in every if (not x.only or q.name in x.only) and x.kind in (None, q.kind)]
     if not questions:
-        p.error("no question is of this kind" + " without --made" * (x.kind == "made"))
+        p.error("no question is of this kind" + " without --made or --hard" * (x.kind == "made"))
     asked = {q.recording for q in questions}
     made = [y for y in made if y.name in asked]
     if x.list:
@@ -588,10 +611,7 @@ def main(given: list[str] | None = None) -> int:
         return 0
     with tempfile.TemporaryDirectory(prefix="meadas-", ignore_cleanup_errors=True) as name:
         folder = Path(name)
-        # Before anything reads the settings, so that the data of the server is never opened.
-        os.environ |= {"DATA_DIR": name, "DATABASE_URL": f"sqlite:///{name}/benchmark.db",
-                       "JOB_BACKEND": "thread", "EXAMPLES": "true",
-                       "AI_SOURCE_CODE": "server"}  # fmt: skip
+        own_place(folder)
         if x.model:
             os.environ["AI_MODEL"] = x.model
         if x.without_first_look:
@@ -612,7 +632,7 @@ def main(given: list[str] | None = None) -> int:
                 with_code = not x.without_code
                 return run(questions, x.repeat, x.at_once, with_code, x.save, x.compare)
             finally:
-                _stop_jobs()
+                stop_jobs()
         except (RuntimeError, ServiceError) as e:
             print(f"FAILED: {e}")
             return 1

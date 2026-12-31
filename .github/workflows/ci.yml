@@ -32,6 +32,8 @@ jobs:
       - run: cargo fmt --check && cargo clippy --locked -- -D warnings
         working-directory: backend/native
       - run: pytest
+      - name: Does the assistant still show the causes of made faults? It asks no AI.
+        run: python -m app.benchmark_causes --each 2 --least 0.7
       - name: Tests and migrations on PostgreSQL
         env:
           DATABASE_URL: postgresql+psycopg://postgres:test@localhost/postgres
