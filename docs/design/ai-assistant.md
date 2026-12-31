@@ -57,10 +57,12 @@ flowchart LR
     api["api/v1<br/>analyses, knowledge, skills, kept_analyses, standard"]
     runs["agent_runs.py<br/>threads that do the steps"]
     agent["agent.py<br/>loop, prompts, report"]
-    tools["agent_tools.py, cause.py<br/>carries out one step, tests a cause"]
+    tools["agent_tools.py<br/>carries out one step"]
+    calc["contrast.py, cause.py, sensor_check.py<br/>what begins first, tests a cause, checks the sensors"]
     check["report_check.py, said.py<br/>what is wrong in an answer"]
     collect["collecting.py<br/>a case with one click, asks back"]
     draft["case_draft.py<br/>writes a case, rules, terms"]
+    learn["skill_draft.py<br/>proposes a skill from wrong answers"]
     know["knowledge.py, evidence.py, domains.py<br/>entries, search, proof"]
     skill["skills.py, app/skills<br/>how to look for a cause"]
     sort["sorting.py<br/>to which domain an entry belongs"]
@@ -77,7 +79,8 @@ flowchart LR
   api --> runs --> agent
   api --> agent
   api -->|"with the token of the person"| ticket --> jira
-  agent -->|"first the requirements and the obvious places, then what the AI chooses"| tools --> files
+  agent -->|"first the requirements and the obvious places, then what the AI chooses"| tools --> calc --> files
+  tools --> files
   agent -->|"the answer, again when something is wrong"| check
   tools --> know --> db
   tools --> required
@@ -87,6 +90,8 @@ flowchart LR
   api --> collect --> know
   collect -->|"in the background"| draft
   api --> draft --> ai
+  api --> learn --> ai
+  learn -->|"wrong answers, their cases and the skills"| know
   api -->|"after an entry was saved"| sort --> ai
   agent --> ai --> model
   agent --> db
@@ -140,12 +145,12 @@ sequenceDiagram
     T-->>R: Their IDs and texts, saved as the next step. The AI is not asked
   end
   opt the first question of a conversation
-    R->>T: What changed at the time of the question, trouble codes, bus health
-    T-->>R: Each as a step. The AI is not asked
+    R->>T: What changed at the time of the question, trouble codes, bus health, the sensors
+    T-->>R: Each as a step, the sensors only when something is wrong. The AI is not asked
   end
   loop up to 12 steps, 16 with source code, and up to 3 skills
     R->>R: Check access again, claim the question
-    R->>M: Rules, recording, knowledge, steps so far
+    R->>M: The same beginning as before, the new step, what changes
     M-->>R: One action with its fields, and notes
     R->>T: Carry it out on the samples
     T-->>R: Text, signals, times, sources
@@ -167,17 +172,16 @@ sequenceDiagram
   A->>M: In the background: write the case from the whole conversation
 ```
 
-**What the AI gets in each turn.** The whole state is sent each time, because the endpoint keeps nothing:
+**What the AI gets in each turn.** Everything is sent each time, because the endpoint keeps no conversation. It is in this order, so that the beginning [stays the same](#what-is-sent-and-in-which-order):
 
-1. The rules, with the list of actions. Actions that are not possible here are not in it (`_to_choose`): those for source code only when some was chosen, **Compare the files** only with several files, and **Use a skill** only when there is one left.
+1. The rules, with the list of actions and the form of a step. Actions that are not possible for this question are not in it (`_form`): those for source code only when some was chosen, **Compare the files** only with several files, and **Use a skill** only when there is one.
 2. What is known from the start (`_about`): format, length and number of signals, the time and the signals that the person looks at, hits of the automatic checks, bookmarks,
-   solved cases whose pattern is in this recording, and causes that were ruled out.
-3. In a conversation: the earlier questions, answers and steps, each up to a fifth of `AI_LIST_CHARS`.
-4. The [tickets](#tickets-of-jira), if the question has some, never shortened.
-5. The [requirements](#requirements) that fit the question, if the knowledge has some for its tags. They are one of the first steps, and are shortened like other steps when there is no room.
-6. The skills that can be used, each with its title and when to use it. Then the whole text of those in use, which is never shortened.
-7. The steps so far (`_told`). The newest are complete. When there is no room, older ones are cut to 600 letters. One result can have a fifth of `AI_LIST_CHARS`.
-8. Its own notes from the last step: what speaks for and against each cause.
+   solved cases whose pattern is in this recording, and causes that were ruled out. Then the skills that can be used, each with its title and when to use it.
+3. The [tickets](#tickets-of-jira), if the question has some, never shortened.
+4. In a conversation: the earlier questions, answers and steps, each up to a fifth of `AI_LIST_CHARS`.
+5. The steps so far (`_told`). The first ones can be the [requirements](#requirements) that fit the question, and [the first look](#the-first-look). The text of a skill in use is in its step, and is never shortened. One result can have a fifth of `AI_LIST_CHARS`.
+   The newest are complete. When there is no room, older ones are cut to 600 letters.
+6. What changes each time (`_now`): signals that are in no step above, the skills in use, its own notes from the last step (what speaks for and against each cause), what is wrong in its answer, and how many steps are left. For the report, its rules and its form come here.
 
 **What comes back** has to fit a Pydantic form. The schema is sent as `response_format` and also in the text, because some servers do not enforce it. An
 answer that cannot be read is asked for once more (`ask_twice`). A step that was done before is not done again, and after two of them the report is written. The first time that the AI does one of [the first look](#the-first-look) again does not count (`_repeats`).
