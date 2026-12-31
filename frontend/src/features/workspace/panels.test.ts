@@ -31,8 +31,8 @@ const filter = { ...NO_FILTER, channel: 1, search: '0x100', messages: { hide: fa
 const pins = [{ message: '1-100', row: '1/256/false/true/false/' }]
 function choose(groups: Group[]) {
   useTrace.setState({ fixed: true, filter, typed: '8B ??', onlyFound: true, sorting: { all: { by: 'cycle', down: true }, fixed: null }, follow: false })
-  useBus.setState({ view: 'messages', search: 'Eng', kind: 'timing', channel: 1, rates: { 1: { nominal: 250 } }, limit: 5 })
-  useXy.setState({ x: groups[0]!.signals[0]!.id, y: groups[0]!.signals[1]!.id, range: 'probes' })
+  useBus.setState({ view: 'messages', search: 'Eng', kind: 'timing', only: 'findings', channel: 1, rates: { 1: { nominal: 250 } }, limit: 5 })
+  useXy.setState({ x: groups[0]!.signals[0]!.id, y: groups[0]!.signals[1]!.id, range: 'probes', timed: true })
   const draft = { conditions: [{ ...newCondition(groups[0]!.signals[0]!), operator: '>=' as const, value: '1,5' }], match: 'any' as const, least: '0.5' }
   useEvents.setState({ draft, query: toQuery(draft) as never })
   useLayout.setState({ bottom: 'events', pins })
@@ -48,8 +48,8 @@ it('opens the panels with another recording', () => {
   useBus.setState({ limit: 2 })
   expect(applyPanels(saved, recording('b'))).toEqual([])
   expect(useTrace.getState()).toEqual({ fixed: true, filter, typed: '8B ??', onlyFound: true, sorting: { all: { by: 'cycle', down: true }, fixed: null }, follow: false })
-  expect(useBus.getState()).toEqual({ view: 'messages', search: 'Eng', kind: 'timing', channel: 1, rates: { 1: { nominal: 250 } }, limit: 5 })
-  expect(useXy.getState()).toEqual({ x: 'bSpeed', y: 'bTorque', range: 'probes' })
+  expect(useBus.getState()).toEqual({ view: 'messages', search: 'Eng', kind: 'timing', result: null, only: 'findings', channel: 1, rates: { 1: { nominal: 250 } }, limit: 5 })
+  expect(useXy.getState()).toEqual({ x: 'bSpeed', y: 'bTorque', range: 'probes', timed: true })
   expect(useEvents.getState().query).toEqual({ conditions: [{ signal_id: 'bSpeed', operator: '>=', value: 1.5 }], match: 'any', min_duration_ns: 5e8 })
   expect(useLayout.getState()).toMatchObject({ bottom: 'events', pins })
 })
@@ -140,8 +140,8 @@ it('does not trust what was saved', () => {
   expect(odd).toEqual({
     trace: { fixed: false, filter: { ...NO_FILTER, messages: { hide: false, keys: ['1-100'] } }, typed: '', onlyFound: false, sorting: { all: null, fixed: null }, follow: true, pins: [] },
     events: { conditions: [{ signal: null, operator: '>', value: '' }], match: 'all', least: '', searched: false },
-    bus: { view: 'findings', search: '', kind: null, channel: null, rates: { 1: { data: 2000 } }, limit: undefined },
-    xy: { x: null, y: null, range: 'view' },
+    bus: { view: 'findings', search: '', kind: null, result: null, only: null, channel: null, rates: { 1: { data: 2000 } }, limit: undefined },
+    xy: { x: null, y: null, range: 'view', timed: false },
   })
 })
 

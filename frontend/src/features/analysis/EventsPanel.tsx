@@ -34,7 +34,7 @@ const CHECKED = listTable('checked-signals', {
   signal: { title: 'Signal', width: 'minmax(120px, 1.2fr)', always: true },
   found: { title: 'Found', width: 'minmax(175px, 1.4fr)', hint: 'How often the condition was true for this signal' },
   first: { title: 'First at (s)', width: '95px', right: true },
-  total: { title: 'In total', width: '60px', right: true },
+  total: { title: 'In total', width: '72px', right: true },
   message: { title: 'Message', width: 'minmax(60px, 0.8fr)' },
 })
 
@@ -92,6 +92,7 @@ export function EventsPanel({ measurementId, groups, workspace }: { measurementI
   const showSignals = !!checked && listed === 'signals'
   const failing = checked?.filter((x) => x.times).length ?? 0
   const lost = checked?.filter((x) => x.problem).length ?? 0
+  const longest = useMemo(() => (result?.events ?? []).reduce((most, e) => Math.max(most, e.end_ns - e.start_ns), 0), [result])
   const stale = busy || !!search.error || JSON.stringify(toQuery(draft)) !== JSON.stringify(query)
 
   return (
@@ -116,24 +117,21 @@ export function EventsPanel({ measurementId, groups, workspace }: { measurementI
         <div className="condition">
           <span>for at least</span>
           <label className="inline"><input className="least" aria-label="Shortest duration in seconds" inputMode="decimal" placeholder="0" value={least} onChange={(e) => changeDraft({ least: e.target.value })} />s</label>
-          <button type="button" disabled={conditions.length >= MOST_CONDITIONS} onClick={() => changeDraft({ conditions: [...conditions, newCondition()] })}>Add condition</button>
-          <button type="submit" className="primary">Search</button>
-          {workspace && !saving && <button type="button" title="Search for this in every new recording of the workspace, and show pass or fail in the list of files" onClick={() => { const missing = toQuery(draft); setProblem(typeof missing === 'string' ? missing : null); setSaving(typeof missing !== 'string') }}><Icon name="checks" /> Save as check</button>}
+          <button type="button" disabled={conditions.length >= MOST_CONDITIONS} onClick={() => changeDraft({ conditions: [...conditions, newCondition()] })}><Icon name="plus" /> Add condition</button>
+          <button type="submit" className="primary"><Icon name="search" /> Search</button>
         </div>
-        <div className="condition">
-          <span />
-          <button type="button" title="Search for the same in any number of recordings" onClick={() => useSearch.setState({ open: true, view: 'setup' })}><Icon name="search" /> Search in other recordings</button>
+        {problem && <p className="error-text" role="alert">{problem}</p>}
+        <div className="event-uses" role="group" aria-label="Use these conditions">
+          <h3>Use these conditions</h3>
+          <button type="button" title="Search for the same in any number of recordings" onClick={() => useSearch.setState({ open: true, view: 'setup' })}><Icon name="layers" /> Search in other recordings</button>
+          {workspace && <button type="button" disabled={saving} title="Search for this in every new recording of the workspace, and show pass or fail in the list of files" onClick={() => { const missing = toQuery(draft); setProblem(typeof missing === 'string' ? missing : null); setSaving(typeof missing !== 'string') }}><Icon name="checks" /> Save as check</button>}
           {workspace && <button type="button" title="Write down what caused this. Meadas suggests it when the same is in a new recording" onClick={writeCase}><Icon name="book" /> Save as case</button>}
-        </div>
-        {!!many.rows.length && (
-          <div className="condition">
-            <span />
+          {!!many.rows.length && (
             <button type="button" onClick={() => useSearch.setState({ open: true, view: many.view === 'questions' ? 'questions' : 'results' })}>
               {many.busy ? <Spinner label={`${many.rows.filter((r) => r.state !== 'waiting' && r.state !== 'reading').length} of ${many.rows.length}`} /> : `Results of ${many.rows.length} recording${many.rows.length === 1 ? '' : 's'}`}
             </button>
-          </div>
-        )}
-        {problem && <p className="error-text" role="alert">{problem}</p>}
+          )}
+        </div>
       </form>
       <div className="event-results">
         {workspace && <KnowledgeDialog space={{ id: workspace, name: space }} edit open={!!writing} onClose={() => setWriting(null)} start={writing ?? undefined} recording={measurementId} groups={groups} />}
@@ -168,13 +166,16 @@ export function EventsPanel({ measurementId, groups, workspace }: { measurementI
             cells={(i) => {
               const { start_ns, end_ns } = result.events[i]!
               const names = checked && namesOf(result.events[i]!, checked)
-              return { number: formatCount(i + 1), start: formatSeconds(start_ns, 6), end: formatSeconds(end_ns, 6), duration: formatLength(end_ns - start_ns), signals: names && <span title={names.join('\n')}>{names.join(', ')}</span> }
+              return { number: formatCount(i + 1), start: formatSeconds(start_ns, 6), end: formatSeconds(end_ns, 6), duration: <Length ns={end_ns - start_ns} of={longest} />, signals: names && <span title={names.join('\n')}>{names.join(', ')}</span> }
             }} />
         )}
       </div>
     </div>
   )
 }
+
+/** With a bar, so that the long ones are seen at once */
+const Length = ({ ns, of }: { ns: number; of: number }) => <span className="length"><i style={{ width: `${of ? (ns / of) * 100 : 0}%` }} />{formatLength(ns)}</span>
 
 /** The answer for each signal of a pattern. Those that made the condition true come first, and then those that could not be checked. */
 function CheckedList({ checked, groups, stale }: { checked: CheckedSignal[]; groups: Group[]; stale: boolean }) {
@@ -186,6 +187,7 @@ function CheckedList({ checked, groups, stale }: { checked: CheckedSignal[]; gro
   const [picked, setPicked] = useState<CheckedSignal | null>(null)
   const plotted = useWorkspace((s) => s.signals)
   const byId = signalsOf(groups)
+  const longest = useMemo(() => Math.max(...checked.map((x) => x.total_ns), 0), [checked])
   const at = picked ? rows.indexOf(picked) : -1
   return (
     <ChosenList table={CHECKED} label="Signals" count={rows.length} selected={at < 0 ? null : at} stale={stale} sorting={sorting}
@@ -206,7 +208,7 @@ function CheckedList({ checked, groups, stale }: { checked: CheckedSignal[]; gro
         return {
           draw: '', signal: <span title={name}>{name}</span>,
           found: problem ? <span title={`${name} ${problem}`}>Not checked: {problem.replace(/\.$/, '')}</span> : times ? <b>{formatCount(times)} time{times === 1 ? '' : 's'}</b> : 'Never',
-          first: first && formatSeconds(first.start_ns, 6), total: times ? formatLength(total_ns) : '', message: <span className="muted" title={source}>{group}</span>,
+          first: first && formatSeconds(first.start_ns, 6), total: times ? <Length ns={total_ns} of={longest} /> : '', message: <span className="muted" title={source}>{group}</span>,
         }
       }} />
   )

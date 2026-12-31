@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BusChannel, BusHealth, BusMessage, BusPdu, ControllerState, Faults, Group } from '../../api/types'
-import { checksOf, findingsOf, gapCount, guessRate, highest, isShortened, lengthText, loadOf, matches, messagesOf, rateText, resetBus, setLimit, signalOf, timingText, useBus } from './bus'
+import { checksOf, findingsOf, gapCount, guessRate, highest, isShortened, lengthText, loadOf, type Finding, markAt, marksOf, matches, messagesOf, rateText, resetBus, setLimit, signalOf, timingText, useBus } from './bus'
 import { csvText, findingsTable, messagesTable } from './busTable'
 import fixture from './findings.fixture.json'
 import { sortBy } from './sorting'
@@ -281,4 +281,15 @@ it('writes a list as a file for Excel', () => {
   ])
   expect(messagesTable(messagesOf(data, list), data, { limit: 2 })[1]).toEqual([1, '0x100', 'A', 1, 100, 10, 10, 0, 1e-6, null, 0])
   expect(csvText([['a "b"', null]])).toBe('\uFEFF"a ""b""",\r\n')
+})
+
+it('shows where in the recording the findings are', () => {
+  const at = (start_ns: number, end_ns = start_ns) => ({ start_ns, end_ns, kind: 'timing' }) as Finding
+  const marks = marksOf([at(0, 100), at(20, 60), at(40), at(90)], 100)
+  expect(marks.map((m) => [m.from, m.to])).toEqual([[0.2, 0.6], [0.4, 0.4], [0.9, 0.9]]) // not the one about all of it
+  expect(marksOf([at(1)], 0)).toEqual([])
+  expect(markAt(marks, 0.3, 0.02)).toBe(0)
+  expect(markAt(marks, 0.4, 0.02)).toBe(1) // the short one inside of the long one
+  expect(markAt(marks, 0.89, 0.02)).toBe(2)
+  expect(markAt(marks, 0.75, 0.02)).toBeNull()
 })

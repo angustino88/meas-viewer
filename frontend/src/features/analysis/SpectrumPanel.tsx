@@ -65,6 +65,12 @@ export function SpectrumPanel({ measurementId, groups }: { measurementId: string
   )
 }
 
+const NAME = 64 // pixels that the name of a peak needs
+/** The strongest peaks whose names do not cover each other. They are sorted by their amplitude. */
+function apart<T>(peaks: T[], x: (peak: T) => number): T[] {
+  return peaks.reduce<T[]>((shown, p) => (shown.some((s) => Math.abs(x(s) - x(p)) < NAME) ? shown : [...shown, p]), [])
+}
+
 function Plot({ data, signal, log, band, setBand }: { data: SpectrumData; signal: SignalInfo; log: boolean; band: Band; setBand: (band: Band | null) => void }) {
   const [box, size] = useSize<HTMLDivElement>()
   const [at, setAt] = useState<number | null>(null)
@@ -80,6 +86,7 @@ function Plot({ data, signal, log, band, setBand }: { data: SpectrumData; signal
   const y = (a: number) => EDGE.top + h - ((Math.max(log ? Math.log10(a || Number.MIN_VALUE) : a, bottom) - bottom) / (top - bottom)) * h
   const hzAt = (left: number) => low + (Math.min(Math.max(left - EDGE.left, 0), w) / w) * (high - low)
   const inside = (hz: number) => hz >= low && hz <= high
+  const labels = apart(data.peaks.filter((p) => inside(p.hz)), (p) => x(p.hz))
   const line = data.hz.map((hz, i) => `${i ? 'L' : 'M'}${x(hz).toFixed(1)} ${y(data.amplitude[i]!).toFixed(1)}`).join('')
   const unit = signal.unit && ` ${signal.unit}`
 
@@ -138,6 +145,7 @@ function Plot({ data, signal, log, band, setBand }: { data: SpectrumData; signal
             <g clipPath="url(#spectrum-area)">
               <path d={line} fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="round" />
               {data.peaks.filter((p) => inside(p.hz)).map((p) => <circle key={p.hz} className="peak" cx={x(p.hz)} cy={y(p.amplitude)} r="4" fill={color} />)}
+              {labels.map((p) => <text key={p.hz} className="peak-name" x={Math.min(Math.max(x(p.hz), EDGE.left + 24), EDGE.left + w - 24)} y={Math.max(y(p.amplitude) - 9, 12)} textAnchor="middle">{formatHz(p.hz)}</text>)}
               {here && !drawn && <line className="cross" x1={x(here.hz)} x2={x(here.hz)} y1={EDGE.top} y2={EDGE.top + h} />}
             </g>
             {drawn && <rect className="zoom" x={Math.max(Math.min(...drawn), EDGE.left)} y={EDGE.top} width={Math.abs(drawn[1] - drawn[0])} height={h} />}
@@ -160,6 +168,7 @@ function Plot({ data, signal, log, band, setBand }: { data: SpectrumData; signal
               <li key={p.hz}>
                 <button type="button" title={`Period ${formatLength(1e9 / p.hz)}. Click to look closer`} onClick={() => { const half = Math.max(data.resolution_hz * 30, p.hz * 0.02); setBand([Math.max(p.hz - half, 0), Math.min(p.hz + half, data.highest_hz)]) }}>
                   <b>{formatHz(p.hz)}</b><span>{formatValue(p.amplitude, 4)}{unit}</span>
+                  <i style={{ width: `${(p.amplitude / data.peaks[0]!.amplitude) * 100}%`, background: color }} />
                 </button>
               </li>
             ))}

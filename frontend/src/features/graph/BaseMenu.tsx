@@ -15,9 +15,9 @@ export function BaseMenu({ disabled }: { disabled: boolean }) {
   const some = useWorkspace((s) => s.selected.length > 0)
   return (
     <>
-      <button type="button" className={`icon-button base-button ${now === 'dec' ? '' : 'on'}`} disabled={disabled} aria-haspopup="menu" aria-expanded={!!at}
+      <button type="button" className={`icon-button base-button ${now === 'dec' || disabled ? '' : 'on'}`} disabled={disabled} aria-haspopup="menu" aria-expanded={!!at}
         aria-label="Decimal, hexadecimal or binary numbers" title={`Decimal, hexadecimal or binary numbers for ${some ? 'the selected signals' : 'all signals'} (Shift X)`}
-        onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setAt({ x: box.left, y: box.bottom + 6 }) }}>{SIGN[now ?? 'hex']}</button>
+        onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setAt({ x: box.left, y: box.bottom + 6 }) }}>{SIGN[now ?? (disabled ? 'dec' : 'hex')]}</button>
       {at && <Menu at={at} now={now} title={some ? 'Selected signals' : 'All signals'} onClose={() => setAt(null)} />}
     </>
   )

@@ -437,6 +437,12 @@ export const SCENES = {
     await size(1240, 820)
     await open('mf4', { lanes: ['EngineSpeed', 'VehicleSpeed'], p1: 14, bottom: 'xy', list: false, panels: { xy: { x: 'VehicleSpeed', y: 'EngineSpeed', range: 'view' } } })
   },
+  'xy-time': async (t) => {
+    await t.size(1240, 820)
+    await t.open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure'], view: [57, 69], p1: 66, bottom: 'xy', list: false, panels: { xy: { x: 'VehicleSpeed', y: 'BrakePressure', range: 'view', timed: true } } })
+    await higher(t, 380)
+    return t.around('.bottom', 0)
+  },
 
   // ------------------------------------------------------------------ computed signals
   'quick-formulas': async (t) => {

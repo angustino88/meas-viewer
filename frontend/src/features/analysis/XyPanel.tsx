@@ -10,7 +10,7 @@ import { compact, ticksBetween } from '../graph/scales'
 import { previewValue, useDebounced, useProbeValues, useSettledView } from '../workspace/data'
 import { PROBES, type Range, useWorkspace } from '../workspace/store'
 import { SignalPicker } from './SignalPicker'
-import { closestPoint, limits, pairOf, type Plot, toX, toY, useXy } from './xy'
+import { closestPoint, colorAt, limits, pairOf, type Plot, stepOf, TIME_STEPS, toX, toY, useXy } from './xy'
 
 const EDGE = { left: 62, right: 16, top: 12, bottom: 40 }
 const TIP = 96 // height of the text next to a point
@@ -48,18 +48,19 @@ export function XyPanel({ measurementId, groups }: { measurementId: string; grou
           <button type="button" aria-pressed={!between} onClick={() => useXy.setState({ range: 'view' })}>Visible time</button>
           <button type="button" aria-pressed={between} onClick={() => { useWorkspace.getState().setProbeCount(2); useXy.setState({ range: 'probes' }) }}>P1 to P2</button>
         </div>
+        <label className="check" title="Faint at the start of the time range and strong at its end, so that you see which way the values went"><input type="checkbox" checked={chosen.timed} onChange={(e) => useXy.setState({ timed: e.target.checked })} />Color by time</label>
         <span className="muted small">{data && `${formatCount(data.samples)} points`}</span>
       </div>
       {query.error ? <Notice tone="error">{query.error.message}</Notice>
         : !x || !y ? <Empty icon="scatter">Choose two signals. With two signals selected in the graph, they are taken from there.</Empty>
         : !data ? <div className="empty"><Spinner label="Reading the samples" /></div>
         : !data.samples ? <Empty icon="scatter">The two signals have no common samples in this time range.</Empty>
-        : <Scatter measurementId={measurementId} data={data} x={x} y={y} range={range!} />}
+        : <Scatter measurementId={measurementId} data={data} x={x} y={y} range={range!} timed={chosen.timed} />}
     </div>
   )
 }
 
-function Scatter({ measurementId, data, x, y, range }: { measurementId: string; data: XyData; x: SignalInfo; y: SignalInfo; range: Range }) {
+function Scatter({ measurementId, data, x, y, range, timed }: { measurementId: string; data: XyData; x: SignalInfo; y: SignalInfo; range: Range; timed: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -119,8 +120,15 @@ function Scatter({ measurementId, data, x, y, range }: { measurementId: string; 
     }
     ctx.globalAlpha = data.x.length > 5000 ? 0.6 : 0.85
     const r = data.x.length > 5000 ? 1 : 1.75
-    data.x.forEach((v, i) => ctx.fillRect(toX(plot, v) - r, toY(plot, data.y[i]!) - r, r * 2, r * 2))
-  }, [data, size, theme, plotted?.color, plotted?.style.custom])
+    const steps = timed ? Array.from({ length: TIME_STEPS }, (_, i) => colorAt(i, paint, cssVar('--plot'), cssVar('--text'))) : null
+    if (steps) ctx.globalAlpha = 1 // two light points would look like a dark one
+    let step = -1
+    data.x.forEach((v, i) => {
+      const now = steps ? stepOf(data.t_ns[i]!, range) : -1
+      if (now !== step) ctx.fillStyle = steps![step = now]!
+      ctx.fillRect(toX(plot, v) - r, toY(plot, data.y[i]!) - r, r * 2, r * 2)
+    })
+  }, [data, size, theme, plotted?.color, plotted?.style.custom, timed])
 
   function move(e: PointerEvent) {
     const at = box.current!.getBoundingClientRect()
@@ -148,6 +156,11 @@ function Scatter({ measurementId, data, x, y, range }: { measurementId: string; 
     <div className="xy-plot" ref={box} onPointerMove={move} onPointerLeave={() => setHovered(null)} onClick={setP1}>
       <canvas ref={canvas} style={size} role="img" aria-label={`${y.name} over ${x.name}`} />
       <span className="xy-title x">{title(x)}</span>
+      {timed && (
+        <span className="xy-times">
+          {formatSeconds(range.start, 1)} s <i style={{ background: `linear-gradient(to right, ${Array.from({ length: TIME_STEPS }, (_, i) => colorAt(i, color, 'var(--plot)', 'var(--text)')).join()})` }} /> {formatSeconds(range.end, 1)} s
+        </span>
+      )}
       <span className="xy-title y">{title(y)}</span>
       {marks.map((m) => <b key={m.name} className={`xy-probe ${m.name}`} style={{ left: m.left, top: m.top }}><span>{m.name.toUpperCase()}</span></b>)}
       {point && (

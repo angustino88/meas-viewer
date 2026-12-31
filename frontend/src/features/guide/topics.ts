@@ -113,7 +113,7 @@ export const TOPICS: Topic[] = [
     steps: [
       'Open **Bus health**, then **Findings**.',
       '**Report from** says how many frames must be missing.',
-      'Rows of the kind **Timing** are timeouts. Click one.',
+      'Click **Timing** above the list to see only the timeouts. The red marks show where in the recording they are. Click a mark or a row.',
       'P1 stands at the start of the gap, and with **2 probes** P2 at its end.',
     ],
     tips: ['**Messages** shows the cycle time and the longest gap of every message, next to the planned one. Click **Findings** or **Longest** there to see the worst first.'],
@@ -124,7 +124,7 @@ export const TOPICS: Topic[] = [
     steps: [
       'Open **Diagnostics**. Requests of a tester and the responses of the ECUs are found by themselves, for UDS on CAN, CAN FD and Ethernet (DoIP). No file is needed.',
       'Click **DTCs** to see each trouble code of every ECU once. **Messages** has all requests with their responses.',
-      'Choose what you look for in **All DTCs**, such as **Back after clearing**.',
+      'Click what you look for above the list, such as **Back after clearing**. The numbers say how many there are.',
       'Click a DTC to see its history on the right: each new status, and when it was cleared.',
       'An ECU on CAN is missing? Enter its CAN IDs in **Identifiers**.',
     ],

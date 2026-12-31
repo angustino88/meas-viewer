@@ -10,10 +10,15 @@ import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 export type BusView = 'findings' | 'checks' | 'messages' | 'load'
 export const KINDS = { timing: 'Timing', counter: 'Live counter', checksum: 'Checksum', invalid: 'Invalid value', error: 'Error frame', state: 'Controller', dbc: 'Unlike database' }
 export type Kind = keyof typeof KINDS
+export const RESULTS = { wrong: 'Wrong', lost: 'Lost frames', unknown: 'Cannot be checked', ok: 'OK' }
+export const MESSAGE_FILTERS = { findings: 'With findings', unknown: 'Not in a database', never: 'Never sent' }
+export type MessageFilter = keyof typeof MESSAGE_FILTERS
 export interface BusState {
   view: BusView
   search: string
   kind: Kind | null
+  result: Check['state'] | null // of the counters and checksums
+  only: MessageFilter | null // of the messages
   channel: number | null
   rates: Record<number, { nominal?: number; data?: number }> // by channel, in kbit/s
   limit: number // missing frames in a row from which a gap is reported
@@ -22,7 +27,7 @@ const LIMIT = 'bus-missing-frames'
 export const LIMITS = [1, 2, 3, 5, 10] // as in the backend
 const DEFAULT_LIMIT = 2 // one lost frame alone is common on a busy bus
 const savedLimit = () => { const n = Number(readSetting(LIMIT)); return LIMITS.includes(n) ? n : DEFAULT_LIMIT }
-const initial = { view: 'findings' as const, search: '', kind: null, channel: null, rates: {} }
+const initial = { view: 'findings' as const, search: '', kind: null, result: null, only: null, channel: null, rates: {} }
 let own = savedLimit()
 /** What the user has set. Many log files do not say which bit rate the bus had. */
 export const useBus = create<BusState>()(() => ({ ...initial, limit: own }))
@@ -33,6 +38,24 @@ export function setLimit(limit: number) {
   own = limit
   useBus.setState({ limit })
   saveSetting(LIMIT, limit)
+}
+
+export interface Mark { from: number; to: number; finding: Finding } // 0 to 1
+
+/** Where the findings are in the recording. One about all of it says nothing about a time. */
+export const marksOf = (findings: Finding[], duration: number): Mark[] => (duration > 0
+  ? findings.filter((f) => f.end_ns - f.start_ns < duration * 0.9).map((finding) => ({ from: Math.min(finding.start_ns / duration, 1), to: Math.min(finding.end_ns / duration, 1), finding }))
+  : [])
+
+/** The mark at this place, or the closest one within reach. Of several, the shortest, because a long one can be met elsewhere. */
+export function markAt(marks: Mark[], x: number, reach: number): number | null {
+  let found: number | null = null
+  let best = [reach, Infinity] as const
+  marks.forEach(({ from, to }, i) => {
+    const [away, length] = [Math.max(from - x, x - to, 0), to - from]
+    if (away < best[0] || (away === best[0] && length < best[1])) { best = [away, length]; found = i }
+  })
+  return found
 }
 
 /** How often at least `limit` frames in a row were missing. */

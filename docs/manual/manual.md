@@ -551,7 +551,7 @@ When not all columns fit, scroll the table to the side. Every table has its own 
 
 ## Spectrum {#spectrum}
 
-Which frequencies are in the signal, for example of a vibration. The height is the amplitude in the unit of the signal: a sine of 3 V is a peak of 3 V. **Strongest** lists up to five frequencies that stand out of the noise.
+Which frequencies are in the signal, for example of a vibration. The height is the amplitude in the unit of the signal: a sine of 3 V is a peak of 3 V. **Strongest** lists up to five frequencies that stand out of the noise. Their names are in the plot too. Click one in the list to look closer.
 
 ![The frequencies in the speed of an engine](spectrum.png)
 
@@ -562,6 +562,10 @@ The spectrum ends at half of the sample rate. Faster vibrations appear at wrong 
 One signal over another one. Select both and press `J`. Click a point to put P1 on it.
 
 ![Engine speed over vehicle speed: each line is a gear](xy-plot.png)
+
+Tick **Color by time** to see when a point was recorded: faint at the start of the time range, strong at its end. The scale below the plot has the times.
+
+![Two brakings: a soft one first, then a hard one until the car stands](xy-time.png)
 
 # Computed signals {#computed}
 
@@ -612,7 +616,7 @@ For example, `where(BrakePressed == 1, VehicleSpeed, 0)` is the speed while the 
 2. Choose a signal, a comparison and a value. For a state, choose its text, such as **Pressed**.
 3. **Add condition** adds more. Choose whether all of them must be true, or any.
 4. Enter how long it must last at least, or leave 0.
-5. Click **Search**, then click a result. P1 goes to its start, and with **2 probes**, P2 goes to its end. `N` goes to the next one, `Shift` `N` to the one before.
+5. Click **Search**, then click a result. P1 goes to its start, and with **2 probes**, P2 goes to its end. `N` goes to the next one, `Shift` `N` to the one before. The line below each **Duration** shows which events were long.
 
 ![Hard braking in the city](events.png)
 
@@ -631,7 +635,7 @@ To see which of many signals shows a fault, type a pattern instead of choosing a
 
 The same search works in any number of recordings, also of cars whose signals have other names or units.
 
-1. Write the conditions in **Events** and click **Search in other recordings**.
+1. Write the conditions in **Events**. Under **Use these conditions**, click **Search in other recordings**.
 2. Tick the recordings. **Also show** adds signals whose values you want to see in the results.
 3. Click **Search**. One table shows the hits of all recordings.
 4. Click a hit: its recording opens with the signals in the graph and P1 at this place.
@@ -771,7 +775,7 @@ The **star** makes a display the standard of the workspace. It opens by itself i
 
 ## Bookmarks {#bookmarks}
 
-`Shift` `B` writes a comment at P1, or for the time from P1 to P2. Everybody who can open the recording sees it. The panel **Bookmarks** lists all of them. Click one to go there.
+`Shift` `B` writes a comment at P1, or for the time from P1 to P2. Everybody who can open the recording sees it. The panel **Bookmarks** lists all of them. Click one to go there. With many bookmarks, type a word of the comment into the search above the list.
 
 ![Comments in the graph and in the list](bookmark.png)
 
@@ -1170,9 +1174,11 @@ The panel **Bus health** checks every frame of a log by itself. It needs a DBC o
 3. **Report from** says how many frames in a row must be missing until it counts.
 4. The arrow above the list saves it as CSV, for Excel or a report.
 
+**Above the list** you see how many findings there are of each kind. Click a kind to see only these, and click it again, or **All**, to see everything. The red marks on the right show where in the recording they are. Point at a mark to read it, and click it to go there. A finding about the whole recording has no mark.
+
 ## Counters and CRCs {#counters}
 
-**Counters and CRCs** lists every counter and checksum with its result: OK, wrong, or why it cannot be checked.
+**Counters and CRCs** lists every counter and checksum with its result: OK, wrong, or why it cannot be checked. Click **Wrong**, **Lost frames**, **Cannot be checked** or **OK** above the list to see only these.
 
 ![Each counter and checksum with its result](bus-counters.png)
 
@@ -1201,7 +1207,7 @@ To take it back, open the window again, choose **Automatic**, tick the messages,
 
 ## Messages and bus load {#load}
 
-**Messages** shows the cycle time, the longest gap and the checks of every message, next to what the file says. Click **Findings** or **Longest** to see the worst ones first.
+**Messages** shows the cycle time, the longest gap and the checks of every message, next to what the file says. Click **Findings** or **Longest** to see the worst ones first. Above the list, **With findings**, **Not in a database** and **Never sent** show only these messages. The last two are only there with a DBC or ARXML file.
 
 ![All messages with their cycle times](bus-messages.png)
 
@@ -1277,7 +1283,7 @@ Some data stay as bytes. A message does not say how long the data of an identifi
 | **Cleared (s)** | When the ECU has cleared the DTC, the last time |
 | **Back (s)** | When the DTC had a fault again after that |
 
-The search also finds the names of DTCs, if a [file](#diagnostic-names) has them. To see only some DTCs, choose in **All DTCs**: **With a fault**, **Failed at the end**, **Confirmed at the end**, **Status changed**, **Cleared** or **Back after clearing**.
+The search also finds the names of DTCs, if a [file](#diagnostic-names) has them. To see only some DTCs, click one of these above the list: **With a fault**, **Failed at the end**, **Confirmed at the end**, **Status changed**, **Cleared** or **Back after clearing**. The number next to each says how many there are.
 
 ::: note
 **not reported any more** means that the tester has asked for a status that the DTC had before, and the ECU did not name it. **later not asked for** means that the tester only asked for other status bits. Then nobody knows if the DTC is still there.

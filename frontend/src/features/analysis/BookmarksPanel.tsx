@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query'
+import { useState } from 'react'
 import { api } from '../../api/client'
 import type { Bookmark } from '../../api/types'
-import { formatLength, formatSeconds } from '../../shared/format'
-import { Empty, IconButton, Notice, Spinner } from '../../shared/ui'
+import { formatCount, formatLength, formatSeconds } from '../../shared/format'
+import { Empty, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { hint, run, useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { ColumnsButton, useColumnsMenu } from './ChosenList'
@@ -25,22 +26,27 @@ export function BookmarksPanel({ measurementId, mine }: { measurementId: string;
   const remove = useMutation({ mutationFn: (b: Bookmark) => api.removeBookmark(measurementId, b.id), onSettled: () => reloadBookmarks(measurementId) })
   const problem = error ?? remove.error
   const { keys, columns, resizing } = useListTable(BOOKMARKS, undefined, mine ? undefined : 'change')
+  const [search, setSearch] = useState('')
+  const words = search.toLowerCase().split(/\s+/)
+  const shown = data?.filter((b) => words.every((word) => b.text.toLowerCase().includes(word))) ?? []
   const { menu, onHeadMenu } = useColumnsMenu(BOOKMARKS)
   return (
     <div className="bookmarks">
       <div className="results-head">
-        {data && <b>{data.length} bookmark{data.length === 1 ? '' : 's'}</b>}
+        {data && <span><b>{formatCount(data.length)} bookmark{data.length === 1 ? '' : 's'}</b>{search.trim() && <span className="muted">, {formatCount(shown.length)} found</span>}</span>}
+        {!!data?.length && <label className="search"><Icon name="search" /><input type="search" placeholder="Words of a comment" aria-label="Find bookmarks by their comment" value={search} onChange={(e) => setSearch(e.target.value)} /></label>}
         <span className="spacer" />
-        {mine && <button type="button" title={hint('bookmark')} disabled={!ready} onClick={() => run('bookmark')}>New bookmark</button>}
+        {mine && <button type="button" title={hint('bookmark')} disabled={!ready} onClick={() => run('bookmark')}><Icon name="plus" /> New bookmark</button>}
         {!!data?.length && <ColumnsButton of={BOOKMARKS} />}
       </div>
       {problem && <Notice tone="error">{problem.message}</Notice>}
       {!data && !error && <Spinner label="Loading bookmarks" />}
       {data?.length === 0 && <Empty icon="bookmark">{mine ? 'Write down what happens at P1, or between P1 and P2. Everyone you share the recording with sees it.' : 'The owner has not added any bookmarks.'}</Empty>}
-      {!!data?.length && (
+      {!!data?.length && !shown.length && <Empty icon="search">No comment has these words.</Empty>}
+      {!!shown.length && (
         <div className="row-list wide resizable" style={sheet(columns)} role="table" aria-label="Bookmarks">
           <ListHead columns={columns} resizing={resizing} onMenu={onHeadMenu} />
-          {data.map((b) => {
+          {shown.map((b) => {
             const cells = {
               start: <button type="button" className="link" title="Go there" onClick={() => showBookmark(b)}>{formatSeconds(b.start_ns, 6)}</button>,
               length: b.end_ns > b.start_ns ? formatLength(b.end_ns - b.start_ns) : '–',

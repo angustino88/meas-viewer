@@ -3,7 +3,7 @@ import { type ReactNode, useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import type { Diagnostics } from '../../api/types'
 import { formatCount, formatSeconds } from '../../shared/format'
-import { Notice, Spinner } from '../../shared/ui'
+import { Empty, Notice, Spinner } from '../../shared/ui'
 import { ChosenList } from './ChosenList'
 import { Details, Message, WithDetails } from './DiagnosticBytes'
 import { DTC_LIST, type DtcColumn, type DtcRow, type Exchange, historyOf, lastText, shortStatus, statusText, sourcesText, useDiagnostics } from './diagnostics'
@@ -36,8 +36,8 @@ export function DtcList({ measurementId, data, all, rows: chosen, exchanges, pic
   // The longest name of an ECU gets its place, up to a limit: "CAN 2, 0x18DAF110" fits.
   const fit = useMemo(() => ({ ecu: `${Math.min(Math.max(...all.map((d) => d.ecuText.length)), 20) * 6 + 6}px`, ...(all.some((d) => d.name) ? {} : { dtc: '84px' }) }), [all])
   const { rows, sorting } = useSortedBy(DTC_LIST, chosen, SORTED_BY)
-  if (!all.length) return <p className="empty">No response with the status of a DTC was found (service 0x19).</p>
-  if (!rows.length) return <p className="empty">No DTC matches this filter.</p>
+  if (!all.length) return <Empty icon="plug">No response with the status of a DTC was found (service 0x19).</Empty>
+  if (!rows.length) return <Empty icon="search">No DTC matches this filter.</Empty>
   const at = rows.findIndex((d) => d.index === picked)
   return (
     <>

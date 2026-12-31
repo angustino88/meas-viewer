@@ -833,9 +833,9 @@ selected in the graph, or one that you choose there, for the visible time or fro
 - The spectrum goes up to half of the sample rate. Faster vibrations appear at wrong frequencies in every recording, so check the sample time first.
 - Samples on a bus do not come at exactly equal distances, so the spectrum puts straight lines between them. A warning appears when more than 5% of the
   time has no samples. States have no spectrum.
-- **Strongest** lists up to five frequencies that stand out of the noise. When it is empty, none does.
+- **Strongest** lists up to five frequencies that stand out of the noise, with a line for their amplitude and their names in the plot. When it is empty, none does.
 
-![Spectrum of a vibration](docs/spectrum.png)
+![Spectrum of a vibration](docs/manual/pictures/spectrum.webp)
 
 **Limits** belong to the properties of a signal, so they are kept by its name for every recording, and in displays and signal lists. Leave one empty when there is
 only the other. The curve, the values at the probes, the table, and the minimum and maximum in the statistics are red beyond them. A line can only be seen when the Y axis reaches it.
@@ -1276,7 +1276,7 @@ not: **Bus health** lists those too. **Value stands still** counts from the firs
 Signals with different sample times are combined at every time at which one of them has a sample. The others hold their last
 value until then. Characters that a formula cannot contain become `_`, so `n[rpm]` is `n_rpm`.
 
-![XY plot](docs/xy-plot.png)
+![XY plot](docs/manual/pictures/xy-plot.webp)
 
 **Displays** belong to a workspace. They find signals by name, so they fit every recording with the same signals, also an MF4 file
 and a CAN log. Computed signals are saved with them and created where they are missing. The viewer names the signals that a
@@ -1292,15 +1292,17 @@ A display also has the choices in the panels below the graph, so a check is made
 |---|---|
 | Trace | Chronological or fixed position, all filters, the bytes to find, sorting, **Link to probe** and pinned rows |
 | Events | The conditions. If they were searched, the search starts by itself |
-| Bus health | The open view, search, kind, channel, **Report from** and the bit rates that you chose |
+| Bus health | The open view, search, kind, result, which messages, channel, **Report from** and the bit rates that you chose |
 | Diagnostics | The open view, the search, the chosen ECU, service, result and kind of DTC, **Tester present** and your own identifiers |
 | Table | The signal that gives the rows, samples or changes, and **Link to probe** |
 | Histogram, Spectrum | The signal if you chose one there, the time range and the other choices |
-| XY plot | Both signals and the time range |
+| XY plot | Both signals, the time range and **Color by time** |
 
 The panel that was open is opened too. Some things stay as they are: the graph when the display has no signals, **Events** and **XY plot**
 when they were not used. The columns of the tables are the same everywhere, so they are not in a display. Every recording also opens
 with these choices as you left it.
+
+**XY plot:** points that would cover each other are drawn once. With **Color by time**, such a point has the color of the first time at which the signals had these values.
 
 **Bookmarks** belong to a recording. Who can edit it writes them, and everyone it is shared with sees them.
 
@@ -1328,7 +1330,7 @@ your own recordings.
 
 ## Events and bus health
 
-![Events found in a CAN log](docs/events.png)
+![Events found in a CAN log](docs/manual/pictures/events.webp)
 
 **Events** lists every time range in which the conditions are true, for example `VehicleSpeed > 40` and
 `BrakeActive = Pressed` for at least 0.5 s. The events are marked in the graph. A value counts from its sample until the
@@ -1856,7 +1858,7 @@ signal has no samples. DBC files that you used before are attached first, as whe
 opening a hit then no longer works. A search does not count as opening: a recording still expires 14 days after it was last
 opened, unless it is pinned.
 
-![Bus health of a CAN log](docs/bus-health.png)
+![Bus health of a CAN log](docs/manual/pictures/bus-health.webp)
 
 **Bus health** checks every frame of the recording. It reports:
 
@@ -1871,6 +1873,9 @@ opened, unless it is pinned.
 | Unlike database | The message is sent in another cycle than the DBC or ARXML file says (more than 10% away), in no fixed cycle, or with another length. A checksum is calculated in another way than the ARXML file says. A message of the file with a cycle was never sent. An ID is in no file |
 | Error frames | Grouped, like wrong counters and checksums, when they are less than 1 s apart. With the type and ID, if they were recorded |
 | Controller | The CAN controller of the logger was in error warning, error passive or bus off, or in an unknown state |
+
+**Above each list**, the numbers say how many rows there are of each kind or result, with the search and the channel. A click shows only these, and the CSV file has only these too. In
+**Findings**, the marks next to them show where in the recording the findings are: a click goes to the closest one. Findings about more than 90% of the recording have no mark, because they say nothing about a time.
 
 **Trace**, in the first column, shows only the frames of this message in the trace, at this time. Click the name of a
 column to sort, for example **Duration** or, in **Messages**, **Findings** for the worst message. The arrow above the list saves
@@ -2660,7 +2665,7 @@ say the synchronization jump width (SJW).
 
 ### Diagnostics (UDS)
 
-![Diagnostics of a tester and four ECUs](docs/diagnostics.png)
+![Diagnostics of a tester and four ECUs](docs/manual/pictures/diagnostics.webp)
 
 **Messages** lists each request of a tester with the response of one ECU, for UDS (ISO 14229-1) on CAN, CAN FD and [Ethernet](#diagnostics-over-ethernet-doip). No DBC or ARXML
 file is needed.
@@ -2685,6 +2690,7 @@ file is needed.
   certain, for example after a VIN, or when a file in **Names** has the lengths. Otherwise the rest stays together, and a text says why.
 - **Status bits:** an ECU says which of the 8 bits it supports. **Status bits of the ECU** lists those that it does not, so a missing bit there does not mean "no".
 - **Results:** **Negative**, **No answer** and **Damaged** above the list show only these rows. Their numbers follow the search and the other filters. A message can be in two of them.
+- **DTCs:** the list has the same numbers above it: **With a fault**, **Failed at the end**, **Confirmed at the end**, **Status changed**, **Cleared** and **Back after clearing**. A DTC can be in several of them.
 - **Damaged** are messages with lost frames, too few or too many bytes, and responses that nobody has asked for.
 - **Details:** a click on a row or a DTC opens them on the right. The list has the whole width while they are closed.
 - **Limits:** the first 100,000 messages of a recording, and the first 64 bytes of each block of a download.
@@ -2794,7 +2800,7 @@ DTC,C0030-62,0x77C,Brake pressure signals do not agree,,,,,
 
 #### Trouble codes (DTCs)
 
-![The history of a DTC that was cleared and came back](docs/dtcs.png)
+![The history of a DTC that was cleared and came back](docs/manual/pictures/dtcs.webp)
 
 **DTCs** puts all responses to service 0x19 together: one row for each DTC of an ECU and of a memory (the usual one, the mirror memory, or
 one of the maker). DTCs that had a fault at any time come first. The history only has what is new:
