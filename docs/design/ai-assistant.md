@@ -19,12 +19,12 @@ It is **not** a chat about anything, it never changes a recording, and it does n
 
 ## At a glance
 
-The architecture in layers. The assistant looks at the obvious places, investigates, writes the answer and checks it. For each step it uses the analysis below it, which reads the
-knowledge and the data. What is not proven goes back to the AI, and what a person confirms becomes knowledge for the next question:
+What goes in, what is done with it, and what comes out. The server looks first and checks the answer (green), the AI investigates and writes it (violet). What is not proven goes back
+to the AI:
 
-![The architecture of the AI Assistant in layers](pictures/ai-assistant-simple.png)
+![Input, processing and output of the AI Assistant](pictures/ai-assistant-simple.png)
 
-The same with the files of the server. [One question](#one-question-from-start-to-end) shows it step by step, and [The parts](#the-parts) has all files:
+The main parts, with their files on the server. [One question](#one-question-from-start-to-end) shows it step by step, and [The parts](#the-parts) has all files:
 
 ![The parts of the AI Assistant and their files](pictures/ai-assistant-parts.png)
 
