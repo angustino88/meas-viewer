@@ -1,35 +1,41 @@
-"""Automatic cleanup. The server is a viewer, not an archive."""
+"""Deleting recordings and workspaces for good, and how full the disk is. What is deleted without
+anybody asking for it is in maintenance.py."""
 
 import logging
-import shutil
-import time
 from datetime import datetime, timedelta
+from pathlib import Path
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import (
-    ChannelGroup,
+    BusDatabase,
+    Check,
+    CheckNames,
+    CodeLink,
     CodeVersion,
-    FeedbackPicture,
-    GroupState,
+    DatabaseAttachment,
+    DatabaseChoice,
+    Display,
+    Folder,
     Job,
     JobState,
+    KeptAnalysis,
     Knowledge,
-    KnowledgeState,
-    LoginNonce,
+    Learned,
     Measurement,
+    NamesAttachment,
+    NamesFile,
+    StandardQuestion,
+    StandardTest,
     Status,
     User,
-    UserSession,
     Workspace,
     utcnow,
 )
-from app.processing.series import remove_group_files
-from app.query import unpacked
-from app.services import jobs
+from app.services import code_in_answers, jobs
 from app.storage.local import get_storage
 
 log = logging.getLogger(__name__)
@@ -121,115 +127,64 @@ def empty_trash(older_than: timedelta = timedelta(0)) -> int:
 
 
 def remove_workspace(workspace_id: str) -> None:
-    from app.services import workspaces
-
     with session_scope() as s:
         w = s.get(Workspace, workspace_id)
         if w is None:
             return
-        removals, files = workspaces.remove(s, w)
+        removals, files = remove_all_of(s, w)
     for job in removals:
         jobs.dispatch(job)
     for path in files:
         path.unlink(missing_ok=True)
 
 
+def remove_all_of(s: Session, w: Workspace) -> tuple[list[Job], list[Path]]:
+    """Delete a workspace with everything in it for good.
+
+    When the transaction is committed, the caller dispatches the jobs, which delete the
+    recordings, and removes the files of the DBC databases, those with names, and the source code.
+    """
+    recordings = s.scalars(select(Measurement).where(Measurement.workspace_id == w.id)).all()
+    running = [mark_deleting(s, m) for m in recordings if m.status != Status.DELETING]
+    s.flush()
+    # They are hidden already, and gone when their job has run. That can be at this very moment, so
+    # this must not expect that all of them are still there.
+    s.execute(update(Measurement).where(Measurement.workspace_id == w.id).values(workspace_id=None))
+    for used in (DatabaseAttachment, NamesAttachment):
+        s.execute(delete(used).where(used.measurement_id.in_([m.id for m in recordings])))
+    storage = get_storage()
+    files = [
+        path(x)
+        for table, path in (
+            (BusDatabase, storage.database_path),
+            (BusDatabase, storage.database_index_path),
+            (NamesFile, storage.names_path),
+            (NamesFile, storage.converted_names_path),
+            (CodeVersion, storage.code_path),
+        )
+        for x in s.scalars(select(table.id).where(table.workspace_id == w.id))
+    ]
+    for table in (DatabaseChoice, BusDatabase, NamesFile, Display, Check, Folder):
+        s.execute(delete(table).where(table.workspace_id == w.id))
+    s.execute(delete(CheckNames).where(CheckNames.workspace == w.id))
+    for x in s.scalars(select(CodeVersion).where(CodeVersion.workspace_id == w.id)).all():
+        code_in_answers.forget(s, x)  # of the workspaces that it is shared with
+    for table in (
+        CodeLink,
+        CodeVersion,
+        KeptAnalysis,
+        Learned,
+        Knowledge,
+        StandardQuestion,
+        StandardTest,
+    ):
+        s.execute(delete(table).where(table.workspace_id == w.id))
+    s.flush()
+    s.delete(w)  # its members follow by foreign key
+    s.flush()
+    return running, files
+
+
 def used_percent() -> float:
     total, free = get_storage().disk_usage()
     return 100 * (1 - free / total)
-
-
-def cleanup() -> dict[str, int]:
-    from app.services import (
-        access_tokens,
-        kept_analyses,
-        live,
-        notifications,
-        source_code,
-        usage,
-        workspaces,
-    )  # fmt: skip
-
-    now = utcnow()
-    with session_scope() as s:
-        expired = [
-            m.id
-            for m in s.scalars(
-                select(Measurement)
-                .outerjoin(Measurement.workspace)
-                .where(
-                    Measurement.status.not_in([Status.DELETING, Status.TRASHED]),
-                    Workspace.trashed_at.is_(None),  # these go together with their workspace
-                )
-            )
-            if (limit := expires_at(m)) and limit < now
-        ]
-        s.execute(delete(UserSession).where(UserSession.expires_at < now))
-        s.execute(delete(LoginNonce).where(LoginNonce.expires_at < now))
-        access_tokens.forget_old(s)
-        live.forget_ended(s)
-        workspaces.forget_old_requests(s)
-        notifications.forget_old(s)
-        kept_analyses.forget_old(s)
-        source_code.forget_unfinished(s)
-    for measurement_id in expired:
-        request_delete(measurement_id)
-    result = {"expired": len(expired), "orphans": _remove_orphans(), "released": 0}
-    warn = get_settings().disk_warn_percent
-    full = used_percent() > warn and not (unpacked.clear(get_storage()) and used_percent() <= warn)
-    days = timedelta(days=0 if full else get_settings().trash_days)
-    result["trashed"] = empty_trash(days)
-    if full:
-        result["released"] = _release_converted()
-    usage.note_sizes()
-    log.info("Cleanup: %s", result)
-    return result
-
-
-def _remove_orphans() -> int:
-    """Files without a database row, for example after a crash."""
-    storage, removed = get_storage(), 0
-    old = time.time() - 24 * 3600
-    with session_scope() as s:
-        known = {*s.scalars(select(Measurement.id)), *s.scalars(select(FeedbackPicture.id))}
-        known |= {*s.scalars(select(Knowledge.id).where(Knowledge.state == KnowledgeState.WAITING))}
-        known |= set(s.scalars(select(CodeVersion.id)))
-    names = ("uploads-tmp", "originals", "processed", "unpacked", "feedback", "knowledge", "code")
-    for folder in (*names, "tmp"):
-        for path in (storage.root / folder).iterdir():
-            if path.name in known or path.stat().st_mtime > old:
-                continue
-            shutil.rmtree(path) if path.is_dir() else path.unlink(missing_ok=True)
-            removed += 1
-    return removed
-
-
-def _release_converted() -> int:
-    """Disk is filling up: drop converted signals of files not opened for a day.
-
-    They are rebuilt from the original when someone selects them again. Originals
-    that have not expired are never deleted here.
-    """
-    storage, count = get_storage(), 0
-    with session_scope() as s:
-        groups = s.scalars(
-            select(ChannelGroup)
-            .join(Measurement)
-            .where(
-                ChannelGroup.state == GroupState.READY,
-                Measurement.status == Status.READY,
-                Measurement.last_opened_at < utcnow() - timedelta(days=1),
-            )
-        ).all()
-        for group in groups:
-            for signal in group.signals:
-                signal.file = signal.column = None
-            group.state = GroupState.PENDING
-            s.flush()
-            remove_group_files(storage, group.measurement_id, group)
-            count += 1
-        for m in s.scalars(
-            select(Measurement).where(Measurement.id.in_({g.measurement_id for g in groups}))
-        ):
-            m.processed_bytes = storage.processed_bytes(m.id)
-    return count

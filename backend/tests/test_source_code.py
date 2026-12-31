@@ -27,7 +27,15 @@ from app.domain.models import (
 )
 from app.processing import code_rule, code_scan, code_writes
 from app.processing.formula import Series
-from app.services import agent, code_changes, code_links, kept_analyses, source_code, workspaces
+from app.services import (
+    agent,
+    cleanup,
+    code_changes,
+    code_in_answers,
+    code_links,
+    kept_analyses,
+    source_code,
+)
 from app.services.code_files import Several
 from app.services.errors import ServiceError
 from app.services.workspaces import EXAMPLES
@@ -380,8 +388,8 @@ def test_code_does_not_stay_in_answers(client, drives, code, endpoint, allowed):
     assert "AesState" in json.dumps([a["steps"], a["result"]])
     assert client.delete(f"{API}/code/{code['id']}").status_code == 204
     a = client.get(url(mid, a["id"])).json()
-    assert a["code"]["hidden"] == source_code.DELETED
-    assert a["steps"][2]["text"] == source_code.DELETED and a["steps"][2]["places"]
+    assert a["code"]["hidden"] == code_in_answers.DELETED
+    assert a["steps"][2]["text"] == code_in_answers.DELETED and a["steps"][2]["places"]
     assert a["result"]["logic"][0]["state"] == "false"
     with session_scope() as s:
         x = s.get_one(Analysis, a["id"])
@@ -534,7 +542,7 @@ def test_which_of_many_places_has_set_it(client, drives, code, endpoint, allowed
     assert r["setters"] == found and r["logic"] == []
     assert r["causes"][0]["places"], "a place that where_set has shown counts as read"
     # Without the code, the verdicts stay.
-    hidden = source_code.without_logic(r)["setters"]
+    hidden = code_in_answers.without_logic(r)["setters"]
     assert "ASSIST" not in json.dumps(hidden["places"]) and "AEB_TTC" in json.dumps(hidden)
 
 
@@ -695,7 +703,7 @@ def test_a_fault_is_found_without_its_time(client, drives, code, endpoint, allow
     assert a["steps"][3]["detail"] == "FCW_Status == 5, in the whole recording"
     assert a["result"]["rule"] == as_wanted and as_wanted["checks"][0]["code"]
     # Who may not see the code still sees what was recorded.
-    (left,) = source_code.without_code([a["steps"][3]], "Gone")
+    (left,) = code_in_answers.without_code([a["steps"][3]], "Gone")
     assert left["text"] == "Gone" and left["rule"]["differences"] == [x]
     assert {c["code"] for c in left["rule"]["checks"]} == {""}
 
@@ -1037,7 +1045,7 @@ def test_the_assistant_compares_versions(client, drives, code, older, endpoint, 
     assert "Other versions of it, the one right before first: 0.9." in endpoint.question(0)
     assert client.delete(f"{API}/code/{older['id']}").status_code == 204
     a = client.get(f"{API}/measurements/{m}/ai/analyses/{a['id']}").json()
-    assert a["steps"][0]["text"] == source_code.DELETED and a["steps"][0]["compared"] is None
+    assert a["steps"][0]["text"] == code_in_answers.DELETED and a["steps"][0]["compared"] is None
     assert a["steps"][3]["rule"]["checks"][0]["code"], "the version that is still there"
 
 
@@ -1235,8 +1243,8 @@ def test_questions_with_shared_code(client, drives, entra, endpoint, allowed):  
             source_code.share(s, s.get_one(Workspace, home).owner, version, target)
             assert source_code.hidden(s, bob, kept) == ""
             # The code goes for good with its workspace, also in the answers of the other one.
-            workspaces.remove(s, s.get_one(Workspace, home))
-            assert kept.steps[0]["text"] == source_code.DELETED
+            cleanup.remove_all_of(s, s.get_one(Workspace, home))
+            assert kept.steps[0]["text"] == code_in_answers.DELETED
             s.rollback()
     finally:
         with session_scope() as s:
@@ -1332,7 +1340,7 @@ def test_one_question_about_several_projects(client, drives, code, older, lamps,
     # Nothing of it stays when one of them is deleted, also not when it is the second one.
     assert client.delete(f"{API}/code/{lamps['id']}").status_code == 204
     a = client.get(url(m, a["id"])).json()
-    assert a["code"]["hidden"] == source_code.DELETED
+    assert a["code"]["hidden"] == code_in_answers.DELETED
     with session_scope() as s:
         x = s.get_one(Analysis, a["id"])
         assert "Sensors->RadarFailed" not in json.dumps([x.steps, x.result])
@@ -1361,7 +1369,7 @@ def test_which_projects_go_together(
         user = s.get_one(CodeVersion, code["id"]).added_by
         ids, where = [lamps["id"], third["id"], lamps["id"]], code["home"]["id"]
         kept = source_code.for_question(s, user, ids, where)
-        folders = [x["folder"] for x in source_code.chosen({"code": kept})]
+        folders = [x["folder"] for x in code_in_answers.chosen({"code": kept})]
         assert folders == ["Body_control", "Body_control_2"], "each one once, with its own folder"
     for x in (same, third):
         client.delete(f"{API}/code/{x['id']}")
@@ -1404,7 +1412,7 @@ def test_a_conversation_has_the_code_only_as_long_as_it_is_there(
         assert "cannot use" in told[0]["text"] and told[0]["places"] == []
         s.rollback()
     with session_scope() as s:
-        source_code.forget_in_answers(s, s.get_one(CodeVersion, code["id"]))
+        code_in_answers.forget(s, s.get_one(CodeVersion, code["id"]))
         s.flush()
         for x in (a, b):
             assert "Sensors->" not in str(s.get_one(Analysis, x["id"]).steps)

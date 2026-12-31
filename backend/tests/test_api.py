@@ -12,8 +12,7 @@ from conftest import API, query, signals_by_name, upload, upload_ready, wait_for
 from app.core.db import session_scope
 from app.domain.models import Job, JobState, Measurement, utcnow
 from app.query import frames, trace_order
-from app.services import jobs
-from app.services.cleanup import cleanup
+from app.services import jobs, maintenance
 from app.storage.local import get_storage
 
 
@@ -634,7 +633,7 @@ def test_cleanup_removes_expired_files_but_not_kept_ones(client, samples):
     with session_scope() as s:
         for mid in (old, kept):
             s.get(Measurement, mid).last_opened_at = utcnow() - timedelta(days=15)
-    assert cleanup()["expired"] == 1
+    assert maintenance.run()["expired"] == 1
     assert client.get(f"{API}/measurements/{old}").status_code == 404
     assert client.get(f"{API}/measurements/{kept}").json()["expires_at"] is None
     # Other tests count what was not opened for long.

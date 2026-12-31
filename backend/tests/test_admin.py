@@ -22,9 +22,9 @@ from app.domain.models import (
     Workspace,
     utcnow,
 )
+from app.llm import ai_usage
 from app.main import app
-from app.services import usage
-from app.services.cleanup import cleanup
+from app.services import maintenance, usage
 from app.services.uploads import _seconds
 
 pytestmark = pytest.mark.usefixtures("entra")
@@ -261,8 +261,8 @@ def test_the_report_counts(root, samples):
             past = day - timedelta(days=ago)
             s.merge(UsageDay(day=past, workspace_id="gone", uploads=n, size_bytes=size))
         s.merge(UsageDay(day=day - timedelta(days=5), workspace_id=project, uploads=2))
-    cleanup()
-    cleanup()  # a second note of the same day
+    maintenance.run()
+    maintenance.run()  # a second note of the same day
     with session_scope() as s:
         noted = s.get(UsageDay, (day, project))
         assert noted.recordings == 1 and noted.uploads == 1
@@ -290,16 +290,16 @@ def test_the_report_counts_the_ai(root, monkeypatch):
 
     ann, bob = (me(person(x)[0]) for x in ("Ann", "Bob"))
     one = {"failed": 0, "uncounted": 0, "prompt_tokens": 1000, "answer_tokens": 50, "seconds": 2.5}
-    usage.count_ai(ann, "search", "m1", **one)
-    usage.count_ai(ann, "search", "m1", **one)
-    usage.count_ai(ann, "vehicle", "m1", **one)
-    usage.count_ai(bob, "search", "x" * 300, **one | {"failed": 1, "prompt_tokens": 0})
+    ai_usage.count_ai(ann, "search", "m1", **one)
+    ai_usage.count_ai(ann, "search", "m1", **one)
+    ai_usage.count_ai(ann, "vehicle", "m1", **one)
+    ai_usage.count_ai(bob, "search", "x" * 300, **one | {"failed": 1, "prompt_tokens": 0})
     day = usage.today()
     with session_scope() as s:
         for ago in (10, 40, 500):
             past = day - timedelta(days=ago)
             s.add(AiUsageDay(day=past, user_id=bob, kind="search", model="m0", questions=1, **one))
-    cleanup()
+    maintenance.run()
     r = report(root, days=30)["ai"]  # also without an endpoint: the past is still known
     assert r["since"] == str(day - timedelta(days=40))
     assert [(x["day"], x["questions"], x["prompt_tokens"]) for x in r["history"]] == [
@@ -315,7 +315,7 @@ def test_the_report_counts_the_ai(root, monkeypatch):
     }
     # Two of a server at the same time do not lose a question.
     with ThreadPoolExecutor(8) as pool:
-        list(pool.map(lambda _: usage.count_ai(ann, "search", "m2", **one), range(40)))
+        list(pool.map(lambda _: ai_usage.count_ai(ann, "search", "m2", **one), range(40)))
     uses = report(root)["ai"]["uses"]
     assert next(x for x in uses if x["model"] == "m2")["answer_tokens"] == 40 * 50
 
@@ -380,7 +380,7 @@ def test_the_report_has_the_times_of_files(root, samples):
                 FileTime(**past, measurement_id="gone", workspace_id="gone", kind="ingest",
                          format="blf", size_bytes=100, wait_seconds=1, work_seconds=seconds)
             )  # fmt: skip
-    cleanup()
+    maintenance.run()
     times = report(root, days=30)["times"]
     assert times["since"] == str(day - timedelta(days=40))
     slow = times["slowest"][0]

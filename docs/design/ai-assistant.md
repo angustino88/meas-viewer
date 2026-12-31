@@ -42,11 +42,13 @@ To change one, open its file there, or in the draw.io desktop app. Then save it,
 | It can only read | None of its steps writes anything. A bookmark, a signal or a case is made when a person clicks | `agent.py` `ACTIONS` |
 | It learns only from what people have confirmed | It would take its own mistakes for facts, see [How it learns](#how-it-learns) | `kept_analyses.py`, `evidence.py` |
 | The tool collects, a person only says yes | Nobody fills in a form after the problem is solved, see [How it collects](#how-it-collects) | `collecting.py` |
-| Nothing goes to another server than the endpoint in the settings | Recordings and source code are confidential | `ai.py` |
+| Nothing goes to another server than the endpoint in the settings | Recordings and source code are confidential | `llm/ai.py` |
 | It asks only what the recording cannot tell | A person has little time. But nobody can measure what a question means, or that a part was replaced | `asking.py` |
 | It needs no other service: no vector database, no queue of its own | A small team runs Meadas on one PC | `passages.py`, `agent_runs.py` |
 
 ## The parts
+
+Which of them may use which is checked by `backend/tests/test_borders.py`. How they become separate programs is in [a design of its own](agent-platform.md).
 
 ```mermaid
 flowchart LR
@@ -102,7 +104,8 @@ flowchart LR
 
 | Part | What it does |
 |---|---|
-| `services/ai.py` | One function, `ask`: instructions, question and a Pydantic form in, a checked form out. It speaks the chat completions of OpenAI, counts tokens, holds 8 questions at once in each process, and follows no redirects |
+| `llm/ai.py` | One function, `ask`: instructions, question and a Pydantic form in, a checked form out. `ask_twice` asks again when the answer cannot be read. It speaks the chat completions of OpenAI, counts tokens, holds 8 questions at once in each process, and follows no redirects |
+| `llm/ai_tokens.py`, `ai_usage.py`, `answers.py` | Own tokens of people, how much each has asked, and fields that forgive how models fill in a form |
 | `services/agent.py` | The loop. It says what the AI is told, takes its choice, keeps the steps, and checks the report |
 | `services/agent_runs.py` | Threads in each process of the API that do one step after the other, also when the browser is closed |
 | `services/asking.py` | When the AI can ask the person back, its rules for this, and what it is told of the answer |
@@ -129,6 +132,7 @@ flowchart LR
 | `services/jira.py`, `access_tokens.py` | Reads the tickets for a question, with the token of the person who asks |
 | `services/ticket_issues.py` | Lets the AI list the separate issues of the tickets, for **Find the issues** |
 | `services/ticket_text.py`, `ticket_people.py` | Make the texts of tickets clear: without marks, long logs and repeats, and without the names of people, also Chinese and Japanese ones |
+| `services/code_in_answers.py` | Takes the lines of source code out of an answer for who may not see them, and when the code was deleted |
 | `services/source_code.py`, `code_links.py`, `code_changes.py` | Source code: search, which variable is which signal, and what has changed between versions |
 
 ## One question from start to end

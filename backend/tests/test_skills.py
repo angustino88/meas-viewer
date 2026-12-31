@@ -16,7 +16,7 @@ from test_workspaces import create, me, person, share
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Workspace
-from app.services import agent, skills, source_code
+from app.services import agent, code_in_answers, skills
 from app.services.errors import ServiceError
 from app.services.skills import State
 
@@ -104,7 +104,7 @@ def test_a_skill_of_meadas(name):
     possible = agent.possible(x.area == skills.CODE, True, False, required=True).values()
     bold = set(re.findall(r"\*\*(.+?)\*\*", x.texts["steps"]))
     assert bold and bold <= set(possible), bold - set(possible)
-    of_code = {agent.ACTIONS[y] for y in source_code.STEPS}
+    of_code = {agent.ACTIONS[y] for y in code_in_answers.STEPS}
     assert bool(bold & of_code) == (x.area == skills.CODE)
 
 

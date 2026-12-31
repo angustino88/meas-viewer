@@ -30,8 +30,9 @@ from app.domain.models import (
     User,
     Verdict,
 )
-from app.services import agent, ai
-from app.services.ai_signals import Text
+from app.llm import ai
+from app.llm.answers import Text
+from app.services import agent
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
 from app.storage.local import LocalStorage
@@ -266,7 +267,7 @@ def _judge(s: Session, user: User, a: Analysis) -> bool:
     )
     s.commit()  # gives the connection to the database back while the AI thinks
     try:
-        said = agent.ask_twice(_JUDGE, text, _Verdict, ai.asker(user, "assistant"))
+        said = ai.ask_twice(_JUDGE, text, _Verdict, ai.asker(user, "assistant"))
         failed = None
     except ServiceError as e:
         if e.status == 503:  # too many questions of others

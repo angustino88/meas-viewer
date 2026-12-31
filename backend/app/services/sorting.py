@@ -24,8 +24,9 @@ from app.domain.models import (
     User,
     Workspace,
 )
-from app.services import agent, ai, ai_tokens, domains, extraction, knowledge, roles
-from app.services.ai_signals import Text
+from app.llm import ai, ai_tokens
+from app.llm.answers import Text, as_list
+from app.services import domains, extraction, knowledge, roles
 from app.services.errors import ServiceError
 from app.services.jobs import run_in_background
 
@@ -43,7 +44,7 @@ class _One(ai.Answer):
 
 
 class _Sorted(ai.Answer):
-    entries: Annotated[list[_One], BeforeValidator(agent.as_list)] = []
+    entries: Annotated[list[_One], BeforeValidator(as_list)] = []
 
 
 _RULES = f"""You are an experienced engineer for measurements of vehicles. A team keeps documents, \
@@ -80,7 +81,7 @@ def propose(s: Session, user: User, w: Workspace, ids: Collection[str]) -> dict[
     question = "\n\n".join([domains.told(there), *told])
     found = {number: x.id for number, x in entries.items()}
     s.commit()  # gives the connection to the database back while the AI thinks
-    said = agent.ask_twice(_RULES, question, _Sorted, ai.asker(user, "assistant"))
+    said = ai.ask_twice(_RULES, question, _Sorted, ai.asker(user, "assistant"))
     return {
         found[number]: domains.pick(x.domain, there)
         for x in said.entries

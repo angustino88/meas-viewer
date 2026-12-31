@@ -70,7 +70,8 @@ from app.domain.models import (
     WorkspaceMember,
     new_id,
 )
-from app.services import agent, ai, asking, examples, jobs, skills, source_code
+from app.llm import ai
+from app.services import agent, asking, examples, jobs, skills, source_code
 from app.services.errors import ServiceError
 from app.storage.local import get_storage
 

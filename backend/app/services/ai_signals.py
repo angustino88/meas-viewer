@@ -23,6 +23,8 @@ from sqlalchemy.orm import Session
 from app.api.schemas import WantedSignal
 from app.core.config import get_settings
 from app.domain.models import ChannelGroup, Signal
+from app.llm import ai
+from app.llm.answers import Text
 from app.parsers.mdf import ORIGIN_PARTS
 from app.processing import wheels
 from app.processing.names import is_usual, similarity, spellings, split_words
@@ -31,7 +33,6 @@ from app.processing.pieces import GENERAL, PHRASES, PIECES
 from app.processing.units import kind_of
 from app.processing.vocabulary import AROUND, LISTED, SIDES, VALUES, split
 from app.query import wildcards
-from app.services import ai
 from app.services.learned import Entry, Wrong
 from app.services.matching import Row, describe, each_row, rows_of, usable
 from app.services.vehicle import ROLES
@@ -62,7 +63,6 @@ def _whole(number: object) -> int:
 
 
 Number = Annotated[int, BeforeValidator(_whole)]
-Text = Annotated[str, BeforeValidator(lambda x: "" if x is None else str(x))]
 
 
 @dataclass

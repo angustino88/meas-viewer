@@ -8,14 +8,13 @@ assistant gets them another way, see skills.py.
 
 A worker reads the documents one after the other, because a folder can have a thousand of them. The
 rows of the entries are the queue: a message only says that something waits, so a lost one does no
-harm (see `send_waiting`).
+harm. See reading.py.
 """
 
 import hashlib
 import logging
 import math
 import re
-import time
 from collections import Counter
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
@@ -64,7 +63,6 @@ MOST_LETTERS = 150_000_000  # of all together, about 60,000 pages
 MOST_BYTES = 50_000_000  # of a file
 MOST_TRIES = 3
 READING = timedelta(minutes=20)  # then the worker has stopped, and another one tries it
-AT_ONCE = 30  # seconds for documents. Then a worker looks for recordings, which come first
 MOST_WORDS = 80  # of a search. A Chinese sentence has more of them than an English one
 # How much a passage counts in a search for a domain: of an entry for all of them, and of others
 FOR_ALL, OTHER = 0.75, 0.5
@@ -292,53 +290,13 @@ def add_document(
     return x, True
 
 
-def send() -> None:
-    """Asks a worker to read what waits."""
-    try:
-        if get_settings().job_backend == "thread":
-            from app.services.jobs import run_in_background
-
-            run_in_background("checks", read_waiting)
-        else:
-            from app.workers.celery_app import read_documents_task
-
-            # Can wait: the worker first takes the recordings.
-            read_documents_task.apply_async(queue="checks", retry=False)
-    except Exception:
-        log.exception("Could not ask for a document to be read")  # send_waiting does it later
-
-
-def _free():
+def waits():
     """Those that wait, and that nobody reads"""
     now = utcnow()
     return (
         Knowledge.state == KnowledgeState.WAITING,
         or_(Knowledge.busy_until.is_(None), Knowledge.busy_until < now),
     )
-
-
-def send_waiting() -> None:
-    """When messages were lost: something waits, and nobody reads anything."""
-    with session_scope() as s:
-        busy = Knowledge.state == KnowledgeState.WAITING, Knowledge.busy_until > utcnow()
-        if s.scalar(select(Knowledge.id).where(*busy).limit(1)):
-            return
-        found = s.scalar(select(Knowledge.id).where(*_free()).limit(1))
-    if found:
-        send()
-
-
-def read_waiting() -> None:
-    """Reads one after the other. When it takes long, another message goes on with the rest."""
-    from app.services.sorting import sort_read
-
-    end, read = time.monotonic() + AT_ONCE, []
-    while entry_id := read_next():
-        read.append(entry_id)
-        if time.monotonic() > end:
-            send()
-            break
-    sort_read(read)
 
 
 def read_next() -> str | None:
@@ -432,11 +390,11 @@ def _newer(s: Session, x: Knowledge) -> dict:
 def _claim() -> str | None:
     with session_scope() as s:
         while entry_id := s.scalar(
-            select(Knowledge.id).where(*_free()).order_by(Knowledge.updated_at).limit(1)
+            select(Knowledge.id).where(*waits()).order_by(Knowledge.updated_at).limit(1)
         ):
             mine = s.execute(
                 update(Knowledge)
-                .where(Knowledge.id == entry_id, *_free())
+                .where(Knowledge.id == entry_id, *waits())
                 .values(
                     busy_until=utcnow() + READING,
                     tries=Knowledge.tries + 1,

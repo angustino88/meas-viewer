@@ -36,9 +36,10 @@ from app.domain.models import (
     User,
     utcnow,
 )
+from app.llm import ai, ai_tokens
+from app.llm.answers import Text, as_list
 from app.processing import clash
-from app.services import agent, ai, ai_tokens, hub, knowledge, roles
-from app.services.ai_signals import Text
+from app.services import hub, knowledge, roles
 from app.services.conflicts import CONTRADICTION, FITS, POSSIBLE, UNCLEAR
 from app.services.errors import ServiceError
 from app.services.extraction import COMPARED
@@ -60,7 +61,7 @@ class _Pair(ai.Answer):
 
 
 class _Compared(ai.Answer):
-    pairs: Annotated[list[_Pair], BeforeValidator(agent.as_list)] = []
+    pairs: Annotated[list[_Pair], BeforeValidator(as_list)] = []
 
 
 _RULES = """You are an experienced engineer for measurements of vehicles. A team keeps solved \
@@ -187,7 +188,7 @@ def _compare(entry_id: str, with_ai: bool, asked_by: str | None) -> None:
             mine, ids = _about(x), [o.entry.id for o in near]
             s.commit()  # gives the connection to the database back while the AI thinks
             try:
-                said = agent.ask_twice(_RULES, question, _Compared, asker)
+                said = ai.ask_twice(_RULES, question, _Compared, asker)
                 # What only the rules have found is remembered as well, else they find it again as
                 # soon as they compare the other entry with this one.
                 doubted = _doubted(said, ids)

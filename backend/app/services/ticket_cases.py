@@ -34,18 +34,10 @@ from app.domain.models import (
     User,
     utcnow,
 )
+from app.llm import ai
+from app.llm.answers import Text
 from app.processing import clash
-from app.services import (
-    agent,
-    ai,
-    domains,
-    fixes,
-    knowledge,
-    source_code,
-    ticket_changes,
-    ticket_links,
-)
-from app.services.ai_signals import Text
+from app.services import agent, domains, fixes, knowledge, source_code, ticket_changes, ticket_links
 from app.services.comparing import SYMPTOM, has, quote
 from app.services.errors import ServiceError
 from app.services.ticket_groups import (
@@ -317,7 +309,7 @@ def _read(s: Session, user: User, x: Knowledge, group: TicketGroup, code: Code |
     told += [f"C{n}: {short(c.told, most // 2 // len(changes))}" for n, c in enumerate(changes, 1)]
     question = "\n\n---\n\n".join(filter(None, [domains.told(there), *told]))
     rules = _RULES + _WITH_CODE if changes else _RULES
-    said = agent.ask_twice(rules, question, _Case, ai.asker(user, "assistant"))
+    said = ai.ask_twice(rules, question, _Case, ai.asker(user, "assistant"))
 
     s.expire_all()
     group = s.get(TicketGroup, group.id, with_for_update=True)

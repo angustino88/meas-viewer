@@ -14,7 +14,7 @@ from app.api.schemas import (
     SkillSwitch,
     WrongAnswer,
 )
-from app.services import agent, roles, skill_draft, skills, source_code
+from app.services import agent, code_in_answers, roles, skill_draft, skills
 
 router = APIRouter(prefix="/skills", tags=["skills"])
 
@@ -37,7 +37,7 @@ def list_skills(s: Db, w: OpenWorkspace) -> SkillsOut:
     return SkillsOut(
         skills=[_out(x, used.get(x.id, skills.Usage())) for x in there],
         actions=[
-            SkillAction(title=title, code=x in source_code.STEPS)
+            SkillAction(title=title, code=x in code_in_answers.STEPS)
             for x, title in actions.items()
             if x != "finish"
         ],

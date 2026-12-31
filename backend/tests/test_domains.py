@@ -12,7 +12,8 @@ from test_workspaces import create, person, share
 
 from app.core.db import session_scope
 from app.domain.models import Knowledge, User, Workspace
-from app.services import ai, ai_tokens, collecting, domains, knowledge, sorting, workspaces
+from app.llm import ai, ai_tokens
+from app.services import collecting, domains, knowledge, reading, sorting, workspaces
 
 BRAKES, BATTERY, GENERAL = "Chassis and brakes", "Battery and charging", domains.GENERAL
 USUAL = [*domains.USUAL, GENERAL]
@@ -219,7 +220,7 @@ def test_it_tries_again_while_the_ai_is_busy(client, endpoint, monkeypatch):
 
 
 def test_documents_are_sorted_when_they_are_read(client, endpoint, monkeypatch):
-    monkeypatch.setattr(knowledge, "send", lambda: None)
+    monkeypatch.setattr(reading, "send", lambda: None)
     text = b"# Cells\nThe cells need 3 V.\n# Charging\nBelow 45 C."
     sent = [
         send(client, "Cells.md", text),
@@ -227,7 +228,7 @@ def test_documents_are_sorted_when_they_are_read(client, endpoint, monkeypatch):
         send(client, "Hello.txt", b"Hello"),
     ]
     endpoint.says(sorted_as(BATTERY, BATTERY))
-    knowledge.read_waiting()
+    reading.read_waiting()
     wait_for(lambda: None not in now(client)[1])
     assert [read(client, x)["domain"] for x in sent] == [BATTERY, "Powertrain", BATTERY]
     assert "K1: document “Cells”\nChapters: Cells\nThe cells need" in endpoint.question()
@@ -237,14 +238,14 @@ def test_documents_are_sorted_when_they_are_read(client, endpoint, monkeypatch):
 def test_documents_of_somebody_with_an_own_token_wait(client, endpoint, monkeypatch):
     asked = []
     monkeypatch.setattr(sorting, "_send", lambda ids, _: asked.append(ids))
-    monkeypatch.setattr(knowledge, "send", lambda: None)
+    monkeypatch.setattr(reading, "send", lambda: None)
     x = send(client, "Cells.txt", b"Cells")
-    knowledge.read_waiting()
+    reading.read_waiting()
     assert asked == [[x["id"]]]
     # A worker cannot open the token, and must not use the key of the server without saying so.
     monkeypatch.setattr(ai_tokens, "who_use_them", lambda _s, users: set(users))
     send(client, "Rack.txt", b"Rack")
-    knowledge.read_waiting()
+    reading.read_waiting()
     assert len(asked) == 1 and now(client)[1] == {None: 2}
 
 

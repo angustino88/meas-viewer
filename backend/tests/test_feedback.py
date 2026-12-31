@@ -12,7 +12,7 @@ from test_workspaces import me, person
 
 from app.core.db import session_scope
 from app.domain.models import Feedback, FeedbackComment, FeedbackPicture
-from app.services import cleanup, feedback
+from app.services import cleanup, feedback, maintenance
 from app.storage.local import get_storage
 
 pytestmark = pytest.mark.usefixtures("entra")
@@ -271,7 +271,7 @@ def test_the_cleanup_keeps_pictures_that_are_used(client):
     old = time.time() - 2 * 24 * 3600
     for path in (left, get_storage().picture_path(used)):
         os.utime(path, (old, old))
-    cleanup.cleanup()
+    maintenance.run()
     assert used in files() and left.name not in files()
 
 

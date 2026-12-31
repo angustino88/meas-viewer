@@ -23,7 +23,8 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Analysis, AnalysisState, Measurement, Status, User, utcnow
-from app.services import agent, ai_tokens, asking, roles
+from app.llm import ai_tokens
+from app.services import agent, asking, roles
 from app.services.errors import ServiceError
 from app.services.workspaces import Access
 from app.storage.local import get_storage

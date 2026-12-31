@@ -27,6 +27,7 @@ from app.services import (
     access_tokens,
     agent,
     agent_runs,
+    code_in_answers,
     fixes,
     jira,
     kept_analyses,
@@ -67,8 +68,8 @@ def _whole(s: Db, m: Measurement, a: Analysis, user: User) -> dict:
     steps = fixes.without_code(a.steps, lambda i: fixes.may_see(s, user, i))
     result, code = a.result, a.context.get("code")
     if why := source_code.hidden(s, user, a):
-        steps = source_code.without_code(steps, why)
-        result = result and source_code.without_logic(result)
+        steps = code_in_answers.without_code(steps, why)
+        result = result and code_in_answers.without_logic(result)
     return {
         **_row(a, user),
         "tags": a.context.get("tags", []),

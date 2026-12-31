@@ -14,7 +14,7 @@ from app.decoders import documents
 from app.decoders.documents import InvalidDocument, Piece
 from app.domain.models import Knowledge, KnowledgeKind, KnowledgePart, KnowledgeWord, utcnow
 from app.processing import passages
-from app.services import knowledge
+from app.services import knowledge, reading
 from app.storage.local import get_storage
 
 URL = f"{API}/knowledge"
@@ -283,7 +283,7 @@ def test_files_that_are_there_need_not_be_sent(client):
 
 
 def test_documents_wait_until_a_worker_reads_them(client, monkeypatch):
-    monkeypatch.setattr(knowledge, "send", lambda: None)  # the messages are lost
+    monkeypatch.setattr(reading, "send", lambda: None)  # the messages are lost
     ids = [send(client, f"{i}.txt", f"Tire {i}".encode())["id"] for i in range(3)]
     files = [get_storage().document_path(i) for i in ids]
     summary = client.get(f"{URL}/summary").json()
@@ -295,7 +295,7 @@ def test_documents_wait_until_a_worker_reads_them(client, monkeypatch):
     with session_scope() as s:
         s.execute(update(Knowledge).where(Knowledge.id == ids[1]).values(busy_until=utcnow()))
     monkeypatch.undo()
-    knowledge.send_waiting()
+    reading.send_waiting()
     wait_for(lambda: len(done(client)) == 2)
     assert set(find(client, "tire")) == {"1", "2"} and not any(x.exists() for x in files)
     assert knowledge.read_next() is None
@@ -303,18 +303,18 @@ def test_documents_wait_until_a_worker_reads_them(client, monkeypatch):
 
 def test_other_work_comes_between_many_documents(client, monkeypatch):
     sent = []
-    monkeypatch.setattr(knowledge, "send", lambda: sent.append(1))
+    monkeypatch.setattr(reading, "send", lambda: sent.append(1))
     for i in range(2):
         send(client, f"{i}.txt", f"Tire {i}".encode())
-    monkeypatch.setattr(knowledge, "AT_ONCE", -1)
-    knowledge.read_waiting()
+    monkeypatch.setattr(reading, "AT_ONCE", -1)
+    reading.read_waiting()
     assert (len(done(client)), len(sent)) == (1, 3)  # one for the rest
-    knowledge.read_waiting()
+    reading.read_waiting()
     assert len(done(client)) == 2
 
 
 def test_a_file_that_stops_the_worker_is_given_up(client, monkeypatch):
-    monkeypatch.setattr(knowledge, "send", lambda: None)
+    monkeypatch.setattr(reading, "send", lambda: None)
     x = send(client, "a.txt", b"Tire")
     with session_scope() as s:
         s.execute(update(Knowledge).where(Knowledge.id == x["id"]).values(tries=3))

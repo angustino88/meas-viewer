@@ -43,6 +43,8 @@ from app.domain.models import (
     User,
     Workspace,
 )
+from app.llm import ai
+from app.llm.answers import Text
 from app.processing import agreement, code_rule, findings, requirement, sensor_check, units, wheels
 from app.processing.compute import read_series
 from app.processing.formula import FUNCTIONS, Formula, FormulaError, Series, held
@@ -53,7 +55,6 @@ from app.query import before_during, contrast, hits, series
 from app.query import cause as cause_test
 from app.query import course as courses
 from app.services import (
-    ai,
     ai_signals,
     alignment,
     auto_checks,
@@ -81,7 +82,6 @@ from app.services import (
     ticket_groups,
     vehicle,
 )
-from app.services.ai_signals import Text
 from app.services.code_files import Code, Several
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage

@@ -11,7 +11,7 @@ from test_workspaces import WS, add, create, dbc, listed, me, person, share
 
 from app.core.db import session_scope
 from app.domain.models import CheckResult, Job, Measurement, Workspace, utcnow
-from app.services import auto_checks, cleanup, uploads
+from app.services import auto_checks, maintenance, uploads
 from app.storage.local import get_storage
 
 pytestmark = pytest.mark.usefixtures("entra")
@@ -129,19 +129,19 @@ def test_the_trash_is_emptied_after_some_days(samples):
         ann.patch(m, json={"keep": True})
         ann.delete(m)
     ann.delete(f"{WS}/{project}")
-    cleanup.cleanup()
+    maintenance.run()
     assert len(names(ann)) == 2 and files_exist(old) and files_exist(inside)
 
     with session_scope() as s:
         s.get(Measurement, old.rsplit("/", 1)[-1]).trashed_at = utcnow() - timedelta(days=8)
         # Its time would have come long ago, but it goes together with its workspace.
         s.get(Measurement, inside.rsplit("/", 1)[-1]).last_opened_at = utcnow() - timedelta(days=30)
-    cleanup.cleanup()
+    maintenance.run()
     assert len(names(ann)) == 1 and files_exist(inside)
     wait_for(lambda: not files_exist(old))
     with session_scope() as s:
         s.get(Workspace, project).trashed_at = utcnow() - timedelta(days=8)
-    cleanup.cleanup()
+    maintenance.run()
     assert ann.get(TRASH).json()["workspaces"] == []
     wait_for(lambda: not files_exist(inside))
     assert not get_storage().database_path(database).exists() and files_exist(new)
@@ -190,7 +190,7 @@ def test_a_deleted_workspace_can_be_restored(samples):
     with session_scope() as s:
         s.get(Measurement, m.rsplit("/", 1)[-1]).last_opened_at = utcnow() - timedelta(days=20)
     assert ann.post(f"{TRASH}/workspaces/{project}/restore").status_code == 204
-    cleanup.cleanup()
+    maintenance.run()
     assert bob.get(m).json()["workspace_id"] == project
     assert "Project (2)" in listed(bob) and len(names(ann)) == 1
     assert ann.post(f"{TRASH}/workspaces/{project}/restore").status_code == 404

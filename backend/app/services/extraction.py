@@ -43,7 +43,8 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing import passages
-from app.services import ticket_groups
+from app.services import code_in_answers, evidence, ticket_groups
+from app.services.workspaces import EXAMPLES
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +52,8 @@ AT_ONCE = 50  # sources that are looked up together
 MOST_FACTS = 200  # of one source
 MOST_READ = 300_000  # letters of a document
 LONGEST = 200  # letters of a name
+# Before a fix that nobody has confirmed, see collecting.py
+NOT_CONFIRMED = "Proposed by the assistant, not confirmed:"
 # The AI only compares what was written lately. Else it would be asked again
 # about an old entry whose text is the same, for example when only its answer has changed.
 NEW = timedelta(days=1)
@@ -158,8 +161,6 @@ def _versions(chosen: Iterable[dict]) -> list[Found]:
 
 def _of_entry(s: Session, x: Knowledge) -> tuple[list[Found], str]:
     """Its facts, and the text that others can read when it is published"""
-    from app.services.collecting import NOT_CONFIRMED
-
     parts = select(KnowledgePart.heading, KnowledgePart.text)
     rows = s.execute(parts.where(KnowledgePart.knowledge_id == x.id).order_by(KnowledgePart.number))
     texts, size = [x.title], 0
@@ -209,8 +210,6 @@ def _of_session(s: Session, x: Analysis | KeptAnalysis) -> list[Found]:
     """Of an answer: each cause with the signals of the steps that show it, also those of earlier
     questions of the conversation. All answers of it are about one problem, so it counts once: with
     what people have said, or else with the last one."""
-    from app.services import evidence, source_code
-
     talk = evidence.talk_of(s, x)
     if x.outcome != Outcome.CONFIRMED and not x.ruled_out:
         if any(y.outcome == Outcome.CONFIRMED for y in talk) or (talk and talk[-1].id != x.id):
@@ -251,7 +250,7 @@ def _of_session(s: Session, x: Analysis | KeptAnalysis) -> list[Found]:
         for y in x.result.get("requirements", ()) if y.get("id")
     ]  # fmt: skip
     found += [Found(Thing.TICKET, y["key"], Trust.WRITTEN) for y in x.context.get("tickets", ())]
-    found += _versions(source_code.chosen(x.context))
+    found += _versions(code_in_answers.chosen(x.context))
     if x.result.get("domain"):
         found.append(Found(Thing.DOMAIN, x.result["domain"], Trust.WRITTEN))
     found += [Found(Thing.TAG, y, Trust.WRITTEN) for y in x.context.get("tags", ())]
@@ -329,8 +328,6 @@ def _waiting(s: Session) -> list[tuple[str, str]]:
 
 
 def _finished() -> tuple:
-    from app.services.workspaces import EXAMPLES
-
     return (
         Analysis.state == AnalysisState.DONE,
         Analysis.result.is_not(None),
@@ -392,9 +389,7 @@ def _extract(s: Session, source: str, origin: str) -> None:
         x = s.get(KeptAnalysis, source) or s.get_one(Analysis, source)
         found, text = _of_session(s, x), None
         if row is None:  # those before it do not count any more
-            from app.services.evidence import talk_of
-
-            again(s, (y.id for y in talk_of(s, x) if y.id != source))
+            again(s, (y.id for y in evidence.talk_of(s, x) if y.id != source))
     row = _begin(s, source, origin, *of)
     if rows := _rows(source, found, text):
         s.execute(insert(Fact), rows)

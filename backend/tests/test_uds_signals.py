@@ -14,7 +14,7 @@ from app.decoders.uds import decode
 from app.decoders.uds_catalog import Identifier, Names
 from app.decoders.uds_values import Case, Choice, Group, Part, Scale, curves
 from app.domain.models import ChannelGroup, Job, Measurement, NamesAttachment, NamesFile, Signal
-from app.services import cleanup, diagnostics, uds_signals
+from app.services import diagnostics, maintenance, uds_signals
 from app.storage.local import get_storage
 
 D = Decimal
@@ -291,6 +291,6 @@ def test_converted_signals_can_be_released(client, mid):
     with session_scope() as s:
         m = s.get_one(Measurement, mid)
         m.last_opened_at = m.last_opened_at.replace(year=2020)
-    assert cleanup._release_converted() == 1
+    assert maintenance._release_converted() == 1
     assert not list((get_storage().processed_dir(mid) / "uds").rglob("*.parquet"))
     assert series(client, mid, engine) == before

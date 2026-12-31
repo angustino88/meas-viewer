@@ -54,15 +54,15 @@ def run_job_task(job_id: str) -> None:
 
 @celery_app.task(name="reconcile")
 def reconcile_task() -> None:
-    from app.services import jobs, knowledge
+    from app.services import jobs, reading
 
     jobs.reconcile()
-    knowledge.send_waiting()
+    reading.send_waiting()
 
 
 @celery_app.task(name="read_documents")
 def read_documents_task() -> None:
-    from app.services.knowledge import read_waiting
+    from app.services.reading import read_waiting
 
     read_waiting()
 
@@ -83,9 +83,9 @@ def mail_task() -> None:
 
 @celery_app.task(name="cleanup")
 def cleanup_task() -> None:
-    from app.services.cleanup import cleanup
+    from app.services import maintenance
 
-    cleanup()
+    maintenance.run()
 
 
 @celery_app.task(name="examples")

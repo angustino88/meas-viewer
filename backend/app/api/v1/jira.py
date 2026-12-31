@@ -5,7 +5,8 @@ from fastapi import APIRouter
 
 from app.api.deps import CurrentUser, Db, needs
 from app.api.schemas import JiraState, TicketIssue, TicketOut, TicketsIn
-from app.services import access_tokens, ai, jira, roles, ticket_issues
+from app.llm import ai
+from app.services import access_tokens, jira, roles, ticket_issues
 from app.services.errors import ServiceError
 
 router = APIRouter(prefix="/jira", tags=["jira"])

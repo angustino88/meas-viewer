@@ -30,7 +30,7 @@ from app.domain.models import (
     User,
     utcnow,
 )
-from app.services import extraction, fixes, source_code
+from app.services import code_in_answers, extraction, fixes
 from app.services.errors import ServiceError
 from app.services.workspaces import EXAMPLES, Access
 
@@ -188,8 +188,8 @@ def keep(s: Session, m: Measurement) -> None:
         signals = _signals(s, m, a)
         steps, result = fixes.without_code(a.steps), a.result
         if a.context.get("code"):  # it is not kept longer than people want, and not for everybody
-            steps = source_code.without_code(steps, "Source code is not kept in the archive.")
-            result = source_code.without_logic(result)
+            steps = code_in_answers.without_code(steps, "Source code is not kept in the archive.")
+            result = code_in_answers.without_logic(result)
         s.add(
             KeptAnalysis(
                 id=a.id,

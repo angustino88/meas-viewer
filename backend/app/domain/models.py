@@ -913,7 +913,7 @@ class UserSetting(Base):
 
 class AiToken(Base):
     """An own token of a person for the AI endpoint. It goes with the sign-in, and only its cookie
-    can open it, see services/ai_tokens.py."""
+    can open it, see llm/ai_tokens.py."""
 
     __tablename__ = "ai_tokens"
 

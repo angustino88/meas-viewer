@@ -12,8 +12,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.domain.models import Analysis, KeptAnalysis, KnowledgeKind, User
-from app.services import agent, ai, domains, evidence, fixes, knowledge, source_code
-from app.services.ai_signals import Text
+from app.llm import ai
+from app.llm.answers import Text
+from app.services import agent, code_in_answers, domains, evidence, fixes, knowledge, source_code
 from app.services.errors import ServiceError
 
 MOST_MORE = 5  # rules and terms
@@ -99,7 +100,7 @@ def write(
     ids = {y["id"] for y in evidence.usable(talk)}
     form, rules = (_CaseDraft, _DRAFT) if case else (_Lessons, _ONLY_MORE)
     s.commit()  # gives the connection to the database back while the AI thinks
-    found = agent.ask_twice(rules, question, form, ai.asker(user, "assistant"))
+    found = ai.ask_twice(rules, question, form, ai.asker(user, "assistant"))
 
     more = agent.lessons(found.more, names, ids, MOST_MORE, there)
     if not isinstance(found, _CaseDraft):
@@ -119,7 +120,7 @@ def steps_of(s: Session, user: User, talk: list[Analysis | KeptAnalysis]) -> lis
         steps = [y for y in done if not y.get("repeated")]
         steps = fixes.without_code(steps, lambda i: fixes.may_send(s, user, i))
         if not _may_read_code(s, user, x):
-            steps = source_code.without_code(steps, "The source code cannot be read here.")
+            steps = code_in_answers.without_code(steps, "The source code cannot be read here.")
         for y in steps:
             found.setdefault(y["id"], y)
     return sorted(found.values(), key=lambda y: int(y["id"][1:]))
@@ -127,7 +128,7 @@ def steps_of(s: Session, user: User, talk: list[Analysis | KeptAnalysis]) -> lis
 
 def _may_read_code(s: Session, user: User, x: Analysis | KeptAnalysis) -> bool:
     try:
-        for y in source_code.chosen(x.context):
+        for y in code_in_answers.chosen(x.context):
             source_code.for_ai(s, user, y["id"])
     except ServiceError:
         return False

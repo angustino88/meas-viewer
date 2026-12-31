@@ -25,8 +25,16 @@ from app.domain.models import (
     Status,
     User,
 )
-from app.services import agent, ai, case_draft, evidence, kept_analyses, skills, source_code
-from app.services.ai_signals import Text
+from app.llm import ai
+from app.llm.answers import Text
+from app.services import (
+    agent,
+    case_draft,
+    code_in_answers,
+    evidence,
+    kept_analyses,
+    skills,
+)
 from app.services.errors import ServiceError
 from app.services.knowledge import FIELDS
 
@@ -153,7 +161,7 @@ def write(s: Session, user: User, workspace_id: str, ids: Sequence[str]) -> dict
     of = [x for x in of if x.case_id in cases]
     if not of:
         raise ServiceError(404, "There is no case for these answers any more. Load the list again.")
-    code = any(source_code.chosen(x.context) for x in of)
+    code = any(code_in_answers.chosen(x.context) for x in of)
     actions = agent.possible(code=code, files=True, skilled=False, required=True)
     there = [x for x in skills.listed(s, workspace_id) if x.state not in skills.NOT_USED]
     there = [x for x in there if code or x.area != skills.CODE]
@@ -170,12 +178,12 @@ def write(s: Session, user: User, workspace_id: str, ids: Sequence[str]) -> dict
     tags = [set(cases[x.case_id].tags) for x in of]
     shared = [t for t in cases[of[0].case_id].tags if all(t in y for y in tags)]
     s.commit()
-    found = agent.ask_twice(_RULES, "\n\n".join(parts), _SkillDraft, ai.asker(user, "assistant"))
+    found = ai.ask_twice(_RULES, "\n\n".join(parts), _SkillDraft, ai.asker(user, "assistant"))
 
     texts = {k: _steps_only(agent.clean(getattr(found, k), {}, 10_000), actions) for k in FIELDS[
         KnowledgeKind.SKILL]}  # fmt: skip
     better = next((x for x in there if x.id == found.improves.strip()), None)
-    of_code = {actions[x] for x in source_code.STEPS if x in actions}
+    of_code = {actions[x] for x in code_in_answers.STEPS if x in actions}
     return {
         "title": agent.clean(found.title, {}, skills.MOST_TITLE), **texts,
         "when": texts["when"][: skills.MOST_WHEN],

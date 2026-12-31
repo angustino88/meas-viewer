@@ -15,7 +15,8 @@ from sqlalchemy.exc import OperationalError
 from app import check_ai
 from app.core.config import Settings, get_settings
 from app.core.db import session_scope
-from app.services import ai, ai_signals, usage
+from app.llm import ai, ai_usage
+from app.services import ai_signals, usage
 from app.services.errors import ServiceError
 from app.services.matching import Row
 
@@ -617,7 +618,7 @@ def test_the_use_is_counted_for_the_report(client, drive, endpoint, monkeypatch)
     def used(kind):
         with session_scope() as s:
             uses = [x for x in usage.ai(s, 1)["uses"] if x["kind"] == kind]
-        return {k: sum(x[k] for x in uses) for k in usage._AI if k != "seconds"}
+        return {k: sum(x[k] for x in uses) for k in ai_usage._AI if k != "seconds"}
 
     def added(kind, *answers, status=200):
         before = used(kind)
@@ -649,7 +650,7 @@ def test_an_answer_counts_more_than_its_number(client, drive, endpoint, monkeypa
     def broken(*_args, **_numbers):
         raise OperationalError("insert", {}, Exception("the disk is full"))
 
-    monkeypatch.setattr(usage, "count_ai", broken)
+    monkeypatch.setattr(ai_usage, "count_ai", broken)
     endpoint.says(lambda: same(endpoint.line("PsiPunkt")))
     assert signals(client, drive, YAW)["suggestions"][0]
     assert "was not counted" in caplog.text
@@ -657,7 +658,7 @@ def test_an_answer_counts_more_than_its_number(client, drive, endpoint, monkeypa
 
 def test_the_check_of_the_settings(endpoint, monkeypatch, capsys):
     counted = []
-    monkeypatch.setattr(usage, "count_ai", lambda *a, **k: counted.append(a))
+    monkeypatch.setattr(ai_usage, "count_ai", lambda *a, **k: counted.append(a))
     monkeypatch.setattr(get_settings(), "ai_api_key", SecretStr("very-secret"))
     endpoint.says(*[lambda: same(endpoint.line("PsiPunkt"))] * 2)
     assert check_ai.main() == 0

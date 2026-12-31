@@ -27,12 +27,13 @@ from app.domain.models import (
     User,
     utcnow,
 )
+from app.llm import ai
 from app.services import (
-    ai,
     auto_checks,
     case_draft,
     domains,
     evidence,
+    extraction,
     kept_analyses,
     knowledge,
 )
@@ -48,7 +49,6 @@ MOST_LOOKED = 300  # of the newest answers, for rules and terms that nobody has 
 MOST_LESSONS = 10  # that are shown at once
 
 Answer = Analysis | KeptAnalysis
-NOT_CONFIRMED = "Proposed by the assistant, not confirmed:"
 # What the lists below do not need, and what is large
 _LIGHT = {x: (defer(x.steps), defer(x.signals)) for x in (Analysis, KeptAnalysis)}
 
@@ -80,7 +80,7 @@ def case_of(s: Session, x: Answer, cause: int | None, said: str) -> dict:
         "cause": "\n".join(filter(None, (_safe(x, right["why"] or right["title"]), said))),
         "proof": _safe(x, _proof(x, right["evidence"])),
         # Nobody has said that it has helped.
-        "fix": _safe(x, "\n".join([NOT_CONFIRMED, *fixes])) if fixes else "",
+        "fix": _safe(x, "\n".join([extraction.NOT_CONFIRMED, *fixes])) if fixes else "",
         "pattern": found[0] if found and knowledge.room_for_pattern(s, _workspace(s, x)) else None,
     }
 

@@ -10,7 +10,6 @@ What the AI says is never trusted: it can only read, what it proposes is checked
 of it happens until a person clicks it.
 """
 
-import json
 import logging
 import re
 from collections.abc import Callable, Collection, Iterable, Sequence
@@ -40,15 +39,17 @@ from app.domain.models import (
     User,
     utcnow,
 )
+from app.llm import ai
+from app.llm.answers import Text, as_list
 from app.processing import changes as engine
 from app.processing import said_time
 from app.processing.formula import FormulaError
 from app.services import (
     agent_tools,
-    ai,
     asking,
     auto_checks,
     code_changes,
+    code_in_answers,
     domains,
     fixes,
     hub,
@@ -71,7 +72,6 @@ from app.services.agent_tools import (
     seconds,
     to_ns,
 )
-from app.services.ai_signals import Text
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
 from app.services.workspaces import EXAMPLES, Access
@@ -133,7 +133,7 @@ ACTIONS = {
     "compare_code": "Compare the versions",
     "finish": "Write the report",
 }
-_OF_CODE = source_code.STEPS
+_OF_CODE = code_in_answers.STEPS
 _OF_FILES = ("compare_files",)  # only when several files are in the window
 _OF_SKILLS = ("use_skill",)  # only when there are some
 _OF_KNOWLEDGE = ("search_knowledge", "read_case")  # not again if there is nothing in it
@@ -152,18 +152,6 @@ def _maybe(value: object) -> float | None:
     """A model can leave it empty, or write "12 s"."""
     found = re.match(r"\s*-?\d+(\.\d+)?", str(value))
     return float(found[0]) if found else None
-
-
-def as_list(value: object) -> object:
-    """A model can leave it empty, write the only one without a list, or the list as a text."""
-    if isinstance(value, str) and value.lstrip().startswith("["):
-        try:
-            return json.loads(value)
-        except ValueError:
-            return [value]
-    if value is None or value == "":
-        return []
-    return [value] if isinstance(value, str | dict) else value
 
 
 _SHORT_NAMES = re.compile(r"\s*[ES]\d+(\s*[,;]\s*[ES]\d+)+\s*")
@@ -1159,7 +1147,7 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
 
     # Checked in each step: it can have been deleted, or be not allowed any more.
     code = [(x.get("folder", ""), source_code.for_ai(s, user, x["id"]))
-            for x in source_code.chosen(a.context)]  # fmt: skip
+            for x in code_in_answers.chosen(a.context)]  # fmt: skip
     others = beside(s, user, m, a.context.get("beside", ()))
     talk = [] if testing or "thread" not in a.context else [
         x for x in _talk(s, user, m, a.context["thread"]) if x.id != a.id
@@ -1227,7 +1215,9 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
                       f"Actions left before the report: {left}"]  # fmt: skip
             action = _or_finish(
                 drafts,
-                lambda: ask_twice(rules, _joined(question, now_to), can, asker, schema_told=True),
+                lambda: ai.ask_twice(
+                    rules, _joined(question, now_to), can, asker, schema_told=True
+                ),
             )
         if action is None or action.action == "finish":
             write, wanted = (_WRITE_CODE, _CodeReport) if code else (_WRITE, _Report)
@@ -1239,8 +1229,8 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
             _save(s, analysis_id, busy_until=_until(FOR_THE_REPORT))
             report = _or_finish(
                 drafts,
-                lambda: ask_twice(rules, _joined(question, now_to), wanted, asker, FOR_THE_REPORT,
-                                  schema_told=True),
+                lambda: ai.ask_twice(rules, _joined(question, now_to), wanted, asker,
+                                     FOR_THE_REPORT, schema_told=True),
             )  # fmt: skip
             if report:
                 result = _checked(report, steps, tools({}), m, earlier)
@@ -1400,29 +1390,6 @@ def _read_lines(steps: list[dict]) -> list[tuple[str, int, int]]:
         if x["action"] in ("read_code", "where_set", "compare_code")
         for p in x.get("places", ())
     ]
-
-
-def ask_twice[T: ai.Answer](
-    rules: str,
-    question: str,
-    answer: type[T],
-    asker: ai.Asker,
-    seconds: float = 0,
-    schema_told: bool = False,
-) -> T:
-    """Small models now and then write something that cannot be read, and every AI now and then
-    takes too long. An analysis of many steps should not end with that, so there is a second try."""
-    try:
-        return ai.ask(rules, question, answer, asker, seconds, schema_told)
-    except ai.Unreadable as e:
-        question += (
-            f"\n\nYour last answer to this could not be read: {e.why}. Answer again, only with one "
-            "JSON object of the schema, and with no words before or after it."
-        )
-    except ai.Slow:
-        pass
-    log.warning("The AI is asked a second time")
-    return ai.ask(rules, question, answer, asker, seconds, schema_told)
 
 
 def _new_step(x: _Action, steps: list[dict], before: int) -> dict:
@@ -1765,7 +1732,7 @@ def _steps_of(s: Session, user: User, a: Analysis, talk: list[Analysis]) -> list
     relies on. Without the code if the question may not use the same."""
 
     def versions(x: Analysis) -> list:
-        return [(y["id"], y.get("folder", "")) for y in source_code.chosen(x.context)]
+        return [(y["id"], y.get("folder", "")) for y in code_in_answers.chosen(x.context)]
 
     found: dict[str, dict] = {}
     for x in talk:
@@ -1773,7 +1740,7 @@ def _steps_of(s: Session, user: User, a: Analysis, talk: list[Analysis]) -> list
         steps = fixes.without_code(steps, lambda i: fixes.may_send(s, user, i))
         if source_code.hidden(s, user, x) or versions(x) != versions(a):
             why = "This step has used source code that this question cannot use."
-            steps = [y | {"places": []} for y in source_code.without_code(steps, why)]
+            steps = [y | {"places": []} for y in code_in_answers.without_code(steps, why)]
         for y in steps:
             found.setdefault(y["id"], y)
     return list(found.values())

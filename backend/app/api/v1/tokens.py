@@ -6,7 +6,8 @@ from fastapi import APIRouter, Response
 from app.api.deps import CurrentUser, Db
 from app.api.schemas import AccessTokenIn, AccessTokens
 from app.core.config import get_settings
-from app.services import access_tokens, ai, jira, repositories, roles
+from app.llm import ai
+from app.services import access_tokens, jira, repositories, roles
 
 router = APIRouter(prefix="/tokens", tags=["tokens"])
 

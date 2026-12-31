@@ -16,7 +16,8 @@ from test_workspaces import add, create, me, person, share
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Analysis, Knowledge, KnowledgePart, utcnow
-from app.services import agent, agent_tools, ai, ai_signals, learned
+from app.llm import ai
+from app.services import agent, agent_tools, ai_signals, learned
 
 QUESTION = "Why does the driver brake?"
 

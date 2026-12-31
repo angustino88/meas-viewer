@@ -68,9 +68,9 @@ from app.domain.models import (
     User,
     Workspace,
 )
+from app.llm import ai
 from app.services import (
     access_tokens,
-    ai,
     auto_checks,
     case_draft,
     collecting,
@@ -82,6 +82,7 @@ from app.services import (
     knowledge,
     open_questions,
     overview,
+    reading,
     requirement_status,
     roles,
     skills,
@@ -272,7 +273,7 @@ def add_document(
     x, new = knowledge.add_document(s, storage, w.id, user.id, name, content, tag or (), domain)
     s.commit()
     if new:
-        knowledge.send()
+        reading.send()
     return KnowledgeAdded(**_out(x), new=new)
 
 
