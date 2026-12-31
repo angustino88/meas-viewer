@@ -147,6 +147,10 @@ class Settings(BaseSettings):
     # database. With another one, they have to enter the tokens again. Empty: until the sign-out.
     token_key: SecretStr = SecretStr("")
 
+    # Whether TOKEN_KEY is also for the tokens of Jira Data Center. There are none that can only
+    # read, so somebody who controls this server could change tickets in the name of their owners.
+    jira_keep_tokens: bool = False
+
     @property
     def authors(self) -> list[str]:
         return [name.strip() for name in self.tool_author.split(";") if name.strip()]

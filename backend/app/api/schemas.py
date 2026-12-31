@@ -372,7 +372,8 @@ class AccessTokenIn(BaseModel):
     email: str = Field(default="", max_length=255)
     repository: str = Field(default="", max_length=2000)  # that it can read, to try it there
     keep: bool = False  # for all browsers of this person
-    # That this server keeps it, and that it can only read. Needed to keep it
+    # That this server keeps it, and that it can only read, or for Jira Data Center that it can
+    # also write. Needed to keep it
     agreed: bool = False
 
 

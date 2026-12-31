@@ -22,7 +22,8 @@ def list_tokens(s: Db, user: CurrentUser) -> AccessTokens:
 @router.put("")
 def save_token(body: AccessTokenIn, s: Db, user: CurrentUser) -> AccessTokens:
     """Only if the other server takes it. One that can write is refused, as far as this can be
-    found out: always for repositories, and for Jira if it is kept for all browsers."""
+    found out: always for repositories, and for Jira Cloud if it is kept for all browsers. All of
+    Jira Data Center can write, so these are only kept if the settings allow it."""
     x = access_tokens.server(body.service, body.address)
     if x.service == "jira":
         roles.need(user, roles.Feature.AI)
@@ -31,7 +32,7 @@ def save_token(body: AccessTokenIn, s: Db, user: CurrentUser) -> AccessTokens:
     login = access_tokens.entered(x, body.token.get_secret_value(), body.email)
     s.commit()  # gives the connection to the database back while the other server is asked
     if x.service == "jira":
-        login = jira.check(login, only_reads=body.keep)
+        login = jira.check(login, only_reads=body.keep and not x.always_writes)
     else:
         repositories.check_token(x.address, body.repository, login.token)
     access_tokens.save(

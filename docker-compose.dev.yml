@@ -72,6 +72,7 @@ x-backend: &backend
     GITHUB_HOSTS: ${GITHUB_HOSTS:-["github.com", "bitbucket.org"]}
     JIRA_URL: ${JIRA_URL:-}
     TOKEN_KEY: ${TOKEN_KEY:-}
+    JIRA_KEEP_TOKENS: ${JIRA_KEEP_TOKENS:-false}
   volumes:
     - ${DATA_PATH:-data}:/data
     - *root-ca

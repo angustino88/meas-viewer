@@ -209,6 +209,29 @@ def test_a_jira_that_has_no_read_only_tokens(client, endpoint, jira, key):
     assert next(iter(own(client).values()))["kept"] is False
 
 
+def test_it_is_kept_if_the_settings_allow_it(entra, client, endpoint, jira, key, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(get_settings(), "jira_keep_tokens", True)
+    address = get_settings().jira_url.rstrip("/")
+    assert of(client, address)["can_keep"] is True
+    assert "can also write" in enter(client, 400, keep=True)["detail"]
+    assert jira.asked == []
+    enter(client, **KEEP)
+    x = own(client)[address]
+    assert (x["kept"], x["until"], x["works"]) == (True, None, True)
+    ticket(client)
+    # When it is not allowed any more, those of before are not used either.
+    monkeypatch.setattr(get_settings(), "jira_keep_tokens", False)
+    asked = len(jira.asked)
+    assert own(client)[address]["works"] is False
+    ticket(client, status=409)
+    assert len(jira.asked) == asked
+    # Without the key, the setting alone keeps nothing.
+    monkeypatch.setattr(get_settings(), "jira_keep_tokens", True)
+    monkeypatch.setattr(get_settings(), "token_key", SecretStr(""))
+    assert of(client, address)["can_keep"] is False
+    enter(client, 403, **KEEP)
+
+
 def test_only_scoped_tokens_of_the_cloud_are_kept(client, endpoint, jira, key, cloud, monkeypatch):  # noqa: F811
     gateway = get_settings().jira_url.replace("/jira/", "/ex/jira")
     monkeypatch.setattr(access_tokens, "_CLOUD", gateway)
