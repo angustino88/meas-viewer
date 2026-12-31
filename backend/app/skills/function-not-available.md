@@ -11,12 +11,12 @@ The status of the function, if possible with a reason why it is off. The conditi
 ## How to do it
 1. **Search the knowledge** for the conditions of the function: speed range, sensors, doors, belts, gear, temperature, voltage.
 2. **Changes of states** of its status. Note whether it never becomes active, ends while it works, or changes to a fault. These three have different causes.
-3. **Find signals** for reasons, such as "inhibit", "reason", "error", "fail", "blocked", "not available" and "degraded". Such a signal often has the answer.
+3. **Find signals** for reasons, such as "inhibit", "reason", "error", "fail", "blocked", "not available" and "degraded". Such a signal often has the answer. When it is only 0 or 1 without names of states, use **Search events** with "= 1".
 4. When it ends or changes to a fault: **What changed** at this moment.
 5. When it never becomes active: check each condition of its list with **Search events** or **Statistics**, one after the other, and note which one is not true.
 6. Look whether other functions change at the same moment. When several of them go at once, look for what they share: a sensor, a message, a control unit or the supply voltage.
 7. Look whether the result is there anyway, because something else does the work. Then the first one is held back on purpose. An example is an electric car that slows down with its motor: the power of the motor is below 0, the car gets slower as the driver wants, and the brakes get pressure only when this is not enough.
-8. **Bus health** and **Trouble codes** for missing messages and stored faults of the sensors that it needs.
+8. Read the results of **Bus health** and **Trouble codes** for missing messages and stored faults of the sensors that it needs. Do these steps only if their results are not there yet.
 9. **Test a cause** for the best reason, with the state of the function as the effect. If it was also not available without this reason, there is a second one.
 10. Look when it is available again, and what was back right before.
 

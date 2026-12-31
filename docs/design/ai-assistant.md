@@ -178,7 +178,7 @@ sequenceDiagram
 8. Its own notes from the last step: what speaks for and against each cause.
 
 **What comes back** has to fit a Pydantic form. The schema is sent as `response_format` and also in the text, because some servers do not enforce it. An
-answer that cannot be read is asked for once more (`ask_twice`). A step that was done before is not done again, and after two of them the report is written.
+answer that cannot be read is asked for once more (`ask_twice`). A step that was done before is not done again, and after two of them the report is written. The first time that the AI does one of [the first look](#the-first-look) again does not count (`_repeats`).
 
 **Short names.** Signals are `S1`, `S2`, other recordings `R1`, `R2`, and steps `E1`, `E2`. A model copies these without mistakes, and the names of files are never sent.
 The numbers go on in a conversation, so that an answer can rely on `E4` of the answer before.
@@ -288,6 +288,7 @@ Before the first step of the AI, the server does what every engineer does first 
 | The time is read without an AI | "At 60 s", "from 70 to 80 s", "bei 66,5 s" and "在60秒时" are easy to find. "For 3 s" is no moment. Without a time in the text, a part of up to 30 s that the person looks at counts |
 | Only at the beginning of a conversation | A later question has these steps already |
 | Left out when it fails or takes more than a minute | Nobody has asked for it, and the AI can still do it |
+| The AI can do one of these steps once more without harm | A skill can begin with **Bus health** and **Trouble codes**. These were two repeated steps, so the report was written before the AI had looked at anything else |
 
 ### How a value goes
 
@@ -479,7 +480,7 @@ statistics of three signals and guesses. A skill is this method, written by some
 
 | Kind | Where | Who changes it |
 |---|---|---|
-| Comes with Meadas, 11 for recordings and 5 for source code | `backend/app/skills/*.md`, one file each | A pull request. The same in every workspace |
+| Comes with Meadas, 12 for recordings and 5 for source code | `backend/app/skills/*.md`, one file each | A pull request. The same in every workspace |
 | Of a workspace | `knowledge` with the kind `skill` | Everybody who can edit the workspace |
 
 **The AI reads them in two parts.** In each turn it sees the title and *when to use it* of every skill, and gets the whole text only with `use_skill`. All texts together would be about as long as
@@ -498,6 +499,16 @@ everything else that it is told, and most of them do not fit to the question. It
 **Which skills a question has** (`skills.for_question`): own ones that are no draft, not outdated, and whose tags fit. Then those of Meadas, except the ones that the workspace has switched off
 or that an own version replaces. Those for source code only when there is some. When a person has chosen a skill, also a draft, the question begins with it: the server
 writes this step itself (`chosen`), without asking the AI, and offers no other one, so that somebody who tries a skill sees what this one does. Somebody who can only open the recording, but not the workspace, has the skills of Meadas.
+
+**The skills of Meadas are tried without an AI:** their steps were done by hand (`agent_tools.Tools`) on the sample recordings, where the cause is known. This shows whether a method can find it, but not whether an AI follows it. What it has shown:
+
+| Method | Result |
+|---|---|
+| **Test a cause** with the pressure of the brake, when one wheel is different | There at 2 of 2 times when the wheel really locks, and at 0 of 5 when its sensor is broken |
+| "Jump" as the sign of a broken sensor | Wrong for lists of objects: in a healthy drive, the distance in one place jumps 36 times, each time with another ID |
+| The change of the distance against the relative speed | Fits in straight driving. In turns it differs without any fault, so the skill leaves them out |
+| "Invalid" in **Bus health** | 328 findings in a healthy drive, such as the time to a collision while nothing comes closer |
+| `cycle_time(S1)` and `true_for(delta(S1) == 0)` | Find each lost message, and a value that stands still, in a recording made for this |
 
 **How a skill gets into use:**
 

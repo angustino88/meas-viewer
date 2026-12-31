@@ -1113,7 +1113,7 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         doubts = report_check.told(drafts[-1]) if drafts else ""
         s.commit()  # gives the connection to the database back while the AI thinks
         left = most_steps(a) - len(steps)
-        action, again = None, sum(x.get("repeated", False) for x in steps)
+        action, again = None, _repeats(steps)
         if left > 0 and again < MOST_REPEATED:
             told = f"{_told(steps, room)}\n\nActions left before the report: {left}"
             question = f"{about}{offer}\n\n{told}"
@@ -1285,6 +1285,19 @@ def _new_step(x: _Action, steps: list[dict], before: int) -> dict:
         step |= {"state": "done", "memo": {}, "repeated": True,
                  "text": f"You have done this before, see {same['id']}."}  # fmt: skip
     return step
+
+
+def _repeats(steps: list[dict]) -> int:
+    """How often the AI has done one of its own steps again. The first time that it does one of the
+    server does not count, because a skill can begin with the trouble codes or the bus."""
+    looked = [x["asked"] for x in steps if x.get("given")]
+    count = 0
+    for x in steps:
+        if x.get("repeated") and x["asked"] in looked:
+            looked.remove(x["asked"])
+        else:
+            count += x.get("repeated", False)
+    return count
 
 
 def _ticket_step(x: jira.Ticket, number: int) -> dict:

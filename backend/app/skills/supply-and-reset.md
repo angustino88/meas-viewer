@@ -13,9 +13,9 @@ The voltage of the 12 V system, as many control units as possible that measure i
 2. **Statistics** of all voltages: the lowest value and its time. Use the limits of the knowledge. Without any, about 9 V during the engine start and 11.5 V with a running engine are usual lower limits.
 3. **Search events** for the times below the limit, with how long each one is.
 4. Compare the voltage of several control units with a formula, such as "S1 - S2". They should be nearly the same.
-5. Look for signs of a new start: **Bus health** for messages that are missing for 0.05 to 2 s, live counters that begin again, and states that go back to "Init".
+5. Look for signs of a new start: messages that are missing for 0.05 to 2 s and live counters that begin again, in the result of **Bus health**, and states that go back to "Init".
 6. **What changed** right before the lowest voltage: engine start, steering, a fan, a pump or a heater that was switched on.
-7. Compare the order: does the voltage fall before the control unit is missing, or after it?
+7. Compare the order: does the voltage fall before the control unit is missing, or after it? When it happens several times, **Test a cause** with the low voltage says it for all of them, such as "S1 < 9".
 
 ## How to decide
 - All control units measure the low voltage: the battery, the generator or the DC/DC converter, or a very large consumer.

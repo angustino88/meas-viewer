@@ -101,7 +101,7 @@ def test_a_skill_of_meadas(name):
     assert sum(map(len, x.texts.values())) <= skills.MOST_LETTERS
     assert len(x.texts["when"]) <= skills.MOST_WHEN
     # What is bold in the steps is a step of the assistant, with the name that people see.
-    possible = agent.possible(x.area == skills.CODE, True, False).values()
+    possible = agent.possible(x.area == skills.CODE, True, False, required=True).values()
     bold = set(re.findall(r"\*\*(.+?)\*\*", x.texts["steps"]))
     assert bold and bold <= set(possible), bold - set(possible)
     of_code = {agent.ACTIONS[y] for y in source_code.STEPS}

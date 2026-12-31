@@ -2540,10 +2540,10 @@ A case says what the cause was. A skill says how to find one: what to look at, i
 
 | Comes with Meadas | Skills |
 |---|---|
-| **For recordings** (11) | A function acts although it should not, does not act or reports a fault, a signal or sensor that may be wrong, communication on the bus, trouble codes, supply voltage, a request and its actual value, vibration, problems that come and go, a good and a bad case, a value on its way through a control unit |
+| **For recordings** (12) | A function acts although it should not, does not act or reports a fault, a signal or sensor that may be wrong, communication on the bus, trouble codes, what a radar or a camera has seen or missed, supply voltage, a request and its actual value, vibration, problems that come and go, a good and a bad case, a value on its way through a control unit |
 | **For source code** (5) | Why the software has decided something, what a new version has changed, wrong numbers, timing, the code against its requirement |
 
-- **How the assistant uses them:** at first it only gets the title and **When to use it** of each skill, about 3,400 letters for the 16 of Meadas. When one fits, it asks for the whole text with **Use a skill**, and has it in full until the answer is written. This costs no step. It can have 3 for a question,
+- **How the assistant uses them:** at first it only gets the title and **When to use it** of each skill, about 3,600 letters for the 17 of Meadas. When one fits, it asks for the whole text with **Use a skill**, and has it in full until the answer is written. This costs no step. It can have 3 for a question,
   which together fill at most half of `AI_LIST_CHARS`. When there is no room for another one, the assistant is told so and goes on with those that it has.
 - **Skill** in a new question chooses one. The list has the skills of the team first, then those of Meadas, and shows the whole text of the one under the pointer beside it, or only **When to use it** when the window is narrower than 716 px. The assistant then begins with it, and uses no other. With **The assistant chooses**, it decides itself. In a conversation it decides anew for each question, and can then also take the one that was chosen for the question before.
 - **Those for source code** are only offered when the question has some.
@@ -2583,6 +2583,7 @@ A case says what the cause was. A skill says how to find one: what to look at, i
 
   `name` and `description` are needed, `description` is **When to use it**, and `area` is `recording` or `code`. Text under other headings stays in the part before it, and without any of these headings all of it is **How to do it**. Scripts and other files of a skill are not taken.
 - **What a skill cannot do:** it is text for the AI, like the rest of the knowledge. It gives the assistant no new steps and no more rights, it is never evidence for a cause, and the limits and checks of [the assistant](#the-assistant) stay. The AI is told so. But a wrong skill leads to wrong answers for the whole workspace, so somebody else should read it before everybody uses it.
+- **A step that is there already:** before the first step, the server has looked at **Trouble codes** and **Bus health**. A skill can still name them. The assistant is then told that the result is there, and goes on.
 - The texts that come with Meadas are in `backend/app/skills`. A new file there is a new skill in every workspace after the next start, and the tests check its format and the names of its steps.
 
 ### End-to-end protection in an ARXML file

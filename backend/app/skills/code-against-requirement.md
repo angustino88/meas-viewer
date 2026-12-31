@@ -13,7 +13,7 @@ What the function should do: a requirement, a specification or a rule in the kno
 2. **Read the code** of the function, and write its rule as one condition for each state that it sets.
 3. Write the rule of the requirement in the same way. Compare both, word by word: and or or, above or at least, the limits, the units, and what happens with invalid inputs.
 4. **Check a rule** with the conditions of the code, over the whole recording. This says whether you have understood the code, and whether this version is in the car.
-5. **Check a rule** with the conditions of the requirement. Each time when only this one differs is a time when the software was wrong.
+5. **Check a requirement**, if the knowledge has it with an ID. Else, **Check a rule** with its conditions. Each time when only this one differs is a time when the software was wrong.
 6. For the first of these times, use **Check the logic**, to show which part of the condition is the reason.
 7. Look for what is not handled: invalid values, a lost message, the first cycle after the start, and values exactly at the limit.
 8. **Search other recordings** for the same situation, to see how often it happens.

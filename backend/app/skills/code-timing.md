@@ -16,7 +16,7 @@ The times of the event and of the reaction in the recording. The source code wit
 5. Follow the order inside one cycle: is a value read before it is calculated? Then it is always one cycle old.
 6. Look for what happens when a message is missing: is there a timeout, which value is used then, and when is it reset?
 7. Look at the start and at every reset of counters and timers: are they set back in all branches, also when the condition was only short?
-8. **Bus health** for messages that are missing at the time of the problem.
+8. Read the result of **Bus health** for messages that are missing at the time of the problem. **Search events** with "cycle_time(S1)" above the usual cycle finds the gaps of one message.
 
 ## How to decide
 - The event is shorter than the debounce time: the software ignores it as it was meant. Then the question is whether the time is right.

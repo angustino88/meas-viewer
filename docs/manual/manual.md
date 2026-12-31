@@ -2634,7 +2634,7 @@ Two rules that say different things are both used by the assistant, so keep only
 
 A case says what the cause **was**. A skill says how to **find** it: what to look at, in which order, and which result means what. An experienced colleague knows this. When they write it down as a skill, the assistant works like them, for everybody in the workspace.
 
-Meadas comes with 16 skills: 11 for recordings, such as a function that switches off or a trouble code, and 5 for [source code](#assistant-code), such as why the software has decided something, or what a new version has changed. You can add your own.
+Meadas comes with 17 skills: 12 for recordings, such as a function that switches off, a trouble code, or an object that the radar or the camera has missed, and 5 for [source code](#assistant-code), such as why the software has decided something, or what a new version has changed. You can add your own.
 
 Click **Skills** above the entries of **Knowledge**. **All skills** at the end of the list of **Skill** in a new question opens the same.
 

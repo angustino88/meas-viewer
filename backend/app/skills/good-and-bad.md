@@ -15,7 +15,7 @@ A time or a recording in which it works, and one in which it does not, with the 
 4. Follow the operation from its beginning, in the order in which things happen: driver, request, control unit, actuator, reaction of the car. **Statistics** of each signal in both times.
 5. Stop at the first signal in this order that is different. What comes after it follows from it.
 6. **Usual values** for this signal, to see whether the good or the bad one is the exception.
-7. **What changed** around the moment of the first difference.
+7. **What changed** around the moment of the first difference. If the bad case is there more than once, **Test a cause** with this difference.
 8. With two files in one window, use **Compare the files** for signals that must be the same.
 
 ## How to decide
