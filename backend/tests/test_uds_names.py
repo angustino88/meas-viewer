@@ -12,8 +12,8 @@ from test_uds import listed
 from app.core.db import session_scope
 from app.decoders.uds import decode
 from app.decoders.uds_catalog import Catalog, Identifier, InvalidDescription
-from app.decoders.uds_csv import read_csv
-from app.decoders.uds_values import Part
+from app.decoders.uds_csv import COLUMNS, cells, read_csv
+from app.decoders.uds_values import Part, curves
 from app.domain.models import NamesAttachment, NamesFile
 from app.samples_uds import NAMES
 from app.storage.local import get_storage
@@ -145,6 +145,89 @@ def test_several_values_in_one_identifier():
     # The last one can be empty, but not one before it.
     assert decode(h("6200015A07"), h("220001"), names=n).note is None
     assert "2 bytes, but 1 follow here" in decode(h("6200015A"), h("220001"), names=n).note
+
+
+LAYOUT = """\
+type,id,ecu,name,byte,bit,bits,length,order,factor,offset,unit,signed,texts
+DID,0xF500,,Speed,0,,,2,,0.25,0,rpm,no,
+DID,0xF500,,Ignition,2,0,1,,,,,,,0=Off|1=On
+DID,0xF500,,Gear,2,1,3,,,,,,,0=Neutral|0x1=First|2=Second
+DID,0xF500,,Level,2,4,4,,,10,0,%,,15=Not available
+DID,0xF500,,Voltage,3,,,2,intel,0.001,0,V,,
+DID,0xF500,,Torque,5,4,12,,,0.5,0,Nm,yes,
+DID,0xF500,,Angle,5,,12,,intel,,,,yes,-1=Fault
+DID,0xF500,,Rest,,,,,,,,,,
+"""
+
+
+def test_a_layout_with_bits():
+    n = Catalog([(read_csv(LAYOUT.encode()), {})]).names([])
+    d = decode(h("62F500" + "1AF8" + "35" + "E02E" + "FFF1" + "AA"), h("22F500"), names=n)
+    assert d.note is None
+    assert values(d)[2:] == [
+        ("Speed", "1726 rpm (0x1AF8)"),
+        ("Ignition", "On (0x1)"),
+        ("Gear", "Second (0x2)"),
+        ("Level", "30 % (0x3)"),
+        ("Voltage", "12 V (0xE02E)"),
+        ("Torque", "-0.5 Nm (0xFFF)"),
+        ("Angle", "511, not described (0x1FF)"),
+        ("Rest", "AA"),
+    ]
+    d = decode(h("62F500" + "0000" + "F6" + "0000" + "FFFF" + "AA"), h("22F500"), names=n)
+    found = dict(values(d))
+    assert found["Level"] == "Not available (0xF)" and found["Gear"] == "3, not described (0x3)"
+    assert found["Ignition"] == "Off (0x0)" and found["Angle"].startswith("Fault")
+    # Texts are states of a curve. One among numbers is a gap in it.
+    of = {names[-1]: part for _, part, names in curves(n.dids[0xF500].parts)}
+    assert of["Ignition"].states() == {"0": "Off", "1": "On"}
+    assert not of["Level"].is_state and of["Level"].drawn(15) is None and of["Level"].drawn(3) == 30
+
+
+def test_a_layout_must_fit_the_response():
+    n = Catalog([(read_csv(b"type,id,name,byte,bit\nDID,1,A,0,0\nDID,1,B,2,7"), {})]).names([])
+    assert decode(h("620001010080"), h("220001"), names=n).text == "A = 1, B = 1"
+    d = decode(h("62000101008000"), h("220001"), names=n)
+    assert "has 3 bytes, but 4 follow" in d.note
+
+
+def test_some_bits_of_several_bytes():
+    n = Catalog([(read_csv(b"type,id,name,byte,bits,length\nDID,1,A,0,8,2"), {})]).names([])
+    assert values(decode(h("6200011234"), h("220001"), names=n))[-1] == ("A", "52 (0x34)")
+
+
+def test_a_value_is_written_as_it_was_read():
+    parts = layers(read_csv(LAYOUT.encode()))[()].dids[0xF500].parts
+    text = io.StringIO()
+    out = csv.DictWriter(text, COLUMNS, restval="")
+    out.writeheader()
+    out.writerows({"type": "DID", "id": "F500"} | cells(p) for p in parts)
+    assert layers(read_csv(text.getvalue().encode()))[()].dids[0xF500].parts == parts
+
+
+@pytest.mark.parametrize(
+    ("line", "error"),
+    [
+        ("x,,,,,", "The byte is “x”"),
+        ("4095,,,,,", "The byte is “4095”"),
+        ("4094,,,2,,", "The value ends after byte 4094"),
+        (",1,1,,,", "needs its first byte"),
+        ("0,8,1,1,,", "Bit 8 is not in a value with 1 byte."),
+        ("0,64,,,,", "The bit is “64”"),
+        ("0,,0,,,", "The bits is “0”"),
+        ("0,4,64,,,", "needs a length of 1 to 8"),
+        ("0,,,2,middle,", "The order is “middle”"),
+        ("0,,1,,,2=On", "The value never is 2"),
+        ("0,,1,,,On", "must be as in 0=Off|1=On"),
+        ("0,,1,,,1=", "must be as in 0=Off|1=On"),
+        ("0,,1,,,1=A|0x1=B", "0x1 has two texts"),
+        ("0,,,,,1=A", "needs a length of 1 to 8"),
+    ],
+)
+def test_mistakes_in_a_layout(line, error):
+    with pytest.raises(InvalidDescription) as e:
+        read_csv(f"type,id,name,byte,bit,bits,length,order,texts\nDID,1,A,{line}".encode())
+    assert error in str(e.value)
 
 
 def test_a_wrong_length_shows_no_values():

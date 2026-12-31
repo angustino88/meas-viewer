@@ -1,0 +1,7 @@
+type,id,ecu,name,byte,bit,bits,length,order,factor,offset,unit,signed,texts
+DID,0xF500,0x7E8,Engine speed,0,,,2,,0.25,0,rpm,no,
+DID,0xF500,0x7E8,Ignition,2,0,1,,,,,,,0=Off|1=On
+DID,0xF500,0x7E8,Gear,2,1,3,,,,,,,0=Neutral|1=First|2=Second|3=Third
+DID,0xF500,0x7E8,Oil level,2,4,4,,,10,0,%,,15=Not available
+DID,0xF500,0x7E8,Battery voltage,3,,,2,intel,0.001,0,V,no,
+DID,0xF500,0x7E8,Torque,5,,,2,,0.1,0,Nm,yes,

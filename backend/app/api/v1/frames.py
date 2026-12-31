@@ -1,11 +1,17 @@
+import re
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
+from app.api.schemas import FramesExport
 from app.core.config import get_settings
 from app.decoders import containers, e2e
-from app.query import data_pattern, frames, layout, pdus, trace_order
+from app.domain.models import Measurement, new_id
+from app.query import data_pattern, frames, frames_export, layout, pdus, trace_order
 from app.services import bus_health
 
 router = APIRouter(prefix="/measurements/{measurement_id}/frames", tags=["trace"])
@@ -152,6 +158,44 @@ def find(
     except trace_order.TooManyFrames:
         most = trace_order.MOST_FRAMES // 1_000_000
         raise HTTPException(409, f"More than {most} million frames were found.") from None
+
+
+@router.post("/export")
+def export_frames(
+    measurement_id: str, body: FramesExport, trace: TraceDep, s: Db, storage: Storage
+) -> FileResponse:
+    """The frames that the trace shows, or some of its rows, in the order of the recording."""
+    if any(first > last for first, last in body.rows or []):
+        raise HTTPException(422, "The first row has to be before the last one.")
+    is_log = body.format != "csv"
+    m = s.get_one(Measurement, measurement_id)
+    target = storage.tmp / f"{new_id()}.{body.format}"
+    try:
+        selection = frames_export.Selection(
+            trace.path, trace.filter, trace.order, body.rows, body.start_ns, body.end_ns, is_log
+        )
+        if is_log:
+            frames_export.write_log(target, selection, m.start_time_ns)
+        else:
+            identifiers = frames.recorded_identifiers(s, measurement_id)
+            frames_export.write_csv(target, selection, identifiers, trace.decoder)
+    except frames_export.Nothing:
+        raise HTTPException(409, f"There is no {'CAN ' * is_log}frame to export.") from None
+    except frames_export.TooMany:
+        most = frames_export.MOST_FRAMES // 1_000_000
+        raise HTTPException(
+            413, f"An export can have {most} million frames. Choose a shorter time or a filter."
+        ) from None
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+    stem = re.sub(r"[^\w.-]+", "_", Path(m.filename).stem)
+    return FileResponse(
+        target,
+        filename=f"{stem}_frames.{body.format}",
+        media_type="text/csv" if body.format == "csv" else "application/octet-stream",
+        background=BackgroundTask(target.unlink, missing_ok=True),
+    )
 
 
 @router.get("/identifiers")

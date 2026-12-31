@@ -52,7 +52,7 @@ export const TOPICS: Topic[] = [
   {
     id: 'signals', title: 'Draw and measure signals', picture: signals, manual: 'graph',
     steps: [
-      'For a BLF or ASC file, the files of the library that fit are above the signals: click **Attach this file** or **Attach all**. For a new file, click **Attach file**. It goes to the channel where it fits. A DBC describes CAN, an ARXML file also LIN, FlexRay and Ethernet. Without one there are no signal names. Later recordings with the same messages get the same file automatically. When a newer version of it fits better, **Replace** is below its name.',
+      'For a BLF or ASC file, the files of the library that fit are above the signals: click **Attach**, or **Attach all** for several files. For a new file, click **Attach file**. It goes to the channel where it fits. A DBC describes CAN, an ARXML file also LIN, FlexRay and Ethernet. Without one there are no signal names. Later recordings with the same messages get the same file automatically. When a newer version of it fits better, **Replace** is below its name.',
       'When an ARXML file describes container PDUs, each PDU in them has its own entry in the list, for example **CAN 1 container**.',
       'Search for a signal. `*alive*` finds every name with “alive” in it.',
       'Double-click a signal to draw it. Ctrl or Shift selects several.',
@@ -77,6 +77,7 @@ export const TOPICS: Topic[] = [
       'Double-click left of a row to write a comment. Later, the symbol there shows the text.',
       'To see less, click **Filter** and choose **Changed only**, or **Changed, except counters and CRCs**. **Errors only** and the direction are there too.',
       '**Δt** is the time since the frame before, **Δt ID** since the frame before with the same ID. Shift+click a second row to measure the time between two frames.',
+      'Shift+click also selects all rows between, and `Ctrl` and a click one more row. `Ctrl` `C` copies them for Excel, and **Export** saves them as CSV, BLF or ASC.',
       'In **Fixed position**, the pin in front of a row keeps it at the top, also when the filter hides its message. The pins are kept for each recording.',
       'The symbol with the arrow at the right end of the tabs opens the trace in its own window, for example next to **Diagnostics** or on a second screen.',
       '**Columns** above the rows, or a right-click on the header, chooses the columns: **Send node**, **Date and time**, **Data as text** and **Comment of the database** too.',
@@ -133,7 +134,7 @@ export const TOPICS: Topic[] = [
       '**not reported any more** means that the tester has asked for the DTC, and the ECU did not name it. **later not asked for** means that nobody knows.',
       '**Messages** also shows the bytes of each request and response. **Columns** above the list shows and hides columns, as in all tables. Drag the borders in the header to change their widths.',
       'In **Messages**, **Negative**, **No answer** and **Damaged** above the list say how many there are. Click one to see only these.',
-      '**Names** reads a PDX, ODX-D or CDD file of your ECUs, or a CSV file, with the names of DIDs and DTCs and the units of the data. Without it, most data stay as bytes.',
+      '**Names** reads a PDX, ODX-D or CDD file of your ECUs, or a CSV file, with the names of DIDs and DTCs and the units of the data. Without it, most data stay as bytes. A CSV file can also say which bytes and bits of a response are which value.',
       'With such a file, numbers that the tester has read are signals too. Click a response to 0x22 in **Messages**, then **Draw** above its bytes.',
     ],
     open: { label: 'Open the diagnostics', run: panel('diagnostics') },

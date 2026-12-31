@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Database, Frame, Group, SuggestedDatabase } from '../../api/types'
+import type { Attachment, BetterDatabase, Database, Frame, Group, SuggestedDatabase } from '../../api/types'
 import { rowData } from './bytes'
 import { cellText } from './columns'
-import { byFit, reasonFor, refuse, wanted } from './databases'
+import { byFile, byFit, byVersion, reasonFor, refuse, wanted } from './databases'
 import { keyOf } from './messages'
 import { rowOf } from './pins'
 import { messageOf } from './place'
@@ -88,6 +88,19 @@ it('does not suggest a file again that was refused', () => {
   store.set('refused-databases', '{"damaged')
   expect(wanted('m', all)).toEqual(all.slice(0, 2))
   vi.unstubAllGlobals()
+})
+
+it('suggests a file once for all of its channels', () => {
+  const on = (channel: number, database_id = 'a', same: string[] = []) => ({ database_id, cluster: '', channel, same: same.map((id) => ({ database_id: id, cluster: '', filename: id })) }) as SuggestedDatabase
+  const all = [on(9), on(10, 'b'), on(10), on(14), on(15, 'a', ['c'])]
+  expect(byFile(all).map((places) => places.map((x) => x.channel))).toEqual([[9, 10, 14], [10], [15]])
+})
+
+it('shows a new version once for all channels of the old one', () => {
+  const attachments = [{ id: '1', database_id: 'old' }, { id: '2', database_id: 'old' }, { id: '3', database_id: 'other' }] as Attachment[]
+  const x = (attachment_id: string, more = 0) => ({ attachment_id, database_id: 'new', more, corrected: 0 }) as BetterDatabase
+  const found = byVersion([x('1'), x('2', 3), x('3'), x('gone')], attachments)
+  expect(found.map((r) => [r.old.id, r.places.length, r.more])).toEqual([['1', 2, 3], ['3', 1, 0]])
 })
 
 it('says why another version is suggested', () => {

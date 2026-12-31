@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { Attachment, BetterDatabase, Group, SuggestedDatabase } from '../../api/types'
+import type { Attachment, Group, SuggestedDatabase } from '../../api/types'
 import { busOf, CAN, channelName, ETHERNET } from '../../shared/buses'
 import { formatCount } from '../../shared/format'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
@@ -11,7 +11,7 @@ import { spaceOf } from '../spaces/spaces'
 import { forgetResults, reloadGroups } from '../workspace/groups'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { ACCEPT_DATABASES, byFit, reasonFor, refuse, wanted } from './databases'
+import { ACCEPT_DATABASES, byFile, byFit, byVersion, reasonFor, type Replacement, refuse, wanted } from './databases'
 
 /** Asks again while files of the library are still read for the first time. */
 const fitting = (id: string) => ({ queryKey: ['fitting', id], queryFn: () => api.fittingDatabases(id), refetchInterval: (q: { state: { data?: { complete: boolean } } }) => (q.state.data?.complete === false ? 500 : false) })
@@ -45,11 +45,15 @@ export function DatabaseBar({ measurementId, mine }: { measurementId: string; mi
   const fits = useQuery({ ...fitting(measurementId), enabled: mine })
   const [, redraw] = useState(0)
   const suggested = mine ? wanted(measurementId, fits.data?.suggested ?? []) : []
+  const files = byFile(suggested)
+  const [choice, setChoice] = useState<Record<string, number>>({}) // which of the versions that fit just as well
+  const keyOf = (places: SuggestedDatabase[]) => places.map((x) => `${x.channel}/${x.database_id}/${x.cluster}`).join()
+  const chosenOf = (places: SuggestedDatabase[]) => places.map((x) => ({ ...x, ...x.same[(choice[keyOf(places)] ?? 0) - 1] }))
   const attach = useMutation({ mutationFn: (files: SuggestedDatabase[]) => attachAll(measurementId, files), onSettled: refresh })
-  const better = mine ? wanted(measurementId, fits.data?.replacements ?? []) : []
+  const better = byVersion(mine ? wanted(measurementId, fits.data?.replacements ?? []) : [], attachments.data ?? [])
   const replace = useMutation({
-    mutationFn: (x: BetterDatabase) => api.replaceDatabase(measurementId, x.attachment_id, x),
-    onSuccess: async (_, x) => {
+    mutationFn: async ({ places }: Replacement) => { for (const x of places) await api.replaceDatabase(measurementId, x.attachment_id, x) },
+    onSuccess: async (_, { places }) => {
       const drawn = () => Object.values(useWorkspace.getState().signals).filter((s) => !s.recording)
       const before = drawn()
       await refresh()
@@ -57,7 +61,7 @@ export function DatabaseBar({ measurementId, mine }: { measurementId: string; mi
       void forgetResults(measurementId)
       const now = new Set(drawn().map((s) => s.id))
       const lost = before.filter((s) => !now.has(s.id)).map((s) => s.name)
-      if (lost.length) useLayout.setState({ notice: `${x.filename} does not have these signals, so they are no longer in the graph: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ' …' : ''}.` })
+      if (lost.length) useLayout.setState({ notice: `${places[0]!.filename} does not have these signals, so they are no longer in the graph: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ' …' : ''}.` })
     },
     onError: refresh,
   })
@@ -80,34 +84,51 @@ export function DatabaseBar({ measurementId, mine }: { measurementId: string; mi
           {a.matched_messages === 0 && !a.warnings.length && (
             <Notice tone="warning">No message of this file is on {channelName(a.can_channel)}. Is it the right channel?</Notice>
           )}
-          {better.filter((x) => x.attachment_id === a.id).map((x) => (
-            <div key={x.database_id} className="better-database small">
-              <p><b>{x.filename}</b>{x.filename === a.filename && `, uploaded on ${new Date(x.created_at).toLocaleDateString()},`} {reasonFor(x)}</p>
-              <button type="button" className="small" title="Signals with the same names stay in the graph" disabled={replace.isPending} onClick={() => replace.mutate(x)}>{replace.isPending ? 'Replacing…' : 'Replace'}</button>
-              <a className="link" target="_blank" rel="noreferrer" href={addressOf({ space: spaceOf(measurementId), first: { id: a.database_id, cluster: a.cluster }, second: { id: x.database_id, cluster: x.cluster }, overview: false, node: null, pairs: null })}>Compare <Icon name="outside" /></a>
-              <IconButton icon="close" label={`Keep ${a.filename} for this recording`} onClick={() => { refuse(measurementId, [x]); redraw((n) => n + 1) }} />
-            </div>
-          ))}
+          {better.filter((r) => r.old.id === a.id).map((r) => {
+            const x = r.places[0]!
+            return (
+              <div key={x.database_id} className="better-database small">
+                <p><b>{x.filename}</b>{x.filename === a.filename && `, uploaded on ${new Date(x.created_at).toLocaleDateString()},`} {reasonFor(r)}</p>
+                {r.places.length > 1 && <p className="muted">For {r.places.map((p) => channelName(p.channel)).join(', ')}</p>}
+                <button type="button" className="small" title="Signals with the same names stay in the graph" disabled={replace.isPending} onClick={() => replace.mutate(r)}>{replace.isPending ? 'Replacing…' : 'Replace'}</button>
+                <a className="link" target="_blank" rel="noreferrer" title="The frames cannot show if a factor or a name has changed" href={addressOf({ space: spaceOf(measurementId), first: { id: a.database_id, cluster: a.cluster }, second: { id: x.database_id, cluster: x.cluster }, overview: false, node: null, pairs: null })}>Compare <Icon name="outside" /></a>
+                <IconButton icon="close" label={`Keep ${a.filename} for this recording`} onClick={() => { refuse(measurementId, r.places); redraw((n) => n + 1) }} />
+              </div>
+            )
+          })}
         </div>
       ))}
-      {suggested.length > 0 && !open && (
+      {files.length > 0 && !open && (
         <div className="suggested-databases">
-          <p className="small"><b>{suggested.length === 1 ? 'This file fits' : 'These files fit'}</b> <IconButton icon="close" label="Do not suggest this for this recording" onClick={() => { refuse(measurementId, suggested); redraw((n) => n + 1) }} /></p>
-          {suggested.map((x) => (
-            <div key={`${x.channel}/${x.database_id}/${x.cluster}`} className="attachment">
-              <span className="name" title={x.cluster ? `Bus ${x.cluster} of ${x.filename}` : x.filename}>{x.cluster ? `${x.cluster}: ${x.filename}` : x.filename}</span>
-              <span className="tag">{x.channel_name}</span>
-              <span className="known muted small" title={`${x.filename} knows ${x.known} of the ${x.identifiers} IDs on ${x.channel_name}`}>{x.known} of {x.identifiers} IDs</span>
-              {suggested.length > 1 && <button type="button" className="small" disabled={attach.isPending} aria-label={`Attach ${x.filename} to ${x.channel_name}`} onClick={() => attach.mutate([x])}>Attach</button>}
-              {x.used_in && <span className="same-as muted small" title={x.used_in}>Also used in {x.used_in}</span>}
-              {x.same.length > 0 && <span className="same-files muted small">Fits just as well: {x.same.join(', ')}. To choose it, click <b>Attach file</b>.</span>}
-            </div>
-          ))}
-          <button type="button" className="primary" disabled={attach.isPending} onClick={() => attach.mutate(suggested)}>{attach.isPending ? 'Attaching…' : suggested.length === 1 ? 'Attach this file' : 'Attach all'}</button>
+          <p className="small"><b>{files.length === 1 ? 'This file fits' : 'These files fit'}</b> <IconButton icon="close" label="Do not suggest this for this recording" onClick={() => { refuse(measurementId, suggested); redraw((n) => n + 1) }} /></p>
+          {files.map((places) => <SuggestedFile key={keyOf(places)} places={places} chosen={choice[keyOf(places)] ?? 0} disabled={attach.isPending} onChoose={(n) => setChoice({ ...choice, [keyOf(places)]: n })} onAttach={() => attach.mutate(chosenOf(places))} />)}
+          {files.length > 1 && <button type="button" className="primary" disabled={attach.isPending} onClick={() => attach.mutate(files.flatMap(chosenOf))}>{attach.isPending ? 'Attaching…' : 'Attach all'}</button>}
         </div>
       )}
       {open && <AttachForm measurementId={measurementId} onChange={refresh} onDone={() => setOpen(false)} />}
       {[detach.error, attach.error, replace.error].map((x, i) => x && <Notice key={i} tone="error">{x.message}</Notice>)}
+    </div>
+  )
+}
+
+/** One file with all channels where it fits. Versions that fit just as well are there to choose from. */
+function SuggestedFile({ places, chosen, disabled, onChoose, onAttach }: { places: SuggestedDatabase[]; chosen: number; disabled: boolean; onChoose: (n: number) => void; onAttach: () => void }) {
+  const group = useId()
+  const first = places[0]!
+  const versions = [first, ...first.same]
+  const nameOf = (x: { cluster: string; filename: string }) => (x.cluster ? `${x.cluster}: ${x.filename}` : x.filename)
+  return (
+    <div className="attachment">
+      {versions.length === 1
+        ? <span className="name" title={first.used_in ? `Also used in ${first.used_in}` : undefined}>{nameOf(first)}</span>
+        : versions.map((x, i) => (
+          <label key={`${x.database_id}/${x.cluster}`} className="name version"><input type="radio" name={group} checked={i === chosen} disabled={disabled} onChange={() => onChoose(i)} /> {nameOf(x)}</label>
+        ))}
+      <span className="places">
+        {places.map((x) => <span key={x.channel} className="tag" title={`Knows ${x.known} of the ${x.identifiers} IDs on ${x.channel_name}`}>{x.channel_name}</span>)}
+        {places.length === 1 && <span className="muted small">{first.known} of {first.identifiers} IDs</span>}
+      </span>
+      <button type="button" className="small" disabled={disabled} aria-label={`Attach ${versions[chosen]!.filename} to ${places.map((x) => x.channel_name).join(', ')}`} onClick={onAttach}>{disabled ? 'Attaching…' : 'Attach'}</button>
     </div>
   )
 }

@@ -8,6 +8,7 @@ from pydantic import (
     ConfigDict,
     Field,
     FiniteFloat,
+    NonNegativeInt,
     SecretStr,
     field_validator,
     model_validator,
@@ -987,6 +988,16 @@ class ExportRequest(BaseModel):
     format: Literal["csv", "mf4"]
     # CSV only. None: one row for every recorded time.
     raster_ns: int | None = Field(default=None, ge=1000)
+
+
+class FramesExport(BaseModel):
+    format: Literal["csv", "blf", "asc"]
+    # First and last row of each part, as the trace shows them with its filter and order. None: all
+    rows: list[tuple[NonNegativeInt, NonNegativeInt]] | None = Field(
+        default=None, min_length=1, max_length=10_000
+    )
+    start_ns: int | None = None
+    end_ns: int | None = None
 
 
 class XyQuery(BaseModel):
@@ -2650,12 +2661,18 @@ class DatabaseOnChannel(BaseModel):
     identifiers: int  # of the channel
 
 
+class SameDatabase(BaseModel):
+    database_id: str
+    cluster: str
+    filename: str
+
+
 class SuggestedDatabase(DatabaseOnChannel):
     filename: str
     channel_name: str
     attached: bool  # there already
     used_in: str | None  # the last recording that had this file
-    same: list[str]  # other files that fit just as well
+    same: list[SameDatabase]  # other files that fit just as well
 
 
 class BetterDatabase(BaseModel):

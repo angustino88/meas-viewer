@@ -1118,6 +1118,9 @@ export interface TraceFilter {
   changed: '' | 'data' | 'values' // only frames unlike the one before. values: not only a counter or a CRC
 }
 
+/** `rows`: the first and last one of each part, as the trace shows them. null: all */
+export interface FramesExport { format: 'csv' | 'blf' | 'asc'; rows: [number, number][] | null; start_ns: number | null; end_ns: number | null }
+
 /** Only these messages, or all but these. The keys are those of `Identifier`. */
 export type MessageChoice = { hide: boolean; keys: string[] } | null
 
@@ -1296,7 +1299,7 @@ export interface SuggestedDatabase extends DatabaseOnChannel {
   channel_name: string
   attached: boolean // there already
   used_in: string | null // the last recording that had this file
-  same: string[] // other files that fit just as well
+  same: { database_id: string; cluster: string; filename: string }[] // other files that fit just as well
 }
 
 /** Another version of an attached file, that fits better or is newer */

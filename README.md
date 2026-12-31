@@ -850,7 +850,7 @@ The trace, **Statistics**, **Events**, **Table**, the states in **Histogram**, *
 - **Usual columns and widths** in the menu resets this table.
 - Each table has its own columns and widths. They hold for all recordings and on every PC. **Table** has a column for each signal: it keeps the width by the name of the signal, for the last 400 columns that were dragged,
   but a hidden signal is there again in another recording. The signal that gives the rows cannot be hidden.
-- CSV files and the copied statistics always have all columns. **Copy row** in the trace has those that are shown.
+- CSV files and the copied statistics always have all columns. Rows that are copied from the trace have those that are shown.
 
 ## Several files in one window
 
@@ -997,13 +997,13 @@ that you uploaded before get them when you open them. The list of files says fro
   With several cars, each one gets its own file: for each channel, the last recording counts whose file fits.
 - **Not the right one?** Detach it. It does not come back in this recording, and new recordings do not get it on this channel
   either, until you attach it by hand again. Recordings that have it already keep it.
-- **Suggestions:** for channels where nothing was attached by itself, the files of the library that fit are shown above the signals, and one click attaches them. A file fits when
+- **Suggestions:** for channels where nothing was attached by itself, the files of the library that fit are shown above the signals, each file once with all of its channels, and one click attaches it to all of them. A file fits when
   it knows at least 3 IDs of the channel, or one with 29 bits, and half of its IDs or half of the messages in the file. A second file is only suggested when most of what it knows is new. Lengths and cycle times (10%
-  apart, as in the bus health) decide between files that know the same IDs, then what was used before, also on another channel, and then the newer file. Nothing is attached without a click. A file that you
+  apart, as in the bus health) decide between files that know the same IDs, then what this recording already has on another channel, then what was used before, and then the newer file. When only the last two decide, the other files are there to choose from. Nothing is attached without a click. A file that you
   close or detach is not suggested again for this recording in this browser.
 - **Automatic, where it fits:** a file that you choose goes to the channel where it knows most IDs, and each bus of an ARXML or KCD file to its own channel. One common ID is enough for that, because you
   have chosen the file. If there is none, nothing is attached, and the file stays in the library.
-- **A new version of a file:** when the library has another version of an attached file that fits better, it is shown below the attached one with the reason. **Replace** changes the file in one step, and new recordings get
+- **A new version of a file:** when the library has another version of an attached file that fits better, it is shown below the attached one with the reason, once for all channels that have the old one. **Replace** changes the file on these channels in one step, and new recordings get
   the new one. Another version is a file that knows at least 80% of the IDs that the attached one finds on this channel. It fits better when it knows more of the other IDs, or when lengths and cycle times are right for more messages, and
   this is more than twice of what it does worse. A file that does neither better nor worse is only shown when it was uploaded later and has the same name except for numbers and words such as "v" or "final", because frames cannot
   show changed factors or names. **Compare** shows them.
@@ -1134,7 +1134,7 @@ These frames are read from BLF and ASC files, together with those of CAN. **Ch**
 |---|---|
 | **Δt** | Since the frame before, of any ID that passes the filter. Only in chronological order |
 | **Δt ID** | Since the frame before with the same ID, whatever is between them: its cycle time. In fixed position, since the one with the same multiplexer value |
-| Between any two frames | Click one row and Shift+click another: the time is shown above the trace, and P1 and P2 go there |
+| Between any two frames | Click one row and Shift+click another: the time is shown above the trace, and P1 and P2 go there. All rows between them are selected |
 
 Click the name of a column to **sort** by it, again for the other way, and a third time to go back to the usual order. All frames are
 sorted, not only the visible ones, for recordings of up to 20 million frames. Both times stay those in the recording. A
@@ -1150,7 +1150,15 @@ click on **Δt ID** lists the longest gaps first: with one message chosen, these
 | **Compare with the selected frame** | Shows both frames next to each other: bytes, signals and their difference. Also **Compare** after Shift+click |
 | **Write a comment here** | A bookmark at the time of the frame, see below |
 | **Pin this row at the top** | Only in fixed position, see below |
-| **Copy row** | The columns that are shown, for a table in another program |
+| **Copy row** | The columns that are shown, for a table in another program. On selected rows, **Copy 12 rows** and **Export 12 rows** are there instead |
+
+**Select, copy and export frames:** in chronological order, Shift+click or `Shift` `↓` and `↑` select all rows between two, and `Ctrl`+click (`Cmd` on a Mac) one more or one less. `Esc` goes back to one row. Another filter or order ends the selection.
+
+- `Ctrl` `C` or **Copy** copies up to 10,000 rows with the columns that are shown, in the order of the trace. Several rows have the names of the columns above them.
+- **Export** above the trace saves the selected rows, those between P1 and P2, or all that the filter leaves, up to 5 million frames, always in the order of the recording. With more, choose a shorter time or a filter.
+- **CSV** always has the same columns: time, channel, ID, message, send node, direction, type, DLC, length and data.
+- **BLF** and **ASC** have the frames of CAN and CAN FD with error frames, their times since the start of the recording, and its date. Frames of LIN, FlexRay and Ethernet and the states of the CAN controllers are left out. Times in ASC have microseconds.
+- In fixed position, **Export** also saves frames in the order of the recording, not only the rows that are visible.
 
 **Place of a signal:** open a frame with the small arrow and click a signal. A box marks its hex digits in the data, in every frame of
 this message, and the list says which bytes and bits they are. Bytes count from 0, and bit 0 is the lowest of a byte. One digit is four
@@ -2839,7 +2847,7 @@ on them, and use a PDX or ODX-D file when you can choose.
 ##### CSV
 
 **Save a file to fill in** makes one with the DIDs and DTCs of the recording that no ODX or CDD file describes, with the length where it is certain. Lines without a name are left out when it is read. Example:
-[`diagnostics_names.csv`](docs/example/diagnostics_names.csv).
+[`diagnostics_names.csv`](docs/example/diagnostics_names.csv), and with bits: [`diagnostics_layout.csv`](docs/example/diagnostics_layout.csv).
 
 ```csv
 type,id,ecu,name,length,factor,offset,unit,signed
@@ -2854,8 +2862,11 @@ DTC,C0030-62,0x77C,Brake pressure signals do not agree,,,,,
 | Format | Separated by commas, semicolons or tabs, in UTF-8, UTF-16 or the code page of Windows. The columns can be in any order, and `type`, `id` and `name` are needed. Other columns, empty lines and lines with `#` at the start are ignored. A decimal comma is possible, except in files separated by commas |
 | `id` | Hexadecimal with or without `0x`. Write `0x1E05`, because Excel makes another number of `1E05`. A DTC is `P0301-00`, `0x030100`, or `P0301` for all failure types. The exact one goes first |
 | `ecu` | The CAN ID of its requests or its responses, or its logical address on Ethernet. What is for one ECU goes before what is for all |
-| Values | Whole numbers of 1 to 8 bytes, the highest byte first. A line with `factor`, `offset`, `unit` or `signed` is a number, without them it is text or bytes. Bits inside a byte, floating point numbers and texts for single values are not possible |
-| Several lines with one DID | The values in it, one after the other. Only the last one can be without a length |
+| Values | Whole numbers of 1 to 64 bits. A line with `factor`, `offset`, `unit`, `signed`, `bit`, `bits`, `order` or `texts` is a number, without them it is text or bytes. Floating point numbers, and a layout that depends on another value, are not possible |
+| `byte`, `bit`, `bits` | Where a value is: its first byte (0 is the first one after the DID), its lowest bit (0 is the lowest one of its bytes together), and how many bits it has. Without `byte`, it comes after the value in the line before. Values with bits need `byte`. Without `length`, it has as many bytes as its bits need. Values can share bytes |
+| `order` | `motorola` (usual, also `big`): the highest byte first. `intel` (also `little`): the lowest byte first |
+| `texts` | `0=Off\|1=On`, with decimal or hexadecimal numbers, up to 1,000. Without `factor`, `offset` and `unit`, the value is a state in the graph. With one of them, numbers without a text are numbers, and those with a text are gaps in the curve |
+| Several lines with one DID | The values in it, one after the other, or where `byte` and `bit` say. Only the last one can be without a length |
 | A wrong length | The bytes are shown with a note, and nothing is calculated. In a response with several DIDs, the length must fit the next one |
 | Limits | 10 MB and 200,000 lines. A file with a mistake is refused, with the number of the line |
 

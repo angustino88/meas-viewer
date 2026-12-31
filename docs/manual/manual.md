@@ -141,7 +141,7 @@ The tab of your browser says what is open: first **Meadas**, and then the name o
 
 1. **Upload.** Drop a recording anywhere on the page, or click **Upload**. The list shows how far it is.
 2. **Open.** When the status is **Ready**, click the name of the file.
-3. **Only for BLF and ASC:** click **Attach file** above the list of signals and choose the DBC or ARXML file. If a file of the library fits already, click **Attach this file** instead. Later recordings with the same messages get the same file by themselves.
+3. **Only for BLF and ASC:** click **Attach file** above the list of signals and choose the DBC or ARXML file. If a file of the library fits already, click **Attach** beside it instead. Later recordings with the same messages get the same file by themselves.
 4. **Draw.** Double-click a signal in the list on the left. Double-click some more: each one gets its own lane.
 5. **Zoom.** Turn the mouse wheel over the curves to change the time, or draw a rectangle around what you want to see. `F` fits everything again.
 6. **Measure.** Drag the line **P1**: the legend shows the values there. Click **2 probes** and drag the lines **P1** and **P2** for the values at both, and the difference.
@@ -852,12 +852,12 @@ This chapter is about BLF and ASC files. MF4 and ByteSoup files have no trace.
 
 Without such a file you see only raw frames. To get the names and values:
 
-1. Look above the list of signals. Meadas compares the IDs of the log with all files in the library of the workspace, and shows the ones that fit, each with its channel.
-2. Click **Attach this file**, or **Attach all** for several.
+1. Look above the list of signals. Meadas compares the IDs of the log with all files in the library of the workspace, and shows the ones that fit. Each file is there once, with all channels where it fits.
+2. Click **Attach**. The file goes to all channels that are shown with it. With several files, **Attach all** takes all of them.
 
 ![A log without a DBC file. Meadas has found the files for both channels](databases.png)
 
-**5 of 5 IDs** means that the file describes all 5 IDs on this channel. The cross hides the suggestion for this recording. When two versions of a file know the same IDs, the lengths and cycle times of the messages decide. If these are the same too, you see **Fits just as well** with the name of the other file. Then check which one is right.
+**5 of 5 IDs** means that the file describes all 5 IDs on this channel. With several channels, hold the mouse over a channel to see its number. To use only one of the channels, click **Attach file** and choose the **Channel** there. The cross hides the suggestion for this recording. When two versions of a file know the same IDs, the lengths and cycle times of the messages decide. If these are the same too, the version that this recording already has on another channel is suggested. If there is none, you see all of these files: choose the right one before you click **Attach**.
 
 Is the file not in the library yet?
 
@@ -882,7 +882,7 @@ Is there another version of an attached file in the library that fits better? Th
 ![Another version of the attached file knows one more ID](database-better.png)
 
 1. Click **Compare** to see in a new tab what is different between both.
-2. Click **Replace**. The values are read again with the new file, and later recordings get the new one too.
+2. Click **Replace**. If the old file is on several channels, they are below the reason, and it is replaced on all of them. The values are read again with the new file, and later recordings get the new one too.
 
 Signals with the same names stay in the graph, and also in computed signals and events. If the new file does not have a signal, it goes from the graph, and a message says which one. The cross keeps the old file for this recording, and hides the hint.
 
@@ -911,6 +911,27 @@ Is the new version not in the library yet? Click **Databases** above the list of
 | **DLC**, **Len** | The code in the frame, and the number of bytes |
 
 Shift+click a second row to measure the time between two frames. **Columns** shows more of them, such as **Send node**, **Date and time** and **Data as text**: see [Choose the columns](#columns).
+
+## Copy and export frames {#export-frames}
+
+1. Click a row. `Shift` and a click on another row selects all rows between them, and `Ctrl` and a click selects one more row, or takes it out again. `Shift` `↓` and `Shift` `↑` also select more rows.
+2. Press `Ctrl` `C`, or click **Copy** above the trace. Paste the rows into Excel or an e-mail. They have the columns that you see.
+
+![Seven rows are selected. Copy and Export are above the trace](trace-select.png)
+
+To get a file instead, click **Export** above the trace:
+
+1. **Frames:** choose **Selected**, **P1 to P2** or **All in the trace**. A filter of the trace holds for the file too, so you can export only one message. **P1 to P2** is there with **2 probes**.
+2. **File:** choose the format, and click **Download**.
+
+![Export the selected frames](trace-export.png)
+
+| Format | What you get |
+|---|---|
+| **CSV** | A table with one row for each frame: time, channel, ID, message, send node, direction, type, DLC, length and data |
+| **BLF**, **ASC** | A log for CANoe, CANalyzer or Meadas, with the times of the recording. Only the frames of CAN are in it |
+
+You can also right-click the selected rows and copy or export them there. For the values of signals, use **Export** at the top of the window: see [Export signals](#export). In **Fixed position**, you can copy one row with a right-click, and **Export** saves the frames of the whole trace.
 
 ## The trace in its own window {#trace-window}
 
@@ -1400,7 +1421,7 @@ Choose the right variant. Two variants can have another factor for the same valu
 | `signed` | `yes` if the number can be negative | `no` |
 
 - **Text or bytes:** leave `factor`, `offset`, `unit` and `signed` empty.
-- **Several values in one DID:** write a line for each of them with the same `id`, in the order of the bytes.
+- **Several values in one DID:** write a line for each of them with the same `id`, in the order of the bytes. If they do not follow each other, or are only some bits, [write the layout](#diagnostic-layout).
 - **A new version:** choose a file with the same name again. It replaces the old one in this recording.
 - **Later recordings** in the same workspace use the file by themselves, if they have these ECUs. The cross next to a file stops that.
 - **Several files** can be used together. Everybody in the workspace sees the names.
@@ -1408,6 +1429,37 @@ Choose the right variant. Two variants can have another factor for the same valu
 ::: note
 If the length in the file is wrong, Meadas shows the bytes and says so. If a line cannot be read, the whole file is refused, and the message names the line.
 :::
+
+## Write a layout with bits {#diagnostic-layout}
+
+A response can have many values: some have several bytes, others only one bit. Write a line for each value with the same `id`, and say where it is. These columns are also in the file from **Save a file to fill in**. Leave empty what you do not need.
+
+| Column | What to write | Example |
+|---|---|---|
+| `byte` | The first byte of the value. The first byte after the DID is 0. Empty: after the value in the line before | `2` |
+| `bit` | The lowest bit of the value. The lowest bit of a byte is 0, the highest is 7 | `1` |
+| `bits` | How many bits the value has | `3` |
+| `order` | `intel` if the lowest byte is first, `motorola` or empty if the highest byte is first | `intel` |
+| `texts` | What the numbers mean, as in the lines below | `0=Off` |
+
+An example: the DID `0xF500` has 7 bytes, and each row here is one line of the file. The byte 2 has three values: the bit 0, the bits 1 to 3, and the bits 4 to 7.
+
+| `name` | `byte` | `bit` | `bits` | `length` | `order` | `factor` | `unit` | `texts` |
+|---|---|---|---|---|---|---|---|---|
+| Engine speed | 0 | | | 2 | | 0.25 | rpm | |
+| Ignition | 2 | 0 | 1 | | | | | 0=Off, 1=On |
+| Gear | 2 | 1 | 3 | | | | | 0=Neutral, 1=First |
+| Oil level | 2 | 4 | 4 | | | 10 | % | 15=Not available |
+| Battery voltage | 3 | | | 2 | intel | 0.001 | V | |
+| Torque | 5 | | | 2 | | 0.1 | Nm | |
+
+![A response, split into its values. The byte with the gear is marked](diagnostics-layout.png)
+
+- **Several texts:** put the sign | between them, without a comma, as in `0=Off|1=On`.
+- **Always write `byte` for bits.** Values in the same byte have the same `byte`.
+- **All bytes must be there.** If the response has more bytes than your last value, add a line for the rest, for example with the name `Reserved`. Otherwise Meadas shows only the bytes, and says so.
+- **Bits in several bytes:** with `length`, `bit` counts from the lowest bit of these bytes together. Look at `order` too: it says which byte is the lowest one.
+- **Texts and numbers together:** with a factor or a unit, all numbers without a text are shown as numbers. The oil level above is 80 %, or "Not available".
 
 ## See values as curves {#diagnostic-curves}
 
@@ -3156,6 +3208,7 @@ The installation, the login and all settings of the server are described in the 
 | `Shift` `K` | AI Assistant |
 | `W` / `Shift` `W` | Export / import a signal list |
 | `Shift` `S`, `Shift` `C`, `Shift` `R` | Save a picture, copy it, save a video |
+| `Ctrl` `C` | In the trace: copy the selected rows |
 | `Shift` `E` | Change this log |
 | `Shift` `A` / `Shift` `O` | Compare / open more files as tabs |
 | `Shift` `J` | Collaborate: work on the recording together |
