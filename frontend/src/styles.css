@@ -1576,7 +1576,8 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .state-mark.failed { color: var(--warning); }
 .assistant-list li .name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; }
 .assistant-list li button:not(.icon-button):hover { background: var(--raised); }
-.assistant-list [aria-pressed='true'], .assistant-list li [aria-pressed='true']:hover { background: var(--select); }
+/* As strong as the two rules above, so that the chosen question also stands out without the mouse */
+.assistant-list > [aria-pressed='true'], .assistant-list li button[aria-pressed='true']:not(.icon-button) { background: var(--select); }
 .assistant-ask { display: grid; align-content: start; gap: 8px; max-width: 760px; padding: 12px 16px; }
 .assistant-ask p { margin: 0; }
 .assistant-ask textarea { width: 100%; min-height: 71px; max-height: 220px; field-sizing: content; }
