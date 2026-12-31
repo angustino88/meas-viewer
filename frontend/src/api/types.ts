@@ -701,7 +701,7 @@ export interface KnowledgeText extends KnowledgeEntry {
 }
 export interface KnowledgeHit extends Passage { entry: KnowledgeEntry }
 /** `cause_number`: which cause of the answer `analysis_id` it was. `evidence`: the steps that prove the case, such as E4 */
-export interface KnowledgeInput extends CaseTexts, SkillDetails { kind: Exclude<KnowledgeKind, 'document'>; title: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; cause_number?: number; evidence?: string[]; tags?: string[]; domain?: string | null; outdated?: boolean; start_here?: boolean }
+export interface KnowledgeInput extends CaseTexts, SkillDetails { sharing?: 'local' | 'review' | 'auto'; kind: Exclude<KnowledgeKind, 'document'>; title: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; cause_number?: number; evidence?: string[]; tags?: string[]; domain?: string | null; outdated?: boolean; start_here?: boolean }
 /** Its tags, its domains with the last one for all parts of the vehicle, and how many entries can still be sorted. `waiting`: documents that nobody has read yet */
 export interface KnowledgeSummary { waiting: number; sets: { tags: string[]; count: number }[]; domains: { name: string; count: number }[]; unsorted: number; sort_at_once: number }
 /** Solved cases whose pattern is in a recording. */

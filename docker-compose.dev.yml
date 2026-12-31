@@ -194,7 +194,7 @@ services:
 
   postgres:
     container_name: meadas-postgres
-    image: postgres:18-alpine
+    image: pgvector/pgvector:pg18-trixie
     command: ["postgres", "-c", "max_connections=200"] # each process of the API opens up to 40
     restart: unless-stopped
     environment:

@@ -1,7 +1,7 @@
 """What a workspace knows about its vehicles, for everybody in it and for the assistant.
 
 There are documents, cases that somebody has confirmed, rules, and terms. Each is cut into
-passages, and a search finds those with the same words. That needs no AI. The file of a document is
+passages, ranked by words and local multilingual embeddings. The file of a document is
 not kept, only its text. A document can be a table of requirements: then each one is a passage, with
 its ID as the heading, and `details` has how many there are. Skills are entries too, but the
 assistant gets them another way, see skills.py.
@@ -41,7 +41,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing import passages
-from app.services import auto_checks, domains, evidence, kept_analyses, requirement_status
+from app.services import auto_checks, domains, evidence, hybrid, kept_analyses, requirement_status
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
 from app.storage.local import LocalStorage, get_storage
@@ -260,6 +260,7 @@ def add_document(
     x = Knowledge(
         workspace_id=workspace_id,
         kind=KnowledgeKind.DOCUMENT,
+        sharing="review",
         title=re.sub(r"\.\w+$", "", filename)[:200] or filename[:200],
         filename=filename[:255],
         checksum=checksum,
@@ -497,7 +498,7 @@ def save(
     if x is None:
         _check_count(s, workspace_id)
         _check_size(s, workspace_id, size)
-        x = Knowledge(workspace_id=workspace_id, kind=kind, added_by_id=user_id)
+        x = Knowledge(workspace_id=workspace_id, kind=kind, added_by_id=user_id, sharing="auto")
         s.add(x)
     else:
         if x.kind != kind:
@@ -664,6 +665,8 @@ def search(
     without: str | None = None,
     domain: str | None = None,
     only: bool = False,
+    *,
+    eligible: Collection[str] | None = None,
 ) -> list[Hit]:
     """The passages that fit best, at most two of each entry. The requirements whose IDs are in the
     text come first. With `tags` only entries that have all of them: with a vehicle and a version,
@@ -676,9 +679,10 @@ def search(
     if not workspace_id or not wanted:
         return []
     x = Knowledge
+    scope = x.workspace_id == workspace_id if eligible is None else x.id.in_(eligible)
     rows = s.execute(
         select(x.id, x.kind, x.tags, x.outdated, x.lengths, x.domain, _count_of(x).label("table"))
-        .where(Knowledge.workspace_id == workspace_id, Knowledge.state == KnowledgeState.READY)
+        .where(scope, Knowledge.state == KnowledgeState.READY)
         .order_by(Knowledge.updated_at.desc(), Knowledge.id)
     ).all()
     entries = [
@@ -690,7 +694,7 @@ def search(
     ]
     if without:
         details = select(Knowledge.id, Knowledge.details).where(
-            Knowledge.workspace_id == workspace_id, Knowledge.kind == KnowledgeKind.CASE
+            scope, Knowledge.kind == KnowledgeKind.CASE
         )
         own = {i for i, x in s.execute(details) if _found_in(x) == without}
         entries = [x for x in entries if x.id not in own]
@@ -699,7 +703,7 @@ def search(
     for word, entry_id, at in s.execute(
         select(KnowledgeWord.word, KnowledgeWord.knowledge_id, KnowledgeWord.found)
         .join(Knowledge)
-        .where(KnowledgeWord.word.in_(wanted), Knowledge.workspace_id == workspace_id)
+        .where(KnowledgeWord.word.in_(wanted), scope)
     ):
         if (i := place.get(entry_id)) is not None:
             found[word].append((i, at))
@@ -711,6 +715,7 @@ def search(
     of = [x.id for x in sorted(entries, key=lambda x: x.outdated) if x.table]
     less = _less(s, of, place) if for_ai and of else None
     best = passages.ranked([x.lengths or b"" for x in entries], found, weights, less)
+    best = hybrid.ranked(s, text, best, place, weights, less)
     hits = _with_ids(s, of, named, most, live=for_ai) if named else []
     there = {(x.entry.id, x.part.number) for x in hits}
     tables = {i for i, x in enumerate(entries) if x.table}
@@ -817,7 +822,9 @@ def fitting(
     if len(there) == 1 and every >= FEW and there[0] > every * COMMON:
         return []
     of = [lengths.get(x, b"") for x in tables]
-    best = passages.ranked(of, found, None, _less(s, tables, place), near=0.5)
+    less = _less(s, tables, place)
+    best = passages.ranked(of, found, None, less, near=0.5)
+    best = hybrid.ranked(s, question, best, place, None, less)
     parts = (s.get(KnowledgePart, (tables[i], n)) for i, n in islice(best, 4 * MOST_FITTING))
     hits = _each_once(Hit(s.get_one(Knowledge, x.knowledge_id), x) for x in parts if x)
     return hits[:MOST_FITTING]

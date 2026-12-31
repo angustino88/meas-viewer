@@ -1210,6 +1210,14 @@ export const SCENES = {
     await t.page.getByLabel('I know that this token can also change tickets').check()
     return t.around('.my-tokens-dialog', 0)
   },
+  'knowledge-center': async ({ files, page, around, button, size }) => {
+    await size(1240, 920)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge Center').click()
+    await page.waitForSelector('.hub-stats')
+    return around('.knowledge-dialog', 0)
+  },
   knowledge: async ({ files, page, around, button, size }) => {
     await size(1240, 800)
     await files('drives')

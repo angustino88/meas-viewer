@@ -634,3 +634,22 @@ def test_only_requirements_with_most_of_the_words(client):
                                "A-2,The light of the glove box shall be white.\n"
                                "A-3,The horn shall sound.\nA-4,The seat shall move.\n")  # fmt: skip
     assert fitting(x, "Why is the red brake light off?") == ["A-1"]
+
+
+def test_semantic_requirements_keep_status_and_exact_id_priority(client, monkeypatch):
+    from app.processing import embedding
+    from app.services import hybrid
+
+    def same_vector(texts, *, query=False):
+        return np.eye(1, 384, dtype=np.float32).repeat(len(texts), axis=0)
+
+    monkeypatch.setattr(embedding, "encode", same_vector)
+    entry = upload(client, content=MANY)
+    hybrid.fill()
+    assert for_ai(entry, "đèn phanh") == ["L-7", "L-8", "L-5", "L-6"]
+    assert for_ai(entry, "L-3 đèn phanh")[0] == "L-3"
+    with session_scope() as s:
+        place = s.get_one(Knowledge, entry["id"]).workspace_id
+        hits = knowledge.fitting(s, place, "đèn phanh")
+        assert [hit.part.heading for hit in hits][:2] == ["L-7", "L-8"]
+        assert all(hit.part.state != "rejected" for hit in hits)

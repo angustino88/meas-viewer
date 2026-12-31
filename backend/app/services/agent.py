@@ -1174,7 +1174,7 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         listed = {" ".join(x["asked"]["text"].split()) for x in [*earlier, *steps]
                   if x["action"] == "where_set" and x.get("places")}  # fmt: skip
         return Tools(s, m, storage, place, where, known, memo, tags, testing, code, read, listed,
-                     others, offered, methods)  # fmt: skip
+                     others, offered, methods, hub_user=user)  # fmt: skip
 
     asker = ai.asker(user, "assistant")
     if not steps or steps[-1]["state"] != "waiting":

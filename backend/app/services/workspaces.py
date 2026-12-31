@@ -490,6 +490,8 @@ def hand_over(s: Session, w: Workspace, username: str, by: User) -> Workspace:
     of the other person instead, and the first one stays, empty.
     """
     person, before = _person(s, username), w.owner
+    if person.tenant_id != before.tenant_id:
+        raise ServiceError(403, "A workspace must stay in its organization.")
     if person.id == before.id:
         raise ServiceError(409, f"{person.display_name} is already the owner.")
     if not roles.may(person, roles.Feature.WORKSPACES):
@@ -504,6 +506,7 @@ def hand_over(s: Session, w: Workspace, username: str, by: User) -> Workspace:
     if w.id == before.id:
         old, w = w, Workspace(name=name, bus_check=w.bus_check, last_used_at=w.last_used_at)
         w.owner, w.domains = person, old.domains
+        w.hub_context, old.hub_context = old.hub_context, None
         s.add(w)
         s.flush()
         whole = (Measurement, Folder, BusDatabase, DatabaseChoice, NamesFile, Display, Check)

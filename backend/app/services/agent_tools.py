@@ -39,6 +39,8 @@ from app.domain.models import (
     Measurement,
     Signal,
     Status,
+    User,
+    Workspace,
 )
 from app.processing import agreement, code_rule, findings, requirement, sensor_check, units, wheels
 from app.processing.compute import read_series
@@ -63,6 +65,7 @@ from app.services import (
     event_search,
     evidence,
     folders,
+    hub,
     jobs,
     knowledge,
     learned,
@@ -218,8 +221,10 @@ class Tools:
         beside: Collection[Beside] = (),
         offered: Sequence[skills.Skill] = (),
         methods: Sequence[dict] = (),
+        hub_user: User | None = None,
     ):
         self.s, self.m, self.storage, self.memo = s, m, storage, memo
+        self.hub_user = hub_user
         self.workspace_id = workspace_id  # None: this user cannot see what else is in it
         self.tags = tags  # of the knowledge that may be used
         self.domains = domains.listed(s, workspace_id)
@@ -1407,6 +1412,7 @@ class Tools:
         return not self.workspace_id or (
             knowledge.is_empty(self.s, self.workspace_id, self.tags)
             and not auto_checks.searches(self.s, self.workspace_id)
+            and not hub.external(self.s, self.hub_user, self.workspace_id)
         )
 
     def search_knowledge(self, text: str, domain: str = "") -> Result:
@@ -1421,6 +1427,20 @@ class Tools:
             line, source = _passage(len(lines) + 1, hit)
             lines.append(line)
             sources.append(source)
+        shared = hub.external(self.s, self.hub_user, self.workspace_id)
+        if shared:
+            context = self.s.get_one(Workspace, self.workspace_id).hub_context or {}
+            labels = [*context.get("labels", []), *self.tags]
+            for hit in hub.search(
+                self.s, self.workspace_id, text, shared, labels, domain, most=3, tags=self.tags
+            ):
+                item = shared[hit.entry.id]
+                line, source = _passage(len(lines) + 1, hit)
+                lines.append(
+                    f"Organization reference ({item.validation}, {', '.join(item.labels)}). "
+                    f"Verify applicability to this recording. {line}"
+                )
+                sources.append(source | {"id": "hub-" + item.id})
         checks = _fitting_checks(
             auto_checks.searches(self.s, self.workspace_id), text, self.where, self.may_see
         )
