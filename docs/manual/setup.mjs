@@ -205,7 +205,7 @@ export async function setup(folder, ann, bob, page) {
   for (const x of [ann, bob]) await ask(x, 'PUT', '/notifications/read', {}) // else the bell has a number in each picture
   const spaces = { drives, engine, network, other, winter, fresh, supplier }
   spaces.winter2 = await space(ann, 'Cold starts')
-  await prepare(ann, page, ids, spaces)
+  const asking = await prepare(ann, page, ids, spaces)
   // Requirements of a project. No other picture opens this workspace, so the answers of the other drives stay as they are.
   ids.required = await upload(ann, supplier, join(EXAMPLE, 'vehicle.blf'), 'brake_test_4.blf')
   await attach(ann, supplier, ids.required, [[join(EXAMPLE, 'vehicle.dbc'), 1, 'vehicle.dbc']])
@@ -232,7 +232,7 @@ export async function setup(folder, ann, bob, page) {
   await until(async () => (await Promise.all([ids.bus, ids.inside].map((id) => ask(ann, 'GET', `/measurements/${id}`)))).every((m) => m.status === 'READY'), 'the two files')
   const a = await ask(ann, 'POST', `/measurements/${ids.bus}/ai/analyses`, { question: FILES_QUESTION, beside: [{ id: ids.inside, letter: 'B', offset_ns: -3_250_000_000 }] })
   await answered(ann, `/measurements/${ids.bus}/ai/analyses/${a.id}`)
-  const known = { ids, spaces }
+  const known = { ids, spaces, asking }
   writeFileSync(join(folder, 'setup.json'), JSON.stringify(known))
   return known
 }
@@ -240,6 +240,7 @@ export async function setup(folder, ann, bob, page) {
 export const QUESTION = 'Why does the front left wheel lock when the car stops?'
 export const TEST_QUESTION = 'Why does the ACC report a fault at 60 s?'
 export const CODE_QUESTION = 'The camera works. Why does the FCW report a fault from 60 s on?'
+export const UNCLEAR_QUESTION = 'Why did the driver assistance not work?'
 export const RULE_QUESTION = 'Does the FCW ever report a fault when it should still work?'
 export const PLACE_QUESTION = 'The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it?'
 export const FILES_QUESTION = 'Do both files say the same, and what is the reason for a difference?'
@@ -357,6 +358,14 @@ async function prepare(ann, page, ids, spaces) {
   await until(async () => (await ask(ann, 'GET', `/knowledge/${clicked}`)).title !== atFirst, 'the case')
   const withTest = await asked(TEST_QUESTION, ids.country_road)
   await ask(ann, 'PUT', `${withTest}/settled`, { settled: true }) // so that nobody has to look at it in the other pictures
+  // The assistant asks back. How it waits is kept for a picture, because the lists of files would show it too.
+  const unclear = `/measurements/${ids.roadworks}/ai/analyses`
+  const back = await ask(ann, 'POST', unclear, { question: UNCLEAR_QUESTION })
+  await answered(ann, `${unclear}/${back.id}`)
+  const asking = await ask(ann, 'GET', `${unclear}/${back.id}`)
+  await ask(ann, 'POST', `${unclear}/${back.id}/answers`, { step: asking.steps.at(-1).id, answers: ['The lane functions from 70 s on', 'No. It is still the first windshield'] })
+  await answered(ann, `${unclear}/${back.id}`)
+  await ask(ann, 'PUT', `${unclear}/${back.id}/settled`, { settled: true })
   for (const x of [PLACE_QUESTION, CODE_QUESTION]) await asked(x, ids.country_road, { code })
   const hardest = (await asked('When does the car brake the hardest?', ids.city)).split('/').at(-1)
   await asked('How fast was it then, and how long did it need to stop?', ids.city, { after: hardest })
@@ -414,4 +423,5 @@ async function prepare(ann, page, ids, spaces) {
     const saved = await ask(ann, 'PUT', `/displays?workspace=${spaces.drives}`, { name, content })
     if (name === 'Braking') await ask(ann, 'PUT', `/displays/${saved.id}/standard`, { standard: true })
   }
+  return asking
 }

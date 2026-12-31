@@ -43,6 +43,7 @@ To change one, open its file there, or in the draw.io desktop app. Then save it,
 | It learns only from what people have confirmed | It would take its own mistakes for facts, see [How it learns](#how-it-learns) | `kept_analyses.py`, `evidence.py` |
 | The tool collects, a person only says yes | Nobody fills in a form after the problem is solved, see [How it collects](#how-it-collects) | `collecting.py` |
 | Nothing goes to another server than the endpoint in the settings | Recordings and source code are confidential | `ai.py` |
+| It asks only what the recording cannot tell | A person has little time. But nobody can measure what a question means, or that a part was replaced | `asking.py` |
 | It needs no other service: no vector database, no queue of its own | A small team runs Meadas on one PC | `passages.py`, `agent_runs.py` |
 
 ## The parts
@@ -57,6 +58,7 @@ flowchart LR
     api["api/v1<br/>analyses, knowledge, skills, kept_analyses, standard"]
     runs["agent_runs.py<br/>threads that do the steps"]
     agent["agent.py<br/>loop, prompts, report"]
+    asking["asking.py<br/>when it may ask back"]
     tools["agent_tools.py<br/>carries out one step"]
     calc["contrast.py, cause.py, sensor_check.py<br/>what begins first, tests a cause, checks the sensors"]
     check["report_check.py, said.py<br/>what is wrong in an answer"]
@@ -81,6 +83,7 @@ flowchart LR
   api -->|"with the token of the person"| ticket --> jira
   agent -->|"first the requirements and the obvious places, then what the AI chooses"| tools --> calc --> files
   tools --> files
+  agent --> asking
   agent -->|"the answer, again when something is wrong"| check
   tools --> know --> db
   tools --> required
@@ -102,6 +105,7 @@ flowchart LR
 | `services/ai.py` | One function, `ask`: instructions, question and a Pydantic form in, a checked form out. It speaks the chat completions of OpenAI, counts tokens, holds 8 questions at once in each process, and follows no redirects |
 | `services/agent.py` | The loop. It says what the AI is told, takes its choice, keeps the steps, and checks the report |
 | `services/agent_runs.py` | Threads in each process of the API that do one step after the other, also when the browser is closed |
+| `services/asking.py` | When the AI can ask the person back, its rules for this, and what it is told of the answer |
 | `services/agent_tools.py` | One method for each step. It returns a text for the AI, and signals, times and sources for people |
 | `query/contrast.py` | Compares the time of events with the rest of a recording, for all signals, and says what begins before them |
 | `query/cause.py` | Whether a cause and its effect go together, for **Test a cause** |
@@ -155,9 +159,14 @@ sequenceDiagram
     R->>T: Carry it out on the samples
     T-->>R: Text, signals, times, sources
     R->>R: Save the step as E1, E2, …
+    opt it asks back
+      R->>P: Up to 3 questions, the state is asking
+      P->>A: POST …/answers, or nothing for 10 minutes
+      A->>R: The step has the answer, and the work goes on
+    end
   end
   R->>M: Write the report from these steps
-  M-->>R: Summary, causes, advice, offers, what is open
+  M-->>R: Summary, causes, advice, offers, what it has assumed, what is open
   R->>R: Check it, and look for what is wrong
   opt something is wrong, up to 2 times
     R->>M: The answer, and what is wrong in it
@@ -190,7 +199,7 @@ answer that cannot be read is asked for once more (`ask_twice`). A step that was
 The numbers go on in a conversation, so that an answer can rely on `E4` of the answer before.
 
 **What the server checks in the report** (`_checked`): a step that does not exist is no evidence, and a cause without evidence is never more than *low*. A cause in the software
-needs lines that the AI has really read. A skill or a ticket is no evidence. A requirement can be evidence, like the other entries of the knowledge. A proposed rule or term needs a step that shows it, and a title that the knowledge does not have. An offer with a signal, a formula or a time that does not work is left out. A cause whose test does not fit is *low*, and one that fits only partly at most *medium*. It **cannot** check whether a conclusion is right. What it finds wrong goes [back to the AI](#the-answer-is-corrected).
+needs lines that the AI has really read. A skill, a ticket or the answer of a person is no evidence. A requirement can be evidence, like the other entries of the knowledge. A proposed rule or term needs a step that shows it, and a title that the knowledge does not have. An offer with a signal, a formula or a time that does not work is left out. A cause whose test does not fit is *low*, and one that fits only partly at most *medium*. It **cannot** check whether a conclusion is right. What it finds wrong goes [back to the AI](#the-answer-is-corrected).
 
 The report may only say that something is not in the recording if a search for it has found nothing.
 
@@ -296,6 +305,25 @@ Before the first step of the AI, the server does what every engineer does first 
 | Left out when it fails or takes more than a minute | Nobody has asked for it, and the AI can still do it |
 | The AI can do one of these steps once more without harm | A skill can begin with **Bus health** and **Trouble codes**. These were two repeated steps, so the report was written before the AI had looked at anything else |
 
+### Asking back
+
+A question such as "Why did the ACC stop working?" can mean two different things in one recording. A wrong guess costs all steps, and the answer sounds right although it is about something else. So the AI can ask (`ask_user`, `asking.py`). The question is a usual step whose result a person gives. So it has a number, stays in the list, and the text for the AI [still only grows at its end](#what-is-sent-and-in-which-order).
+
+| Decision | Why |
+|---|---|
+| After the first look, and before most of the work | The question can then name what is really there: "at 47 s or at 60 s?". Questions about the goal lose nearly all of their value after about 10% of the work [A] |
+| Once with up to 3 questions, or one at a time up to 6 when the person has chosen it | More questions help less and less, or make it worse [B], and each one costs time of a person [C] |
+| With **Ask me first**, the first turn can only be a question (`must`) | Models hardly ever ask by themselves, and do not notice well what is unclear [D]. Who has chosen it wants to be asked |
+| The rules forbid what a step can find out, and "shall I go on?" | These are the questions that make people switch it off |
+| It goes on by itself after 10 minutes | People close the browser. An answer that says what it has assumed is better than none the next day. With an own token, only the browser can go on, so there the time begins when the page shows the question. Else it would be over before the person sees it |
+| The server writes what nobody has answered into `assumed`, if the AI has not | A person has to see that the answer relies on a guess |
+| No evidence (`_NO_PROOF`), but the numbers in it count as known for [the check of the answer](#the-answer-is-corrected) | A person can be wrong. But a time that they have named is not invented by the AI |
+| A time in the answer is the moment for **What changed** (`_moment`) | It is what the person has asked about |
+| Never in tests with standard questions | Nobody is there to answer |
+| Whether it helps is counted in both directions (`--asks`) | An AI that always asks would find each unclear question, and would be a burden |
+
+Sources: [A] [when a question still helps](https://arxiv.org/html/2605.07937), [B] [how many questions](https://arxiv.org/html/2604.14624), [C] [what a question is worth](https://arxiv.org/abs/2601.06407), [D] [Ambig-SWE](https://arxiv.org/abs/2502.13069v3). Only what a search showed of them was read, and they are about other work than measurements.
+
 ### How a value goes
 
 `query/course.py` finds the points where a value turns, and `told` makes a sentence of them. The assistant gets no curves, and this shall stay so:
@@ -312,10 +340,14 @@ Before the first step of the AI, the server does what every engineer does first 
 ```mermaid
 stateDiagram-v2
   [*] --> running: asked
+  running --> asking: the AI asks back
+  asking --> running: answer, Go on without, or 10 minutes
+  asking --> stopped: Stop
   running --> done: report is written
   running --> stopped: Stop
   running --> failed: AI cannot be reached, no access any more, limit of the day
   stopped --> running: Continue
+  stopped --> asking: Continue, when nobody had answered
   failed --> running: Continue
   done --> [*]
 ```
@@ -342,6 +374,7 @@ A step mostly waits for the AI, so these are threads in the API and not workers:
 | Bus and diagnostics | Bus health, Trouble codes |
 | Knowledge | **Search the requirements** (the server, before the first step), Search the knowledge, **Read a solved case**, **Use a skill**, **Check a requirement** |
 | Source code | Search the code, Read the code, Check the logic, Where it is set, Who has set it, Check a rule, Compare the versions |
+| The person who asked | **[Ask back](#asking-back)** |
 
 Bold ones came last. They close these gaps:
 
@@ -737,6 +770,7 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | `GET`, `POST /measurements/{id}/ai/analyses` | Questions of a recording, ask one | Read: the workspace. Ask: members |
 | `GET …/analyses/{id}` | One answer with its steps | The workspace |
 | `POST …/analyses/{id}/next` | The next step, when the browser does them | Who asked |
+| `POST …/analyses/{id}/answers` | Answer what the assistant has asked back, or let it go on without | Who asked |
 | `POST …/analyses/{id}/stop`, `…/continue` | Stop, go on | Who asked |
 | `PUT …/analyses/{id}/causes/{number}` | Rule out a cause, or take it back | Who can edit |
 | `PUT …/analyses/{id}/settled` | No case needed | Who can edit |
@@ -893,6 +927,8 @@ What could make it better, with measurements and a proposal of what to build nex
 | A step that checks the answer before the report | It was there, and [did not give more right answers](#the-check-of-the-answer-was-taken-out) |
 | Several complete answers for each question, and the most frequent one wins | Costs as much as asking several times, and an answer that sounds right can win each time. The tries of [the correction](#the-answer-is-corrected) are compared by what the server can calculate |
 | Keep curves with a case | Large, and the assistant cannot read them. The steps say what the curves have shown, and the pattern finds them again |
+| Let the assistant ask at any time, and as often as it wants | Late questions change little, and nobody wants to sit next to it. See [Asking back](#asking-back) |
+| A second AI that decides whether a question is clear | One more request for each question, and it knows less than the one that has seen the first look |
 | Let the AI run Python on the samples | Much more is possible, but the server would run code that nobody has read |
 
 ## Open points
@@ -900,6 +936,7 @@ What could make it better, with measurements and a proposal of what to build nex
 | Open | What would help |
 |---|---|
 | How much the new steps, the evidence and the proposals improve the answers with a real model. So far they are only tested with a stand-in | Run `benchmark_ai.py` before and after with the `AI_MODEL` of the team, and add a question for each new step |
+| Whether a real model asks back at the right time. Here, only the way from the question to the answer is tested, with a stand-in | Run `benchmark_ai.py --asks`, and look at both numbers: asked when it was not clear, and asked although it was clear. When it asks too often, change `_HOW` in `asking.py` |
 | How much the first look, the test of causes and the corrections help with a real model, and whether they are worth their tokens | Run `benchmark_ai.py --made 60 --without-first-look --without-corrections --save before.json`, and again with `--made 60 --compare before.json` |
 | A test of a cause cannot tell a cause from another effect that begins at the same time. The result says so now | Let people say what depends on what, or use who sends which message to whom |
 | **Check a sensor** was only measured with made faults of wheels. The limits for the yaw rate and the accelerations are from healthy recordings and tests | Real recordings with a broken sensor |

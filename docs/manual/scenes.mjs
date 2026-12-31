@@ -1083,6 +1083,29 @@ export const SCENES = {
     await t.page.locator('.answer-report .tested').first().click()
     await t.page.locator('.steps details[open] pre').first().waitFor()
   },
+  'assistant-back': async (t) => {
+    await t.size(1240, 1080)
+    // As it was in setup.mjs before the answer
+    await t.page.route(/\/ai\/analyses$/, (route) => route.fulfill({ json: [t.asking] }))
+    await t.page.route(`**/ai/analyses/${t.asking.id}`, (route) => route.fulfill({ json: t.asking }))
+    await t.open('roadworks', { lanes: ['LKA_Status', 'AEB_Status'], view: [50, 90], bottom: 'assistant', list: false })
+    await higher(t, 380)
+    await t.page.locator('.assistant-list li button').first().click()
+    await t.page.locator('.asked-back .tag', { hasText: 'The lane functions' }).click()
+    await t.page.locator('.asked-back textarea').nth(1).fill('No. It is still the first windshield')
+    return t.around('.bottom', 0)
+  },
+  'assistant-open': async (t) => {
+    await t.size(1240, 900)
+    await t.open('roadworks', { lanes: ['LKA_Status', 'Cam_Fail'], view: [50, 90], bottom: 'assistant', list: false })
+    await higher(t, 400)
+    await analyzed(t)
+    const points = t.page.locator('.open-points')
+    await points.getByRole('button', { name: 'Answer' }).first().click()
+    await points.locator('textarea').fill('It had rained, and the windshield was dirty')
+    await points.evaluate((x) => x.scrollIntoView({ block: 'center' }))
+    return t.around('.open-points', 12)
+  },
   'assistant-working': async ({ files, size }) => {
     await size(1240, 600)
     const question = { id: 'x', most_steps: 12, paused: false }

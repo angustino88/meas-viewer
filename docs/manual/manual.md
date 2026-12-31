@@ -1843,6 +1843,53 @@ The skills of **Your team** are at the top. Point to a skill, or go to it with `
 
 The lists of **Skill**, **Source code** and **Add a linked ticket** work in the same way: you see what each entry is, and the tick shows what is chosen. When there are many entries, write a part of the name into **Search**. With the keyboard, `↑` and `↓` go through the list, `Enter` chooses, and `Esc` closes it.
 
+With **Asks you back** you say whether the assistant may ask you something, see [When the assistant asks you](#assistant-back).
+
+## When the assistant asks you {#assistant-back}
+
+Sometimes a question can mean different things. Or the assistant needs to know something that no signal shows, for example whether a part was replaced. Then it asks you, before it does most of its work.
+
+![The assistant wants to know which of two problems you mean](assistant-back.png)
+
+1. Read the question. The small text below it says why the assistant wants to know this.
+2. Click an answer, or write your own into the field. You can also do both: click an answer, and write more about it.
+3. You do not know it? Click **I don’t know**.
+4. Click **Answer**. The assistant goes on.
+
+You do not want to answer? Click **Go on without**. The assistant then takes what is most likely, and the answer says so under **What it has assumed**.
+
+**When you do not answer**, the assistant goes on by itself after 10 minutes. The time is next to **Go on without**. With [your own token](#ai-token), the 10 minutes only count while the recording is open.
+
+Before you ask, choose under **Asks you back** how you want it:
+
+| Choice | What the assistant does |
+|---|---|
+| **When needed** | It asks only when your question is not clear, or when something important is missing. It asks once, with up to 3 questions. This is the usual choice |
+| **Ask me first** | It asks one question after the other, up to 6, until the problem is clear. Only then does it look for the cause. Good for a difficult problem, or when you do not know yet how to describe it |
+| **Do not ask** | It never asks. Good when you want to go away and read the answer later |
+
+Meadas remembers your choice for the next questions.
+
+::: note
+The assistant uses your answer to know where to look. It is no proof for a cause: this has to come from the recording. In the list of steps, your answer has the color and the sign of **Said by a person**. Everybody in the workspace can read it, and it goes to the AI.
+:::
+
+::: tip
+You are asked less often when your question says what happened, when, and what should have happened: “At 47 s the ACC is not available any more, although the road is free. Why?”
+:::
+
+## Answer what is still open {#assistant-open}
+
+At the end of an answer, **What it has assumed** and **What is still open** say what the assistant did not know. When you know more, tell it:
+
+1. Click **Answer** next to an open point, or **Correct** next to something that it has assumed.
+2. Write what you know. You can do this for several points.
+3. Click **Go on with my answers**.
+
+![Two points are still open, and one of them gets an answer](assistant-open.png)
+
+The assistant goes on with this as the next question of the [conversation](#assistant-talk). You only see these buttons at the last answer of a conversation.
+
 ## Ask about a Jira ticket {#assistant-ticket}
 
 Is there a ticket for the problem? Then you do not have to write it again. The assistant reads the ticket first: the description, the history and the comments. Then it looks in your recording for what people have noticed, and checks their ideas.
@@ -2004,6 +2051,7 @@ The list of files shows where the assistant works, for everybody in the workspac
 
 - **AI Assistant: step 4, Bob Example** means that Bob has asked, and that the assistant is at its fourth step. Click it to open the recording with this question and its steps. Hold the mouse on it to read the question.
 - **AI Assistant: paused** means that this person uses an own token, and has closed the recording. It goes on when this person opens it again.
+- **AI Assistant asks Bob Example** means that the assistant [waits for an answer](#assistant-back) of Bob. Only Bob can give it.
 
 Everybody in the workspace can read the steps and the answer. Only the person who asked can click **Stop** and **Continue**.
 
@@ -2048,7 +2096,8 @@ An answer is often longer than the panel. Click **More room for this panel** at 
 | **Rule and recording** | Only with source code: every time when the car did not follow a rule from the software or its requirement |
 | **Fixes** | What to change on the vehicle, in the software or in the DBC file |
 | **Further tests** | What to measure or check next |
-| **What is still open** | What the assistant could not check |
+| **What it has assumed** | Only when it has taken something for granted that your question does not say. You can [correct it](#assistant-open) |
+| **What is still open** | What the assistant could not check. When you know it, you can [answer it](#assistant-open) |
 | **For the next time** | Rules and terms that the assistant proposes: what others should know from this answer, see [Keep what you have learned](#knowledge-learn) |
 | **What the assistant did** | Every step with its result |
 

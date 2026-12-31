@@ -266,6 +266,29 @@ const TESTED = {
   },
 }
 
+/** A question that fits to two things. The assistant asks which one is meant, and what only a person knows. */
+const UNCLEAR = {
+  steps: [
+    (S) => ({ action: 'find_signals', text: 'AEB_Status AES_Status LKA_Status LDW_Status Cam_Fail', why: 'The states of the functions, and of the camera that they need.' }),
+    () => ({
+      action: 'ask_user', why: 'Two things did not work in this drive, and they have different causes.',
+      questions: [
+        { question: 'The AEB did not brake at 57.4 s, and the lane functions were off from 70 s to 80 s. Which one do you mean?', why: 'Both have another cause, so I would look into other signals.', choices: ['The AEB at 57.4 s', 'The lane functions from 70 s on', 'Both'] },
+        { question: 'Was the windshield or the camera replaced before this drive?', why: 'After that, the camera has to be calibrated. The recording cannot show this.', choices: ['Yes', 'No'] },
+      ],
+    }),
+    (S) => ({ action: 'test_cause', conditions: [{ signal: S('LKA_Status'), operator: '=', value: 'Fault' }], text: `${S('Cam_Fail')} == 1`, why: 'Has the camera failed each time when the lane functions report a fault?' }),
+    () => ({ action: 'finish', why: 'The results answer the question.' }),
+  ],
+  report: {
+    summary: 'The lane functions were off from 70 s to 80 s, because the front camera has failed for the same time. As you have said, the windshield is the first one of the car, so a missing calibration is not the reason.',
+    causes: [{ title: 'The front camera has failed', likelihood: 'high', area: 'vehicle', why: 'It fails when the fault of the LKA begins, and works again when it ends.', evidence: ['E3'], test: 'E3' }],
+    advice: [{ kind: 'test', text: 'Read the trouble codes of the camera.', why: 'The recording does not say why it has failed.', evidence: [] }],
+    domain: 'ADAS', offers: [], open: ['Whether the camera was wet or dirty.', 'Whether this also happens in other cars of the same model.'],
+    assumed: ['The LDW has the same cause as the LKA, because both need the camera.'],
+  },
+}
+
 /** What the server does by itself comes first: the search in the requirements, and then a look at the obvious places. */
 const OF_SERVER = /^E\d+: (what_changed|trouble_codes|bus_findings|check_sensor|What changed|Trouble codes|Bus health|Check a sensor)\b/
 const stepsIn = (question) => (question.match(/^E\d+: .*/gm) ?? []).filter((x) => !/^E\d+: (find_requirements|Search the requirements)/.test(x))
@@ -296,6 +319,7 @@ function chosen(question, reporting) {
     const now = own(question.split('That was before.').at(-1))
     return reporting ? { ...report, offers: report.offers.map((x) => ({ ...x, signals: x.signals.map(S) })) } : steps[now](S)
   }
+  if (question.split('\n')[1].includes('assistance not work')) return reporting ? UNCLEAR.report : UNCLEAR.steps[own(question)](S)
   if (question.split('\n')[1].includes('whenever')) return reporting ? TOGETHER.report : TOGETHER.steps[own(question)](S)
   if (question.split('\n')[1].includes('BRK-')) return reporting ? REQUIRED.report : REQUIRED.steps[own(question)](S)
   if (question.split('\n')[1].includes('both files')) return reporting ? BOTH_FILES.report : BOTH_FILES.steps[own(question)](S)
