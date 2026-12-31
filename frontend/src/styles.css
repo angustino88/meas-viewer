@@ -755,6 +755,11 @@ button.tag.partner { display: inline-flex; align-items: center; gap: 4px; height
 .attachment .icon-button { width: 22px; height: 22px; }
 .attachment .notice { flex-basis: 100%; }
 .attachment .same-as { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggested-databases { display: grid; gap: 6px; padding: 8px 10px; background: var(--raised); border-radius: 5px; }
+.suggested-databases p { display: flex; align-items: center; justify-content: space-between; }
+.suggested-databases .name { flex-basis: 100%; overflow-wrap: anywhere; white-space: normal; } /* versions often differ only at the end */
+.suggested-databases .known { flex: 1; }
+.suggested-databases .same-files { flex-basis: 100%; }
 .attach-form { display: grid; gap: 9px; padding: 10px; background: var(--raised); border-radius: 5px; }
 .attach-form label { display: grid; gap: 3px; }
 

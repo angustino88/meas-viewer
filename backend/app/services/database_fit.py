@@ -91,7 +91,7 @@ def check(
         name = next(match for match in found if match).message.name
         sign = {**_who(x, name), "what": "id", "recorded": None, "before": None, "after": None}
         signs[name, "id"] = {**sign, "fits": "before" if found[0] else "after"}
-    measured = _measure(storage.frames_path(m.id), [x for x, *_ in doubtful])
+    measured = measure(storage.frames_path(m.id), [x for x, *_ in doubtful])
     for x, found, told, wanted in doubtful:
         length, cycle = measured.get((x.can_id, x.extended), (None, None))
         name = found[1].message.name
@@ -99,7 +99,7 @@ def check(
             now = length if what == "length" else cycle
             if now is None or (what == "cycle_ns" and x.frame_count < LEAST_FRAMES):
                 continue
-            fits = [_fits(what, now, t) for t in told]
+            fits = [is_like(what, now, t) for t in told]
             if fits[0] == fits[1]:
                 continue  # it is like both, or like none of them
             scale = 1 if what == "length" else 1e6
@@ -134,7 +134,7 @@ def _who(x: FrameIdSummary, name: str) -> dict:
     return {"message": name, "id": x.can_id, "extended": x.extended}
 
 
-def _fits(what: str, now: float, told: dict) -> bool:
+def is_like(what: str, now: float, told: dict) -> bool:
     """The same rules as in the bus health."""
     if what == "length":
         return now == next((n for n in FD_LENGTHS if n >= told["length"]), told["length"])
@@ -142,7 +142,7 @@ def _fits(what: str, now: float, told: dict) -> bool:
     return any(abs(now - x) <= TOLERANCE * x for x in wanted)
 
 
-def _measure(path: Path, rows: list[FrameIdSummary]) -> dict[tuple[int, bool], tuple[int, float]]:
+def measure(path: Path, rows: list[FrameIdSummary]) -> dict[tuple[int, bool], tuple[int, float]]:
     """The usual length in bytes and the usual distance in ns, by identifier."""
     if not rows:
         return {}

@@ -141,7 +141,7 @@ The tab of your browser says what is open: first **Meadas**, and then the name o
 
 1. **Upload.** Drop a recording anywhere on the page, or click **Upload**. The list shows how far it is.
 2. **Open.** When the status is **Ready**, click the name of the file.
-3. **Only for BLF and ASC:** click **Attach file** above the list of signals and choose the DBC or ARXML file for the channel. Later recordings with the same messages get the same file by themselves.
+3. **Only for BLF and ASC:** click **Attach file** above the list of signals and choose the DBC or ARXML file. If a file of the library fits already, click **Attach this file** instead. Later recordings with the same messages get the same file by themselves.
 4. **Draw.** Double-click a signal in the list on the left. Double-click some more: each one gets its own lane.
 5. **Zoom.** Turn the mouse wheel over the curves to change the time, or draw a rectangle around what you want to see. `F` fits everything again.
 6. **Measure.** Drag the line **P1**: the legend shows the values there. Click **2 probes** and drag the lines **P1** and **P2** for the values at both, and the difference.
@@ -852,10 +852,19 @@ This chapter is about BLF and ASC files. MF4 and ByteSoup files have no trace.
 
 Without such a file you see only raw frames. To get the names and values:
 
-1. Click **Attach file** above the list of signals.
-2. Choose the channel and the file, or one that is in the library of the workspace already.
+1. Look above the list of signals. Meadas compares the IDs of the log with all files in the library of the workspace, and shows the ones that fit, each with its channel.
+2. Click **Attach this file**, or **Attach all** for several.
 
-![A log without a DBC file](databases.png)
+![A log without a DBC file. Meadas has found the files for both channels](databases.png)
+
+**5 of 5 IDs** means that the file describes all 5 IDs on this channel. The cross hides the suggestion for this recording. When two versions of a file know the same IDs, the lengths and cycle times of the messages decide. If these are the same too, you see **Fits just as well** with the name of the other file. Then check which one is right.
+
+Is the file not in the library yet?
+
+1. Click **Attach file**, then **Choose DBC, ARXML, KCD or SYM files**. You can choose several files at once.
+2. **Channel** can stay on **Automatic, where it fits**: each file goes to the channel that has its messages. An ARXML file with several buses goes to all their channels.
+
+Under **or use one from the server**, the files that fit best come first. To decide yourself, choose the **Channel** before the file.
 
 You do this once: later recordings with the same messages get the same files on the same channels by themselves. For a new version of a file, detach the old one and attach the new one.
 

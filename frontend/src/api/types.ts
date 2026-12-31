@@ -1276,6 +1276,29 @@ export interface Attachment {
   same_as: string | null // attached by itself, as in this recording
 }
 
+/** How many of the identifiers of a channel are in one bus of a file */
+export interface DatabaseOnChannel {
+  database_id: string
+  cluster: string
+  channel: number
+  known: number
+  identifiers: number // of the channel
+}
+
+export interface SuggestedDatabase extends DatabaseOnChannel {
+  filename: string
+  channel_name: string
+  attached: boolean // there already
+  used_in: string | null // the last recording that had this file
+  same: string[] // other files that fit just as well
+}
+
+export interface FittingDatabases {
+  complete: boolean // false: some files were not read yet, so ask again
+  fits: DatabaseOnChannel[]
+  suggested: SuggestedDatabase[]
+}
+
 export interface CanChannel {
   channel: number
   name: string

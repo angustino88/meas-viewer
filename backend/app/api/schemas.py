@@ -2596,6 +2596,30 @@ class AttachRequest(BaseModel):
     cluster: str | None = Field(default=None, max_length=255)
 
 
+class DatabaseOnChannel(BaseModel):
+    """How many of the identifiers of a channel are in one bus of a file"""
+
+    database_id: str
+    cluster: str
+    channel: int
+    known: int
+    identifiers: int  # of the channel
+
+
+class SuggestedDatabase(DatabaseOnChannel):
+    filename: str
+    channel_name: str
+    attached: bool  # there already
+    used_in: str | None  # the last recording that had this file
+    same: list[str]  # other files that fit just as well
+
+
+class FittingDatabases(BaseModel):
+    complete: bool  # False: some files were not read yet, so ask again
+    fits: list[DatabaseOnChannel]
+    suggested: list[SuggestedDatabase]
+
+
 class AttachmentOut(BaseModel):
     id: str
     database_id: str

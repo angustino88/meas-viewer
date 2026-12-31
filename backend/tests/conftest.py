@@ -78,11 +78,10 @@ def wait_for(check, timeout=30):
     raise AssertionError("Timed out")
 
 
-def upload(client, path, name=None, content=None):
+def upload(client, path, name=None, content=None, workspace=None):
     data = path.read_bytes() if content is None else content
-    r = client.post(
-        f"{API}/measurements/uploads", json={"filename": name or path.name, "size_bytes": len(data)}
-    )
+    body = {"filename": name or path.name, "size_bytes": len(data), "workspace_id": workspace}
+    r = client.post(f"{API}/measurements/uploads", json=body)
     assert r.status_code == 201, r.text
     state = r.json()
     size = state["chunk_bytes"]
@@ -97,8 +96,8 @@ def upload(client, path, name=None, content=None):
     return state["id"], r
 
 
-def upload_ready(client, path):
-    mid, r = upload(client, path)
+def upload_ready(client, path, workspace=None):
+    mid, r = upload(client, path, workspace=workspace)
     assert r.status_code == 202, r.text
 
     def done():

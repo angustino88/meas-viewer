@@ -190,6 +190,9 @@ export async function setup(folder, ann, bob, page) {
   await ask(ann, 'PUT', `/measurements/${ids.described}/names/${vehicle}/choice`, { ecu: 0x7e8, layer: 'Engine_petrol' })
   ids.ethernet = await upload(ann, network, join(samples, 'diagnostics_ethernet.blf'), 'ethernet.blf')
   await describe(ids.ethernet, 'diagnostics_ethernet_names.csv', network)
+  // Both fit this log, and are suggested. A third one is for another car.
+  for (const x of ['sample.dbc', 'sample_j1939.dbc']) await addDatabase(ann, fresh, x, readFileSync(join(samples, x)))
+  await addDatabase(ann, fresh, 'vehicle.dbc', readFileSync(join(EXAMPLE, 'vehicle.dbc')))
   ids.nameless = await upload(ann, fresh, join(samples, 'sample.blf'), 'without_dbc.blf')
   await ask(ann, 'DELETE', `/measurements/${await upload(ann, network, join(samples, 'sample.asc'), 'wrong_file.asc')}`)
 

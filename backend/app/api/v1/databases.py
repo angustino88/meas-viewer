@@ -1,4 +1,6 @@
-from fastapi import APIRouter, HTTPException, UploadFile
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query, UploadFile
 from sqlalchemy import func, select
 
 from app.api.deps import (
@@ -17,6 +19,7 @@ from app.api.schemas import (
     DatabaseContent,
     DatabaseMessage,
     DatabaseOut,
+    FittingDatabases,
 )
 from app.core.config import get_settings
 from app.decoders import contents
@@ -30,7 +33,7 @@ from app.domain.models import (
     User,
 )
 from app.processing.series import remove_group_files
-from app.services import auto_checks, databases, jobs, workspaces
+from app.services import auto_checks, database_suggestions, databases, jobs, workspaces
 from app.services.workspaces import Role
 
 router = APIRouter(tags=["databases"])
@@ -120,6 +123,7 @@ def delete_database(database_id: str, s: Db, user: CurrentUser, storage: Storage
     s.delete(row)
     s.commit()
     storage.database_path(database_id).unlink(missing_ok=True)
+    storage.database_index_path(database_id).unlink(missing_ok=True)
 
 
 @router.get("/measurements/{measurement_id}/can-channels")
@@ -150,6 +154,20 @@ def list_attachments(measurement_id: str, s: Db, user: CurrentUser) -> list[Atta
         .order_by(DatabaseAttachment.can_channel, DatabaseAttachment.created_at)
     )
     return [_attachment(a) for a in rows]
+
+
+@router.get("/measurements/{measurement_id}/databases/fitting")
+def fitting_databases(
+    measurement_id: str,
+    s: Db,
+    user: CurrentUser,
+    storage: Storage,
+    file: Annotated[list[str], Query(max_length=100)] = [],  # noqa: B006
+) -> FittingDatabases:
+    """Which files of the library fit which channel, only for those who may attach them. With
+    `file`, only these files."""
+    m = require_ready(editable_measurement(s, measurement_id, user))
+    return FittingDatabases(**database_suggestions.suggest(s, m, storage, file))
 
 
 @router.post("/measurements/{measurement_id}/databases", status_code=201)

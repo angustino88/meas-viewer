@@ -623,6 +623,7 @@ export const SCENES = {
   databases: async (t) => {
     await t.size(1240, 640)
     await t.open('nameless', { bottom: 'trace', list: true })
+    await t.page.waitForSelector('.suggested-databases')
   },
   database: async (t) => {
     await library(t, 'vehicle.dbc')
@@ -875,6 +876,7 @@ export const SCENES = {
   'diagnostics-curves': async (t) => {
     await t.size(1240, 860)
     await t.open('diagnostics', { bottom: 'diagnostics', lanes: ['Engine speed'], p1: 23, view: [19, 27] })
+    await t.button('Do not suggest this for this recording').click()
     await higher(t, 450)
     await t.page.fill('[aria-label="Filter by DTC, identifier or service"]', '0xF40D 0x22')
     await t.page.locator('.row-list [role="row"]', { hasText: 'Vehicle speed = ' }).nth(6).click()

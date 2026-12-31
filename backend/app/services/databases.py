@@ -24,6 +24,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.query import pdus
+from app.services import database_index
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
@@ -61,6 +62,7 @@ def save_database(
     s.add(row)
     s.flush()
     storage.database_path(row.id).write_bytes(content)
+    database_index.keep(clusters, storage.database_index_path(row.id))
     return row
 
 

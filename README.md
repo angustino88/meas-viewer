@@ -987,7 +987,7 @@ the others see the same. The [comparison of two databases](#reading-and-comparin
 ## DBC and ARXML files
 
 A DBC file describes one CAN bus. An ARXML file (AUTOSAR system description, version 4, or 3 for CAN) can describe many buses: when you
-attach it to a channel, the viewer takes the bus of this kind that knows most of the recorded IDs. Under **or use one from the server** you
+attach it to a channel that you choose, the viewer takes the bus of this kind that knows most of the recorded IDs. Under **or use one from the server** you
 can choose another bus of the file. KCD files (Kayak) and SYM files (PCAN, version 6) describe CAN and are used like a DBC file.
 
 Attach a file once. Later recordings get the same files on the same channels automatically, right after the upload. Recordings
@@ -997,6 +997,12 @@ that you uploaded before get them when you open them. The list of files says fro
   With several cars, each one gets its own file: for each channel, the last recording counts whose file fits.
 - **Not the right one?** Detach it. It does not come back in this recording, and new recordings do not get it on this channel
   either, until you attach it by hand again. Recordings that have it already keep it.
+- **Suggestions:** for channels where nothing was attached by itself, the files of the library that fit are shown above the signals, and one click attaches them. A file fits when
+  it knows at least 3 IDs of the channel, or one with 29 bits, and half of its IDs or half of the messages in the file. A second file is only suggested when most of what it knows is new. Lengths and cycle times (10%
+  apart, as in the bus health) decide between files that know the same IDs, then what was used before, also on another channel, and then the newer file. Nothing is attached without a click. A file that you
+  close or detach is not suggested again for this recording in this browser.
+- **Automatic, where it fits:** a file that you choose goes to the channel where it knows most IDs, and each bus of an ARXML or KCD file to its own channel. One common ID is enough for that, because you
+  have chosen the file. If there is none, nothing is attached, and the file stays in the library.
 - **A new version of a file:** detach the old one and attach the new one. New recordings get the new one.
 - Only your own recordings and files are used. The files of your last 30 recordings are remembered, also after a recording has
   expired.

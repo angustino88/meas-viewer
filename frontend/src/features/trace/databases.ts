@@ -1,5 +1,5 @@
-import type { Database, DatabaseBus } from '../../api/types'
-import { busOf, CAN } from '../../shared/buses'
+import type { Database, DatabaseBus, DatabaseOnChannel, SuggestedDatabase } from '../../api/types'
+import { busOf, CAN, channelName } from '../../shared/buses'
 
 const messages = (n: number) => `${n} message${n === 1 ? '' : 's'}`
 
@@ -15,5 +15,35 @@ export const busesOf = (databases: Database[]): BusChoice[] => databases.flatMap
   return clusters.map((c) => ({ id, cluster: c.name, bus: c.bus, label: `${filename}: ${c.name} (${messages(c.messages)})` }))
 })
 
-/** What of the files can describe a channel. */
-export const choicesFor = (channel: number, databases: Database[]) => busesOf(databases).filter((c) => c.bus === busOf(channel))
+/** With how many identifiers of the channel each file knows, the best ones first. `channel` null: of the channel where it fits best. */
+export function byFit(channel: number | null, channels: number[], databases: Database[], fits: DatabaseOnChannel[] | undefined): BusChoice[] {
+  const all = busesOf(databases).filter((c) => (channel === null ? channels.some((x) => busOf(x) === c.bus) : c.bus === busOf(channel)))
+  if (!fits) return all // not known yet
+  const best = (c: BusChoice) => fits
+    .filter((f) => f.database_id === c.id && f.cluster === c.cluster && (channel === null || f.channel === channel))
+    .reduce<DatabaseOnChannel | null>((a, b) => (a && a.known >= b.known ? a : b), null)
+  return all
+    .map((c) => ({ c, fit: best(c) }))
+    .sort((a, b) => (b.fit?.known ?? 0) - (a.fit?.known ?? 0))
+    .map(({ c, fit }) => ({ ...c, label: `${c.label.replace(/ \([^(]*\)$/, '')} – ${fit ? `${channel === null ? `${channelName(fit.channel)}, ` : ''}${fit.known} of ${fit.identifiers} IDs` : 'no ID fits'}` }))
+}
+
+const REFUSED = 'refused-databases'
+const MOST = 300 // the oldest ones are forgotten
+type Place = Pick<DatabaseOnChannel, 'database_id' | 'cluster' | 'channel'>
+const placeOf = (id: string, x: Place) => [id, x.channel, x.database_id, x.cluster].join('/')
+const refused = (): string[] => {
+  try {
+    const found: unknown = JSON.parse(localStorage.getItem(REFUSED) ?? '[]')
+    return Array.isArray(found) ? found.filter((x) => typeof x === 'string') : []
+  } catch { return [] /* damaged, or storage not available */ }
+}
+/** Files that this person did not want on a channel of a recording are not suggested there again. */
+export function refuse(id: string, places: Place[]) {
+  const now = places.map((x) => placeOf(id, x))
+  try { localStorage.setItem(REFUSED, JSON.stringify([...refused().filter((x) => !now.includes(x)), ...now].slice(-MOST))) } catch { /* storage full or not available */ }
+}
+export function wanted(id: string, suggested: SuggestedDatabase[]): SuggestedDatabase[] {
+  const no = refused()
+  return suggested.filter((x) => !x.attached && !no.includes(placeOf(id, x)))
+}
