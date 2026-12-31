@@ -18,7 +18,8 @@ A signal that shows it and is sampled fast enough: at least twice as fast as the
    - engine, motor or shaft: revolutions per minute divided by 60
    - ignition of a four-stroke engine: that value times the number of cylinders, divided by 2
 6. Compare the wheels with each other, for example with "S1 - S2", to find the one that is different.
-7. **Usual values** or other recordings, to see how strong it usually is.
+7. **Test a cause** for what seems to start it, such as the brake or a speed range, with the vibration as the effect.
+8. **Usual values**, to see how strong it usually is.
 
 ## How to decide
 - It moves with the speed of the car and fits to one turn of a wheel: balance, a flat spot or a bent rim. Two or more times for each turn: tire, brake disc or bearing.
@@ -29,5 +30,5 @@ A signal that shows it and is sampled fast enough: at least twice as fast as the
 
 ## What to watch out for
 - A frequency above half of the sampling rate appears as a wrong, lower one. If the result is near this limit, say that it can be wrong.
-- During acceleration, the frequency moves, and the result is blurred. Use a short time with a steady speed.
+- During acceleration, the frequency moves, and the result is blurred. Use a short time with a steady speed. Over a whole drive, the strongest "frequencies" are below 1 Hz and are only the driving itself.
 - A bus message with a cycle of 20 ms cannot show more than 25 Hz.

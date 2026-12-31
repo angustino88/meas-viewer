@@ -15,6 +15,7 @@ At least two files in one window: the bus log, and what the control unit has rec
 4. **Compare the files** for each pair of the chain that must be the same: the input on the bus and the received value, and the sent value and the output on the bus.
 5. Find the first part of the chain that is wrong at the time of the problem.
 6. For this part, use **What changed** or **What goes with it** with the signals from inside: status, quality, timeout, substitute value, and mode.
+7. **Test a cause** with the best of them, such as the timeout, and the wrong value as the effect.
 
 ## How to decide
 - The input on the bus is already wrong: the sender. This control unit is not the cause.

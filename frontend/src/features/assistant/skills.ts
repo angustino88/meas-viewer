@@ -31,6 +31,17 @@ export const STATES: Record<Skill['state'], { tag: string; why: string }> = {
   replaced: { tag: 'Replaced', why: 'This workspace has an own version of it' },
 }
 
+export type From = 'all' | 'own' | 'builtin'
+/** For the list of all skills: those that have all words in what a person sees of them. `from`: who has written them */
+export function skillsWith(all: Skill[], text: string, from: From): Skill[] {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean)
+  return all.filter((x) => {
+    if (from !== 'all' && x.builtin !== (from === 'builtin')) return false
+    const seen = [x.title, x.texts.when, x.domain, x.by, STATES[x.state].tag, ...x.tags].join(' ').toLowerCase()
+    return words.every((w) => seen.includes(w))
+  })
+}
+
 /** Those that a person can choose for a question, by what they are about. `code`: the question has source code */
 export const choosable = (all: Skill[], code: boolean) => AREA_NAMES.flatMap((area) => {
   const some = all.filter((x) => x.area === area && (x.state === 'on' || x.state === 'draft'))
@@ -59,6 +70,33 @@ export function withStep(text: string, at: number, step: string): { text: string
 export const partsOfText = (text: string) => text.split(/(\*\*(?=\S)[^*\n]+(?<=\S)\*\*|`[^`\n]+`)/).filter(Boolean).map((x) => (
   x.length > 4 && x.startsWith('**') && x.endsWith('**') ? { kind: 'bold' as const, text: x.slice(2, -2) } : x.length > 2 && x.startsWith('`') && x.endsWith('`') ? { kind: 'code' as const, text: x.slice(1, -1) } : { kind: 'text' as const, text: x }
 ))
+
+export type Block = { kind: 'text'; text: string } | { kind: 'steps' | 'points'; items: { number?: number; text: string }[] }
+/** Lines that begin with a number or a dash are lists. A line right below one of them, or further in, still belongs to it. */
+export function blocksOf(text: string): Block[] {
+  const blocks: Block[] = []
+  let open = false // the line before belongs to the last block
+  let indent = 0 // of the last item
+  for (const line of text.split('\n')) {
+    const last = blocks.at(-1), item = last && last.kind !== 'text' ? last.items.at(-1) : undefined
+    const [, space = '', mark, number, rest = ''] = /^(\s*)(?:((\d{1,3})[.)]|[-*•])\s+)?(.*)$/.exec(line)!
+    if (!line.trim()) open = false
+    else if (item && space.length > indent && (open || !mark)) item.text += `\n${line.trim()}`
+    else if (mark) {
+      const kind = number ? 'steps' as const : 'points' as const, next = { ...(number && { number: Number(number) }), text: rest }
+      if (last?.kind === kind) last.items.push(next)
+      else blocks.push({ kind, items: [next] })
+      open = true
+      indent = space.length
+    } else {
+      if (open && item) item.text += `\n${line}`
+      else if (open && last?.kind === 'text') last.text += `\n${line}`
+      else blocks.push({ kind: 'text', text: line })
+      open = true
+    }
+  }
+  return blocks
+}
 
 /** After something was changed */
 export const refreshSkills = (client: QueryClient, id?: string) => Promise.all([client.invalidateQueries({ queryKey: ['knowledge'] }), ...(id ? [client.invalidateQueries({ queryKey: ['knowledge-entry', id] })] : [])])

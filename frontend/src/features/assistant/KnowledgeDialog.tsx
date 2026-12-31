@@ -5,7 +5,7 @@ import type { Evidence, Group, KnowledgeEntry, KnowledgeKind, NamedSearch, OpenQ
 import { StandingTag } from './Requirements'
 import { RequirementStatus, StatusNote } from './RequirementStatus'
 import { statusProblem } from './requirements'
-import { formatBytes, formatCount } from '../../shared/format'
+import { formatBytes, formatCount, formatWhen } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { describeSearch, searchPanels } from '../checks/checks'
 import { readTags } from '../files/folders'
@@ -18,7 +18,7 @@ import { draw } from './assistant'
 import { SomethingElse, useConfirm } from './Collect'
 import { DomainField, Domains, DomainSelect, useDomains, useSummary } from './Domains'
 import { Overview } from './Overview'
-import { BuiltIn, OwnSkill, SkillList, SkillText, useTry } from './SkillPages'
+import { BuiltIn, OwnSkill, type Looks, SkillList, SkillText, useTry } from './SkillPages'
 import { Standard, StandardForm, TestResult } from './Standard'
 import { byDomain, choices, closeSending, type Filter, filtered, foldersOf, isUnsorted, sendDocuments, stopSending, tagsIn, TYPES, usable, useSending } from './documents'
 import { CASE, EntryForm, type Fill, Learn, type Old } from './EntryForm'
@@ -56,7 +56,8 @@ const WRITING = 180_000 // ms, in which the AI has written a case after one clic
 export const count = (n: number, one: string, more = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : more}`
 export const date = (text: string) => new Date(text).toLocaleDateString('en-GB', { dateStyle: 'medium' })
 const kindOf = (x: KnowledgeEntry) => (x.details.requirements ? 'Requirements' : KINDS[x.kind])
-export const factsOf = (x: KnowledgeEntry) => [x.details.requirements ? count(x.details.requirements, 'requirement') : KINDS[x.kind], x.domain, x.pages && `${formatCount(x.pages)} page${x.pages === 1 ? '' : 's'}`, x.by, date(x.updated_at)].filter(Boolean).join(' · ')
+/** `when`: how the time is written */
+export const factsOf = (x: KnowledgeEntry, when = date) => [x.details.requirements ? count(x.details.requirements, 'requirement') : KINDS[x.kind], x.domain, x.pages && `${formatCount(x.pages)} page${x.pages === 1 ? '' : 's'}`, x.by, when(x.updated_at)].filter(Boolean).join(' · ')
 const changesOf = (x: { new: number; changed: number; removed: number }) => `${formatCount(x.new)} new, ${formatCount(x.changed)} changed and ${formatCount(x.removed)} removed`
 /** Of a long document those around the wanted one, because thousands make the page slow */
 const shownParts = (all: Passage[], wanted = 0) => { const first = Math.max(0, Math.min(all.findIndex((p) => p.number === wanted) - 20, all.length - MOST_PARTS)); return all.slice(first, first + MOST_PARTS) }
@@ -87,6 +88,7 @@ export function showPattern(pattern: NamedSearch, groups: Group[]) {
 function Content({ space, edit, start, recording, groups, close, mayLeave, touched }: { space: string; edit: boolean; start: KnowledgeView; recording: string; groups: Group[]; close: () => void; mayLeave: () => boolean; touched: (on: boolean) => void }) {
   const [view, setView] = useState(start)
   const [text, setText] = useState('') // of the search, which is still there after an entry was read
+  const [looks, setLooks] = useState<Looks>({ text: '', from: 'all' }) // the same in the skills
   const [searched, setSearched] = useState<ArchiveSearch>({ text: '', outcome: null }) // the same in the archive
   const back = () => { if (mayLeave()) setView(LIST) }
   const skills = () => { if (mayLeave()) setView({ show: 'skills' }) }
@@ -105,7 +107,7 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
         : view.show === 'domains' ? <Domains space={space} edit={edit} sort={view.sort} touched={touched} go={(to) => { if (mayLeave()) setView(to) }} />
         : view.show === 'status' ? <RequirementStatus id={view.id} touched={touched} leave={cancel} done={(others) => setView({ show: 'entry', id: view.id, others })} />
         : view.show === 'overview' ? <Overview space={space} edit={edit} recording={recording} go={setView} close={close} />
-        : view.show === 'skills' ? <SkillList space={space} edit={edit} go={setView} />
+        : view.show === 'skills' ? <SkillList space={space} edit={edit} looks={looks} setLooks={setLooks} go={setView} />
         : view.show === 'skill' ? <BuiltIn key={view.id} space={space} id={view.id} edit={edit} go={setView} test={test} />
         : view.show === 'archive' ? <Archive space={space} search={searched} setSearch={setSearched} go={setView} />
         : view.show === 'archived' ? <Archived key={view.id} space={space} id={view.id} edit={edit} go={setView} />
@@ -434,17 +436,17 @@ function Entry({ space, id, part, others = 0, edit, go, search, groups, close, t
         {edit && <IconButton icon="edit" label={`Change this ${x.kind}`} onClick={change} />}
         {edit && <IconButton icon="trash" label={`Delete this ${x.kind}`} disabled={remove.isPending} onClick={() => { if (confirm(`Delete “${x.title}” for everyone in this workspace?`)) remove.mutate() }} />}
       </header>
-      <p className="muted small">{factsOf(edit ? { ...x, domain: null } : x)}{x.filename && ` · ${x.filename}`}{recording && <> · found in {x.recording_there ? <a href={`#/m/${recording.id}`}>{recording.filename}</a> : `${recording.filename}, which was deleted`}</>}{x.kept_analysis && <> · <button type="button" className="link small" title="What the assistant has found in the recording that was deleted" onClick={() => go({ show: 'archived', id: x.kept_analysis! })}>Answer in the archive</button></>}</p>
+      <p className="muted small">{factsOf(edit ? { ...x, domain: null } : x, x.kind === 'skill' ? formatWhen : date)}{x.filename && ` · ${x.filename}`}{recording && <> · found in {x.recording_there ? <a href={`#/m/${recording.id}`}>{recording.filename}</a> : `${recording.filename}, which was deleted`}</>}{x.kept_analysis && <> · <button type="button" className="link small" title="What the assistant has found in the recording that was deleted" onClick={() => go({ show: 'archived', id: x.kept_analysis! })}>Answer in the archive</button></>}</p>
       <div className="knowledge-marks">
         {edit && x.state === 'ready' && <label className="small">Domain <DomainSelect names={names} value={(right.isPending && right.variables.domain) || x.domain} none={x.domain ? undefined : ai && isFresh(x) ? 'The AI chooses the domain' : 'No domain yet'} disabled={right.isPending} set={(domain) => { if (domain) right.mutate({ domain }) }} /></label>}
-        <Marks of={x} />
+        <Marks of={x.kind === 'skill' ? { ...x, outdated: false, details: {} } : x} /> {/* a skill says its state below */}
       </div>
       {(remove.error ?? right.error) && <Notice tone="error">{(remove.error ?? right.error)!.message}</Notice>}
       {x.unread && <Notice tone="warning">Somebody has said that this was the cause. The text is from the answer of the AI, and nobody has checked it yet.{edit && <> <button type="button" className="link" disabled={right.isPending} onClick={() => right.mutate({ read: true })}>The text is right</button> · <button type="button" className="link" onClick={change}>Correct it</button></>}</Notice>}
       {x.error && <Notice tone="error">{x.error}</Notice>}
       {edit && x.kind === 'case' && recording && x.recording_there && <p><button type="button" className="link small" title="To test whether the assistant finds this cause by itself" onClick={() => go({ show: 'standard-form', fill: { measurement_id: recording.id, question: of.symptom ?? '', expected: of.cause ?? '', tags: x.tags } })}>Use as standard question</button></p>}
       {x.kind === 'skill' && <OwnSkill space={space} id={id} edit={edit} go={go} test={test} />}
-      <div className="text">
+      <div className={x.kind === 'skill' ? '' : 'text'}>
         {x.details.replaces && <p className="muted small">Compared with the version before, which is outdated now: {changesOf(x.details.replaces)}.</p>}
         {others > 0 && <p className="small" role="status">Saved. It also counts for {count(others, 'other file', 'other files')} with the same column.</p>}
         {!!x.details.requirements && <StatusNote of={x} change={edit ? () => go({ show: 'status', id, title: x.title }) : null} />}

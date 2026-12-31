@@ -253,6 +253,20 @@ def test_a_cause_that_does_not_fit_is_not_likely(client, oil, endpoint, test, li
     assert x["likelihood"] == likelihood and x["evidence"] == ["E1", *filter(None, [test])]
 
 
+def test_a_skill_that_begins_with_what_the_server_has_done(client, blf, endpoint, better):
+    """Such a step is there already, but this does not mean that the AI knows nothing else to do."""
+    mid, question = blf["id"], "Why are messages missing?"
+    bus, codes = action("bus_findings"), action("trouble_codes")
+    endpoint.says(bus, codes, action("find_signals", text="brake"), FINISH, report(causes=[]))
+    steps = run(client, mid, ask(client, mid, question=question))["steps"]
+    assert [x["action"] for x in steps if x.get("given")] == ["trouble_codes", "bus_findings"]
+    assert ["done this before" in x["text"] for x in steps[2:]] == [True, True, False]
+    # But not again and again
+    endpoint.says(bus, bus, bus, report(causes=[]))
+    steps = run(client, mid, ask(client, mid, question=question))["steps"]
+    assert len(steps) == 5 and all("done this before" in x["text"] for x in steps[2:])
+
+
 def test_the_server_looks_first(client, oil, endpoint, better, monkeypatch):
     monkeypatch.setattr(agent, "MOST_STEPS", 1)
     endpoint.says(action("find_signals", text="pump"), report(causes=[]))

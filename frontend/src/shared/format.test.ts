@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  formatBytes, formatCanId, formatDelta, formatSeconds, formatValue, formatWait, parseSeconds, shorten } from './format'
+  formatBytes, formatCanId, formatDelta, formatSeconds, formatValue, formatWait, formatWhen, parseSeconds, shorten } from './format'
 
 describe('time', () => {
   it('keeps every nanosecond', () => {
@@ -55,4 +55,8 @@ it('shortens a text only as much as needed', () => {
   expect(shorten('EngineSpeed', 110, measure)).toBe('EngineSpeed')
   expect(shorten('EngineSpeed', 65, measure)).toBe('Engin…')
   expect(shorten('EngineSpeed', 12, measure)).toBe('')
+})
+
+it('says the day and the time of an answer', () => {
+  expect(formatWhen('2026-12-31T04:05:59')).toBe('31 Dec 2026, 04:05') // without a zone, it is the one of the reader
 })

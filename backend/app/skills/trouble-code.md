@@ -9,7 +9,7 @@ description: The question names a trouble code (DTC), such as P0301 or U0121, or
 A recording in which a tester reads trouble codes, or the code from the question. The conditions of the code, from the knowledge: what is monitored, with which limit and for how long.
 
 ## How to do it
-1. **Trouble codes** for all codes, with whether each fault is there now or only stored.
+1. Read the result of **Trouble codes** for all codes, with whether each fault is there now or only stored. Only if it is not there yet, do it now.
 2. **Search the knowledge** for the code and its text: what sets it, the limit, the time until it is set, and what heals it.
 3. The first letter says where to look: P is the powertrain, C the chassis, B the body, and U the network.
 4. **Find signals** for what the code monitors.

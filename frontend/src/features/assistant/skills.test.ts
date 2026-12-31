@@ -3,7 +3,7 @@ import { api } from '../../api/client'
 import type { KnowledgeEntry, Skill } from '../../api/types'
 import { useLayout } from '../workspace/shortcuts'
 import { resetAssistant, useAssistant } from './assistant'
-import { choosable, importSkills, lettersOf, partsOfText, trySkill, usageOf, withStep } from './skills'
+import { blocksOf, choosable, importSkills, lettersOf, partsOfText, skillsWith, trySkill, usageOf, withStep } from './skills'
 
 const skill = (id: string, more: Partial<Skill> = {}): Skill => ({
   id, title: id, builtin: false, area: 'recording', state: 'on', replaces: null, tags: [], domain: null,
@@ -22,6 +22,42 @@ describe('which skill a question can use', () => {
   it('offers those for source code only with source code', () => {
     expect(ids(true)).toEqual([['recording', 'own', 'draft'], ['code', 'code']])
     expect(choosable([skill('off', { state: 'off' })], true)).toEqual([])
+  })
+})
+
+describe('the search in all skills', () => {
+  const all = [
+    skill('Who brakes', { texts: { when: 'The car slows down', needs: '', steps: 'Look at ESP', decide: '', avoid: '' }, domain: 'Chassis', by: 'Ann Example', tags: ['Model A'], state: 'draft' }),
+    skill('Bus faults', { builtin: true }),
+  ]
+  const ids = (...x: Parameters<typeof skillsWith> extends [unknown, ...infer R] ? R : never) => skillsWith(all, ...x).map((s) => s.id)
+
+  it('needs all words, in any order and in all that the list shows', () => {
+    expect(ids('', 'all')).toEqual(['Who brakes', 'Bus faults'])
+    expect(ids(' SLOWS  who ', 'all')).toEqual(['Who brakes'])
+    for (const text of ['chassis', 'ann', 'model a', 'draft']) expect(ids(text, 'all')).toEqual(['Who brakes'])
+    expect(ids('ESP', 'all')).toEqual([]) // nobody would see why it is there
+  })
+  it('shows only own ones, or only those of Meadas', () => {
+    expect(ids('', 'own')).toEqual(['Who brakes'])
+    expect(ids('', 'builtin')).toEqual(['Bus faults'])
+    expect(ids('who', 'builtin')).toEqual([])
+  })
+})
+
+describe('the lists in a text', () => {
+  it('keeps the numbers that somebody has written', () => {
+    expect(blocksOf('First:\n1. a\n2) b\n\n4. c\n- d')).toEqual([
+      { kind: 'text', text: 'First:' }, { kind: 'steps', items: [{ number: 1, text: 'a' }, { number: 2, text: 'b' }, { number: 4, text: 'c' }] }, { kind: 'points', items: [{ text: 'd' }] },
+    ])
+  })
+  it('leaves what belongs to a step there', () => {
+    expect(blocksOf('  1. a\n  2. b')).toEqual([{ kind: 'steps', items: [{ number: 1, text: 'a' }, { number: 2, text: 'b' }] }])
+    expect(blocksOf('1. a\n   - b\nc\n\n   d\n\ne\nf')).toEqual([{ kind: 'steps', items: [{ number: 1, text: 'a\n- b\nc\nd' }] }, { kind: 'text', text: 'e\nf' }])
+  })
+  it('does not take a value or a bold word for a list', () => {
+    expect(blocksOf('1.5 V is low\n-3 m/s² is hard\n**Statistics** first')).toEqual([{ kind: 'text', text: '1.5 V is low\n-3 m/s² is hard\n**Statistics** first' }])
+    expect(blocksOf('')).toEqual([])
   })
 })
 
