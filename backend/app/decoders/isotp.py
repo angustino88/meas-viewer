@@ -11,6 +11,9 @@ SINGLE, FIRST, CONSECUTIVE = range(3)  # upper half of the first byte
 KEEP = 65_536  # bytes of a message that are kept
 KEEP_TRANSFER = 64  # of TransferData: the content of a flash file, which nobody reads here
 TRANSFER = (0x36, 0x76)
+# Between two frames of a message. The standard gives up after 1 s (N_Cr), but the other side may
+# ask for more time. What comes later belongs to another message, whose beginning is missing.
+LONGEST_GAP = 5_000_000_000
 
 INTERRUPTED = "Another message has started before this one was complete."
 SEQUENCE = "A frame of this message is missing."
@@ -64,7 +67,7 @@ class Assembler:
         if kind == CONSECUTIVE:
             if self._open is None:
                 return []  # its beginning is missing
-            if low != self._next:
+            if low != self._next or self._is_over(t_ns):
                 return self._give_up(SEQUENCE)
             self._next = low + 1 & 0xF
             self._take(t_ns, data[1:])
@@ -73,9 +76,12 @@ class Assembler:
             return self._give_up(None)
         return []  # flow control of the other side, or not of this protocol
 
-    def finish(self) -> list[Message]:
-        """What the end of the recording has cut off."""
-        return self._give_up(INCOMPLETE)
+    def finish(self, t_ns: int = 0) -> list[Message]:
+        """What the end of the recording, at `t_ns`, has cut off."""
+        return self._give_up(SEQUENCE if self._is_over(t_ns) else INCOMPLETE)
+
+    def _is_over(self, t_ns: int) -> bool:
+        return self._open is not None and t_ns - self._open.end_ns > LONGEST_GAP
 
     def _take(self, t_ns: int, data: bytes) -> None:
         assert self._open

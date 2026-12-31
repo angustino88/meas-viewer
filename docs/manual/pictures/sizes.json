@@ -76,6 +76,7 @@
   "diagnostics-ethernet": [1207, 521],
   "diagnostics-identifiers": [560, 452],
   "diagnostics-names": [620, 340],
+  "diagnostics-own": [1207, 333],
   "diagnostics-variant": [620, 580],
   "displays": [1240, 560],
   "dtcs": [1207, 521],

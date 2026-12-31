@@ -1,9 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { queryClient } from '../../api/queryClient'
 import type { Group, SignalInfo } from '../../api/types'
-import { arrive, arriving, bringBack, leave, prepare, rebase } from './carry'
+import { arrive, arriving, bringBack, leave, prepare, rebase, withOwnIdentifiers } from './carry'
 import { capture, type Session } from './display'
 import { addFiles, closeDeleted, closeFile, filesWith, keepOpen, openedFiles, openFile, openInTabs, openTogether, stepFile, useOpenFiles } from './openFiles'
+import { parsePanels } from './panels'
 import { openRecording, useLayout } from './shortcuts'
 import { useWorkspace } from './store'
 
@@ -241,4 +242,12 @@ it('takes the view along to files that are added, only when this is wanted', () 
   addFiles(file(B), [file(C)], true)
   expect(useOpenFiles.getState()).toMatchObject({ linked: true, files: [{ id: A }, { id: B }, { id: C }] })
   expect(change(B, C)).not.toBeNull()
+})
+
+it('leaves the identifiers of the diagnostics with their recording', () => {
+  const panels = (links: string) => parsePanels({ diagnostics: { view: 'dtcs', search: 'P0301', links } })
+  const [one, other] = [panels('1-7E0.1-7E8'), panels('1-712.1-77C')]
+  expect(withOwnIdentifiers(one, null).diagnostics).toEqual({ ...one.diagnostics, links: '' })
+  expect(withOwnIdentifiers(one, { panels: other }).diagnostics).toEqual({ ...one.diagnostics, links: '1-712.1-77C' })
+  expect(withOwnIdentifiers({ bottom: 'trace' }, { panels: other })).toEqual({ bottom: 'trace' })
 })

@@ -1417,14 +1417,21 @@ Meadas finds the CAN IDs by itself, from what the frames contain:
 
 1. Nearly all frames of an ID must look like diagnostics: first the length, then a service of UDS. For example, `02 10 03` is a request with 2 bytes, for service `0x10`.
 2. The answer to a request has the number of the service plus `0x40`, so `0x10` is answered with `0x50`. The ID that gives the fitting answers belongs to the ID of the requests.
+3. An answer must come soon after its request. Messages that are sent all the time, or that fit only by chance, are left out.
 
 To change them:
 
 1. Click **Identifiers**.
 2. Enter the ID of the requests and the ID of the responses of each ECU. **Add ECU** makes a new line.
-3. Click **Use these identifiers**. **Find automatically** goes back.
+3. Click **Use these identifiers**.
 
 ![The identifiers that were found](diagnostics-identifiers.png)
+
+From now on, Meadas reads only these IDs, and a yellow line above the messages says so. Click **Find automatically** in it to go back.
+
+![Only the entered identifiers are read](diagnostics-own.png)
+
+Your IDs belong to this recording. Other recordings find theirs by themselves, also in tabs with **Same signals and view**. Only a [display](#displays) that you open yourself brings its IDs along.
 
 ECUs on Ethernet are not in this list, because they need no CAN IDs. They are always found.
 

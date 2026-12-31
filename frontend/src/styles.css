@@ -1919,6 +1919,8 @@ button.tested:hover:not(:disabled) { border-color: currentColor; }
 .bus { display: flex; flex-direction: column; height: 100%; }
 .bus .trace-tools { flex: none; }
 .counts-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; flex: none; padding: 5px 12px; border-bottom: 1px solid var(--grid); }
+.own-identifiers { display: flex; align-items: center; gap: 8px; flex: none; padding: 5px 12px; background: var(--warning-soft); border-bottom: 1px solid var(--grid); }
+.own-identifiers svg { flex: none; color: var(--warning); }
 .counts { flex-wrap: wrap; }
 .counts b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .counts button:not([aria-pressed='true']).critical b { color: var(--critical); }

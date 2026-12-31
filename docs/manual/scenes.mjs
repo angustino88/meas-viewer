@@ -889,6 +889,14 @@ export const SCENES = {
     await t.page.waitForSelector('dialog[open] input')
     return t.dialog()
   },
+  'diagnostics-own': async (t) => {
+    await t.size(1240, 820)
+    await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })
+    await t.inside('features/analysis/diagnostics', ({ useDiagnostics }, links) => useDiagnostics.setState({ links }), '1-7E0.1-7E8')
+    await t.page.waitForSelector('.own-identifiers')
+    await t.settle()
+    return t.around('.bottom', 0)
+  },
 
   // ------------------------------------------------------------------ vehicle
   'vehicle-path': (t) => vehicle(t, 'vehicle', 40, { view: 'path', whole: true }),

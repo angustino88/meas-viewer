@@ -9,10 +9,12 @@ const listOf = (names: string[]) => `${names.slice(0, 8).join(', ')}${names.leng
 
 /** Opens a saved display, with its computed signals if the user may create them. Without signals, the graph stays.
  * Returns the names of signals that were not found. */
-export async function openDisplay(saved: SavedDisplay, measurementId: string, groups: Group[], mine: boolean, stopped = () => false): Promise<string[] | null> {
+export async function openDisplay(saved: SavedDisplay, measurementId: string, groups: Group[], mine: boolean, stopped = () => false, bySelf = false): Promise<string[] | null> {
   const display = parseDisplay(saved.content)
   if (!display) throw new Error('This display was saved by a newer version and cannot be opened.')
   const panels = parsePanels((saved.content as { panels?: unknown }).panels)
+  // Nobody has asked for these identifiers here, and they would switch off that the ECUs are found automatically.
+  if (bySelf && panels.diagnostics) panels.diagnostics.links = ''
   const now = mine ? await createComputed(display, measurementId, groups, () => reloadGroups(measurementId), refsOf(panels)) : groups
   if (now !== groups) forgetResults(measurementId)
   if (stopped()) return null // another recording is open by now
@@ -28,7 +30,7 @@ export async function openStandard(displays: SavedDisplay[], measurementId: stri
   if (!wanted) return false
   const refs = wanted.panes.flatMap((p) => p.signals)
   if (refs.length && !refs.some((ref) => findSignal(ref, groups))) return false
-  const missing = await openDisplay(standard, measurementId, groups, mine, stopped)
+  const missing = await openDisplay(standard, measurementId, groups, mine, stopped, true)
   if (!missing) return false
   useLayout.setState(missing.length
     ? { notice: `The standard display “${standard.name}” was opened. Not found: ${listOf(missing)}.` }

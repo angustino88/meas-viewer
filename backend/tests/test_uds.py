@@ -55,6 +55,20 @@ def test_a_lost_frame_ends_only_its_own_message():
     assert [m.problem for m in assembled(long[:3])] == [isotp.INCOMPLETE]
 
 
+def test_an_old_message_does_not_go_on_with_a_later_one():
+    first, later = segments(bytes([1]) * 20), segments(bytes([2]) * 20)
+    a, gap = isotp.Assembler(), isotp.LONGEST_GAP
+    assert a.add(0, first[0]) == [] and a.add(gap, first[1]) == []  # slow, but still the same
+    # The first two frames of the later one are missing.
+    (m,) = a.add(3 * gap, later[2])
+    assert m.problem == isotp.SEQUENCE and m.data == bytes([1]) * 13 and m.end_ns == gap
+    assert a.finish() == []
+    a.add(0, first[0])
+    assert [m.problem for m in a.finish(gap)] == [isotp.INCOMPLETE]
+    a.add(0, first[0])
+    assert [m.problem for m in a.finish(2 * gap)] == [isotp.SEQUENCE]
+
+
 @pytest.mark.parametrize("frame", ["", "00", "09" + "00" * 7, "0522", "1004", "1003000000000000"])
 def test_frames_that_are_no_beginning(frame):
     assert assembled([h(frame)]) == []
@@ -305,6 +319,63 @@ def test_a_late_answer_does_not_go_to_the_next_request(tmp_path):
     ]
 
 
+def test_an_answer_does_not_go_to_an_old_request(tmp_path):
+    path = talk(
+        tmp_path / "f",
+        (0, 0x7DF, "1902FF"),
+        (10, 0x7E9, "5902FF"),
+        (20, 0x7E0, "22F18C"),  # nobody answers
+        (90_000, 0x7E8, "62F18C01"),  # the requests of both are missing
+        (91_000, 0x7E8, "5902FF01234508"),
+    )
+    r = analyze(path, nothing)
+    assert shown(r) == [
+        ("1902FF", "5902FF"),
+        ("22F18C", None),
+        (None, "62F18C01"),
+        (None, "5902FF01234508"),
+    ]
+    assert ((1, 0x7E0, False), (1, 0x7E8, False)) in r.links  # still the same ECU
+
+
+def test_an_ecu_can_ask_for_much_time(tmp_path):
+    more = [(5000 * i, 0x77C, "7F3178") for i in range(1, 9)]
+    path = talk(tmp_path / "f", (0, 0x712, "3101FF00"), *more, (44_000, 0x77C, "7101FF00"))
+    (x,) = analyze(path, nothing).exchanges
+    assert len(x.pending) == 8 and x.response.start_ns == 44_000 * MS
+
+
+def cyclic(can_id, data, every, count=200):
+    return (1, can_id, [i * every * MS for i in range(count)], {"data": h(data)})
+
+
+@pytest.mark.parametrize(
+    "asking, answering",
+    [
+        # Only the service fits: 0x23 and 0x63.
+        (cyclic(0x300, "03237B2000000000", 10), cyclic(0x310, "02635B0000000000", 10)),
+        (cyclic(0x300, "0122000000000000", 10), cyclic(0x310, "037F223100000000", 20)),
+        # Much more often than an answer
+        (cyclic(0x300, "0210030000000000", 1000, 3), cyclic(0x310, "0650030032000000", 10)),
+        (cyclic(0x300, "0210030000000000", 10), cyclic(0x310, "0650030032000000", 1000, 3)),
+    ],
+)
+def test_two_normal_messages_are_not_a_tester_and_an_ecu(tmp_path, asking, answering):
+    assert analyze(log(tmp_path / "f", asking, answering), nothing).links == []
+
+
+def test_a_normal_message_beside_diagnostics_is_left_out(tmp_path):
+    talking = [
+        (1, can_id, [(300 * i + at) * MS], {"data": h(data)})
+        for i in range(5)
+        for at, can_id, data in ((0, 0x710, "0322F18C"), (9, 0x77A, "0462F18C01"))
+    ]
+    normal = [cyclic(0x300, "0437010203000000", 100), cyclic(0x7E5, "0101000000000000", 10)]
+    alone = (1, 0x720, [0, 2000 * MS, 4000 * MS, 6000 * MS], {"data": h("023E800000000000")})
+    r = analyze(log(tmp_path / "f", *talking, *normal, alone), nothing)
+    assert [(q[1], a and a[1]) for q, a in r.links] == [(0x710, 0x77A), (0x720, None)]
+
+
 def test_other_messages_are_not_taken_for_diagnostics(tmp_path):
     rng = random.Random(1)
     frames = [
@@ -327,6 +398,13 @@ def test_other_messages_are_not_taken_for_diagnostics(tmp_path):
 def test_the_usual_identifiers_need_no_answer(tmp_path):
     r = analyze(talk(tmp_path / "f", (0, 0x7E0, "22F190"), (9, 0x18DA10F1, "22F190")), nothing)
     assert r.links == [((1, 0x7E0, False), None), ((1, 0x18DA10F1, True), None)]
+
+
+def test_a_fast_tester_needs_no_answer(tmp_path):
+    # Flashing, where only the frames of the tester were recorded
+    events = [(20 * i, 0x7E0, f"36{i + 1:02X}AABBCCDD") for i in range(50)]
+    r = analyze(talk(tmp_path / "f", *events), nothing)
+    assert r.links == [((1, 0x7E0, False), None)] and len(r.exchanges) == 50
 
 
 def test_identifiers_of_the_user(tmp_path):

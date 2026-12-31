@@ -881,6 +881,7 @@ replaces them. The window of the **+** has the tick too.
   next file that is long enough has the old range again.
 - Y axes fit the signals of each file. For the same scale everywhere, scale them by hand, or with `R`.
 - Computed signals are created in files that do not have them, if you may change the file.
+- Identifiers that were entered by hand in **Diagnostics** stay with their file, because another file can have other ECUs.
 - Recordings to compare with stay in the graph. When you change to one of them, the two change places.
 
 Every file is remembered as it was shown last, so with the same view its earlier arrangement is replaced. Save that as a display first if you still need it.
@@ -1293,7 +1294,7 @@ A display also has the choices in the panels below the graph, so a check is made
 | Trace | Chronological or fixed position, all filters, the bytes to find, sorting, **Link to probe** and pinned rows |
 | Events | The conditions. If they were searched, the search starts by itself |
 | Bus health | The open view, search, kind, result, which messages, channel, **Report from** and the bit rates that you chose |
-| Diagnostics | The open view, the search, the chosen ECU, service, result and kind of DTC, **Tester present** and your own identifiers |
+| Diagnostics | The open view, the search, the chosen ECU, service, result and kind of DTC, **Tester present** and your own identifiers. The identifiers are left out when the standard display opens by itself |
 | Table | The signal that gives the rows, samples or changes, and **Link to probe** |
 | Histogram, Spectrum | The signal if you chose one there, the time range and the other choices |
 | XY plot | Both signals, the time range and **Color by time** |
@@ -2672,7 +2673,8 @@ file is needed.
 
 | Step | How |
 |---|---|
-| Find the identifiers | An identifier counts when at least 95% of its frames fit the transport protocol and begin with a service of UDS, and when its responses fit the requests before them. The usual ones (0x7DF, 0x7E0 to 0x7EF, 0x18DAxxxx, 0x18DBxxxx) count without an answer too. **Identifiers** changes them |
+| Find the identifiers | An identifier counts when at least 95% of its frames fit the transport protocol and begin with a service of UDS, and when its responses fit the requests before them: at least half of the responses need a request, at least a fifth of the requests a response, and more than a single service number has to fit. Other messages that are sent regularly without an answer are taken for normal ones, except "tester present". The usual ones (0x7DF, 0x7E0 to 0x7EF, 0x18DAxxxx, 0x18DBxxxx) count without an answer too, if their messages make sense. **Identifiers** changes them, for this recording only |
+| Belongs together | A response belongs to a request up to 10 s after it, or 60 s after the ECU has asked for more time (NRC 0x78). Frames that are more than 5 s apart are never put together to one message |
 | Put messages together | ISO 15765-2 with normal addressing, also longer than 4095 bytes. When a frame is missing, only its own message is damaged |
 | Request and response | A response must repeat the service and, where the standard says so, the sub-function or the identifier. NRC 0x78 ("response pending") only announces the final response. **After** is the time from the end of the request to the beginning of the final response |
 | Meaning | ISO 14229-1:2020, and the reports of service 0x19 that it has withdrawn, because older ECUs still use them |

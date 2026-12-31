@@ -146,6 +146,12 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
           )}
         </CountsLine>
       )}
+      {links && (
+        <p className="own-identifiers small">
+          <Icon name="warning" /> <span>Only the CAN identifiers that were entered by hand are read. Other ECUs are not shown.</span>
+          <button type="button" className="link" onClick={() => useDiagnostics.setState({ links: '', ecu: null, service: null })}>Find automatically</button>
+        </p>
+      )}
       <IdentifiersDialog open={choosing} onClose={() => setChoosing(false)} data={data} own={!!links} />
       {data.until_ns !== null && <Notice tone="warning">This recording has very many diagnostic messages. The list ends at {formatSeconds(data.until_ns, 3)} s.</Notice>}
       {data.encrypted && <Notice tone="warning">Some diagnostics over Ethernet are encrypted (DoIP with TLS). They cannot be read.</Notice>}

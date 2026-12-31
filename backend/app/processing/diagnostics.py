@@ -5,6 +5,7 @@ frames say it."""
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
 from typing import NamedTuple
 
@@ -29,6 +30,18 @@ MOST = 100_000  # messages in one result
 WRONG = 0.05  # share of frames of an identifier that may not fit, because of lost frames
 RIGHT = 0.95  # share of messages with a known service
 TESTER_PRESENT = 0x3E
+# How long after a request an answer still belongs to it. Testers wait for some seconds at most. An
+# ECU that has asked for more time (NRC 0x78) gets it again each time.
+LATEST = 10_000_000_000
+LATEST_PENDING = 60_000_000_000
+# An identifier that is not a usual one has to behave like diagnostics, because the frames of normal
+# messages can look the same: most of what an ECU says is an answer, and a tester gets some.
+ANSWERS = 0.5  # share of the responses with a request before them
+ANSWERED = 0.2  # share of the requests with a response
+ENOUGH = 200  # messages of an identifier that are looked at for their meaning
+# A tester waits for an answer. What is sent more often than this without one is a normal message.
+OFTEN, FASTEST = 20, 500_000_000
+REGULAR = 0.2  # how far the distances of a normal message are from the usual one
 
 Key = tuple[int, int, bool]  # channel, identifier, extended
 
@@ -180,13 +193,13 @@ def _read(
     """
     found = {key: isotp.Assembler() for key in keys}
     messages: dict[Key, list[isotp.Message]] = {key: [] for key in keys}
-    count, until = 0, None
+    count, until, last = 0, None, 0
     with duck.cursor() as c:
         for batch in c.sql(sql, params=[str(path)]).to_arrow_reader(100_000):
             report(None)
             columns = pa.Table.from_batches([batch]).to_pydict().values()
             for t, ch, can_id, extended, data in zip(*columns, strict=True):
-                key = ch, can_id, extended
+                key, last = (ch, can_id, extended), t
                 if done := found[key].add(t, data):
                     messages[key] += done
                     count += len(done)
@@ -197,7 +210,7 @@ def _read(
                 break
     if until is None:
         for key, assembler in found.items():
-            messages[key] += assembler.finish()
+            messages[key] += assembler.finish(last)
     return messages, until
 
 
@@ -215,15 +228,16 @@ def _partners(
     for channel in {k[0] for k in answering}:
         questions = [k for k in asking if k[0] == channel]
         # Each answer is a vote for every identifier with such a request before it.
-        votes = _votes({k: messages[k] for k in [*questions, *answering] if k[0] == channel})
+        votes, seen = _votes({k: messages[k] for k in [*questions, *answering] if k[0] == channel})
         for key in (k for k in answering if k[0] == channel):
-            best = max(votes[key], key=lambda q: _weight(votes[key][q], q, key), default=None)
+            likely = [q for q in votes[key] if _is_talk(q, key, messages, votes[key], seen)]
+            best = max(likely, key=lambda q: _weight(votes[key][q], q, key), default=None)
             if best is not None:
                 # Requests to all ECUs have an identifier of their own.
-                shared = {q for q in votes[key] if _is_functional(q)}
+                shared = {q for q in likely if _is_functional(q)}
                 chosen[key] = {best} | shared
-            elif _is_usual(key):
-                chosen[key] = set()
+            elif _is_usual(key) and _makes_sense(messages[key]):
+                chosen[key] = {q for q in questions if _is_usual(q) and _belongs(q, key)}
     # An identifier to which many answer is not the one of a single ECU.
     asked = Counter(q for qs in chosen.values() for q in qs)
     for key, qs in chosen.items():
@@ -236,7 +250,13 @@ def _partners(
     talking = {k[0] for k in chosen if chosen[k]}
     for q in asking:
         # Nobody has answered. That is believed where other diagnostics are on the bus.
-        if q not in asked and (_is_usual(q) or q[0] in talking and _is_right(messages[q])):
+        if q in asked:
+            continue
+        if (
+            _makes_sense(messages[q]) and not _is_repeated(messages[q])
+            if _is_usual(q)
+            else q[0] in talking and _is_right(messages[q]) and not _is_cyclic(messages[q])
+        ):
             pairs.append((q, None))
     return chosen, pairs
 
@@ -264,21 +284,105 @@ def _is_right(messages: list[isotp.Message]) -> bool:
     return all(m.data and uds.decode(m.data).problem is None for m in messages)
 
 
-def _votes(messages: dict[Key, list[isotp.Message]]) -> dict[Key, dict[Key, list[bool]]]:
+def _makes_sense(messages: list[isotp.Message]) -> bool:
+    """Whether most messages have the fields that their service needs."""
+    some = [m for m in messages if m.data][:ENOUGH]
+    return 2 * sum(uds.decode(m.data).problem is None for m in some) >= len(some)
+
+
+def _is_frequent(messages: list[isotp.Message]) -> bool:
+    if len(messages) <= OFTEN:
+        return False
+    return messages[-1].start_ns - messages[0].start_ns < FASTEST * (len(messages) - 1)
+
+
+def _is_repeated(messages: list[isotp.Message]) -> bool:
+    """The same message all the time. A tester whose answers were not recorded asks for more."""
+    return _is_frequent(messages) and len({m.data for m in messages}) == 1
+
+
+def _is_cyclic(messages: list[isotp.Message]) -> bool:
+    """Sent like a normal message. Only "tester present" is sent regularly without an answer."""
+    if _is_frequent(messages):
+        return True
+    if len(messages) < 4 or all(m.data[0] == TESTER_PRESENT for m in messages if m.data):
+        return False
+    gaps = [b.start_ns - a.start_ns for a, b in pairwise(messages)]
+    usual = sorted(gaps)[len(gaps) // 2]
+    return all(abs(gap - usual) <= REGULAR * usual for gap in gaps)
+
+
+def _is_talk(
+    request: Key,
+    response: Key,
+    messages: dict[Key, list[isotp.Message]],
+    votes: dict[Key, list[bool]],
+    seen: _Seen,
+) -> bool:
+    """Whether they are a tester and an ECU, and not two normal messages that look like it."""
+    if _is_usual(request) and _is_usual(response):
+        return True
+    # The answers to all requests count: a tester can also use the identifier for all ECUs.
+    if sum(map(sum, votes.values())) < ANSWERS * len(messages[response]):
+        return False
+    asked = [m for m in messages[request] if m.data and not uds.wants_silence(m.data)]
+    if len(seen.answered[request]) < ANSWERED * len(asked):
+        return False
+    # A single byte that fits, again and again, says little: 0x23 and 0x63 can be anything.
+    if len(seen.proof[request, response]) < 2:
+        return False
+    return _makes_sense(messages[request]) and _makes_sense(messages[response])
+
+
+def _is_pending(data: bytes) -> bool:
+    return len(data) > 2 and data[0] == NEGATIVE and data[2] == PENDING
+
+
+_Votes = dict[Key, dict[Key, list[bool]]]
+
+
+@dataclass(slots=True)
+class _Seen:
+    """What speaks for diagnostics."""
+
+    # For each identifier with requests, when those were sent that got a response
+    answered: dict[Key, set[int]] = field(default_factory=lambda: defaultdict(set))
+    # For a request and a response, the services that fit, and whether more than the service did
+    proof: dict[tuple[Key, Key], set[int | str]] = field(default_factory=lambda: defaultdict(set))
+
+
+def _votes(messages: dict[Key, list[isotp.Message]]) -> tuple[_Votes, _Seen]:
     """For each identifier with responses, the requests that fit: whether it was the last one."""
+    seen = _Seen()
+    final: dict[Key, set[Key]] = defaultdict(set)  # who has answered the last request
+    until: dict[Key, int] = {}  # when it is too late for an answer to the last request
     result: dict[Key, dict[Key, list[bool]]] = defaultdict(lambda: defaultdict(list))
     waiting: dict[Key, isotp.Message] = {}
     for key, m in _by_time(messages):
         if not m.data:
             continue
         if uds.is_request(m.data):
-            waiting[key] = m
+            waiting[key], until[key] = m, m.end_ns + LATEST
+            final[key].clear()
             continue
-        fitting = [q for q, request in waiting.items() if _answers(request.data, m.data)]
+        fitting = [
+            q
+            for q, request in waiting.items()
+            if m.start_ns <= until[q] and key not in final[q] and _answers(request.data, m.data)
+        ]
         last = max(fitting, key=lambda q: waiting[q].start_ns, default=None)
         for q in fitting:
             result[key][q].append(q == last)
-    return result
+            seen.answered[q].add(waiting[q].start_ns)
+            sid = waiting[q].data[0]
+            seen.proof[q, key].add(sid)
+            if m.data[0] != NEGATIVE and len(m.data) > 1 and (sid == 0x22 or sid in _REPEATED):
+                seen.proof[q, key].add("details")
+            if _is_pending(m.data):
+                until[q] = max(until[q], m.end_ns + LATEST_PENDING)
+            elif q == last:
+                final[q].add(key)
+    return result, seen
 
 
 # Which response belongs to which request
@@ -316,6 +420,13 @@ def _start(x: tuple[Key, isotp.Message]) -> int:
     return x[1].start_ns
 
 
+def _until(request: isotp.Message, exchange: Exchange | None) -> int:
+    """When it is too late for an answer."""
+    if exchange and exchange.pending:
+        return max(request.end_ns + LATEST, exchange.pending[-1].end_ns + LATEST_PENDING)
+    return request.end_ns + LATEST
+
+
 def _exchanges(
     messages: dict[Key, list[isotp.Message]], requests: dict[Key, set[Key]]
 ) -> list[Exchange]:
@@ -341,7 +452,8 @@ def _exchanges(
             exchange = answers.get(key)
             open_yet = exchange is None or exchange.response is None
             mine = q in requests[key] and m.tester in (None, q[1] >> 16)
-            if mine and open_yet and m.data and _answers(request.data, m.data):
+            in_time = m.start_ns <= _until(request, exchange)
+            if mine and open_yet and in_time and m.data and _answers(request.data, m.data):
                 if found is None or request.start_ns > found[1].start_ns:
                     found = q, request, answers
         if found is None:
@@ -349,7 +461,7 @@ def _exchanges(
             continue
         q, request, answers = found
         exchange = answers.setdefault(key, Exchange(request, q, None, key))
-        if len(m.data) > 2 and m.data[0] == NEGATIVE and m.data[2] == PENDING:
+        if _is_pending(m.data):
             exchange.pending.append(m)
         else:
             exchange.response = m

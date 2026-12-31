@@ -126,7 +126,7 @@ export const TOPICS: Topic[] = [
       'Click **DTCs** to see each trouble code of every ECU once. **Messages** has all requests with their responses.',
       'Click what you look for above the list, such as **Back after clearing**. The numbers say how many there are.',
       'Click a DTC to see its history on the right: each new status, and when it was cleared.',
-      'An ECU on CAN is missing? Enter its CAN IDs in **Identifiers**.',
+      'An ECU on CAN is missing? Enter its CAN IDs in **Identifiers**. A yellow line says that only these are read, until you click **Find automatically** in it.',
     ],
     tips: [
       '**Message** in the history opens the message with all its bytes, and **Trace** its frames. The symbol next to **Trace** opens them in a second window, so that you see both. Then a click on a row in **Messages** moves the trace too.',
