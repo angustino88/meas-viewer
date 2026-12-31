@@ -2057,6 +2057,7 @@ two of them, three scenarios set the same state, and only the line of the right 
 | `--only acc-active hood` | Only these questions. `--list` shows all of them, and asks nothing |
 | `--kind why` | Only the questions of this kind: `find`, `why`, `code` or `made` |
 | `--made 30` | Also 30 questions about recordings with a made fault, at most 60. They are the same each time |
+| `--hard 30` | Also 30 questions about recordings whose fault is harder to find, at most 60: the cause begins only 0 to 50 ms earlier, its message comes late, it happens only once, it is not in the recording at all, or it is not the one that everybody thinks of. When it is not in the recording, an answer that gives a cause a high likelihood is wrong |
 | `--save before.json` | Keeps the results in a file |
 | `--compare before.json` | Compares each question with the same one of another run, and says whether the difference can be luck |
 | `--without-first-look` | The server does not look at the obvious places before the AI |
@@ -2078,6 +2079,39 @@ two of them, three scenarios set the same state, and only the line of the right 
 - Each question is up to 20 requests to the AI, or 24 with source code, which cost tokens. They are not in the **AI usage** of the [administration](#administration).
 - Only invented recordings are sent. The script has a database and files of its own, deletes them at the end, and does not touch the data of the server.
 - For your own recordings and knowledge, use **Standard questions** in the [knowledge](#knowledge).
+
+#### Measure the evidence without an AI
+
+The AI can only find what the steps show. How often they show the cause can be measured without an AI, for free and in some minutes:
+
+```bash
+docker compose exec backend python -m app.benchmark_causes
+```
+
+It makes recordings with known faults, 6 of each of the 6 kinds, and says for each kind how often **What goes with it** has the true cause as one of the first 3 of its list, whether **Test a cause** says that it fits and that another part does not,
+and how often **Check a sensor** finds a broken wheel sensor, or says something wrong. Each recording takes about 7 s of one processor.
+
+| Option | What it does |
+|---|---|
+| `--each 12` | Recordings of each kind, at most 60 |
+| `--kind once late` | Only these kinds: `usual`, `fast`, `late`, `once`, `hidden` or `innocent` |
+| `--seed 5` | Other recordings. Use a new number after a change, so that it is not measured with those that it was made with |
+| `--least 0.8` | Fails when the cause is shown less often than this. GitHub does this for each change |
+| `--show` | Also what the AI would read about each recording |
+
+With 72 recordings that no rule was made with (`--each 12 --seed 11`):
+
+| Kind | The cause is one of the first 3 of its list | The first one |
+|---|---|---|
+| `usual`: it begins 0.2 to 0.5 s before the problem, three times | 12 of 12 | 12 |
+| `fast`: only up to 50 ms before | 11 of 12 | 4 |
+| `late`: its message comes after the problem | 12 of 12 | 2 |
+| `once`: it happens only once | 10 of 12 | 8 |
+| `innocent`: the one that everybody thinks of is not the cause | 11 of 12 | 11 |
+| `hidden`: the recording does not show it | – | – |
+
+In the 4 others, the cause is a broken wheel sensor, and **Check a sensor** finds it. It found all 42 of them, and said nothing in the 30 recordings without one. **Test a cause** said of 59 of 60 true causes that they fit, and of none of the innocent ones.
+All of these faults are made by the same script, so real ones can be harder. And a list that begins with the right cause does not prove that the AI chooses it: only `benchmark_ai` shows this.
 
 Members have **Ask the AI** in three places. It only suggests, and you decide. While it works, a moving bar and the seconds show that it still
 goes on. Where the system is set to show no animations, the bar only fades:
@@ -2190,8 +2224,9 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 | **Statistics** | Minimum and maximum with their times, mean and deviation, or the share of each state, of up to 10 signals. For a part of up to 30 s, also [how the value goes](#the-assistant) |
 | **Changes of states** | When each state began, up to 30 for each of up to 10 signals. Only of signals with states |
 | **What changed** | A moment compared with the same length of time before it, at least 1 s: up to 15 new states, 15 values that have moved in an unusual way, with how they go if they rise and fall, and 6 numbered signals, such as objects of a radar |
-| **What goes with it** | While up to 5 conditions are true, or in a part of the time: the up to 15 signals that are most different from the rest of the recording, with the values, and whether each begins before or after it |
-| **Test a cause** | A formula for a cause, such as `Radar_Fail == 1`, and up to 5 conditions for its effect: at how many of the effects the cause was there when they began, during which part of their time, which of both began first, and how often it was there without the effect. The first 5 effects without it are listed |
+| **What goes with it** | While up to 5 conditions are true, or in a part of the time: the up to 15 signals that are most different from the rest of the recording, with the values. In lists of their own: what clearly begins before it and can be the cause, what begins at the same time, the rest, and numbered signals such as objects of a radar |
+| **Check a sensor** | The speeds of the wheels and of the car, the accelerations, the yaw rate and the steering: whether they fit to each other, and whether a real wheel can change its speed so fast. Finds these signals by itself, as the vehicle view does. The server does it before the first step of the AI, and only shows it when something cannot be right |
+| **Test a cause** | A formula for a cause, such as `Radar_Fail == 1`, and up to 5 conditions for its effect: at how many of the effects the cause was there when they began, during which part of their time, which of both began first, and how often it was there without the effect. It also says when something that fits as well begins earlier. The first 5 effects without it are listed |
 | **Search events** | Up to 5 conditions. The times of the first 20 events, with the values of other signals during the first 10, and how they go around the first 4 |
 | **Search other recordings** | The same conditions in up to 10 other recordings of the workspace that have these signals, [those like this one](#the-assistant) first |
 | **Usual values** | The range or the states of up to 10 signals, compared with up to 10 other recordings of the workspace that have them in the same unit, also those like this one first |
@@ -2214,9 +2249,15 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
   a value that always moves like this is left out. It took 2 to 9 s for 1,500 signals in a test, most of it for reading signals for the first time.
 - **What goes with it** compares the same signals as **What changed**. For each signal it looks for the state, or the range of values with one or two limits, that is true most of the time during the events and rarely else. Both shares have to differ by at least 50 percentage points.
   A signal that drifts can differ by chance, so the same events are also put at up to 40 other places of the recording: a signal that is as different at more than 10% of them is left out. Events that are less than 0.2 s apart count as one. What is true for more than 90% of the recording has no rest to compare with.
+  **Begins before** means: at 90% of the events or more, it begins earlier by more than 100 ms and by more than one cycle of the message of the event. What is closer is **at the same time**, because the bus sends one after the other. The first list begins with what is there most seldom without the events.
+  Weaker signals, and with fewer than 3 events those that only fit with two limits, are at the end, because at so few moments many signals are different by chance.
   It took 0.3 to 1.4 s for 300 signals with 60,000 samples each in a test, and found all 4 signals that were made to fit. 2 to 3 of the 300 others were left by chance, so the result says that it is no proof.
 - **Test a cause** says **Fits** when the cause was there at the beginning of each effect, and for at least 90% of its time. A cause can begin up to 0.3 s after its effect, because the bus sends both one after the other, and can end up to 1 s before it, because what comes later also ends later.
   It **Fits only partly** when it was missing at some of the effects. This can also mean that the conditions for the effect find two different problems, so the test can be limited to a part of the time. It **Does not fit** when it was there at less than 20% of the effects. What is there for more than 90% of the recording **Says little**. Two effects of the same cause also fit to each other, so it is no proof.
+- **Check a sensor** compares each sensor with those that measure the same movement: a wheel with the other wheels, the speed of the car with the wheels, the acceleration ahead with the change of the speed, and the yaw rate, the acceleration to the side and the steering with each other.
+  When three of them are there, the one that stands alone is named. With two, nobody can know which one is wrong, and the result says so. A sensor that is turned round or has a wrong factor the whole time is named too.
+  A wheel is **impossible** when its speed changes with more than 50 g, or falls with more than 10 g while the brake is known to be released: no brake and no road can do this. A slower change can be real, such as a wheel that locks or spins, and the result says so.
+  In 72 made recordings it was wrong in none, see [below](#measure-the-evidence-without-an-ai). These faults are all of one kind, a wheel whose speed falls to 0 at once. Nothing is said while the car stands still or drives below about 15 km/h.
 - **Other recordings like this one:** what is normal for one vehicle can be a fault of another one. So recordings of the same folder come first, then those of folders that have all of its tags, then those that share the most tags, and of each the newest.
   When at least 3 recordings of the same folder, or with all of its tags, have a signal, **Usual values** compares only with these. The result says which others can be of other vehicles. A recording outside of all folders is compared with the newest ones.
 - **Trouble codes** say their status in words: whether the fault is there now, or was only stored earlier. The time when a tester has read a code is not the time of the fault, and the AI is told so.
@@ -2229,7 +2270,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 - **What the server checks:** only steps, signals, formulas and times that exist are taken from the answer. A cause whose test does not fit is at most **Less likely**, and one that fits only partly at most **Possible**.
   Numbers and names with an underscore have to be in one of the steps. They may be rounded, in another common unit, or the difference of two numbers of the same line. Whole numbers up to 12 are not checked, because they mostly count something. With made-up numbers next to real steps,
   the check found 98% of times such as 47.31 s, 87% of those such as 47.3 s, and 59% of whole numbers, and reported none of the real ones. It cannot check whether a conclusion is right, and small models are wrong more often.
-- **Correcting an answer:** when the first cause does not fit, was not tested or names no step, or a number is in no step, the AI gets its answer back with what is wrong. It can take up to 3 more steps then, once, and writes the answer again.
+- **Correcting an answer:** when the first cause does not fit, was not tested, begins after its effect or later than something else that fits, or names no step, or a number is in no step, the AI gets its answer back with what is wrong. It can take up to 3 more steps then, once, and writes the answer again.
   This happens up to `AI_CORRECTIONS` times, 2 if not set, and ends earlier when an answer is not better than the one before. The best answer counts, not the last one. If the AI cannot be reached then, the answer that is already there counts. Numbers that are still in no step are named below the answer.
 - **Nothing is changed by itself.** A bookmark, signal or case is only made when somebody clicks.
 - **It has no internet.** It only knows the recording, the workspace, and what the model has learned in its training.
@@ -2550,6 +2591,8 @@ A case says what the cause was. A skill says how to find one: what to look at, i
 - **Search in the skills** looks for all words in the title, **When to use it**, the domain, the tags, the author and the state, not in the other texts. **Your team** and **Meadas** show only the skills of one of them.
 - **Who can write them:** everybody who can edit the workspace. Up to 50 own ones, each with up to 6,000 letters in all fields together and 400 in **When to use it**. **When to use it** and **How to do it** are needed.
 - **Drafts:** a new skill is a draft unless its author says otherwise, and an imported one always is. The assistant only uses it when a person chooses it for a question. **Try it in this recording** does this, and **Use it for everybody** ends the draft.
+- **Learn from wrong answers** lists up to 100 answers that did not name the cause, or named a wrong one too, and whose case is written. The AI reads 1 to 5 of them with their steps, the reasons why causes were ruled out, and the cases, and proposes a skill. Together they are as long as `AI_LIST_CHARS` at most. Only the names of real steps stay bold, short names such as `S1` are replaced by the names of the signals, and tags that all of the cases have are taken over.
+  Nothing is saved before a person clicks **Save**, and then it is a draft. Whether such a skill helps can only be seen with **Standard questions** before and after.
 - **An own version** is a copy of a skill that comes with Meadas. As soon as it is no draft any more, it is used instead, and the other one is **Replaced**. If it has tags and **Knowledge for** has others, the one of Meadas is used. **Switch off** takes a skill of Meadas out of the whole workspace.
 - **Has it helped?** The page of a skill says in how many answers it was used, also those in the archive, for how many of them people have said what the cause was, and in how many the assistant had named it. This counts answers that a skill was used in. It does not prove that the skill was the reason. For that, use **Standard questions** before and after.
 - **Files:** **Save as file** and **Import files** use Markdown with a head, the format `SKILL.md` that other AI tools have too. Up to 100 kB each. **Download template** gives an empty one with all parts, what to write into each, and the names of the steps. The lines of its head that begin with `#` are not imported. A folder with skills can be kept in git, and imported by hand:

@@ -1,10 +1,11 @@
 # Research: how the AI Assistant can get better
 
 What research and other tools do today, what was measured in Meadas, and what follows from it. December 2026.
-It is for people who decide what is built next. **Nothing of it is built yet.** How the assistant works today is in [the design](ai-assistant.md).
+It is for people who decide what is built next. **1 to 5 of [What to build](#what-to-build) are built now**, see [What came out](#what-came-out). "Today" and "as today" below mean the assistant before that.
+How it works now is in [the design](ai-assistant.md).
 
 Contents: [In short](#in-short) · [Today](#what-is-already-right) · [Measured](#what-was-measured-in-meadas) · [Research](#what-the-research-says) ·
-[What to build](#what-to-build) · [What not to build](#what-not-to-build-now) · [Proof](#how-to-prove-that-it-helped) · [Limits](#the-limits-of-this-research) · [Sources](#sources)
+[What to build](#what-to-build) · [What came out](#what-came-out) · [What not to build](#what-not-to-build-now) · [Proof](#how-to-prove-that-it-helped) · [Limits](#the-limits-of-this-research) · [Sources](#sources)
 
 ## In short
 
@@ -107,6 +108,8 @@ A simple rule, *a wheel cannot change its speed with more than 10 g*, was tried 
 others the car stands still. It had no false alarm, also not in the 22 without this fault. But all these faults are made in the same way, the value falls to 0 at once. A sensor that is slowly
 getting worse is harder, and the limit needs real recordings.
 
+**This rule was not built.** A wheel on ice that is braked hard can slow down with more than 10 g for a moment, so it would have called a real wheel broken. Built is: more than 50 g is impossible, and more than 10 g only when the brake is known to be released.
+
 ### What the endpoint reads again
 
 Each step sends the rules and all results again. Endpoints can keep the beginning of a text and only read what is new, but only up to the first letter that differs.
@@ -200,6 +203,26 @@ Effort: small is a few files of the server, medium also has a new step or a part
 | 7 | **How much was missing** for requirements, and **a similar shape** | `processing/requirement.py`, a new search | Medium | Measured here, and [11] | Small |
 
 The three first ones go together: 2 measures 1 and 3.
+
+### What came out
+
+1 to 5 were built in December 2026. Measured with `python -m app.benchmark_causes --each 12 --seed 11`, 72 recordings that no rule was made with. The numbers "before" are from the tables above, so from other recordings of the same script.
+
+| | Before | Now |
+|---|---|---|
+| The usual faults: the cause is the first of its list | 4 of 24 | 12 of 12 |
+| Faults that happen only once: in the first 3 | 2 of 24 | 10 of 12, and the other 2 are broken wheels that **Check a sensor** finds |
+| The cause begins up to 50 ms earlier: in the first 3 | – | 11 of 12, and 12 of 12 when its message is late |
+| Another effect of the same cause is told to begin before it | – | In 0 of 76 |
+| A broken wheel sensor is found, and a false alarm | 30 of 32, and 0 of 22, by hand | 42 of 42, and 0 of 30 |
+| Letters that the endpoint has read before | 65% | 88%: 51,000 new ones instead of 141,000, and 43,000 instead of 112,000 |
+
+- **The first rule for the order was not good enough.** Sorted by the difference as proposed, faults that happen once had many signals before the true cause. What helped is how seldom a signal is there without the events.
+- **The benchmark was too easy at first.** Effects ended together with their cause, so nearly every order looked right. Now they go on for up to 1 s.
+- **Not shown by this:** whether the answers of a real model get better, whether the new order of the text changes them, and whether skills from wrong answers help. This needs the AI of a team: `benchmark_ai --made 60 --hard 60`, before and after.
+- Yaw rate, acceleration and steering were only tested with calculated drives and healthy samples.
+
+6 and 7 are not built.
 
 ### Needs a decision first
 

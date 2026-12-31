@@ -2033,7 +2033,10 @@ A cause can sound right and still be wrong. So the assistant tests its causes wi
 
 | Label | What it means |
 |---|---|
-| **Fits** | The cause was there each time when the problem began, and as long as the problem |
+| **Fits, begins first** | The cause was there each time when the problem began, and as long as the problem. It also began clearly before it. This is the strongest result |
+| **Fits, same time** | The same, but both began at the same time. The bus sends one message after the other, so nobody can tell which was first. It can also be another effect of the real cause |
+| **Fits** | It was there each time, but nobody can say what began first, for example because it began in another order each time |
+| **Begins later** | It was there each time, but it began clearly after the problem. So it is rather another effect than the cause |
 | **Can have started it** | It was there each time when the problem began, but the problem went on without it |
 | **Fits only partly** | The problem was also there without it. So it is not the cause, or not the only one, or the test has also found another problem. Click the label to see the times without it |
 | **Says little** | It was there nearly the whole time, also without the problem. It can still be the cause, but this test cannot show it |
@@ -2042,10 +2045,12 @@ A cause can sound right and still be wrong. So the assistant tests its causes wi
 
 No label means that nobody has tested the cause, for example because the recording has no signal for it.
 
-In this picture, the ACC reports a fault. The radar has failed at the same time, and an engine warning lamp is on later in the drive. The test shows that the lamp has nothing to do with it.
+In this picture, the ACC reports a fault. The radar has failed at the same time, and an engine warning lamp is on later in the drive. The test shows that the lamp has nothing to do with it. The radar **Fits, same time**: its failure and the fault of the ACC come only 0.001 s apart, and this says nothing about which one was first.
+
+**Can have started it** can also have the words **begins first** or **same time**.
 
 ::: note
-**Fits** is no proof. Two problems with the same cause also go together. Ask yourself whether the cause can really do this.
+**Fits** is no proof, also not with **begins first**. Two problems with the same cause also go together. Ask yourself whether the cause can really do this.
 :::
 
 Meadas also checks the numbers and names in the answer. When the assistant writes one that no step has, it has to correct it. If this does not help, the answer says **No step of the assistant has “1.7 bar”. Please check it yourself.**
@@ -2473,7 +2478,8 @@ Then the assistant chooses from these steps, at most 12 for a question. If its a
 - see how a value goes at a moment: does the pressure in the brakes rise or fall while the wheel locks?
 - list when a state changes, for example when the ACC goes from standby to active
 - compare a moment with the time right before it, for all signals of the recording. So it also finds a cause that nobody has asked for, such as a blind radar. In a recording with more than 2,000 signals, it first chooses which ones to compare
-- compare all the time in which something happens with the rest of the recording, for all signals: what goes with it, and what begins before it?
+- compare all the time in which something happens with the rest of the recording, for all signals: what goes with it? What clearly begins before it is in a list of its own, because only this can be the cause. What begins at the same time is in another list
+- check the sensors for the speed of the wheels and the car, the acceleration, the yaw rate and the steering: do they fit to each other, and can a real wheel do this? When a wheel seems to stop from one moment to the next, its sensor is wrong. Meadas looks at this by itself at the beginning, and only shows it when something cannot be right
 - search events, and read the values of other signals during them
 - [test a cause](#assistant-tested): was it there each time when the problem began, and how often without the problem?
 - calculate with signals, and compare one with another: when is a wheel 8 km/h slower than the car?
@@ -2486,11 +2492,11 @@ Then the assistant chooses from these steps, at most 12 for a question. If its a
 
 ![The step “What goes with it” has found that the ACC brakes, and not the driver](assistant-together.png)
 
-In this picture, the question was what else is different whenever the car brakes. The step has compared the 4 times with the rest of the drive. The first lines say which signals fit best, and which of them begin before the car slows down. Step **E3** says that the assistant has worked with a skill of the team. What goes together is no proof: it says where to look next.
+In this picture, the question was what else is different whenever the car brakes. The step has compared the 4 times with the rest of the drive. The first list has the signals that begin before the car slows down, and the next one those that begin at the same time. Step **E3** says that the assistant has worked with a skill of the team. What goes together is no proof: it says where to look next.
 
 After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the text of the [tickets](#assistant-ticket) if you have chosen some, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, how a value goes there in a few words, such as “rises to 52 at 66.31 s, falls to 39.8 at 66.51 s”, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of other recordings, the results are sent, how long each is, and whether it is in the same folder or has the same tags, but never the names of folders and their tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. Such a text has at most 8 points of a curve, from a time of up to 30 s. **Never** whole curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the text of the [tickets](#assistant-ticket) if you have chosen some, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, how a value goes there in a few words, such as “rises to 52 at 66.31 s, falls to 39.8 at 66.51 s”, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of other recordings, the results are sent, how long each is, and whether it is in the same folder or has the same tags, but never the names of folders and their tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. When you click **Propose a skill**, the conversations of the chosen answers are sent, with the cases that belong to them. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. Such a text has at most 8 points of a curve, from a time of up to 30 s. **Never** whole curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
 
@@ -2676,6 +2682,21 @@ Everybody who can edit the workspace can do this.
 ::: tip
 Keep it short. The AI reads all of it again with each step, so 1,000 to 2,000 letters work better than a long text. 6,000 are the limit, and the bar next to **Save** shows how many you have. Names of your signals and your limits help most.
 :::
+
+**Learn from wrong answers**
+
+When the assistant was wrong and you know the real cause, the AI can write a skill from it, so that the assistant looks at the right place the next time. Everybody who can edit the workspace can do this, if your server has an AI.
+
+1. Below the wrong answer, click **This was not it** at each wrong cause and say why. Then write what it really was into **It was something else**.
+2. In **Knowledge**, click **Skills**, and then **Learn from wrong answers**. The list has all answers that did not name the cause, or named a wrong one too, and whose real cause is known.
+3. Choose 1 to 5 answers about the same kind of problem. With several answers, the skill fits better to new problems than with one.
+4. Click **Propose a skill**. This can take a minute or two.
+5. The form of a skill opens, with the texts of the AI. **What went wrong** at the top says what the assistant did wrong. Read all of it, and correct it. Is a cause of today written there as if it was always the cause? Then change it: a skill says how to look, and not what comes out.
+6. Click **Save**. It is a draft, as every new skill. Try it in the recording of the wrong answer and in another one, and then click **Use it for everybody**.
+
+![Answers that were wrong, with the real cause](skills-wrong.png)
+
+Nothing is saved before you click **Save**. When the AI thinks that a skill that comes with Meadas should be better, the form is an own version of it. When it is a skill of your team, the form says so: mark the old one as outdated when you use the new one. The list shows which skill was made from an answer.
 
 **Write a skill as a file**
 

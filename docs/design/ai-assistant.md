@@ -98,9 +98,10 @@ flowchart LR
 | `services/agent.py` | The loop. It says what the AI is told, takes its choice, keeps the steps, and checks the report |
 | `services/agent_runs.py` | Threads in each process of the API that do one step after the other, also when the browser is closed |
 | `services/agent_tools.py` | One method for each step. It returns a text for the AI, and signals, times and sources for people |
-| `query/contrast.py` | Compares the time of events with the rest of a recording, for all signals |
+| `query/contrast.py` | Compares the time of events with the rest of a recording, for all signals, and says what begins before them |
 | `query/cause.py` | Whether a cause and its effect go together, for **Test a cause** |
 | `services/report_check.py` | What is wrong in an answer, whether another try is worth it, and which try was the best |
+| `processing/sensor_check.py` | Whether the sensors for the movement of the car fit to each other and to physics, for **Check a sensor** |
 | `processing/said.py`, `processing/said_time.py` | Which numbers and names of a text are in no result, and which moment a question means. Both without an AI |
 | `services/ai_signals.py` | Finds signals by words, and knows what **Look only in** allows |
 | `services/knowledge.py`, `processing/passages.py` | Entries, passages, and the search by words (BM25). `fitting` finds the requirements for a question |
@@ -108,13 +109,14 @@ flowchart LR
 | `services/skills.py`, `app/skills/*.md` | The skills that come with Meadas and those of a workspace, which of them a question can use, how often they have helped, and their files |
 | `services/evidence.py` | Copies the steps that prove a case into it, with the names of their signals |
 | `services/case_draft.py` | Lets the AI write the proposal of a case, rules and terms from a whole conversation |
+| `services/skill_draft.py` | Lists wrong answers whose real cause is known, and lets the AI propose a skill from some of them |
 | `services/collecting.py` | Makes a case with one click, keeps proposed rules and terms, and asks people what the cause was |
 | `services/domains.py` | The domains of a workspace, and whether a name that the AI says is one of them |
 | `services/sorting.py` | Lets the AI say to which domain entries belong that it has not written itself |
 | `services/kept_analyses.py` | What people have said about an answer, and the archive when the recording is deleted |
 | `services/open_questions.py` | Causes that people have ruled out, and questions that the knowledge could not answer |
 | `services/auto_checks.py` | Searches new recordings for the patterns of solved cases, without an AI |
-| `services/standard.py`, `benchmark_ai.py` | Measure how good the answers are |
+| `services/standard.py`, `benchmark_ai.py`, `benchmark_causes.py` | Measure how good the answers are, and how well the steps show the cause |
 | `services/jira.py`, `access_tokens.py` | Reads the tickets for a question, with the token of the person who asks |
 | `services/ticket_issues.py` | Lets the AI list the separate issues of the tickets, for **Find the issues** |
 | `services/ticket_text.py`, `ticket_people.py` | Make the texts of tickets clear: without marks, long logs and repeats, and without the names of people, also Chinese and Japanese ones |
@@ -330,7 +332,7 @@ A step mostly waits for the AI, so these are threads in the API and not workers:
 
 | Where it looks | Steps |
 |---|---|
-| Measurement | Find signals, Statistics, Changes of states, What changed, **What goes with it**, Search events, **Test a cause**, **Frequencies** |
+| Measurement | Find signals, Statistics, Changes of states, What changed, **What goes with it**, Search events, **Test a cause**, **Frequencies**, **Check a sensor** |
 | Other recordings | Search other recordings, **Usual values** |
 | Several files in the window | Compare the files |
 | Bus and diagnostics | Bus health, Trouble codes |
@@ -344,6 +346,7 @@ Bold ones came last. They close these gaps:
 | Find what it did not think of when something happens several times. **What changed** looks at one moment only | **What goes with it** compares all events with the rest, for all signals |
 | Say whether a cause that sounds right was there each time | **Test a cause** counts it, see [The answer is corrected](#the-answer-is-corrected) |
 | Say whether a value is normal without a limit in the knowledge | **Usual values** compares it with up to 10 other recordings, [those like this one](#which-other-recordings) first |
+| Say whether a wheel has really locked or its sensor is broken | **Check a sensor** compares it with the other sensors, and with what a real wheel can do |
 | See that something vibrates | **Frequencies** uses the calculation of **Spectrum** |
 | See how a similar case was proved. It only found passages of its text | **Read a solved case** gives the steps and the signals, and says which this recording has |
 | Say whether a requirement is met without the source code | **Check a requirement**, see [Requirements](#requirements) |
@@ -371,9 +374,51 @@ For each signal it looks for the simple condition that is true most of the time 
 1. Take 2,000 moments during the events and 4,000 outside. Between two samples, the last value counts.
 2. The score is the share inside minus the share outside. Below 0.5, the signal is left out.
 3. Put the same events at up to 40 other places of the recording. A signal that is as different at more than 10% of them drifts or changes all the time, so it is left out.
-4. For the best signals, compare when each begins with when the event begins (median). What begins before can be a cause, what begins after is rather an effect.
+4. For each event, compare when each signal begins with when the event begins, and put the signal into one of four lists:
+
+| List | When | Its order |
+|---|---|---|
+| **Before it** | At 90% of the events or more, it begins earlier by more than 100 ms and by more than one cycle of the message of the event | What is there most seldom without the events. The time just before an event does not count, because there the cause has begun already |
+| **At the same time** | It begins closer to it. The bus sends one after the other, so nobody can tell which was first | The score of 2 |
+| The rest | It begins later, in another order each time, or is weaker | The score of 2 |
+| **Numbered signals** | Objects of a radar and the like. Many of them are different at any moment by chance | The score of 2 |
+
+Why not simply by time: a message of the cause can arrive after the one of its effect. A list that is only sorted by time then has the true cause far down, see [the measurement](ai-assistant-research.md#the-order-of-the-causes).
+Of one or two events, a range with two limits nearly always fits to something, so it is at the end. A value that is far outside of its usual range at the event is never left out as chance.
 
 Noise at a limit would cut one braking into many events, so events that are less than 0.2 s apart count as one. The result says that it is no proof.
+
+**Test a cause** uses the same order. When the cause that was tested fits, but another signal that fits as well begins clearly before it, the result names it: the tested one can be another effect of it. The check of the report
+asks the AI again when its first cause begins after the effect, or when something else that fits begins clearly before the effect and the cause does not.
+
+### Check a sensor
+
+A recording cannot say "this sensor is broken", but physics and the other sensors can. `sensor_check.check` gets the signals that the vehicle view has found for the movement of the car, in SI units:
+
+| Sensor | Is compared with | Impossible |
+|---|---|---|
+| A wheel | The middle one of the other wheels | A change of more than 50 g. A fall of more than 10 g while the brake was released for 0.5 s or more |
+| Speed of the car | The middle one of the wheels | – |
+| Acceleration ahead | The change of the speed | – |
+| Yaw rate, acceleration to the side, steering | Each other, by way of the speed | – |
+
+- More than 10 g alone is not impossible: a light wheel on ice can stop that fast when the brake is pressed hard. So the brake decides, and without a signal for it only 50 g counts.
+- With three sensors, the one that stands alone is wrong. With two, the result says that one of them is, and not which one.
+- When a whole signal has the other sign or another size, this is said, and no single times: it is a wrong factor and not a broken sensor.
+- What is different but possible is told as such, with what else to look at. A wheel that really locks is the example, see [above](#what-the-benchmark-has-shown).
+- The server does this step before the AI. When everything fits, it is left out, so that it takes no room.
+
+### What is sent, and in which order
+
+An endpoint can keep the beginning of a text and only read what is new, but only up to the first letter that differs. So everything that stays comes first:
+
+1. The rules and the form of a step. They are the same for all steps, also when the report is written.
+2. The question, the recording, the signals in the graph when it was asked, the skills there are, the tickets and the conversation before.
+3. The steps, each once and in their order. The text of a skill is in its step.
+4. What changes each time: the notes, how many steps are left, and for the report its form.
+
+When the steps are longer than `AI_LIST_CHARS`, the oldest are shortened to 75% of the room at once and not a little with each step, so this seldom changes the beginning. `test_an_endpoint_only_has_to_read_what_is_new` checks it.
+It was measured with two questions and a stand-in AI: 88% of the letters are the same as before, and it was 65%.
 
 ### To add a step
 
@@ -517,6 +562,7 @@ flowchart LR
   n["New skill"] --> d
   i["Import files"] --> d
   b["A skill of Meadas<br/>Make an own version"] --> d
+  w["Wrong answers with their real cause<br/>the AI proposes, a person corrects"] --> d
   d["Draft<br/>only when a person chooses it"] -->|"Try it in this recording"| q["Answer, its steps"]
   q -->|"correct it"| d
   d -->|"Use it for everybody"| o["In use<br/>the assistant chooses it"]
@@ -525,6 +571,10 @@ flowchart LR
 ```
 
 A draft costs one click more than a rule, on purpose: a rule is one sentence, but a method changes how every question of its kind is answered.
+
+**From wrong answers** (`services/skill_draft.py`). In [a study](ai-assistant-research.md#assistants-that-look-for-causes), rules that came from checking wrong answers helped more than those that people wrote by hand. An answer is in the list when it is confirmed, has a case,
+and did not name the cause or had a cause that was ruled out. The AI gets the conversation, the reasons and the case, and first has to say what the assistant missed. This sentence is shown above the form, because it shows a person at once whether the AI has understood it.
+The danger is a skill that only says the cause of last time. So the AI is told to write a method and not the solution, a person has to read it, and the manual says what to look for. The skill keeps the IDs of its answers, so the list shows what was used already.
 
 **Files** have a head with `name`, `title`, `area`, `description` and `tags`, and the parts as headings. `skills.py` reads this small part of YAML itself. Nothing else of a file is used: no
 scripts, no other files, no names of tools.
@@ -770,7 +820,8 @@ A question about a cause needs about 200,000 tokens, and a proposal, or a case w
 |---|---|---|
 | `backend/tests` with a stand-in AI | Each step, the checks, access, and what is sent | No |
 | `python -m app.benchmark_ai` | Right answers to questions about the sample recordings, also with `--without-code`, `--without-skills`, `--without-first-look` and `--without-corrections` | Yes |
-| The same with `--made 60` | The same for recordings with a made fault (`benchmark_faults.py`). Its cause is known for sure, and another part has a problem at the same moment. `--compare` says whether the difference between two runs can be luck | Yes |
+| `python -m app.benchmark_causes` | Whether the steps show the true cause of made faults at the top of their lists, also of [hard ones](../../README.md#measure-the-evidence-without-an-ai). Runs for each change | No |
+| The same with `--made 60`, or `--hard 60` | The same for recordings with a made fault (`benchmark_faults.py`). Its cause is known for sure, and another part has a problem at the same moment. `--compare` says whether the difference between two runs can be luck | Yes |
 | **Standard questions** in the tool | The same with the recordings and confirmed answers of the team | Yes |
 | **Overview**: how many answers were confirmed, and in how many the cause was named | How good it is in daily work | No |
 
@@ -789,7 +840,7 @@ In a test, the assistant does not get what would tell the answer: cases from the
 | `Collect.tsx`, `asking.ts` | **This was it** and its **Undo**, **It was something else**, **Keep** and **No**, and the card **What was it?** |
 | `EntryForm.tsx` | The form of a case, rule or term, **What proves it**, the proposals of the AI |
 | `KnowledgeDialog.tsx`, `Overview.tsx`, `Archive.tsx`, `Standard.tsx` | The parts of **Knowledge** |
-| `SkillPages.tsx`, `skills.ts`, `skill-template.md` | The list of skills, one skill, the choice in a new question, import and files, and the template to download |
+| `SkillPages.tsx`, `skills.ts`, `skill-template.md` | The list of skills, one skill, **Learn from wrong answers**, the choice in a new question, import and files, and the template to download |
 | `Domains.tsx` | The list of domains, **Sort with AI**, and the field **Domain** |
 | `KnownProblems.tsx` | Solved cases whose pattern is in the open recording |
 | `assistant.ts` | Asks for the state, and does the steps with an own token |
@@ -846,15 +897,16 @@ What could make it better, with measurements and a proposal of what to build nex
 |---|---|
 | How much the new steps, the evidence and the proposals improve the answers with a real model. So far they are only tested with a stand-in | Run `benchmark_ai.py` before and after with the `AI_MODEL` of the team, and add a question for each new step |
 | How much the first look, the test of causes and the corrections help with a real model, and whether they are worth their tokens | Run `benchmark_ai.py --made 60 --without-first-look --without-corrections --save before.json`, and again with `--made 60 --compare before.json` |
-| A test of a cause cannot tell a cause from another effect of the same cause | Compare which of several fitting causes begins first, or let people say what depends on what. [Measured](ai-assistant-research.md#the-order-of-the-causes) with made recordings |
+| A test of a cause cannot tell a cause from another effect that begins at the same time. The result says so now | Let people say what depends on what, or use who sends which message to whom |
+| **Check a sensor** was only measured with made faults of wheels. The limits for the yaw rate and the accelerations are from healthy recordings and tests | Real recordings with a broken sensor |
 | How much the skills help now. [The first version did not](#what-the-benchmark-has-shown) | Run `benchmark_ai.py --kind why --repeat 3`, and again with `--without-skills` |
-| A question costs much, because each step sends the rules and all results again | Endpoints that keep the beginning of a question for the next one (prompt caching) charge much less for it. It depends on the endpoint, and on [the order of the text](ai-assistant-research.md#what-the-endpoint-reads-again) |
-| Nobody writes a skill from an empty form | Let the AI propose one from several confirmed cases of the same kind, as a draft |
+| A question costs much, because each step sends the rules and all results again | [The order of the text](#what-is-sent-and-in-which-order) lets endpoints keep the beginning of a question (prompt caching), and those charge much less for it. Whether yours does this, and whether the new order changes the answers, was not measured |
+| Whether a skill that was made from wrong answers helps with new problems | Standard questions before and after. The AI could also propose one when several answers of the same kind were wrong, without being asked |
 | A changed skill does not say what it was before | Keep the older versions, and show in the standard test which one was used |
 | A skill for all workspaces | Today: a file in `app/skills`, or the import into each workspace |
 | How often the AI chooses the right domain with a real model, and whether 0.75 and 0.5 are good weights | Look at **Domains** after some weeks. Ask standard questions of two teams in one workspace, with and without domains |
 | Rules that are true everywhere are copied into each workspace | Share entries of one workspace with others, as with the source code |
-| **What goes with it** still finds 2 to 3 of 300 signals by chance | Set numbered signals apart, as **What changed** does. A comparison with other recordings [did not help](ai-assistant-research.md#faults-that-happen-only-once) with made ones |
+| **What goes with it** still finds 2 to 3 of 300 signals by chance. They are mostly in the last lists now | A comparison with other recordings [did not help](ai-assistant-research.md#faults-that-happen-only-once) with made ones |
 | Two rules that say the opposite in quite other words are not noticed | Let the AI compare a new rule with those of its domain, once when it is saved |
 | A rule is only a text | Offer to make an [automatic check](../../README.md#automatic-checks) of it |
 | Evidence has no link to a software version of the car | Read the DIDs `F189` and `F195`, and keep them with the case |

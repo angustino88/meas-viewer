@@ -1522,6 +1522,21 @@ export const SCENES = {
     await t.page.waitForSelector('.skill-state')
     return t.around('.knowledge-dialog[open]', 0)
   },
+  'skills-wrong': async (t) => {
+    const case_ = (id, title) => ({ id, title })
+    const row = (id, question, filename, day, said, solved, skills = []) => ({ id, question, filename, by: 'Bob Example', created_at: `2026-03-${day}T10:20:00Z`, said, named: false, case: solved, skills })
+    await t.page.route('**/api/v1/skills/wrong-answers*', (route) => route.fulfill({ json: [
+      row('a', 'Why does the steering wheel vibrate at 120 km/h?', 'motorway.blf', '12', ['The front wheels are not balanced'], case_('x', 'Flat spot on a front tire after a hard stop')),
+      row('b', 'Why does the car shake when it brakes from high speed?', 'city.blf', '10', ['The front wheels are not balanced', 'The road was rough'], case_('y', 'A brake disc with uneven thickness')),
+      row('c', 'Why was the cruise control off after the tunnel?', 'country_road.blf', '05', ['The driver has pressed the brake'], case_('z', 'The camera was blind for some seconds'), [case_('s', 'Find out why a function switches off')]),
+    ] }))
+    await knowledge(t, 700)
+    await t.button('Skills').click()
+    await t.button('Learn from wrong answers').click()
+    for (const i of [0, 1]) await t.page.locator('.questions input[type=checkbox]').nth(i).check()
+    await t.page.mouse.move(2, 2)
+    return t.around('.knowledge-dialog', 0)
+  },
   'skill-form': async (t) => {
     await knowledge(t, 860)
     await t.button('Skills').click()

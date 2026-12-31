@@ -267,7 +267,7 @@ const TESTED = {
 }
 
 /** What the server does by itself comes first: the search in the requirements, and then a look at the obvious places. */
-const OF_SERVER = /^E\d+: (what_changed|trouble_codes|bus_findings|What changed|Trouble codes|Bus health)\b/
+const OF_SERVER = /^E\d+: (what_changed|trouble_codes|bus_findings|check_sensor|What changed|Trouble codes|Bus health|Check a sensor)\b/
 const stepsIn = (question) => (question.match(/^E\d+: .*/gm) ?? []).filter((x) => !/^E\d+: (find_requirements|Search the requirements)/.test(x))
 function lookedFirst(question) {
   const steps = stepsIn(question), other = steps.findIndex((x) => !OF_SERVER.test(x))
@@ -290,8 +290,7 @@ function chosen(question, reporting) {
   // After somebody has written a rule about it, the answer is another one.
   if (question.split('\n')[1].includes('vibrate') && question.includes('flat spot')) return reporting ? KNOWN : UNKNOWN.steps[1]
   if (question.split('\n')[1].includes('vibrate')) return reporting ? UNKNOWN.report : UNKNOWN.steps[own(question)]
-  const known = question.match(/^Signals so far: (.*)$/m)?.[1] ?? ''
-  const S = (name) => known.match(new RegExp(`(S\\d+) ${name}\\b`))?.[1] ?? name
+  const S = (name) => question.match(new RegExp(`\\b(S\\d+)[ |]${name}\\b`))?.[1] ?? name
   if (question.split('\n')[1].includes('hardest') || question.includes('The conversation so far:')) {
     const { report, steps } = question.includes('The conversation so far:') ? HOW_FAST : HARDEST
     const now = own(question.split('That was before.').at(-1))
@@ -328,7 +327,7 @@ function answer(question, instructions) {
   if (instructions.startsWith('You compare the answer')) return judge(question)
   if (instructions.includes('Write the case.')) return numbered(question.includes('ever report') ? { ...RULE_DRAFT, more: RULE_LESSONS } : { ...DRAFT, more: LESSONS }, question)
   if (instructions.includes('Say what is worth keeping.')) return numbered({ more: LESSONS }, question)
-  if (question.startsWith('Question of the user:')) return assistant(question, instructions.includes('Now write the report'), instructions.includes('You have written an answer already'))
+  if (question.startsWith('Question of the user:')) return assistant(question, question.includes('Now write the report'), question.includes('You have written an answer already'))
   const list = (question.split('Signals of the recording:')[1] ?? '').split('\n')
   if (question.startsWith('The user looks for:')) {
     const text = question.split('\n')[1]
