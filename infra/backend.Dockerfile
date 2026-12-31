@@ -10,10 +10,12 @@ FROM python:3.14-slim-trixie
 
 # git reads repositories with source code. With HTTPS, as pip below: some proxies let nothing else through
 RUN sed -i 's|http://|https://|' /etc/apt/sources.list.d/debian.sources \
-    && apt-get update && apt-get install -y --no-install-recommends ca-certificates git \
+    && apt-get update && apt-get install -y --no-install-recommends ca-certificates git libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 10001 --create-home app && mkdir /data && chown app:app /data
 WORKDIR /srv
+COPY backend/install_e5.py .
+RUN python install_e5.py
 COPY backend/requirements.lock .
 RUN pip install --no-cache-dir -r requirements.lock
 COPY --from=native /wheels /tmp/native

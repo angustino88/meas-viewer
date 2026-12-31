@@ -21,6 +21,11 @@ celery_app.conf.update(
     timezone="UTC",
     beat_schedule={
         "reconcile-jobs": {"task": "reconcile", "schedule": 60.0},
+        "embed-knowledge": {
+            "task": "embed_knowledge",
+            "schedule": 30.0,
+            "options": {"expires": 30},
+        },
         "mail": {"task": "mail", "schedule": 60.0},
         "cleanup": {"task": "cleanup", "schedule": crontab(minute=20)},
         "examples": {"task": "examples", "schedule": crontab(minute=40)},
@@ -80,5 +85,12 @@ def cleanup_task() -> None:
 @celery_app.task(name="examples")
 def examples_task() -> None:
     from app.services.examples import fill
+
+    fill()
+
+
+@celery_app.task(name="embed_knowledge")
+def embed_knowledge() -> None:
+    from app.services.hybrid import fill
 
     fill()

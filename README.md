@@ -452,6 +452,7 @@ runs jobs in its own process.
 cd backend
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.lock -e '.[dev]'
+python install_e5.py            # local multilingual search, also run by the Docker build
 pip install ./native            # optional, needs Rust 1.88 or newer: BLF and ASC files are read and written much faster
 mkdir -p data && alembic upgrade head
 python -m tests.fake_entra &    # stands in for Microsoft, so no app registration is needed
@@ -2523,14 +2524,25 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
 
 - Only the text of a document is kept, in the database, not the file. A scanned PDF has no text, so it needs text recognition first. Files with a password cannot be read.
 - The text is cut into passages of up to 1,200 letters, with their page or chapter. The search ranks them by words (BM25) and also finds other endings
-  and parts of long words. It uses the same words in English and German for common parts, such as `brake` and `bremse`. There are no embeddings, so no other service is needed.
-- Chinese and Japanese have no spaces between words. There, each two letters next to each other are a word of the index, and each single one too, so `制动灯` is found inside of a sentence. The search does not translate: it finds Chinese texts with Chinese words. The assistant is told to try the language of the team.
+  and parts of long words. It uses the same words in English and German for common parts, such as `brake` and `bremse`.
+- Search also compares meanings on the CPU with the quantized ONNX export of `intfloat/multilingual-e5-small` (MIT, Xenova revision `761b726d`).
+  The backend build downloads the two files from `researchbook-e5-multi@1.0.0` on registry.npmjs.org and verifies their SHA-256 hashes. In local development run
+  `python install_e5.py` in `backend` and restart the server. No additional service, API key or setting is needed.
+  The model reads up to 512 tokens of each heading and passage together. A periodic job fills missing vectors, including older documents.
+  Word search works immediately and remains available if the model cannot run. Only the original passages go to the assistant.
+- PostgreSQL 18 needs pgvector. Compose includes it. For an external server install the extension and have an administrator run
+  `CREATE EXTENSION IF NOT EXISTS vector` in the application database before migration if the migration role lacks permission.
+  Before changing an existing installation from Alpine to the Debian-based database image, back up the database and check locale and collation compatibility.
+  PostgreSQL compares 384-dimensional vectors with cosine distance. SQLite uses NumPy. Both scan the eligible passages.
+  The top 100 results per ranking contribute to reciprocal rank fusion (RRF, k = 60). Semantic candidates need cosine similarity of at least 0.80.
+  Exact requirement IDs still come first.
+- Chinese and Japanese have no spaces between words. There, each two letters next to each other are a word of the index, and each single one too, so `制动灯` is found inside of a sentence. Word search uses the original language. The local model can also find text in another language. The assistant is told to try the language of the team.
 - Everybody in the workspace can search and read it. Who can edit the workspace can add, change and delete. Workspaces do not share it, and it is deleted with the workspace.
 - A workspace has up to 5,000 entries with 150 million letters together, about 60,000 pages. The same document is only added once.
 - The browser sends the files, and the page has to stay open until then. A worker reads them (`checks`, when no recording is waiting) and goes on
   after a restart. A file waits in `DATA_DIR/knowledge` until it was read. **Not readable** lists what had a problem. A folder that is chosen again
   only sends what is missing.
-- An index in the database (table `knowledge_words`) has the passages of each word, so a search only reads its own words. Measured with 1,000 generated
+- An index in the database (table `knowledge_words`) has the passages of each word, so BM25 only reads its own words. Measurements for word search alone with 1,000 generated
   documents (77 million letters) on PostgreSQL: below 0.1 s for a search, about 80 s to send and read all of them, and 280 MB in the database.
 - An entry has one **domain**, the part of the vehicle that it is about. Nobody has to choose it. A workspace starts with ADAS, Chassis and brakes, Powertrain, Battery and charging, Body and comfort, Infotainment, Network and diagnostics, and **General**,
   which is for all parts or not clear, and is always there. Who can edit changes the list under **Domains**: up to 20 names of 40 characters. A new name moves its entries, and the entries of a removed domain have none.
@@ -2559,7 +2571,7 @@ An Excel (`.xlsx`) or CSV file with requirements is one entry of the [knowledge]
 - **Columns:** one of the first 20 rows has the names. The ID and the text (or a title) are needed. Known names are in `app/decoders/requirements.py`, in English, German, Chinese and Japanese, such as `ID`, `Req ID`, `Object Identifier`, `Key`, `需求编号` and `要件ID`.
   Other columns become lines below the text. Those with people and dates are left out, because the assistant does not need them. A row without an ID is a chapter for the next ones, or goes on with the text above if it is longer than 200 letters.
 - **CSV:** with `;`, `,`, tab or `|`, as UTF-8, UTF-16 or Windows-1252. **Excel:** all sheets with such columns. Values of formulas are those that Excel has saved. Up to 50,000 rows, 200 columns and 100 MB when it is unpacked. ReqIF is not read.
-- **Search:** a word with a letter and a digit, or the whole search, can be an ID. The requirement with exactly this ID comes first, in small or capital letters. The other places go to the best words as usual, up to 5 requirements of one file.
+- **Search:** a word with a letter and a digit, or the whole search, can be an ID. The requirement with exactly this ID comes first, in small or capital letters. The other places go to the best matches by words and meaning, up to 5 requirements of one file.
 - **Status:** the column is found by its name (`Status`, `State`, `状态`, `ステータス` and others, `named_status` in the same file), and its words by lists (`meaning_of`). Rejected, obsolete, deleted: the assistant does not get the requirement, unless it searches with the ID. Then it is told that it does not count, and another one with the same ID that counts is taken instead. Draft, new, in review:
   it counts half in the ranking of the assistant. Approved, agreed, or empty: it counts. People find all of them, with a mark.
 - **Other columns and words**, such as `Supplier Status` with `Not agreed` or `30`: nothing is guessed. The requirement counts, and the file is marked as **Status not clear** (when a value is not known, or a column looks like a status by its name or by half of its values) until a person who can edit the workspace has chosen the column and what each value means (table `status_rules`). This counts for all files of the workspace with the same names of columns, in any order. Without such a rule, the newest one

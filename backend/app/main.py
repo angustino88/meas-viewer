@@ -60,7 +60,7 @@ log = logging.getLogger(__name__)
 
 def _development_loop(stop: threading.Event) -> None:
     """Does the work of Celery beat when jobs run inside this process."""
-    from app.services import examples
+    from app.services import examples, hybrid
     from app.services.cleanup import cleanup
     from app.services.jobs import reconcile
     from app.services.notifications import send_waiting
@@ -72,6 +72,7 @@ def _development_loop(stop: threading.Event) -> None:
         try:
             reconcile()
             send_waiting()
+            hybrid.fill()
             if ticks % 120 == 0:
                 cleanup()
                 examples.fill()

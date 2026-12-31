@@ -1,7 +1,7 @@
 """What a workspace knows about its vehicles, for everybody in it and for the assistant.
 
 There are documents, cases that somebody has confirmed, rules, and terms. Each is cut into
-passages, and a search finds those with the same words. That needs no AI. The file of a document is
+passages, ranked by words and local multilingual embeddings. The file of a document is
 not kept, only its text. A document can be a table of requirements: then each one is a passage, with
 its ID as the heading, and `details` has how many there are. Skills are entries too, but the
 assistant gets them another way, see skills.py.
@@ -41,7 +41,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing import passages
-from app.services import auto_checks, domains, evidence, kept_analyses, requirement_status
+from app.services import auto_checks, domains, evidence, hybrid, kept_analyses, requirement_status
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
 from app.storage.local import LocalStorage, get_storage
@@ -711,6 +711,7 @@ def search(
     of = [x.id for x in sorted(entries, key=lambda x: x.outdated) if x.table]
     less = _less(s, of, place) if for_ai and of else None
     best = passages.ranked([x.lengths or b"" for x in entries], found, weights, less)
+    best = hybrid.ranked(s, text, best, place, weights, less)
     hits = _with_ids(s, of, named, most, live=for_ai) if named else []
     there = {(x.entry.id, x.part.number) for x in hits}
     tables = {i for i, x in enumerate(entries) if x.table}
@@ -817,7 +818,9 @@ def fitting(
     if len(there) == 1 and every >= FEW and there[0] > every * COMMON:
         return []
     of = [lengths.get(x, b"") for x in tables]
-    best = passages.ranked(of, found, None, _less(s, tables, place), near=0.5)
+    less = _less(s, tables, place)
+    best = passages.ranked(of, found, None, less, near=0.5)
+    best = hybrid.ranked(s, question, best, place, None, less)
     parts = (s.get(KnowledgePart, (tables[i], n)) for i, n in islice(best, 4 * MOST_FITTING))
     hits = _each_once(Hit(s.get_one(Knowledge, x.knowledge_id), x) for x in parts if x)
     return hits[:MOST_FITTING]

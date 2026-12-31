@@ -2571,7 +2571,7 @@ Open it with **Knowledge** in **AI Assistant**, or with **Knowledge** under **Sh
 
 Not sure which one? See [Case, rule or skill](#knowledge-which).
 
-- Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. **All entries** goes back to the list.
+- Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. The search can also find passages with a similar meaning, even in another language. While the server prepares new passages, you can already find them by their words. **All entries** goes back to the list.
 - Click **Documents**, **Cases**, **Rules**, **Terms** or **Skills** in the row with the numbers to see only these. The first row has the [domains](#knowledge-domains), such as **Chassis and brakes**. **Not checked** shows the cases whose text nobody has read yet.
 - The pencil in an entry changes it, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
 - While you write, **Cancel** goes back without saving. Meadas asks before something that you have typed is lost.

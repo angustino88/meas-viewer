@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any
 
+from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import (
     JSON,
     BigInteger,
@@ -1212,6 +1213,18 @@ class KnowledgePart(Base):
     """A passage, which is what a search finds."""
 
     __tablename__ = "knowledge_parts"
+    __table_args__ = (
+        Index(
+            "ix_pending_embeddings",
+            "knowledge_id",
+            "number",
+            sqlite_where=text("embedding IS NULL"),
+            postgresql_where=text("embedding IS NULL"),
+        ),
+    )
+    embedding: Mapped[Any | None] = mapped_column(
+        VECTOR(384).with_variant(LargeBinary(), "sqlite"), deferred=True
+    )
 
     knowledge_id: Mapped[str] = mapped_column(
         ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
