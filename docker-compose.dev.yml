@@ -5,10 +5,10 @@
 # Docker puts it before the names of the volumes: with another one, the server starts without its data.
 name: meas-viewer
 
-x-company-ca: &company-ca
+x-root-ca: &root-ca
   type: bind
-  source: ${COMPANY_CA_FILE:-./infra/no-company-ca.crt} # an empty file
-  target: /etc/company-ca.crt
+  source: ${ROOT_CA_FILE:-./infra/no-root-ca.crt} # an empty file
+  target: /etc/root-ca.crt
   read_only: true
   bind:
     create_host_path: false # a wrong path is an error, not a new folder
@@ -47,7 +47,7 @@ x-backend: &backend
     EMAIL_USE_SSL: ${EMAIL_USE_SSL:-false}
     DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
     PUBLIC_URL: ${PUBLIC_URL:-}
-    # The backend loads Microsoft's public keys. Set this behind a company proxy.
+    # The backend loads Microsoft's public keys. Set this behind a proxy.
     # Own names, because the terminal wins over .env and often has an HTTPS_PROXY that only works outside of
     # containers.
     HTTPS_PROXY: ${BACKEND_HTTPS_PROXY:-}
@@ -56,7 +56,7 @@ x-backend: &backend
     # would win over the two above.
     https_proxy: ${BACKEND_HTTPS_PROXY:-}
     no_proxy: ${BACKEND_NO_PROXY:-}
-    CA_FILE: /etc/company-ca.crt
+    CA_FILE: /etc/root-ca.crt
     # Without an address there is no AI. See "AI suggestions" in README.md.
     AI_BASE_URL: ${AI_BASE_URL:-}
     AI_MODEL: ${AI_MODEL:-}
@@ -72,7 +72,7 @@ x-backend: &backend
     TOKEN_KEY: ${TOKEN_KEY:-}
   volumes:
     - ${DATA_PATH:-data}:/data
-    - *company-ca
+    - *root-ca
   ulimits: { core: 0 } # after a crash, no copy of the memory on the disk: it can have tokens
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
@@ -96,7 +96,7 @@ x-backup: &backup
     BACKUP_SCHEDULE: ${BACKUP_SCHEDULE:-30 2 * * *}
     BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     TZ: ${BACKUP_TIMEZONE:-UTC}
-    # MinIO is in the own network. Behind a company proxy, Docker sets http_proxy in the containers.
+    # MinIO is in the own network. Behind a proxy, Docker sets http_proxy in the containers.
     NO_PROXY: "*"
     no_proxy: "*"
   depends_on:
@@ -150,7 +150,7 @@ services:
     depends_on: *after-migration
     mem_limit: ${BACKEND_MEMORY:-28g}
     healthcheck:
-      # Not with urllib: behind a company proxy, Docker sets http_proxy in the containers, and
+      # Not with urllib: behind a proxy, Docker sets http_proxy in the containers, and
       # urllib would then ask the proxy for localhost.
       test: ["CMD", "python", "-c", "import http.client as h; c = h.HTTPConnection('127.0.0.1', 8000, timeout=5); c.request('GET', '/api/health'); assert c.getresponse().status == 200"]
       interval: 10s
@@ -213,7 +213,7 @@ services:
     restart: unless-stopped
     volumes:
       - ${DATA_PATH:-data}:/data:ro
-      - *company-ca
+      - *root-ca
     healthcheck:
       test: ["CMD", "test", "!", "-e", "/tmp/backup-failed"] # unhealthy after a backup that failed
       interval: 60s
@@ -225,7 +225,7 @@ services:
     command: []
     volumes:
       - ${DATA_PATH:-data}:/data
-      - *company-ca
+      - *root-ca
 
 volumes:
   data:

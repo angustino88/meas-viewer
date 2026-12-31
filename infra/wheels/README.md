@@ -10,6 +10,6 @@ infra/wheels/bytesoup_reader-<version>-cp314-cp314-linux_x86_64.whl
   loaded.
 - Without it, the build works too. The server then refuses `.bs` and `.bytesoup` files and says why.
 - For a new version, replace the file, so that only one is here, and build again.
-- Git ignores wheels, so that an internal package does not leave the company by accident.
+- Git ignores wheels, so that an internal package is not published by accident.
 
 It needs Python 3.14, Linux on x86_64 and glibc 2.38 or later (Debian 13, Ubuntu 24.04).

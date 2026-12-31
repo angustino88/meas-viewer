@@ -1,4 +1,4 @@
-"""Tickets of the Jira of the company, for questions to the assistant. Each person reads them with
+"""Tickets of Jira, for questions to the assistant. Each person reads them with
 an own token, see tokens.py. The assistant itself is in analyses.py."""
 
 from fastapi import APIRouter

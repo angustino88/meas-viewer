@@ -8,7 +8,7 @@ RUN pip wheel --no-cache-dir --wheel-dir /wheels /native
 # trixie: the internal wheels need glibc 2.38
 FROM python:3.14-slim-trixie
 
-# git reads repositories with source code. With HTTPS, as pip below: some company proxies let nothing else through
+# git reads repositories with source code. With HTTPS, as pip below: some proxies let nothing else through
 RUN sed -i 's|http://|https://|' /etc/apt/sources.list.d/debian.sources \
     && apt-get update && apt-get install -y --no-install-recommends ca-certificates git \
     && rm -rf /var/lib/apt/lists/*

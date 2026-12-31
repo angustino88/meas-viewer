@@ -1,4 +1,4 @@
-"""Sends one e-mail through the mail server of the company, if this server is set up for it. Who
+"""Sends one e-mail through the mail server, if this server is set up for it. Who
 gets one, and when it is tried again, is in services/notifications.py.
 
 The settings have the names that Lab Mango uses.

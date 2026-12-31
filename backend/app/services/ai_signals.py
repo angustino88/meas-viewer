@@ -644,7 +644,7 @@ MOST_EXAMPLES = 4_000  # letters. They only help, so the signals need the place 
 MOST_OF_ONE = 4  # examples for one input or signal
 LEAST_FITTING = 3  # inputs or signals with an example, if so many are known
 _CONFIRMED = """
-- What people have confirmed before shows how the signals are named in this company. It is right, \
+- What people have confirmed before shows how the signals are named here. It is right, \
 but often from another car: use it to read the names in the list, and only answer with lines of \
 the list."""
 
@@ -693,7 +693,7 @@ def _pieces_of(name: str) -> frozenset[str]:
 
 
 def _name_pieces(entries: Iterable[Entry]) -> frozenset[str]:
-    """Parts of confirmed names, because other names of this company can have them too."""
+    """Parts of confirmed names, because other names of this team can have them too."""
     return frozenset().union(*(_pieces_of(e.name) for e in entries if e.known > 0))
 
 

@@ -86,7 +86,7 @@ async def lifespan(app: FastAPI):
     get_settings().check_jira()
     get_settings().check_tokens()
     get_settings().check_mail()
-    tls_context()  # a company certificate that cannot be used is better noticed now than at a login
+    tls_context()  # a root certificate that cannot be used is better noticed now than at a login
     app.state.storage = get_storage()
     stop = threading.Event()
     if get_settings().job_backend == "thread":

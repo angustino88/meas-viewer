@@ -4,7 +4,7 @@ import type { CodeFolder, CodeModule } from '../../api/types'
 
 /** The files of a repository on GitHub or Bitbucket as a tree. It often has the projects of many control units, so people choose what they need. */
 
-/** `host`: a company can have any name for its server, which then does not say what it is */
+/** `host`: an own server can have any name, which then does not say what it is */
 const isBitbucket = (host: string) => /bitbucket/i.test(host)
 const isGitHub = (host: string) => /github/i.test(host)
 /** The servers whose repositories can be read */

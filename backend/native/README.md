@@ -26,7 +26,7 @@ Measured with 1.3 million frames of CAN and CAN FD, on 4 cores:
 
 ## Build
 
-The Docker image builds it by itself. It loads the compiler from Docker Hub and the packages from crates.io, so a company proxy has to allow both. To develop, install
+The Docker image builds it by itself. It loads the compiler from Docker Hub and the packages from crates.io, so a proxy has to allow both. To develop, install
 Rust 1.88 or newer from [rustup.rs](https://rustup.rs), then in `backend`:
 
 ```bash

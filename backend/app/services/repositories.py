@@ -171,7 +171,7 @@ def _in_data_center(
     host: str, path: list[str], query: dict[str, list[str]], own_port: bool,
     around: Repository | None,
 ) -> Repository | None:  # fmt: skip
-    """If it is an address of Bitbucket Data Center, on a server of the company:
+    """If it is an address of Bitbucket Data Center, on an own server:
     /scm/project/name.git to clone it, /projects/project/repos/name/browse/folder?at=branch in the
     browser, and ssh://git@host:7999/project/name.git. All can have a path of the server before."""
     if len(path) > 3 and path[2] in _PAGES:  # GitHub Enterprise, with any folders behind it
