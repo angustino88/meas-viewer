@@ -19,14 +19,14 @@ It is **not** a chat about anything, it never changes a recording, and it does n
 
 ## At a glance
 
-The main blocks. The server looks at the obvious places, the AI investigates and writes the answer, and the server checks it. What is not proven goes back to the AI.
-What a person confirms becomes knowledge for the next question:
+The architecture in layers. The assistant looks at the obvious places, investigates, writes the answer and checks it. For each step it uses the analysis below it, which reads the
+knowledge and the data. What is not proven goes back to the AI, and what a person confirms becomes knowledge for the next question:
 
-![The main blocks of the AI Assistant](pictures/ai-assistant-simple.png)
+![The architecture of the AI Assistant in layers](pictures/ai-assistant-simple.png)
 
-The same with the parts of the server. [One question](#one-question-from-start-to-end) shows it step by step, and [The parts](#the-parts) has all files:
+The same with the files of the server. [One question](#one-question-from-start-to-end) shows it step by step, and [The parts](#the-parts) has all files:
 
-![The architecture of the AI Assistant](pictures/ai-assistant-parts.png)
+![The parts of the AI Assistant and their files](pictures/ai-assistant-parts.png)
 
 Both are drawn with [draw.io](https://app.diagrams.net): [ai-assistant-simple.drawio](pictures/ai-assistant-simple.drawio) and [ai-assistant-parts.drawio](pictures/ai-assistant-parts.drawio).
 To change one, open its file there, or in the draw.io desktop app. Then save it, and export it with **File > Export as > PNG** (zoom 200%, border 40) over the picture with the same name.
