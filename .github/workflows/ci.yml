@@ -107,16 +107,16 @@ jobs:
           CERTS_PATH: ./certs
           CERT_FILE: server.pem
           CERT_KEY_FILE: server.key
-          SERVER_NAME: localhost
+          SERVER_NAME: meadas.a-long-department.example.com # long: nginx needs room for it
           COMPOSE_FILE: docker-compose.prod.yml
         run: |
           mkdir certs
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout certs/server.key -out certs/server.pem
           chmod 644 certs/server.key
           docker compose up --detach --wait --wait-timeout 300 web
-          curl -k --retry 10 --retry-delay 1 --retry-all-errors --fail --silent --show-error https://localhost/ > /dev/null # as above
-          test "$(curl -k -s -o /dev/null -w '%{http_code}' https://localhost/api/v1/measurements)" = 401
+          curl -k --retry 10 --retry-delay 1 --retry-all-errors --fail --silent --show-error -H "Host: $SERVER_NAME" https://localhost/ > /dev/null # as above
+          test "$(curl -k -s -o /dev/null -w '%{http_code}' -H "Host: $SERVER_NAME" https://localhost/api/v1/measurements)" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)" = 301
-          test "$(curl -k -s -o /dev/null -w '%{redirect_url}' -H 'Host: old.example' https://localhost/a?b)" = 'https://localhost/a?b'
+          test "$(curl -k -s -o /dev/null -w '%{redirect_url}' -H 'Host: old.example' https://localhost/a?b)" = "https://$SERVER_NAME/a?b"
       - if: failure()
         run: docker compose -p meas-viewer logs --tail 80
