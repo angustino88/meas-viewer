@@ -21,6 +21,7 @@ from app.api.schemas import (
     NewOwner,
     OthersWorkspace,
     OthersWorkspaces,
+    PeopleReport,
     PeopleRole,
     PersonRow,
     PersonRowRole,
@@ -41,6 +42,7 @@ from app.domain.models import (
 )
 from app.llm import ai
 from app.services import (
+    active_people,
     cleanup,
     feedback,
     file_times,
@@ -134,6 +136,7 @@ def report(
         nobody_recordings=nobody[0],
         nobody_bytes=int(nobody[1]),
         history=[ReportDay(**x) for x in usage.history(s, days, in_use)],
+        together=PeopleReport(**active_people.report(s, days)),
         workspaces=rows,
         people=[
             PersonRow(

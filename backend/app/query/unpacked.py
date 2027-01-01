@@ -1,8 +1,9 @@
 """Samples as plain numbers, so that a view of them needs no unpacking.
 
-They are files next to the converted ones. Linux keeps them in the memory that nobody else needs,
-once for all processes of the API, and takes it back when it is needed. Nothing depends on them:
-without them, the Parquet file is read. The ones not used for the longest time go first.
+They are files next to the converted ones, or in LOCAL_DIR. Linux keeps them in the memory that
+nobody else needs, once for all processes of the API, and takes it back when it is needed. Nothing
+depends on them: without them, the Parquet file is read. The ones not used for the longest time go
+first.
 """
 
 import logging
@@ -167,7 +168,7 @@ def _all(storage: LocalStorage) -> list[tuple[float, int, Path]]:
 
 def _make_room(storage: LocalStorage, size: int) -> bool:
     settings, now = get_settings(), time.time()
-    total, free = storage.disk_usage()
+    total, free = storage.local_disk_usage()
     if 100 * (1 - (free - size) / total) > settings.disk_warn_percent:
         return False
     files = _all(storage)
@@ -183,6 +184,20 @@ def _make_room(storage: LocalStorage, size: int) -> bool:
     for file in old:
         file.unlink(missing_ok=True)
     return True
+
+
+def remove_orphans(storage: LocalStorage) -> int:
+    """Samples of converted files that are gone. Who deletes a recording also deletes them, but only
+    on the own PC, see LOCAL_DIR in core/config.py."""
+    removed = 0
+    folders = {file.parent for _, _, file in _all(storage)}
+    for folder in (x for x in folders if not storage.is_converted(x)):
+        shutil.rmtree(folder, ignore_errors=True)
+        removed += 1
+    for folder in storage.unpacked.iterdir():  # what is left of a recording has no files any more
+        if not storage.processed_dir(folder.name).exists():
+            shutil.rmtree(folder, ignore_errors=True)
+    return removed
 
 
 def clear(storage: LocalStorage) -> bool:

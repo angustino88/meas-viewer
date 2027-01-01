@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import get_session
 from app.domain.models import Measurement, Status, User, Workspace
-from app.services import auth, roles, workspaces
+from app.services import active_people, auth, roles, workspaces
 from app.services.workspaces import Access, Role
 from app.storage.local import LocalStorage, get_storage
 
@@ -20,6 +20,7 @@ def current_user(request: Request, s: Db) -> User:
     user = auth.user_for(s, request.cookies.get(auth.COOKIE))
     if user is None:
         raise HTTPException(401, "Please sign in.")
+    active_people.seen(user.id)
     user.cookie = request.cookies[auth.COOKIE]
     return user
 

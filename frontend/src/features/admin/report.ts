@@ -1,4 +1,4 @@
-import type { AiNumbers, AiReport, AiUse, By, FileTimes, FileTimesReport, PersonRow, Report, ReportDay, UserRole, WorkspaceRow } from '../../api/types'
+import type { AiNumbers, AiReport, AiUse, By, FileTimes, FileTimesReport, PeopleDay, PeopleReport, PersonRow, Report, ReportDay, UserRole, WorkspaceRow } from '../../api/types'
 import { formatBytes } from '../../shared/format'
 import { ROLES } from '../membership/membership'
 
@@ -63,6 +63,18 @@ export function calendar<T extends { day: string } = ReportDay>(report: { days: 
     result.push({ day, row: rows.get(day) ?? null })
   }
   return result
+}
+
+/** The day with the most people at the same time. The first one of several, as in the chart */
+export const busiest = ({ history }: PeopleReport) => history.reduce<PeopleDay | null>((a, b) => (b.people > (a?.people ?? 0) ? b : a), null)
+
+/** For the table: a day can be known only in one of the two lists. The newest is first. */
+export function eachDay(report: Report): { day: string; row: ReportDay | null; people: number | null }[] {
+  const people = new Map(report.together.history.map((x) => [x.day, x.people]))
+  const rows = new Map(report.history.map((x) => [x.day, x]))
+  const { since } = report.together
+  return [...new Set([...rows.keys(), ...people.keys()])].sort().reverse()
+    .map((day) => ({ day, row: rows.get(day) ?? null, people: people.get(day) ?? (since && day >= since ? 0 : null) }))
 }
 
 export const formatDay = (day: string, year = true) => new Date(utc(day)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' })

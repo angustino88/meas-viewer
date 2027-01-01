@@ -649,6 +649,19 @@ class ReportDay(BaseModel):
     size_bytes: int | None
 
 
+class PeopleDay(BaseModel):
+    day: date
+    people: int
+    at: datetime | None  # when the ten minutes with the most people began. None: nobody was there
+
+
+class PeopleReport(BaseModel):
+    """How many people were active in the same ten minutes. Not who they were"""
+
+    since: date | None  # the first day that was counted
+    history: list[PeopleDay]
+
+
 class AiNumbers(BaseModel):
     questions: int
     failed: int
@@ -737,6 +750,7 @@ class Report(BaseModel):
     since: date | None  # the first day that is known
     times: FileTimesReport
     history: list[ReportDay]
+    together: PeopleReport
     disk_total: int
     disk_free: int
     disk_warn_percent: float

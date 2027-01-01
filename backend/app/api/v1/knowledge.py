@@ -564,7 +564,7 @@ def read_changes(
 
 def _code(s: Db, user: User, storage: Storage) -> ticket_cases.Code:
     source_code.check_for_ai(user)
-    return ticket_cases.Code(storage.tmp, access_tokens.for_git(s, user))
+    return ticket_cases.Code(storage.local_tmp, access_tokens.for_git(s, user))
 
 
 @router.put("/{entry_id}/cases/{group_id}")

@@ -169,7 +169,7 @@ def export_frames(
         raise HTTPException(422, "The first row has to be before the last one.")
     is_log = body.format != "csv"
     m = s.get_one(Measurement, measurement_id)
-    target = storage.tmp / f"{new_id()}.{body.format}"
+    target = storage.local_tmp / f"{new_id()}.{body.format}"
     try:
         selection = frames_export.Selection(
             trace.path, trace.filter, trace.order, body.rows, body.start_ns, body.end_ns, is_log

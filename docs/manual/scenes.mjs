@@ -2051,6 +2051,12 @@ export const SCENES = {
     await page.goto(`${WEB}/#/admin`)
     await page.waitForSelector('.tiles')
   },
+  'developer-page': async ({ page, size, settle }) => {
+    await size(1240, 900)
+    await page.goto(`${WEB}/#/developer`)
+    await page.locator('.manual figure img').first().waitFor()
+    await settle()
+  },
   'others-workspaces': async ({ page, size, files, button }) => {
     await size(1240, 560)
     const others = report().workspaces.filter((w) => !w.mine && w.databases)

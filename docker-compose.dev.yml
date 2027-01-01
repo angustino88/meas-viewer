@@ -25,6 +25,8 @@ x-backend: &backend
     JOB_BACKEND: celery
     DATA_DIR: /data
     MODELS_URL: http://models:8080 # when it is away, the search uses words only
+    # Only for several PCs, see "More than one PC" in README.md. Empty: all is in DATA_DIR.
+    LOCAL_DIR: ${LOCAL_PATH:+/local}
     EXAMPLES: ${EXAMPLES:-true}
     TOOL_AUTHOR: ${TOOL_AUTHOR:-}
     EXPIRE_DAYS: ${EXPIRE_DAYS:-14}
@@ -80,6 +82,7 @@ x-backend: &backend
     TOKEN_KEY: ${TOKEN_KEY:-}
   volumes:
     - ${DATA_PATH:-data}:/data
+    - ${LOCAL_PATH:-local}:/local # without LOCAL_PATH, nothing is in it
     - *root-ca
   ulimits: { core: 0 } # after a crash, no copy of the memory on the disk: it can have tokens
   cap_drop: [ALL]
@@ -128,6 +131,9 @@ services:
       context: .
       dockerfile: infra/web.Dockerfile
     restart: unless-stopped
+    environment:
+      LOAD_BALANCERS: ${LOAD_BALANCERS:-} # see infra/nginx/load-balancers.sh
+    stop_grace_period: ${STOP_WAIT:-10s}
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8080}:80"
     depends_on:
@@ -157,6 +163,8 @@ services:
       SAMPLE_CACHE_BYTES: ${SAMPLE_CACHE_BYTES:-8000000000}
     depends_on: *after-migration
     mem_limit: ${BACKEND_MEMORY:-24g}
+    # It takes no new requests while it waits for the open ones, so on one PC nobody can work meanwhile.
+    stop_grace_period: ${STOP_WAIT:-10s}
     healthcheck:
       # Not with urllib: behind a proxy, Docker sets http_proxy in the containers, and
       # urllib would then ask the proxy for localhost.
@@ -246,7 +254,8 @@ services:
   redis:
     container_name: meadas-redis
     image: redis:8-alpine
-    command: ["redis-server", "--maxmemory-policy", "noeviction"]
+    # appendonly: after a crash, it still has the jobs of all but the last second
+    command: ["redis-server", "--maxmemory-policy", "noeviction", "--appendonly", "yes"]
     restart: unless-stopped
     mem_limit: 1g
     volumes:
@@ -258,15 +267,15 @@ services:
   postgres:
     container_name: meadas-postgres
     image: pgvector/pgvector:pg18-trixie
-    command: ["postgres", "-c", "max_connections=200"] # each process of the API opens up to 40
+    command: ["postgres", "-c", "max_connections=${POSTGRES_CONNECTIONS:-200}"] # each process of the API opens up to 40
     restart: unless-stopped
     environment:
       POSTGRES_USER: meas
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: meas
-    mem_limit: 2g
+    mem_limit: ${POSTGRES_MEMORY:-2g}
     volumes:
-      - postgres:/var/lib/postgresql
+      - ${POSTGRES_PATH:-postgres}:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U meas"]
       interval: 5s
@@ -294,5 +303,6 @@ services:
 
 volumes:
   data:
+  local:
   redis:
   postgres:

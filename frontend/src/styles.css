@@ -352,7 +352,7 @@ button.small, button .small, :is(.small, .hint, .signals-meter, .sources, .dtc-h
 .files-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .files-head h2 { font-size: 24px; line-height: 1.2; }
 .files-head .search { flex: 1000 1 130px; max-width: 230px; }
-.files-head button, .files-head input:not([type='file']) { height: 32px; }
+.files-head :is(button, a.button), .files-head input:not([type='file']) { height: 32px; }
 .space-button { max-width: 420px; padding: 0 6px; margin-left: -6px; background: none; border-color: transparent; font-size: 24px; font-weight: inherit; }
 .files-head .space-button { height: 36px; }
 .files-head :is(h2, .library-button) + .popup { right: auto; left: -6px; }
@@ -2628,7 +2628,7 @@ button.tested:hover:not(:disabled) { border-color: currentColor; }
 :is(.usage-dialog, .fit-dialog) .table-scroll { max-height: 46vh; height: auto; }
 .usage-dialog td { padding-block: 4px; white-space: normal; overflow-wrap: anywhere; }
 
-/* User manual */
+/* User manual, and the page for developers */
 .manual { scroll-padding-top: 60px; }
 .manual main { grid-template-columns: 270px minmax(0, 860px); gap: 48px; align-items: start; }
 .manual aside { position: sticky; top: 70px; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 12px; justify-items: start; max-height: calc(100vh - 90px); }
@@ -2654,6 +2654,9 @@ button.tested:hover:not(:disabled) { border-color: currentColor; }
 .manual article b { font-weight: 600; }
 .manual article .manual-question { margin-bottom: 2px; }
 .manual code { padding: 1px 5px; background: var(--raised); border-radius: 3px; font: 13.500px/1.4 var(--mono); }
+.manual-code { display: flex; align-items: start; margin: 0 0 14px; background: var(--raised); border-radius: 4px; }
+.manual-code pre { flex: 1; min-width: 0; margin: 0; padding: 11px 14px; overflow-x: auto; font: 13.500px/1.55 var(--mono); }
+.manual-code button { flex: none; margin: 7px; }
 .manual article table { width: 100%; border-collapse: collapse; font-size: 15px; }
 .manual article :is(th, td) { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .manual article th { background: var(--raised); font-weight: 600; }
@@ -2667,6 +2670,10 @@ button.tested:hover:not(:disabled) { border-color: currentColor; }
   .manual main { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .manual aside { position: static; max-height: none; }
   .manual aside nav { max-height: 220px; }
+}
+@media screen and (max-width: 500px) {
+  .manual article td:first-child { min-width: 90px; }
+  .manual article td code { overflow-wrap: anywhere; }
 }
 
 @media (max-width: 1000px) {
@@ -2682,12 +2689,13 @@ button.tested:hover:not(:disabled) { border-color: currentColor; }
 
 @media print {
   html, body, #root, .files.admin, .files.databases-page, .files.manual { height: auto; overflow: visible; background: none; }
-  .admin .appbar, .admin button:not(.bars button, .sort), .admin .search, .admin .day-table, .admin .undo, .admin .hint, .people-tools, .people-chosen, .people-list .select, .pager label, .times-files { display: none; }
+  .admin .appbar, .admin button:not(.bars button, .sort), .admin a.button, .admin .search, .admin .day-table, .admin .undo, .admin .hint, .people-tools, .people-chosen, .people-list .select, .pager label, .times-files { display: none; }
   .manual .appbar, .manual aside, .manual button { display: none; }
   .manual main { display: block; max-width: none; padding: 0; }
   .manual article { font-size: 11pt; }
   .manual article :is(h3, h4) { break-after: avoid; }
-  .manual figure, .manual article tr, .manual-box { break-inside: avoid; }
+  .manual figure, .manual article tr, .manual-box, .manual-code { break-inside: avoid; }
+  .manual-code pre { font-size: 9pt; white-space: pre-wrap; }
   .manual figure img { max-height: 150mm; object-fit: contain; object-position: left; }
   .admin main { max-width: none; padding: 0; }
   .databases-page > :not(main), .databases-page main > :not(.database-report) { display: none; }

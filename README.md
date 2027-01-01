@@ -2,6 +2,8 @@
 
 **Meadas** is the **Mea**surement **D**ata **A**nalysis **S**ystem: a browser-based viewer for automotive measurement files and logs of CAN, LIN, FlexRay and Ethernet. Recordings are never changed: a CAN log with your changes is always a new recording.
 
+**For developers:** [how Meadas is built, where things are, and how to add something](docs/developer/README.md).
+
 ![CAN log with DBC decoding, charts and trace](docs/manual/pictures/trace.webp)
 
 - **Files:** MF4, MDF, BLF, ASC and [ByteSoup](#bytesoup-files) (`.bs`, `.bytesoup`), up to 10 GB, also several of them in a ZIP
@@ -80,7 +82,7 @@ checked for every request.
 Reading a long time range with many samples needs memory. Only so many are read at once that it is enough. The others wait for
 their turn, and meanwhile everything else goes on. A view that nobody waits for any more, because everybody has zoomed on, is left out.
 
-Free memory makes it faster: the samples of signals that somebody looks at are also kept unpacked, in `unpacked` in the data folder. Linux holds these files
+Free memory makes it faster: the samples of signals that somebody looks at are also kept unpacked, in `unpacked` in the data folder or in [`LOCAL_PATH`](#more-than-one-pc). Linux holds these files
 in memory, once for all processes, and takes it back when something else needs it. The first view of a signal unpacks it, and the next ones are fast.
 `SAMPLE_CACHE_BYTES` in `.env` is the most that they use on the disk: 8 GB, which is about 30 hours of 16 signals with 1,000 Hz. `0` switches them off.
 The ones not used for the longest time go first, and all of them go when the disk is full. They do not count for the storage of anybody.
@@ -147,6 +149,49 @@ python -m tests.big_files /data/big --read
 - `big.blf` has 20,000 frames per second on 3 channels of classic CAN and 1 of CAN FD, and several hundred million in 5 GB. `big.dbc` next to it
   has the signals of the classic channels.
 - Writing the MF4 file needs more free space than its size while it runs.
+
+### More than one PC
+
+Meadas can be prepared for several PCs. The [design](docs/design/load-balancer.md) says which PCs, storage and load balancer it needs, and how to build it in steps. Without
+these settings in `.env`, all stays on one PC as before:
+
+| Setting | What it does | Without it |
+|---|---|---|
+| `LOCAL_PATH` | A folder on this PC for what only this PC needs: the unpacked samples, and temporary files of long questions, exports, Git and the assistant. For PCs that share `DATA_PATH` over the network. Never share this folder | All is in `DATA_PATH` |
+| `POSTGRES_PATH` | A folder for the database, such as on another disk. Useful on one PC too | A volume of Docker |
+| `POSTGRES_CONNECTIONS` | Connections to the database. Each process of the API opens up to 40 | 200, for one PC |
+| `POSTGRES_MEMORY` | Memory for the database: `4g` for 600 connections | `2g` |
+| `LOAD_BALANCERS` | The IP addresses of the load balancers, with spaces between them. Nginx then sees the address of each person in `X-Forwarded-For`, so not all of them share one limit for signing in | Nginx only looks at the address that connects to it |
+| `STOP_WAIT` | How long `backend` and `web` wait for open requests when they stop, such as `5m`. New requests are not taken meanwhile, so only use it when another PC does the work | `10s` |
+
+- `LOCAL_PATH` and a new `DATA_PATH` must belong to user ID 10001: `sudo chown 10001 /srv/meadas/local`. PostgreSQL gets the right for its folder by itself. `POSTGRES_PATH` is for Linux: folders
+  of Windows do not have the rights that PostgreSQL needs.
+- **`/api/ready`** says whether this PC can answer requests: `200`, or `503` with what is missing, when the database does not answer within a second or the data folder is not there. It is for the load
+  balancer, and everybody can read it. `/api/health` only says that the process runs. Docker uses it.
+- Each PC removes the unpacked samples of deleted recordings from its `LOCAL_PATH`, once an hour.
+- The assistant containers and `models` run on each PC that answers requests. They need no setting of their own, but all PCs need the same `TOKEN_KEY`, and the same time: a service such as
+  chrony sets the clock.
+
+**Move the database of today to a folder.** Make a [backup](#backup) first. Leave `POSTGRES_PATH` empty until the copy is done:
+
+1. Stop Meadas and copy the database into an empty folder. Go on only when the last line is `Copied`:
+
+   ```bash
+   docker compose stop
+   docker run --rm -v meas-viewer_postgres:/from:ro -v /srv/meadas/postgres:/to pgvector/pgvector:pg18-trixie sh -c 'ls /from/18 && test -z "$(ls -A /to)" && cp -a /from/. /to/ && echo Copied'
+   ```
+
+2. Write the folder into `POSTGRES_PATH` in `.env`, then run `docker compose up -d`.
+
+The volume keeps the old database. When all is well, delete it with `docker volume rm meas-viewer_postgres`.
+
+**The database and the recordings belong together.** When only one of them is there, Meadas does not start, and changes nothing. `docker compose up` says that `migrate` has failed, and
+`docker compose logs migrate` says why and what to do:
+
+- **A new, empty database, but there are recordings,** such as with a new `POSTGRES_PATH` and without the copy. The cleanup would delete all recordings, because this database does not know them. Take the folder
+  out of `POSTGRES_PATH` and run `docker compose up -d`, then all is as before. The new folder now has the empty database in it. Delete this, or choose another folder, before you copy.
+- **Recordings in the database, but `DATA_PATH` is empty.** Then its disk is most likely not mounted, and uploads would go to a place where nobody finds them later. Each container that uses the files checks this again when it
+  starts, because after a restart of the PC, Docker does not run `migrate`. They go on by themselves when the disk is there.
 
 ### The authors
 
@@ -475,6 +520,9 @@ cd backend && python -m app.samples ../samples
 
 ## Develop
 
+[docs/developer](docs/developer/README.md) is the place to start: the system in pictures, where things are in the code, and how to add an endpoint, a table, a file format or a panel.
+Administrators also find it in the tool, with **For developers** in [Administration](#administration).
+
 Python 3.14 or newer and Node 22. No Docker, PostgreSQL or Redis needed: by default the API uses SQLite and
 runs jobs in its own process.
 
@@ -577,13 +625,14 @@ first line in the menu. Its address is the same on every server: `#/w/eeeeeeeeee
 
 ### Administration
 
-![The report for administrators](docs/report.png)
+![The report for administrators](docs/manual/pictures/report.webp)
 
 Administrators have **Administration** at the top of the list of files. It shows for the last 7, 30, 90 or 365 days:
 
 - **Numbers:** disk, recordings, workspaces and people
 - **Asking for the membership:** visitors who want to be [members](#membership)
 - **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody has used for 60 days
+- **People at the same time:** the most people who used the tool in the same 10 minutes of each day, and when that was
 - **Charts:** what is stored, uploads per day, the largest workspaces, and the workspaces with most uploads. Point at a day to read its value
 - **Upload and reading times:** the upload speed and the reading speed of bus logs per day, the average times of each format, and the 20 latest and 20 slowest files
 - **AI usage**, if the server has an [AI](#ai-suggestions): questions and tokens per day, the people with most tokens, what the AI was used for with which model, and how many
@@ -594,10 +643,16 @@ Administrators have **Administration** at the top of the list of files. It shows
 
 Both lists, the times of files and the AI usage can be saved as CSV, and the report can be printed or saved as PDF. Long lists are printed with the rows of the page that is open.
 
+**For developers** at the top opens [docs/developer](docs/developer/README.md) as a page of the tool, `#/developer`. Only administrators see the button and can open the address.
+Still, nothing in it may be secret: like the manual, it is a part of the web pages, and the files with its text and pictures are not behind the login.
+
 - Recordings expire, so the past cannot be counted later. The charts over time begin on the day when the server is started for the first time.
 - **Workspaces of others:** an administrator can open all workspaces, but the lists only have the own ones and those that are shared with this person. The menu with the workspaces, and the one on the page **Databases**, search
   in all others by name and owner: 30 at once, the last used ones first, without a search only those with recordings or databases. A line above the list says that the workspace belongs to somebody else.
 - This is about the databases in Meadas, such as DBC files. No role gives access to PostgreSQL: it has no port outside of Docker, and only who controls the server can read it.
+- **People at the same time** counts who was signed in and whose browser has asked the server for something. A page that is open does this by itself, also when nobody touches it, but mostly
+  not when it is behind another tab. The 10 minutes begin at 10:00, 10:10 and so on. Days begin at midnight UTC. Only the number of each day is kept, for 400 days. Who it was is deleted
+  when the next 10 minutes begin, or within an hour. The number helps to decide when [another PC](#more-than-one-pc) is needed.
 - After **Make owner**, the owner until then can still edit the workspace. It counts for the storage limit of the new owner.
 - The first workspace of a person always stays. When it gets a new owner, its content goes to a new workspace of that person.
 - **AI usage** is kept for 400 days. For each day and person it has the number of questions, tokens and seconds, the use and the model, but not
@@ -3153,11 +3208,14 @@ Rules worth knowing before changing code:
   of people only for who works together in a session. Those of folders are chosen by people, and only on the page with all files. Those of the feedback say its state and its kind, and are only on its pages. Teal is the color of the tool: the main button, the initials and news of the user, and what is switched on, chosen or on its way. Violet is only for the membership. In the answers of the assistant, four colors say where something comes from: this recording (teal), knowledge (violet), other recordings (dark pink) or source code (olive), always with an icon. They were chosen so that people with a color vision deficiency can tell them apart. Teal and violet have the same hue in both themes. Any other button that only does something has no color, and no color stands without a text or symbol.
   Text has a contrast of 4.5:1 or more, and curves, icons, fields and filled buttons 3:1, as in WCAG 2.2. `frontend/src/colors.test.ts` measures it in both themes.
 - **Many requests at once** wait for their turn before they take a thread or a database connection (`core/db.py`), so they cannot block each other. A request gives its
-  connection back before its answer is sent. One that receives for long calls `give_back`. A search that only reads gives both back while it waits for the search models (`without_turn`). Each process of the API opens at most 40 connections, so `docker-compose.dev.yml`
-  allows 200 in PostgreSQL.
+  connection back before its answer is sent. One that receives for long calls `give_back`. A search that only reads gives both back while it waits for the search models (`without_turn`). Each process of the API opens at most 40 connections, so PostgreSQL
+  allows 200 (`POSTGRES_CONNECTIONS`).
 - **An endpoint that reads many samples** is marked with `@shared` and returns a `Read` (`api/reads.py`): what it does with the database comes first, also the
   check of the access, and the rest is only done once for all who ask the same. `Read.facts` has to name everything that the answer depends on.
 - **Unpacked samples** (`query/unpacked.py`) are only a copy for the charts. `series.view` has to give the same with and without them, which `test_unpacked.py` compares.
+- **Several PCs can share the data folder.** What only one of them needs is in `storage.unpacked` and `storage.local_tmp`, see [`LOCAL_PATH`](#more-than-one-pc). A file that is then moved to the recordings
+  has to be in `storage.tmp`, because this only works on the same disk. `services/ready.py` says whether this PC can answer requests, and `storage/check.py` whether the database and the
+  data folder belong together. `test_servers.py` has the tests.
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - **BLF and ASC files are read and written by Rust** (`backend/native`). Where that is not installed, `parsers/can_log.py` and `parsers/can_writer.py` do the same
@@ -3183,7 +3241,8 @@ Rules worth knowing before changing code:
 - How the signals of the things around the car are found by their names is in `services/around.py`.
 - What sensors can say in the vehicle view is listed in `processing/vocabulary.py`, and its names in the mapping file in
   `features/analysis/vehicleInputs.ts`. A test compares both. After a change, write the templates in `docs` again.
-- The `jobs` table is the source of truth. Redis only carries job IDs, so a lost or repeated message does no harm.
+- The `jobs` table is the source of truth. Redis only carries job IDs, so a lost or repeated message does no harm. A job that no worker has started after 10 minutes
+  is sent again when its queue is empty.
 - `cantools` is the reference for the NumPy decoder; the tests compare both on random DBC layouts.
 
 - A session of people who work together is two tables, `live_sessions` and `live_people`, because the API runs in several processes. Every window asks twice a second
@@ -3199,6 +3258,7 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 ## Not included yet
 
 - Searching for tickets, reading their attachments, and writing the answer into a ticket
+- More than one PC. Meadas itself is [prepared](#more-than-one-pc). The [design](docs/design/load-balancer.md) says how to build the rest: a storage of local SSDs that can grow, a reserve, and a load balancer
 - Source code from GitLab. Warnings when the version of the code is not the one in the recording
 - Several videos of one recording, for example from more than one camera, and their sound
 - Files other than pictures in the feedback

@@ -3,6 +3,7 @@ import { type ReactNode, useEffect } from 'react'
 import { ApiError, api } from '../../api/client'
 import type { AccessRequest } from '../../api/types'
 import { Icon, Notice, Spinner } from '../../shared/ui'
+import { useMe } from '../login/Login'
 import { openMembership, useMay } from '../membership/state'
 import { choose, placeAddress } from './spaces'
 
@@ -35,6 +36,19 @@ export function NoAccess({ what, of }: { what: string; of: { workspace_id: strin
         {!ask.isSuccess && <button type="button" className="primary" disabled={ask.isPending} onClick={() => ask.mutate()}>Ask for access</button>}
         <a className="button" href="#/">All files</a>
       </div>
+    </div>
+  )
+}
+
+/** What only administrators can open. Somebody else can have its address too. */
+export function ForAdmins({ children }: { children: ReactNode }) {
+  if (useMe().data?.user?.role === 'admin') return children
+  return (
+    <div className="center no-access">
+      <Icon name="warning" size={32} />
+      <h2>You cannot open this page</h2>
+      <p>Only administrators can open it.</p>
+      <div><a className="button" href="#/">All files</a></div>
     </div>
   )
 }

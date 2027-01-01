@@ -89,7 +89,7 @@ def add_files(
         megabytes = source_code.MOST_AT_ONCE // 1_000_000
         raise ServiceError(413, f"This is too large, {megabytes} MB is the most. Open the folder.")
     if len(files) == 1 and (files[0].filename or "").lower().endswith(".zip"):
-        with tempfile.NamedTemporaryFile(dir=storage.tmp, suffix=".zip") as tmp:
+        with tempfile.NamedTemporaryFile(dir=storage.local_tmp, suffix=".zip") as tmp:
             while block := files[0].file.read(1024 * 1024):
                 tmp.write(block)
             tmp.flush()
@@ -126,7 +126,13 @@ async def list_folders(
     await give_back(s)  # the other server can need minutes
     token = body.token.get_secret_value().strip()
     found = await run_in_threadpool(
-        repositories.folders, body.address, body.ref, token, storage.tmp, _plain(body.tokens), saved
+        repositories.folders,
+        body.address,
+        body.ref,
+        token,
+        storage.local_tmp,
+        _plain(body.tokens),
+        saved,
     )
     return CodeRepository.model_validate(found, from_attributes=True)
 
@@ -144,7 +150,9 @@ async def add_repository(
     def load() -> None:
         chosen = body.address, body.commit, body.files, body.top
         with (
-            repositories.files(*chosen, token, storage.tmp, _plain(body.tokens), saved) as some,
+            repositories.files(
+                *chosen, token, storage.local_tmp, _plain(body.tokens), saved
+            ) as some,
             session_scope() as own,
         ):
             # Again: somebody can have lost the right meanwhile.

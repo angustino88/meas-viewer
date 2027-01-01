@@ -1,9 +1,10 @@
 /**
  * Reads docs/manual/manual.md, the one source of the manual. The PDF and the Word file are made from it by pandoc, and
- * this page by the few rules here: headings with {#id}, lists, tables, pictures, notes, questions with answers.
+ * this page by the few rules here: headings with {#id}, lists, tables, pictures, notes, questions with answers, and code
+ * between ``` for the page for developers.
  */
 export type Block =
-  | { type: 'text' | 'question' | 'answer'; text: string }
+  | { type: 'text' | 'question' | 'answer' | 'code'; text: string }
   | { type: 'steps' | 'list'; items: string[] }
   | { type: 'table'; head: string[]; rows: string[][] }
   | { type: 'picture'; name: string; caption: string; number: number }
@@ -49,6 +50,10 @@ export function readManual(source: string): Section[] {
       } else if (picture) {
         blocks.push({ type: 'picture', name: picture[2]!, caption: picture[1]!, number: ++pictures })
         at++
+      } else if (line.startsWith('```')) {
+        at++
+        blocks.push({ type: 'code', text: take(/^(?!```)/).join('\n') })
+        at++ // the end of the code
       } else if (/^\d+\. /.test(line)) blocks.push({ type: 'steps', items: take(/^\d+\. /) })
       else if (line.startsWith('- ')) blocks.push({ type: 'list', items: take(/^- /) })
       else if (line.startsWith('|')) {
@@ -86,7 +91,7 @@ export function readManual(source: string): Section[] {
 }
 
 /** A text as it is on the screen, without the signs for bold, keys and links. */
-export const plain = (text: string) => text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/\[([^\]]+)\]\(#[\w-]+\)/g, '$1').replace(/`([^`]+)`/g, '$1')
+export const plain = (text: string) => text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1').replace(/`([^`]+)`/g, '$1')
 
 function wordsOf(block: Block): string {
   switch (block.type) {
@@ -94,6 +99,7 @@ function wordsOf(block: Block): string {
     case 'table': return plain([block.head, ...block.rows].flat().join(' '))
     case 'picture': return plain(block.caption)
     case 'note': case 'tip': return block.blocks.map(wordsOf).join(' ')
+    case 'code': return block.text
     default: return plain(block.text)
   }
 }

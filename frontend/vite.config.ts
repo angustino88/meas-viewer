@@ -7,5 +7,5 @@ export default defineConfig({
   test: { css: { include: /styles\.css/ } }, // colors.test.ts reads it, else it is empty in tests
   build: { assetsInlineLimit: 0 }, // the Content-Security-Policy does not allow data: fonts
   // The API compares Origin and Host, so the proxy must keep the original Host.
-  server: { fs: { allow: ['.', '../docs/manual'] }, proxy: { '/api': { target: 'http://localhost:8000', changeOrigin: false } } },
+  server: { fs: { allow: ['.', '../docs'] }, proxy: { '/api': { target: 'http://localhost:8000', changeOrigin: false } } },
 })

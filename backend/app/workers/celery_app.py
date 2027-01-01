@@ -1,6 +1,6 @@
 from celery import Celery
 from celery.schedules import crontab
-from celery.signals import beat_init
+from celery.signals import beat_init, worker_init
 
 from app.core.config import get_settings
 
@@ -43,6 +43,21 @@ celery_app.conf.update(
 def at_start(**_) -> None:
     """There is only one beat, so the examples are there soon after the first start."""
     celery_app.send_task("examples")
+
+
+@worker_init.connect
+def before_the_work(**_) -> None:
+    from app.core.db import get_engine
+    from app.storage.check import check_mounted
+
+    check_mounted()
+    get_engine().dispose()  # the processes that it starts must not share a connection
+
+
+def waiting(queue: str) -> int:
+    """Messages in a queue that no worker has taken"""
+    with celery_app.connection_for_read() as c:
+        return c.default_channel.client.llen(queue)
 
 
 @celery_app.task(name="run_job")

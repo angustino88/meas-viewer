@@ -3517,11 +3517,12 @@ Each request has a number, such as **#12**. Name it when you talk to an administ
 
 # Administration {#administration}
 
-Administrators have **Administration** at the top of the list of files. A number on it says how many people ask for the membership. The page shows the disk, recordings, workspaces and people for the last 7 to 365 days, and what needs a look.
+Administrators have **Administration** at the top of the list of files. A number on it says how many people ask for the membership. The page shows the disk, recordings, workspaces and people for the last 7 to 365 days, and what needs a look. Choose the days under **Time**.
 
 ![The report for administrators](report.png)
 
 - **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody uses.
+- **People at the same time:** how many people used Meadas in the same 10 minutes. Each column is the highest number of one day. Point at it to see when this was. Only the number is kept, not who the people were.
 - **Upload and reading times:** how long files take, see [below](#file-times).
 - **AI usage:** questions and tokens per day, person and use, and how many suggestions people kept. It never says what was asked.
 - **Workspaces:** open, rename, share or delete each one, or give it a new owner. Click the number under **Databases** to open its DBC and ARXML files.
@@ -3637,6 +3638,17 @@ At the end of **Administration** you see whether the server sends e-mails, and f
 - The test comes at once. All other e-mails come one or two minutes after something has happened. When only the test arrives, ask the person who runs the server: the file `README.md` of the project says what to look at.
 - When e-mails have not arrived in the last 7 days, this box is at the top of the page.
 - Without e-mails, people still find everything behind the [bell](#notifications). The file `README.md` of the project says how to set up the mail server.
+
+## The page for developers {#for-developers}
+
+**For developers**, at the top of **Administration**, opens a page in a new tab. It is for people who change, run or check Meadas.
+
+![The page for developers](developer-page.png)
+
+- It says how Meadas is built, where things are in the code, and how to add something. **Copy** next to a command copies it.
+- **Search this page** on the left finds words in it. Click the name of a file to open the file on GitHub, if you may see it there.
+- Only administrators see the button and can open the page. Other people who have its address see **You cannot open this page**.
+- To give it to a new developer, click **Print or save as PDF** and send the file.
 
 ## Settings of the server {#server-settings}
 

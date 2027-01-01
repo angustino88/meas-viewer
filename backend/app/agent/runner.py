@@ -33,6 +33,7 @@ from app.llm import ai_tokens
 from app.services import roles
 from app.services.errors import ServiceError
 from app.services.workspaces import Access
+from app.storage.check import check_mounted
 from app.storage.local import get_storage
 
 log = logging.getLogger(__name__)
@@ -221,6 +222,7 @@ def main() -> None:
     get_settings().check_jira()
     get_settings().check_tokens()
     tls_context()
+    check_mounted()
     stop = threading.Event()
     for x in (signal.SIGTERM, signal.SIGINT):
         signal.signal(x, lambda *_: stop.set())

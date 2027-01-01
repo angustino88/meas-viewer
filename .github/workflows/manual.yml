@@ -20,6 +20,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node docs/manual/check.mjs "$BASE"
+      - name: The page for developers only names files and tables that are there
+        run: node docs/developer/build.mjs --check
 
   # Takes every picture again, so it also fails when a feature in the manual does not work any more.
   documents:

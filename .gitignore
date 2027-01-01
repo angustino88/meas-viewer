@@ -36,7 +36,8 @@ celerybeat-schedule*
 *.key
 *.pem
 
-# Made by docs/manual
+# Made by docs/manual and docs/developer
 /docs/manual/build/
+/docs/developer/build/
 backend/e5/
 backend/reranker/
