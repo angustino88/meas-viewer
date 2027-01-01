@@ -95,8 +95,8 @@ export function ruleSays(x: Rule): string {
 /** Why the assistant cannot use source code here, or nothing */
 export const whyNoCode = (ai: AiState | undefined) =>
   (!ai?.available ? 'The assistant needs an AI, which is not set up on this server or not available to you.'
-    : ai.source_code === 'off' ? 'On this server, the assistant may not read source code. An administrator can allow it.'
-      : ai.source_code === 'server' && ai.own?.used ? 'Source code is only sent with the token of the server, and you use your own token now.' : '')
+    : ai.source_code === 'off' || (ai.source_code === 'server' && !ai.server) ? 'On this server, the assistant may not read source code. An administrator can allow it.'
+      : ai.source_code === 'server' && ai.uses === 'own' ? 'Source code is only sent with the token of the server, and you use your own token.' : '')
 
 /** Two workspaces can have a project with the same name, which is not the same project. */
 export const projectOf = (x: CodeVersion) => `${x.home.id}:${x.project}`

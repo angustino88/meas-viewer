@@ -7,6 +7,8 @@ import { Choice } from '../../shared/Choice'
 import { formatWhen } from '../../shared/format'
 import type { Option } from '../../shared/options'
 import { Empty, Icon, type IconName, IconButton, Notice, Spinner } from '../../shared/ui'
+import { TokenNeeded } from '../account/AiToken'
+import { needsToken } from '../account/tokens'
 import { useAi, useAiState, useAiWhere } from '../analysis/ai'
 import { AiWaiting } from '../analysis/AiWaiting'
 import { AiWhere } from '../analysis/AiWhere'
@@ -120,7 +122,8 @@ function Question({ measurementId, canLog, workspace, mine, reads, read, know }:
   useWorkspace((s) => s.view) // the text below follows the graph
   const { signals, beside, start_ns, end_ns } = lookingAt()
   const files = useWorkspace((s) => s.compared)
-  const blocked = !question.trim() || ask.isPending
+  const tokenFirst = needsToken(useAiState())
+  const blocked = !question.trim() || ask.isPending || tokenFirst
   const submit = (e?: FormEvent) => { e?.preventDefault(); if (!blocked) ask.mutate() }
   const sources: Source[] = ['recording', ...(workspace ? ['team', 'others'] as const : []), ...(code.length ? ['code'] as const : [])]
   const examples: [Source, string][] = [
@@ -133,12 +136,13 @@ function Question({ measurementId, canLog, workspace, mine, reads, read, know }:
         <span className="ask-mark"><Icon name="spark" size={20} /></span>
         <label htmlFor="assistant-question">What do you want to know about this recording?</label>
         <p className="ask-sources"><span className="muted">It can look into</span>{sources.map((x) => <span key={x} title={SOURCES[x].about}><SourceIcon source={x} /> {SOURCES[x].label}</span>)}</p>
+        <TokenNeeded />
       </div>
       <div className="composer">
         <textarea id="assistant-question" rows={3} maxLength={2000} value={question} placeholder="Why does the engine stall after 12 s?" onChange={(e) => set(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
         <div className="ask-row">
-          <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.{beside && ` It can read all files in this window: A and ${files.map((x) => x.letter).join(', ')}, as long as they are in the same workspace.`}{code.length > 0 && <b> Parts of the source code go to the AI of this server.</b>}{tickets.length > 0 && <b> {tickets.length > 1 ? 'The tickets go' : 'The ticket goes'} to the AI of this server, and everybody in this workspace can read {tickets.length > 1 ? 'them' : 'it'} with the answer.</b>}</p>
+          <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.{beside && ` It can read all files in this window: A and ${files.map((x) => x.letter).join(', ')}, as long as they are in the same workspace.`}{code.length > 0 && <b> Parts of the source code go to the AI.</b>}{tickets.length > 0 && <b> {tickets.length > 1 ? 'The tickets go' : 'The ticket goes'} to the AI, and everybody in this workspace can read {tickets.length > 1 ? 'them' : 'it'} with the answer.</b>}</p>
           <button type="submit" className="primary" disabled={blocked}>Ask the assistant</button>
         </div>
       </div>
@@ -152,7 +156,7 @@ function Question({ measurementId, canLog, workspace, mine, reads, read, know }:
         <AskBackChoice disabled={ask.isPending} />
       </div>
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
-      <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge with their titles and tags, skills, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.{code.length > 0 && <> <b>It also gets parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}{tickets.length > 0 && <> <b>It also gets the text of the ticket{tickets.length > 1 && 's'}</b> with the history and comments. The people in it are only called Reporter, Assignee or Person 1.</>}</p>
+      <p className="muted small">The AI gets your question, the names of signals, passages of the knowledge with their titles and tags, skills, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.{code.length > 0 && <> <b>It also gets parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}{tickets.length > 0 && <> <b>It also gets the text of the ticket{tickets.length > 1 && 's'}</b> with the history and comments. The people in it are only called Reporter, Assignee or Person 1.</>}</p>
     </form>
   )
 }
@@ -255,10 +259,12 @@ function NextQuestion({ last, measurementId }: { last: AnalysisRow; measurementI
   const question = useAssistant((s) => s.next[last.thread] ?? '')
   const ask = useMutation({ mutationFn: () => askNext(measurementId, last, question) })
   const asking = last.state === 'asking', running = last.state === 'running' || asking
-  const blocked = !question.trim() || ask.isPending || running
+  const tokenFirst = needsToken(useAiState())
+  const blocked = !question.trim() || ask.isPending || running || tokenFirst
   const submit = (e?: FormEvent) => { e?.preventDefault(); if (!blocked) ask.mutate() }
   return (
     <form className="ask-next" onSubmit={submit}>
+      <TokenNeeded />
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
       <div className="composer">
         <textarea aria-label="Next question" rows={1} maxLength={2000} value={question} placeholder={asking ? 'First, answer what the assistant has asked above, or let it go on without' : running ? 'You can ask the next question when the answer is there' : 'Ask more about this, for example “How do you know that?”'}

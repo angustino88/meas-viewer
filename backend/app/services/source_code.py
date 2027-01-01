@@ -467,11 +467,11 @@ def for_ai(s: Session, user: User, version_id: str) -> CodeVersion:
 
 def check_for_ai(user: User) -> None:
     allowed = get_settings().ai_source_code
-    if allowed == "off":
+    if allowed == "off" or (allowed == "server" and ai_tokens.of_server() is None):
         raise ServiceError(
             403, "On this server, the assistant may not read source code. Ask an administrator."
         )
-    if allowed == "server" and ai_tokens.in_use(user.cookie):
+    if allowed == "server" and user.cookie and not ai_tokens.server_pays(user):
         raise ServiceError(
             403,
             "Source code is only sent with the token of the server. Choose it under your name, "

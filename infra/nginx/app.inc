@@ -40,7 +40,7 @@ location /api/ {
     }
 
     # Nobody should try out here which of many tokens work.
-    location ~ ^/api/v1/(ai|jira)/token$ {
+    location ~ ^/api/v1/((ai|jira)/token|ai/copilot/finish)$ {
         limit_req zone=aitoken burst=5 nodelay;
         limit_req_status 429;
         proxy_pass http://backend:8000;

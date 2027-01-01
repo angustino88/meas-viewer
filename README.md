@@ -1997,14 +1997,16 @@ file has. Point at a cell to see the signal, its place and the kind of checksum.
 ### AI suggestions
 
 The viewer can ask an AI for signals whose names its own rules do not know, such as `PsiPunkt` for the yaw rate. This is off until
-an administrator of the server enters the address of an **own AI endpoint** in `.env`. It has to understand the chat completions of
-OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gateways do.
+an administrator of the server enters an AI in `.env`: an own endpoint with `AI_BASE_URL`, others that people ask with their own tokens with `AI_PROVIDERS`, or both. Each has to understand the chat
+completions of OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM, most gateways and many providers do.
 
 | In `.env` | |
 |---|---|
-| `AI_BASE_URL` | Address without `/chat/completions`, for example `http://ai.example.com:8000/v1`. It is the `base_url` of the OpenAI SDK. Empty: no AI, and the buttons are not there |
+| `AI_BASE_URL` | Address without `/chat/completions`, for example `http://ai.example.com:8000/v1`. It is the `base_url` of the OpenAI SDK. Empty: the server has no token for an AI. Without `AI_PROVIDERS` too, there is no AI, and the buttons are not there |
 | `AI_MODEL` | Name of the model, as the endpoint calls it |
-| `AI_API_KEY` | Only if the endpoint wants one. It stays on the server and is never sent to a browser |
+| `AI_API_KEY` | The **Token of the server**, only if the endpoint wants one. It is only used for people who have chosen it, stays on the server and is never sent to a browser |
+| `AI_PROVIDERS` | More AIs, each with `name`, `url` and `model`, that people can choose for their [own token](#own-tokens-and-other-ais). `[]`, if not set: only the one of `AI_BASE_URL` |
+| `COPILOT_CLIENT_ID`, `COPILOT_CLIENT_SECRET`, `COPILOT_MODEL` | For [GitHub Copilot](#github-copilot). Empty, if not set: it is not there. The model is `auto`, if not set |
 | `AI_LIST_CHARS` | Length of the list of signals in one question. 40,000 characters are about 15,000 tokens. Use less for a model with a small context |
 | `AI_MAX_TOKENS` | Most tokens of one answer, 4,000 if not set. More for a model that thinks before it answers. 0: no limit |
 | `AI_TIMEOUT` | Seconds that one answer may take, 90 if not set, 10 to 270. More for a slow model. The report of the assistant is much longer than all other answers, so it always has 270 |
@@ -2013,8 +2015,8 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `AI_BACKGROUND` | Questions to [the assistant](#the-assistant) that each of these containers works on at once, also when the browser is closed: 4 if not set, 8 at most. 0: only while the person who asked has the recording open, so a closed browser costs no tokens |
 | `AI_FIRST_LOOK` | Whether the server looks at the time of the question, the trouble codes and the bus health before [the assistant](#the-assistant) begins: `true` if not set |
 | `AI_CORRECTIONS` | How often the assistant may correct an answer in which the server has found something wrong: 2 if not set, 0 to 5. 0: the first answer counts. More is better and costs more |
-| `JIRA_URL` | The names of the Jira servers, such as `["example.atlassian.net", "jira.example.com"]`, if people can ask the assistant [about a ticket](#jira-tickets). Its text goes to `AI_BASE_URL`. Empty, if not set: no tickets |
-| `AI_SOURCE_CODE` | Whether [the assistant may read source code](#source-code), and the changes that [tickets](#knowledge) have a link to, and send parts of it to `AI_BASE_URL`: `off` (if not set), `server` only with `AI_API_KEY`, or `all` also with the own token of a member |
+| `JIRA_URL` | The names of the Jira servers, such as `["example.atlassian.net", "jira.example.com"]`, if people can ask the assistant [about a ticket](#jira-tickets). Its text goes to the AI that the person uses. Empty, if not set: no tickets |
+| `AI_SOURCE_CODE` | Whether [the assistant may read source code](#source-code), and the changes that [tickets](#knowledge) have a link to, and send parts of it to `AI_BASE_URL`: `off` (if not set), `server` only with `AI_API_KEY`, or `all` also with the own token of a member, so also to `AI_PROVIDERS` |
 | `BACKEND_NO_PROXY` | Host of the endpoint, if it is reached without the [proxy](#proxy) but `BACKEND_HTTPS_PROXY` is set |
 
 Then run `docker compose up -d`. `localhost` is the container itself there: for a server on the same PC, use the name of the PC, or
@@ -2024,18 +2026,79 @@ Then run `docker compose up -d`. `localhost` is the container itself there: for 
 day begins at 00:00 UTC. A question to the AI that has begun is finished, so somebody can get a bit over the limit. The assistant then stops, says why, and goes on with **Continue** the next day or
 with an own token. The limit is the same for administrators. It needs an endpoint that says how many tokens a question had: the log has `the endpoint does not say the tokens` otherwise.
 
-**Own tokens:** a member can enter an own token for the same endpoint under the name at the top right, **AI**, **Change**, with another model if the token may use it. Both ways work side by side: each
-person chooses between the own token and `AI_API_KEY`, for the assistant and all suggestions. `AI_BASE_URL` and `AI_MODEL` are still needed. If only own tokens are to be used, leave `AI_API_KEY` empty:
-an endpoint that wants a key then refuses everybody without an own one.
+#### Own tokens and other AIs
 
-- **Only with HTTPS:** `AI_BASE_URL` has to start with `https://`, or be on the same computer (`localhost`, `host.docker.internal`). Otherwise people cannot enter a token.
+Each member asks the AI with an **own token**, for the assistant and all suggestions. It is entered under the name at the top right, **AI**, **Enter**. The key of the server is never used by itself: who wants it
+chooses **Token of the server** there. This choice counts in all browsers of the person, until another one is made. Who updates from a version that used the key of the server by itself has to choose once, too.
+
+With `AI_PROVIDERS`, people can take a token of another provider, for example:
+
+```
+AI_PROVIDERS=[{"name": "OpenAI", "url": "https://api.openai.com/v1", "model": "name-of-the-model"}, {"name": "Claude", "url": "https://api.anthropic.com/v1", "model": "name-of-the-model"}]
+```
+
+| Which AI | `url` |
+|---|---|
+| OpenAI | `https://api.openai.com/v1` |
+| Claude | `https://api.anthropic.com/v1` |
+| Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| Azure OpenAI | `https://<name of the resource>.openai.azure.com/openai/v1` |
+| A gateway, such as LiteLLM | Its address, mostly with `/v1` |
+
+- `model` is what the provider calls it. People can enter another one that their token may use. The assistant needs a larger model that follows a JSON schema.
+- **Only these AIs:** people choose from the list and cannot enter an address. So an administrator decides which providers can get names of signals, questions, tickets and passages of the knowledge, and nobody can use the
+  server to reach other addresses. Only add providers with which this is allowed.
+- **Only own tokens:** leave `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY` empty. **Token of the server** is then not there.
+- **GitHub Copilot** has no such address. People sign in with GitHub instead, see [GitHub Copilot](#github-copilot).
+- The server has to reach the addresses, if needed through the [proxy](#proxy).
+
+#### GitHub Copilot
+
+People who have GitHub Copilot can use their own plan: they choose **GitHub Copilot** under their name, **AI**, and click **Sign in with GitHub**, as in VS Code. Nobody needs a token. To switch it on:
+
+1. Register a GitHub App, best in your **organization** on GitHub: **Settings**, **Developer settings**, **GitHub Apps**, **New GitHub App**.
+   - **GitHub App name**: people see it when they sign in, for example `Meadas Example`.
+   - **Homepage URL**: the address of this tool, such as `https://meadas.example.com`.
+   - **Callback URL**: the same with `/github`, such as `https://meadas.example.com/github`. It has to be exactly what people have in their browser. GitHub does not have to reach it.
+   - Keep **Expire user authorization tokens** on. The server renews them by itself.
+   - **Webhook**: switch **Active** off.
+   - **Permissions**: none for repositories or the organization. If there is **Copilot Requests** under the permissions of the account, choose **Read-only**.
+   - **Where can this GitHub App be installed?** **Only on this account**: then only members of this organization can sign in. Everybody else needs **Any account**.
+2. Click **Generate a new client secret**, and write both into `.env`. `COMPOSE_PROFILES` starts the container `copilot`. With the backup, it is `backup,copilot`.
+
+   ```
+   COPILOT_CLIENT_ID=Iv23…
+   COPILOT_CLIENT_SECRET=…
+   COMPOSE_PROFILES=copilot
+   ```
+3. Run `docker compose up --build -d`, then `docker compose exec backend python -m app.check_ai`. It says whether the container answers and GitHub knows the app.
+4. Sign in with GitHub yourself, before you tell the others.
+
+What to know before:
+
+- **The plan has to allow it.** With Copilot Business or Enterprise, the organization decides in its policies where members can use Copilot. Copilot then gets the same as every other AI: names of signals, questions, tickets and passages of the
+  knowledge, and source code only with `AI_SOURCE_CODE=all`.
+- **It uses the plan of each person.** One question to the assistant is usually 5 to 13 requests, sometimes more. `COPILOT_MODEL=auto` lets Copilot choose the model. People can enter another one of their plan.
+- **Copilot only answers.** GitHub only offers Copilot to other tools through its [SDK](https://github.com/github/copilot-sdk), with the program of Copilot. This program can normally run commands and change files. Here it has no tools, and is in the
+  container `copilot`, which has no data, no database, no settings of the others and no rights, and can only write into its memory. Each question starts a new one, which is gone after the answer, so nothing of one person is there for the next.
+- **Memory:** about 120 MB for each question at the same time. `COPILOT_MEMORY` is the limit, `4g` if not set.
+- **Network:** the backend has to reach `github.com`. The container `copilot` has to reach `api.github.com` and `*.githubcopilot.com`. Both use the [proxy](#proxy) and its certificate.
+- **Only GitHub.com**, not GitHub Enterprise Server or an own address at `ghe.com`.
+- **The SDK is still young** and changes often. Its version is in `infra/copilot.lock`. The program of Copilot belongs to this version, and its download is checked with the list of GitHub. After another version, try a question.
+- The sign-in is kept and protected as own tokens, see below. GitHub ends it after 8 hours, and the server renews it, until the person signs out of Meadas.
+
+#### How own tokens are protected
+
+
+- **Only with HTTPS:** each `url` has to start with `https://`, or be on the same computer (`localhost`, `host.docker.internal`). The server does not start otherwise. If this is not so for `AI_BASE_URL`, people cannot enter a
+  token for it. When it is the only AI, all members use the token of the server.
 - **Only until the sign-out**, at most 12 hours, and only in this browser. The token is encrypted in the database, with a key that is made from the cookie of the sign-in. The server has only a hash of
   this cookie, so nobody can read the token from the database, the data folder or a [backup](#backup).
 - **What this does not prevent:** the server has to open the token for each question. Who controls the running server, or a proxy that looks into HTTPS, can read it then.
-- It is only sent to `AI_BASE_URL`, and people cannot enter another address. It is tried with a very short question first, and nginx only allows 10 tries a minute. After you change `AI_BASE_URL`, it
+- It is only sent to the AI for which it was entered. It is tried with a very short question first, and nginx only allows 10 tries a minute. After you change the address of this AI, it
   has to be entered again.
 - It is not in the log, and no copy of the memory is written after a crash.
-- When a token fails, the person is told. The key of the server is never used instead.
+- When a token fails, is deleted or is gone after a sign-out, the person is told. The key of the server is never used instead, also not for work in the background.
 - The report in **Administration** shows these questions as `<model> (own token)`.
 - **Token usage:** people see what their own tokens have used under their name, and with **Show the token usage** for each day, use and model, up to 365 days. It is what the endpoint says in `usage`, summed up for each UTC day and
   kept for 400 days, also after the token is deleted. It has no question and no recording. `GET /api/v1/ai/usage?days=30` returns the same, only for the person who asks. An answer without `usage` counts as a request, and the window says so.
@@ -2341,7 +2404,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 - **Report** opens the answer as one page, to read, **Print** or save with **Save report**: what people have confirmed, the causes, curves, fixes and all steps. The file is HTML with its pictures inside,
   without scripts and without anything from other servers. Its only link to a server is the one that opens the recording in Meadas. The curves are up to 4 pictures with up to 8 signals each: first the signals that the AI wants to show,
   then the events that a cause relies on, if they are not visible yet. They are read when the report is opened, for at most 60 s, and the AI does not get them. If they cannot be read, the report says why.
-- **It works without the browser:** the server does the steps, so people can close the recording or the browser. Two containers of their own (`assistant`) share the questions, and each works on `AI_BACKGROUND` of them at once, 4 if not set, with the steps in turn. More questions wait, and so do all of them while no container runs. After a restart, they go on within seconds, or within 5 minutes when the container was not stopped as planned. A question during which the server has stopped 3 times ends with a message.
+- **With the token of the server, it works without the browser:** the server does the steps, so people can close the recording or the browser. Two containers of their own (`assistant`) share the questions, and each works on `AI_BACKGROUND` of them at once, 4 if not set, with the steps in turn. More questions wait, and so do all of them while no container runs. After a restart, they go on within seconds, or within 5 minutes when the container was not stopped as planned. A question during which the server has stopped 3 times ends with a message.
   The access is checked before each step: when the person who asked cannot open the recording any more, is no member any more, or the recording is deleted, it ends and nothing more is sent.
 - **With an own token, the browser asks for each step**, because the server alone cannot open the token. So the assistant works while the recording is open in a tab, and else waits as **Paused** until the person who asked opens it. The token that was chosen when the question was asked, or at **Continue**, counts. The same holds for all questions with `AI_BACKGROUND=0`, for questions from before this version, and for the test of the standard questions.
 - **The list of files** says next to a recording who has asked and at which step the assistant is, or that it waits for an answer, for everybody who can open the workspace. Administrators see it in each workspace that they open.
@@ -2440,7 +2503,7 @@ openssl rand -base64 32
 ### Source code
 
 **Source code** above the list of files, or in **AI Assistant**, has the software of the control units of a workspace. With it, the assistant can say whether a problem is in the software, and in which line.
-It works as in an editor with an own AI: nothing is sent anywhere when the code is imported, and the AI at `AI_BASE_URL` searches it and only gets the parts that it asks for. This is off until an
+It works as in an editor with an own AI: nothing is sent anywhere when the code is imported, and the AI that the person uses searches it and only gets the parts that it asks for. This is off until an
 administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can still import, search and read code.
 
 | Step | What it does |

@@ -246,7 +246,7 @@ def test_documents_of_somebody_with_an_own_token_wait(client, endpoint, monkeypa
     reading.read_waiting()
     assert asked == [[x["id"]]]
     # A worker cannot open the token, and must not use the key of the server without saying so.
-    monkeypatch.setattr(ai_tokens, "who_use_them", lambda _s, users: set(users))
+    monkeypatch.setattr(ai_tokens, "server_pays", lambda _user: False)
     send(client, "Rack.txt", b"Rack")
     reading.read_waiting()
     assert len(asked) == 1 and now(client)[1] == {None: 2}

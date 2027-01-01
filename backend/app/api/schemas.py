@@ -315,10 +315,10 @@ class TrashOut(BaseModel):
 
 class AiOwnToken(BaseModel):
     ending: str  # the last letters of it. The rest is never shown again
-    model: str
-    used: bool
+    provider: str  # the name of the AI for which it was entered
+    model: str  # empty: that of the provider
     used_at: datetime | None  # for a question
-    outdated: bool  # the AI has another address since then
+    outdated: bool  # this AI is not in the settings any more, so the token is not used
     until: datetime  # the sign-in ends
 
 
@@ -329,12 +329,31 @@ class AiToday(BaseModel):
     limit: int
 
 
+class AiOfServer(BaseModel):
+    """The AI that the server asks with its own key"""
+
+    host: str
+    model: str
+
+
+class AiProviderOut(BaseModel):
+    """An AI that a person can choose"""
+
+    name: str
+    host: str
+    model: str  # without another one of the person
+    takes_own: bool  # False: without HTTPS, others could read an own token on the way
+    sign_in: bool = False  # with GitHub, instead of entering a token
+
+
 class AiState(BaseModel):
     available: bool
+    # Whose token is used. “own” without an own token: the person has to enter one first, or to
+    # choose that of the server.
+    uses: Literal["own", "server"] = "own"
     source_code: Literal["off", "server", "all"] = "off"  # whether it may read source code
-    model: str = ""  # of the server
-    host: str = ""
-    own_allowed: bool = False
+    server: AiOfServer | None = None  # None: there are only own tokens
+    providers: list[AiProviderOut] = []  # that of the server is the first one
     hours: int = 0  # that a sign-in lasts at most, and with it the own token
     own: AiOwnToken | None = None
     day: AiToday | None = None  # without a limit, nothing
@@ -428,9 +447,8 @@ class TicketIssue(BaseModel):
     solved: bool  # says the ticket
 
 
-class AiTokenIn(BaseModel):
-    token: SecretStr = SecretStr("")  # empty: that of before
-    model: str = Field(default="", max_length=180)  # empty: that of the server
+class AiModel(BaseModel):
+    model: str = Field(default="", max_length=180)  # empty: that of the provider
 
     @field_validator("model")
     @classmethod
@@ -438,8 +456,24 @@ class AiTokenIn(BaseModel):
         return " ".join(value.split())
 
 
+class AiTokenIn(AiModel):
+    token: SecretStr = SecretStr("")  # empty: that of before
+    provider: str = Field(default="", max_length=300)  # empty: that of before, or the first one
+
+
+class AiSignIn(BaseModel):
+    page: str  # of GitHub
+
+
+class AiSignInAnswer(BaseModel):
+    """What GitHub has added to the address of the page to which it leads back"""
+
+    code: str = Field(min_length=1, max_length=500)
+    state: str = Field(max_length=4000)
+
+
 class AiTokenUse(BaseModel):
-    used: bool
+    used: bool  # the own one. False: that of the server
 
 
 class SettingIn(BaseModel):

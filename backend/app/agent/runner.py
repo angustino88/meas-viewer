@@ -52,9 +52,9 @@ _alone = False  # this is a container of its own
 ALIVE = Path("/tmp/assistant-alive")  # changed at each look, for the health check of the container
 
 
-def possible(s: Session, user: User) -> bool:
+def possible(user: User) -> bool:
     """Whether the server can work on what this person asks now"""
-    return get_settings().ai_background > 0 and not ai_tokens.is_chosen(s, user.cookie)
+    return get_settings().ai_background > 0 and ai_tokens.server_pays(user)
 
 
 def here() -> bool:

@@ -109,7 +109,7 @@ def ask(measurement_id: str, body: AnalysisIn, s: Db, user: CurrentUser) -> Anal
         s, user, m, body.question, body.where, body.tags, body.signals, body.start_ns, body.end_ns,
         [x for x in (body.code, *body.more_code) if x],
         runs.beside(s, user, m, [x.model_dump() for x in body.beside]), after,
-        runner.possible(s, user), body.skill, tickets, body.asking,
+        runner.possible(user), body.skill, tickets, body.asking,
     )  # fmt: skip
     s.commit()
     runner.begin(a)
@@ -147,7 +147,7 @@ def stop(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> Ana
 def resume(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> AnalysisOut:
     m = ready_measurement(s, measurement_id, user)
     a = runs.find(s, user, m, analysis_id, own=True)
-    runs.resume(s, user, m, a, runner.possible(s, user))
+    runs.resume(s, user, m, a, runner.possible(user))
     s.commit()
     runner.begin(a)
     return AnalysisOut(**_whole(s, m, a, user))
@@ -160,7 +160,7 @@ def answer(
     """To what the assistant has asked back. Without answers, it goes on without them."""
     m = ready_measurement(s, measurement_id, user)
     a = runs.find(s, user, m, analysis_id, own=True)
-    loop.answer(s, a, body.step, body.answers, runner.possible(s, user))
+    loop.answer(s, a, body.step, body.answers, runner.possible(user))
     runner.begin(a)
     return AnalysisOut(**_whole(s, m, a, user))
 

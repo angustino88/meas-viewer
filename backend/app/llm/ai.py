@@ -67,7 +67,7 @@ class Answer(BaseModel):
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """The key and the names of the signals only go to the address in the settings."""
+    """The key and the names of the signals only go to the addresses in the settings."""
 
     def redirect_request(self, *_args):
         return None
@@ -75,46 +75,53 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 @dataclass(frozen=True)
 class Asker:
-    """For the report of the administrators, the limit of a day, and an own token."""
+    """For the report of the administrators, the limit of a day, and an own token"""
 
     user_id: str
     kind: Literal["search", "vehicle", "find", "assistant"]
     cookie: str = field(default="", repr=False)  # opens the own token
+    server: bool = False  # the key of the server is used. Else, without an own token, nobody is
 
 
 def asker(user: User, kind: str) -> Asker:
-    return Asker(user.id, kind, user.cookie)
+    # Without a cookie, this is no request of a browser but work in the background. It only begins
+    # when this person uses the token of the server, see `ai_tokens.server_pays`, and is finished
+    # with it also when the person chooses another one meanwhile.
+    return Asker(user.id, kind, user.cookie, not user.cookie or ai_tokens.server_pays(user))
 
 
 @dataclass(frozen=True)
 class _Access:
     key: str = field(repr=False)
     model: str
+    address: str
     own: bool = False  # of the person who asks
+    sign_in: bool = False  # with GitHub, for Copilot
 
 
 def _access(asker: Asker | None) -> _Access:
     s = get_settings()
-    if asker and (own := ai_tokens.in_use(asker.cookie)):
-        return _Access(own.token, own.model or s.ai_model, own=True)
+    if asker and not asker.server:
+        own = ai_tokens.own(asker.cookie)
+        return _Access(own.token, own.model, own.address, own=True, sign_in=own.sign_in)
+    if (server := ai_tokens.of_server()) is None:
+        raise ServiceError(409, "This server has no token for the AI. Enter your own one.")
     if asker and s.ai_day_tokens:
         with session_scope() as db:
             used = ai_usage.ai_today(db, asker.user_id)
         if used >= s.ai_day_tokens:
-            also = "enter your own token under your name, or " if ai_tokens.allowed() else ""
+            also = "enter your own token under your name, or " if ai_tokens.for_own() else ""
             raise ServiceError(
                 429,
                 f"You have used your {s.ai_day_tokens:,} tokens for the AI of today. To go on, "
                 f"{also}wait until tomorrow (00:00 UTC).",
             )
-    return _Access(s.ai_api_key.get_secret_value(), s.ai_model)
+    return _Access(s.ai_api_key.get_secret_value(), server.model, server.address)
 
 
-def check(token: str, model: str) -> None:
-    """Asks a very short question, to see whether the endpoint takes this token and this model."""
-    if not available():
-        raise ServiceError(404, "No AI is set up on this server.")
-    access = _Access(token, model or get_settings().ai_model, own=True)
+def check(token: str, model: str, at: ai_tokens.Endpoint) -> None:
+    """Asks a very short question, to see whether the AI takes this token and this model."""
+    access = _Access(token, model or at.model, at.address, own=True, sign_in=at.sign_in)
     messages = [
         {"role": "system", "content": "You answer with one word."},
         {"role": "user", "content": "Answer only: OK"},
@@ -137,7 +144,8 @@ def _place():
 
 
 def available() -> bool:
-    return bool(get_settings().ai_base_url)
+    """Whether there is one that people can ask, with the token of the server or an own one"""
+    return bool(ai_tokens.endpoints())
 
 
 def patiently(work: Callable[[], None], what: str) -> None:
@@ -226,12 +234,14 @@ def ask_twice[T: Answer](
 
 def _asked(body: dict, access: _Access, seconds: float = 0) -> bytes:
     try:
-        return _answer_to(body, access.key, max(seconds, get_settings().ai_timeout))
+        return _answer_to(body, access, max(seconds, get_settings().ai_timeout))
     except _Refused as e:
         # Some endpoints repeat the key, or a part of it, in their answer.
         text = "(not shown, because an own token was used)" if access.own else repr(e.text)
         log.warning("The AI endpoint answered %s: %s", e.code, text)
         reasons = _REASONS | _REASONS_OWN if access.own else _REASONS
+        if access.sign_in:
+            reasons |= _REASONS_COPILOT
         raise ServiceError(502, reasons.get(e.code, f"The AI reported an error ({e.code}).")) from e
     except TimeoutError as e:
         raise Slow(504, "The AI took too long to answer.") from e
@@ -252,21 +262,35 @@ _REASONS = {
 }
 
 
-_CHANGE = "Change it under your name, or use the token of the server."
+_CHANGE = "Change it under your name."
 _REASONS_OWN = {
+    # Some AIs also say this about a wrong token.
+    400: "The AI did not accept the question. Perhaps your own token or the model is wrong, or the "
+    "question is too long for this model.",
     401: f"The AI refused your own token. {_CHANGE}",
     402: f"Your own token has no credit left. {_CHANGE}",
     403: f"The AI refused your own token, or it may not use this model. {_CHANGE}",
     404: f"The AI does not know this model, or your own token may not use it. {_CHANGE}",
-    429: "The limit of your own token is reached. Try again later, or use the token of the server.",
+    429: "The limit of your own token is reached. Try again later.",
+}
+
+_REASONS_COPILOT = {
+    400: "GitHub Copilot did not accept the question. Perhaps it is too long for this model.",
+    401: "GitHub does not accept your sign-in any more. Sign in again under your name.",
+    402: "You have used up what your plan of GitHub Copilot includes. Take another AI under your "
+    "name, or look at your plan on GitHub.",
+    403: "Your GitHub account may not use GitHub Copilot here. It needs a plan with Copilot "
+    "that also allows other tools. Try another account, or ask who manages your plan.",
+    404: f"GitHub Copilot does not know this model, or your plan does not have it. {_CHANGE}",
+    429: "GitHub Copilot has had too many of your questions. Try again later.",
 }
 
 
-def _answer_to(body: dict, key: str, seconds: float) -> bytes:
+def _answer_to(body: dict, access: _Access, seconds: float) -> bytes:
     """Not every server knows all settings, so the question is asked again without them."""
     while True:
         try:
-            return _post(body, key, seconds)
+            return _post(body, access, seconds)
         except _Refused as e:
             # Which one means "I do not know response_format" depends on the server.
             if e.code not in (400, 422, 500, 501):
@@ -329,17 +353,20 @@ class _Refused(Exception):
         super().__init__(e.code)
 
 
-def _post(body: dict, key: str, seconds: float) -> bytes:
-    s = get_settings()
+def _post(body: dict, access: _Access, seconds: float) -> bytes:
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
-    if key:
-        headers["Authorization"] = f"Bearer {key}"
+    if access.key:
+        headers["Authorization"] = f"Bearer {access.key}"
     request = urllib.request.Request(
-        f"{s.ai_base_url.rstrip('/')}/chat/completions", json.dumps(body).encode(), headers
+        f"{access.address}/chat/completions", json.dumps(body).encode(), headers
     )
     # HTTPS_PROXY and NO_PROXY count here, as for the login.
+    # But not for the container of Copilot: Docker can set a proxy for everything.
+    beside = access.sign_in and access.address.startswith("http://")
     opener = urllib.request.build_opener(
-        _NoRedirect, urllib.request.HTTPSHandler(context=tls_context())
+        _NoRedirect,
+        urllib.request.HTTPSHandler(context=tls_context()),
+        *([urllib.request.ProxyHandler({})] if beside else []),
     )
     try:
         with opener.open(request, timeout=seconds) as response:
