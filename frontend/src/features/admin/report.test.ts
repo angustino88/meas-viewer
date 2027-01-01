@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AiNumbers, FileTimesFormat, FileTimesRow, PersonRow, Report, WorkspaceRow } from '../../api/types'
-import { aiTable, calendar, findPeople, formatSpeed, formatTook, hints, largest, mostAi, mostUploads, type PeopleFilter, peopleTable, sortPeople, sortSpaces, spacesTable, speedOf, suggestionRows, ticks, timesTable, timesTotal, totalOf } from './report'
+import { aiTable, busiest, calendar, eachDay, findPeople, formatSpeed, formatTook, hints, largest, mostAi, mostUploads, type PeopleFilter, peopleTable, sortPeople, sortSpaces, spacesTable, speedOf, suggestionRows, ticks, timesTable, timesTotal, totalOf } from './report'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
 const ago = (days: number) => new Date(NOW - days * 86_400_000).toISOString()
@@ -10,7 +10,7 @@ const space = (x: Partial<WorkspaceRow>): WorkspaceRow => ({
 })
 const person = (x: Partial<PersonRow>): PersonRow => ({ id: 'ann', name: 'Ann', username: 'ann@example.com', role: 'member', fixed: false, active: true, workspaces: 1, used_bytes: 0, quota_bytes: 1000, last_login_at: ago(1), ...x })
 const report = (x: Partial<Report>): Report => ({
-  days: 30, ai: null, times: { since: null, history: [], formats: [], latest: [], slowest: [] }, since: '2026-12-01', history: [], disk_total: 100, disk_free: 50, disk_warn_percent: 80, disk_block_percent: 90,
+  days: 30, ai: null, times: { since: null, history: [], formats: [], latest: [], slowest: [] }, since: '2026-12-01', history: [], together: { since: null, history: [] }, disk_total: 100, disk_free: 50, disk_warn_percent: 80, disk_block_percent: 90,
   trash_bytes: 0, nobody_recordings: 0, nobody_bytes: 0, workspaces: [], people: [person({})], ...x,
 })
 const texts = (x: Partial<Report>) => hints(report(x), NOW).map((h) => h.text)
@@ -35,6 +35,19 @@ describe('what to look at', () => {
   })
   it('tells about recordings of nobody', () => {
     expect(texts({ nobody_recordings: 1, nobody_bytes: 5 })[0]).toContain('1 recording (5 B) from the time without login belongs to nobody')
+  })
+})
+
+describe('people at the same time', () => {
+  const day = (n: number, people: number) => ({ day: `2026-12-0${n}`, people, at: people ? `2026-12-0${n}T10:20:00Z` : null })
+  it('has the day with the most of them', () => {
+    expect(busiest({ since: '2026-12-01', history: [day(1, 2), day(2, 5), day(4, 5), day(5, 0)] })?.day).toBe('2026-12-02')
+    expect(busiest({ since: null, history: [day(5, 0)] })).toBeNull()
+  })
+  it('is in the table of the days, also when the counting began later', () => {
+    const row = (n: number) => ({ day: `2026-12-0${n}`, uploads: n, recordings: 1, size_bytes: 1 })
+    const days = eachDay(report({ history: [row(1), row(2), row(3)], together: { since: '2026-12-02', history: [day(2, 4), day(5, 1)] } }))
+    expect(days.map((x) => [x.day.slice(-1), x.row?.uploads, x.people])).toEqual([['5', undefined, 1], ['3', 3, 0], ['2', 2, 4], ['1', 1, null]])
   })
 })
 

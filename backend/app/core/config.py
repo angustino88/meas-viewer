@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, SecretStr, StringConstraints
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 GB = 1_000_000_000
@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     data_dir: Path = Path("./data")
+    # What only this PC needs: unpacked samples, and temporary files of DuckDB, exports, Git and the
+    # assistant. For several PCs that share data_dir. None: also in data_dir
+    local_dir: Annotated[Path | None, BeforeValidator(lambda x: x or None)] = None
     database_url: str = "sqlite:///./data/meas-viewer.db"
     redis_url: str = "redis://localhost:6379/0"
     # Everyone signs in with Microsoft Entra ID (Azure AD). The server does not start without

@@ -3517,11 +3517,12 @@ Each request has a number, such as **#12**. Name it when you talk to an administ
 
 # Administration {#administration}
 
-Administrators have **Administration** at the top of the list of files. A number on it says how many people ask for the membership. The page shows the disk, recordings, workspaces and people for the last 7 to 365 days, and what needs a look.
+Administrators have **Administration** at the top of the list of files. A number on it says how many people ask for the membership. The page shows the disk, recordings, workspaces and people for the last 7 to 365 days, and what needs a look. Choose the days under **Time**.
 
 ![The report for administrators](report.png)
 
 - **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody uses.
+- **People at the same time:** how many people used Meadas in the same 10 minutes. Each column is the highest number of one day. Point at it to see when this was. Only the number is kept, not who the people were.
 - **Upload and reading times:** how long files take, see [below](#file-times).
 - **AI usage:** questions and tokens per day, person and use, and how many suggestions people kept. It never says what was asked.
 - **Workspaces:** open, rename, share or delete each one, or give it a new owner. Click the number under **Databases** to open its DBC and ARXML files.

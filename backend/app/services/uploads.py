@@ -278,7 +278,7 @@ def check_room(
 
     if enough(free):
         return
-    if unpacked.clear(storage):
+    if storage.is_one_disk() and unpacked.clear(storage):
         total, free = storage.disk_usage()
         if enough(free):
             return

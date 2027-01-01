@@ -10,5 +10,7 @@ RUN npm run build
 
 FROM nginx:1.28-alpine
 COPY infra/nginx/app.inc /etc/nginx/app.inc
+COPY infra/nginx/backend.conf /etc/nginx/conf.d/
 COPY infra/nginx/http.conf /etc/nginx/conf.d/default.conf
+COPY --chmod=755 infra/nginx/load-balancers.sh /docker-entrypoint.d/
 COPY --from=build /src/dist /usr/share/nginx/html

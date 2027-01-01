@@ -1,12 +1,12 @@
 # Design: Meadas on several PCs
 
-Status: **a proposal. Nothing of it is built.** The parts marked as tested were tried with the real API of Meadas, see [What was tested](#what-was-tested).
+Status: **step 0 is built**, see [What Meadas needed for this](#what-meadas-needed-for-this). Steps 1 to 4 are a proposal. The parts marked as tested were tried with the real API of Meadas, see [What was tested](#what-was-tested).
 
 It is for people who decide about servers, and for those who build and run them. Today, Meadas runs on one PC with Docker Compose, see `README.md` (**Many people at once**).
 
 Contents: [In short](#the-proposal-in-short) · [What it is based on](#what-it-is-based-on) · [How many people](#how-many-people-work-at-the-same-time) · [Steps](#steps-to-build-it) · [Storage](#the-storage-and-how-it-grows) ·
 [Other parts](#the-other-parts) · [Failures](#what-happens-when-something-fails) · [Updates](#updates-while-people-work) · [Security](#security) · [Monitoring](#monitoring) · [PCs](#pcs-and-sizes) ·
-[What was tested](#what-was-tested) · [What stands in the way](#what-stands-in-the-way-today) · [Not chosen](#what-was-not-chosen) · [Configuration](#the-configuration)
+[What was tested](#what-was-tested) · [What Meadas needed](#what-meadas-needed-for-this) · [Not chosen](#what-was-not-chosen) · [Configuration](#the-configuration)
 
 ## The proposal in short
 
@@ -48,7 +48,9 @@ A person switches the data PCs, and not a program. With only two PCs, a program 
 
 ## How many people work at the same time
 
-Nobody has to count by hand. Run this on the PC of today, in the folder of Meadas. It says how many people have signed in within the last 12 hours:
+Nobody has to count by hand. **Administration** shows **People at the same time**: the highest number of each day, and above the chart the highest number of all of them. Look at it after a normal week.
+
+It counts from the update on that brought it. To know something about the time before, run this in the folder of Meadas **before** this update. It says how many people have signed in within the last 12 hours:
 
 ```bash
 docker compose exec postgres psql -U meas -Atc "select count(distinct user_id) from user_sessions where expires_at > now()"
@@ -61,8 +63,7 @@ docker compose logs --no-log-prefix --no-color web | docker compose exec -T web 
 ```
 
 - It counts the addresses of the computers that have Meadas open. If the answer is 1 although more people work, Docker hides the addresses, as it can do on Windows. Then use the first command.
-- The log begins at the last update, because an update makes a new container. Run it after a normal week.
-- Better: **Administration** shows this number itself, as a chart. This is change 9 [below](#what-stands-in-the-way-today).
+- The log begins at the last update, because an update makes a new container.
 
 **How many app PCs:** the people in the busiest 10 minutes, times 2 to have room, divided by the people that one PC can take in the [load test](../../README.md#load-test), rounded up, **and one more** for failures and updates. An example with invented numbers: 40 people are 80 with room. If one PC takes 60, this is 2 and one more, so 3.
 
@@ -72,7 +73,7 @@ After each step, Meadas is complete and can stay like this.
 
 | Step | What you get | PCs | Do it when | Done when |
 |---|---|---|---|---|
-| **0. Prepare** | [9 small changes](#what-stands-in-the-way-today), the number of people, the load test | 1 | Now | The tests pass, and both numbers are known |
+| **0. Prepare** | [10 changes in Meadas](#what-meadas-needed-for-this), which are built, the number of people, the load test | 1 | Now | Both numbers are known |
 | **1. Pool of SSDs** | An SSD can fail, and the storage can grow | 1 | Now, or when the disk is 60% full | An SSD was pulled out and replaced while people worked |
 | **2. Reserve** | The PC can fail, with 5 minutes of work lost | 2 | Next. It is worth it for any number of people | The reserve was the main one for a day, and then they changed back |
 | **3. Load balancer** | An app PC can fail, updates during the day, more people | 4 | See below | Each app PC was switched off once while people worked |
@@ -159,7 +160,7 @@ HAProxy runs on both app PCs, next to Meadas. Each has all it needs, and they sh
 
 | Request | Node | Why |
 |---|---|---|
-| `/api/v1/measurements/<ID>/…`, uploads, `/api/v1/code/<ID>/…` | Always the same for this ID (consistent hashing), but at most 1.5 times the average load | Samples are unpacked there. 80 of the 83 addresses below `/measurements` have the ID in them |
+| `/api/v1/measurements/<ID>/…`, uploads, `/api/v1/code/<ID>/…` | Always the same for this ID (consistent hashing), but at most 1.5 times the average load | Samples are unpacked there. 79 of the 82 addresses below `/measurements` have the ID in them |
 | All other requests to the API | The one with the fewest open requests | Lists, rights and settings come from PostgreSQL |
 | `/assets/…` | In turn. If a node does not have the file, the next one | During an update, nodes have different versions |
 
@@ -172,12 +173,12 @@ When a node is added or fails, only the recordings of this node move. The limit 
 | | nginx | HAProxy |
 |---|---|---|
 | Normal requests | 120 s | 130 s |
-| AI Assistant and knowledge | 240 s | 250 s |
+| AI Assistant, knowledge and skills | 600 s | 610 s |
 | Source code | 900 s | 910 s |
 
 ### App PCs
 
-The containers `web` and `backend` as today, with the same `.env` on each PC and HTTPS from `docker-compose.prod.yml`. HAProxy has port 443, so `web` gets port 8443. A local SSD holds `LOCAL_DIR` with the unpacked samples. If it is lost, nothing is lost. `/srv/meadas/files` of the main data PC is mounted as `DATA_PATH`:
+The containers `web`, `backend`, `assistant` and `models` as today, and `copilot` if it is used, with the same `.env` on each PC and HTTPS from `docker-compose.prod.yml`. HAProxy has port 443, so `web` gets port 8443. A local SSD holds the folder `LOCAL_PATH` with the unpacked samples. If it is lost, nothing is lost. The containers of the assistant find their work in PostgreSQL, so a question goes on at another PC when one fails. `/srv/meadas/files` of the main data PC is mounted as `DATA_PATH`:
 
 ```text
 10.0.10.20:/srv/meadas/files  /srv/meadas/files  nfs4  vers=4.2,hard,noatime,lookupcache=positive,_netdev  0 0
@@ -185,10 +186,20 @@ The containers `web` and `backend` as today, with the same `.env` on each PC and
 
 - `lookupcache=positive`: a PC asks again for a file that was not there a moment ago. One PC creates an upload, and another one can get its first part.
 - `hard`: when the storage is away for a moment, requests wait. With `soft`, files could be damaged.
+- **The empty folder below the mount belongs to `root`.** Then nothing can be written there when the storage is not mounted. Meadas also does not start when the database has recordings but the folder is empty. Each container checks this, so it does not matter which one is the first.
+
+In `.env` of each app PC, see [More than one PC](../../README.md#more-than-one-pc):
+
+```bash
+DATA_PATH=/srv/meadas/files
+LOCAL_PATH=/srv/meadas/local
+LOAD_BALANCERS=10.0.10.11 10.0.10.12
+STOP_WAIT=5m
+```
 
 ### PostgreSQL, Redis and workers
 
-They run on the main data PC, with the images of today, in a new `docker-compose.data.yml`. The workers read and write the recordings directly on the SSDs and not over the network. The timer `beat`, which may only run once, and the backup are there too, so they always move together with the data.
+They run on the main data PC, with the images of today, in a new `docker-compose.data.yml`. It sets `POSTGRES_PATH=/srv/meadas/postgres`, and from step 3 on `POSTGRES_CONNECTIONS=600` with `POSTGRES_MEMORY=4g`. The workers read and write the recordings directly on the SSDs and not over the network. They ask the search models, so `models` is there too. The timer `beat`, which may only run once, and the backup are there too, so they always move together with the data.
 
 In step 2, `web` and `backend` are in the same file. So the reserve takes over everything, and the DNS name leads to `10.0.10.20`.
 
@@ -203,7 +214,7 @@ In step 2, `web` and `backend` are in the same file. So the reserve takes over e
 | An SSD | Nothing | A person replaces it, soon | Tested |
 | An app PC | Nothing in most cases. If it had the shared address: a pause of about 4 s, and what was being loaded at that moment gets no answer, so load the page again | HAProxy and keepalived | Tested |
 | Only HAProxy on one PC | Errors for about 8 s | keepalived | Tested |
-| Redis | New files wait. They go on within about 3 minutes after it is back | Docker starts it again | Tested, see also change 6 [below](#what-stands-in-the-way-today) |
+| Redis | New files wait. They go on within about 3 minutes after it is back | Docker starts it again | Tested, see also change 6 [below](#what-meadas-needed-for-this) |
 | The main data PC | **Nobody can work** until a person switches. Uploads of the last 5 minutes have to be done again | A person, see below | Tested |
 | The network between the PCs | **Nobody can work** | A person. A second switch as a spare part is enough | |
 | The whole building | **Nobody can work** | A person, from the backup | |
@@ -264,7 +275,7 @@ HAProxy gives each request an ID (`X-Request-ID`). With it in the logs of nginx 
 
 | PC | Cores | Memory | SSD | Network |
 |---|---|---|---|---|
-| **App PC** | 8 or more | 64 GB, with `BACKEND_MEMORY=40g`: 28 GB as today, and more for unpacked samples | 500 GB, one | 10 Gbit/s |
+| **App PC** | 8 or more | 64 GB, with `BACKEND_MEMORY=40g`: 24 GB as today, and more for unpacked samples. The assistant and the search models need 7 GB | 500 GB, one | 10 Gbit/s |
 | **Data PC** | 8 or more | 64 GB. ECC memory is better, because it notices errors | One for the system, and **places for 4 to 8 more**, best from the front while the PC runs | 10 Gbit/s |
 
 - **Both data PCs** need the same space. The reserve must be able to do the work of the main one.
@@ -307,26 +318,32 @@ HAProxy gives each request an ID (`X-Request-ID`). With it in the logs of nginx 
 - The storage and the full HAProxy configuration with HTTPS together. In the virtual machines, HAProxy ran without HTTPS and nginx
 - Several TB of data. The first copy takes hours then: 5 TB need more than an hour with 10 Gbit/s
 
-## What stands in the way today
+## What Meadas needed for this
 
-| | Problem | Found in | Change |
-|---|---|---|---|
-| 1 | **The health check says "ok" when the database is off, and when the data folder is missing.** A load balancer would go on sending people to a broken PC. Tested | `/api/health` in `main.py` | A new `/api/ready`: 200 only if PostgreSQL answers within 1 s and the shared folder is there. `/api/health` stays for Docker |
-| 2 | **Unpacked samples are in the data folder.** With NFS, each first read of them would go over the network, and all app PCs would share one limit | `storage/local.py`, `query/unpacked.py` | A new setting `LOCAL_DIR` for what only one PC needs: unpacked samples, files of DuckDB, exports, and Git. Without it, all stays as today. `tmp` stays next to the recordings, because files are moved from there in one step |
-| 3 | After that, a deleted recording leaves unpacked samples on the **other** app PCs | `delete_measurement` | Each app PC removes what belongs to no recording any more, every hour |
-| 4 | **Sign-ins:** nginx only sees the address of the load balancer, so everybody shares one limit. Of 30 people who signed in at once, 19 were refused. Tested | `limit_req_zone` in `infra/nginx` | `set_real_ip_from` with the addresses of the load balancers. Then 0 of 30. Each app PC counts for itself, so the limit is multiplied by their number |
-| 5 | **Database connections:** each process of the API opens up to 40, so 160 for each app PC, and PostgreSQL allows 200 | `core/db.py` | `max_connections=600` for up to 3 app PCs, with more memory for PostgreSQL. From 4 on, PgBouncer 1.22 or newer |
-| 6 | **A job waits up to 6 hours when Redis has lost its message.** This can also happen today, after a crash of Redis, and it happened after a switch to the reserve. Tested | `reconcile` in `services/jobs.py` | Send it again after 10 minutes if no worker has started it and the queue is empty. A job that is sent twice only runs once. Also `--appendonly yes` for Redis. `meadas-takeover` sends such jobs again by itself |
-| 7 | An update cuts off requests after 10 s, such as exports and uploads | `docker-compose.dev.yml` | `stop_grace_period: 5m` for `backend` |
-| 8 | **The database is in a volume of Docker**, so it cannot be in the pool with the recordings | `docker-compose.dev.yml` | A new setting `POSTGRES_PATH`, like `DATA_PATH`. Without it, all stays as today |
-| 9 | **Nobody knows how many people work at the same time** | | Meadas counts who was active in each 10 minutes, and **Administration** shows the highest number of each day. Only the number is kept, not who it was |
+These ten changes are step 0, and **they are built**. Without new settings in `.env`, a server with one PC works as before. The settings are in the README, in [More than one PC](../../README.md#more-than-one-pc).
 
-Step 1 only needs change 8. Step 2 also needs change 2, otherwise the unpacked samples are in every copy, and `docker-compose.data.yml`. The others belong to step 3, but 1, 6 and 9 are worth it today.
+| | Problem before | Now |
+|---|---|---|
+| 1 | **The health check said "ok" when the database was off, and when the data folder was missing.** A load balancer would have gone on sending people to a broken PC | `/api/ready` is 200 only if PostgreSQL answers within 1 s and the shared folder is there. When the storage hangs, it says so after 1 s too. `/api/health` stays for Docker |
+| 2 | **Unpacked samples were in the data folder.** With NFS, each first read of them would go over the network, and all app PCs would share one limit | `LOCAL_PATH` is for what only one PC needs: unpacked samples, files of DuckDB, exports, Git and the assistant. `tmp` stays next to the recordings, because files are moved from there in one step |
+| 3 | After that, a deleted recording leaves unpacked samples on the **other** app PCs | Each PC removes what belongs to no recording any more, at the start and every hour |
+| 4 | **Sign-ins:** nginx only saw the address of the load balancer, so everybody shared one limit. Of 30 people who signed in at once, 19 were refused | `LOAD_BALANCERS` has their addresses. Then 0 of 30. Each app PC counts for itself, so the limit is multiplied by their number |
+| 5 | **Database connections:** each process of the API opens up to 40, so 160 for each app PC and some for the assistant, and PostgreSQL allowed 200 | `POSTGRES_CONNECTIONS` and `POSTGRES_MEMORY`. 600 are enough for up to 3 app PCs. From 4 on, use PgBouncer 1.22 or newer |
+| 6 | **A job waited up to 6 hours when Redis had lost its message**, such as after a crash of Redis or a switch to the reserve | It is sent again after 10 minutes if no worker has started it and the queue is empty. A job that is sent twice only runs once. Redis writes each message to its disk within a second |
+| 7 | An update cut off requests after 10 s, such as exports and uploads | `STOP_WAIT=5m`. On one PC it stays 10 s, because nobody can work while the server waits |
+| 8 | **The database was in a volume of Docker**, so it could not be in the pool with the recordings | `POSTGRES_PATH`, like `DATA_PATH`. When the database there is new and empty but there are recordings, Meadas does not start. Otherwise the cleanup would delete them |
+| 9 | **After a restart of the PC, the page could show an error until `web` was started again**, because nginx kept the old address of the API's container | nginx asks Docker for the address every 5 s, see `infra/nginx/backend.conf` |
+| 10 | **Nobody knew how many people work at the same time** | **Administration** shows the highest number of each day. Only the number is kept, not who it was |
+
+Tested with the containers of the setup, on one PC: the database off and frozen, a message lost and Redis killed while two jobs waited, 30 sign-ins at once with and without HTTPS, 40 people in two processes, two servers with one shared folder and a `LOCAL_PATH` each, a stop during a slow upload, and a PC that starts again without the disk of the recordings. No container wrote into the empty folder, and all went on 4 s after the disk was back. **Not tested:** `/api/ready` with an NFS storage that is away.
+
+What is still missing for step 2 is `docker-compose.data.yml`.
 
 Also to know, without a change in the code:
 
-- **AI:** each process sends up to 8 questions at once to the AI endpoint and works on `AI_BACKGROUND` questions. Two app PCs with 4 processes each can send 64. Ask who runs the endpoint, or lower `AI_BACKGROUND`.
-- **Clocks:** jobs, control in **Collaborate** and sign-ins compare times from different PCs. All of them need the same time server (chrony).
+- **AI:** each process sends up to 8 questions at once to the AI endpoint. Two app PCs with 4 processes of the API and 2 containers of the assistant each can send 96. Ask who runs the endpoint. `ASSISTANT_CONTAINERS` and `AI_BACKGROUND` say how many questions to the assistant each PC works on, 2 × 4 if not set.
+- **Clocks:** jobs, control in **Collaborate** and sign-ins compare times from different PCs. All of them need the same time server (chrony). The assistant also compares them, to know on which questions nobody works.
+- **`TOKEN_KEY`** has to be the same on all app PCs. Otherwise a PC cannot read the tokens that people have saved on another one.
 
 ## What was not chosen
 
@@ -480,7 +497,7 @@ meadas-copy "$1"
 
 ### Load balancer, on both app PCs
 
-Checked with HAProxy 2.8. Use a version with long support, such as 3.2. `/api/ready` does not exist yet: the test used `/api/health` instead. `meadas.pem` is the certificate and its key in one file, and `maintenance.http` the whole answer, with its headers, for the time when no app PC is ready.
+Checked with HAProxy 2.8. Use a version with long support, such as 3.2. The test used `/api/health`, because `/api/ready` did not exist then. `meadas.pem` is the certificate and its key in one file, and `maintenance.http` the whole answer, with its headers, for the time when no app PC is ready.
 
 `haproxy.cfg`, the same on both:
 
@@ -535,7 +552,7 @@ backend by_id
     retry-on conn-failure empty-response 502 503
     http-request disable-l7-retry unless reads
     # Longer than nginx on the node, see infra/nginx/app.inc
-    http-request set-timeout server 250s if { path_sub /ai/ }
+    http-request set-timeout server 610s if { path_sub /ai/ }
     http-request set-timeout server 910s if { path_beg /api/v1/code/ }
     option httpchk
     http-check send meth GET uri /api/ready ver HTTP/1.1 hdr Host meadas.example.com
@@ -548,7 +565,7 @@ backend others
     balance leastconn
     retry-on conn-failure empty-response 502 503
     http-request disable-l7-retry unless { method GET HEAD }
-    http-request set-timeout server 250s if { path_beg /api/v1/knowledge/ }
+    http-request set-timeout server 610s if { path_beg /api/v1/knowledge/ /api/v1/ai/ /api/v1/skills/ }
     http-request set-timeout server 910s if { path_beg /api/v1/code/ }
     server node1 10.0.10.11:8443 track by_id/node1
     server node2 10.0.10.12:8443 track by_id/node2
@@ -601,10 +618,4 @@ vrrp_instance meadas {
 }
 ```
 
-On each app PC, in `infra/nginx/https.conf.template` before `server`:
-
-```nginx
-set_real_ip_from 10.0.10.11;
-set_real_ip_from 10.0.10.12;
-real_ip_header X-Forwarded-For;
-```
+On each app PC, nginx needs the addresses of both load balancers: `LOAD_BALANCERS=10.0.10.11 10.0.10.12` in `.env`.

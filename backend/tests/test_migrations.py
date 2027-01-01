@@ -6,27 +6,49 @@ import sys
 from contextlib import closing
 from pathlib import Path
 
+import pytest
 
-def alembic(path, *args):
+from app.storage.local import LocalStorage
+
+
+def alembic(path, *args, fails=False):
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{path}", "DATA_DIR": str(path.parent)}
     command = [sys.executable, "-m", "alembic", *args]
     folder = Path(__file__).parent.parent
     r = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True)
-    assert r.returncode == 0, r.stdout + r.stderr
+    assert (r.returncode != 0) == fails, r.stdout + r.stderr
+    return r.stderr
+
+
+def tables(path):
+    with closing(sqlite3.connect(path)) as db:
+        return {x for (x,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
 
 def test_the_migration_makes_the_tables_of_the_models(tmp_path):
     path = tmp_path / "new.db"
-
-    def tables():
-        with closing(sqlite3.connect(path)) as db:
-            return {x for (x,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-
     alembic(path, "upgrade", "head")
     alembic(path, "check")
-    assert {"users", "measurements", "live_people"} <= tables()
+    assert {"users", "measurements", "live_people"} <= tables(path)
     alembic(path, "downgrade", "base")
-    assert tables() == {"alembic_version"}
+    assert tables(path) == {"alembic_version"}
+
+
+@pytest.mark.parametrize("folder", ["originals", "code"])
+def test_a_new_database_does_not_get_the_files_of_another_one(tmp_path, folder):
+    """Such as with a new POSTGRES_PATH. The cleanup would delete all of them."""
+    known, new = tmp_path / "known.db", tmp_path / "new.db"
+    LocalStorage(tmp_path)  # empty folders are fine
+    alembic(known, "upgrade", "head")
+    file = tmp_path / folder / "a" / "original.blf"
+    file.parent.mkdir()
+    file.write_text("x")
+    said = alembic(new, "upgrade", "head", fails=True)
+    assert "The database is new and empty" in said and "POSTGRES_PATH" in said
+    assert "Traceback" not in said, "easy to read"
+    assert not tables(new), "so nothing else can work with it"
+    assert file.read_text() == "x"
+    alembic(known, "upgrade", "head")  # the one that they belong to
 
 
 def test_each_migration_has_its_own_number():

@@ -22,5 +22,5 @@ def cursor() -> duckdb.DuckDBPyConnection:
             _root = duckdb.connect()
             _root.execute("SET memory_limit = ?", [s.duckdb_memory])
             _root.execute("SET threads = ?", [s.duckdb_threads])
-            _root.execute("SET temp_directory = ?", [str(get_storage().tmp / "duckdb")])
+            _root.execute("SET temp_directory = ?", [str(get_storage().local_tmp / "duckdb")])
         return _root.cursor()

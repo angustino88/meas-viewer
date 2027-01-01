@@ -53,7 +53,9 @@ from app.api.v1 import (
 )
 from app.core.config import get_settings
 from app.core.tls import tls_context
+from app.services import ready
 from app.services.errors import ServiceError
+from app.storage.check import check_mounted
 from app.storage.local import get_storage
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -86,6 +88,19 @@ def _development_loop(stop: threading.Event) -> None:
             log.exception("Background maintenance failed")
 
 
+def _local_loop(stop: threading.Event) -> None:
+    """Celery beat is only on one PC, and cannot reach LOCAL_DIR of the others."""
+    from app.services.maintenance import clean_local
+
+    while True:
+        try:
+            clean_local()
+        except Exception:
+            log.exception("The cleanup of LOCAL_DIR failed")
+        if stop.wait(3600):
+            return
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     get_settings().check_auth()
@@ -94,12 +109,15 @@ async def lifespan(app: FastAPI):
     get_settings().check_tokens()
     get_settings().check_mail()
     tls_context()  # a root certificate that cannot be used is better noticed now than at a login
+    check_mounted()
     app.state.storage = get_storage()
     stop = threading.Event()
     if get_settings().job_backend == "thread":
         threading.Thread(target=_development_loop, args=(stop,), daemon=True).start()
     if runner.here():
         threading.Thread(target=runner.run, args=(stop,), daemon=True).start()
+    if get_settings().local_dir:
+        threading.Thread(target=_local_loop, args=(stop,), daemon=True).start()
     yield
     stop.set()
     runner.leave()
@@ -174,4 +192,13 @@ app.include_router(auth.router, prefix="/api/v1", dependencies=[Depends(same_ori
 
 @app.get("/api/health")
 def health() -> dict:
+    """For Docker: this process runs."""
     return {"status": "ok"}
+
+
+@app.get("/api/ready")
+async def is_ready() -> JSONResponse:
+    """For a load balancer: this PC can answer requests."""
+    if problems := await ready.problems():
+        return JSONResponse({"status": "not ready", "problems": problems}, 503)
+    return JSONResponse({"status": "ok"})

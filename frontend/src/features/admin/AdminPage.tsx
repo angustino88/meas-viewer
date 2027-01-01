@@ -14,12 +14,13 @@ import { SpaceDialog } from '../spaces/SpaceDialog'
 import { databases } from '../spaces/SpaceMenu'
 import { choose, libraryAddress, placeAddress } from '../spaces/spaces'
 import { AiBars, DayChart, SizeBars, UploadBars } from './charts'
-import { aiTable, calendar, diskPercent, formatDay, hints, inUse, isEmptyFirst, largest, mostAi, mostUploads, type SortBy, sortSpaces, spacesTable, suggestionRows, tokensOf, totalOf, USES } from './report'
+import { aiTable, calendar, diskPercent, eachDay, formatDay, hints, inUse, isEmptyFirst, largest, mostAi, mostUploads, type SortBy, sortSpaces, spacesTable, suggestionRows, tokensOf, totalOf, USES } from './report'
 import { MailState } from './MailState'
 import { MembershipRequests } from './MembershipRequests'
 import { Pager, usePages } from './Pager'
 import { People } from './People'
 import { Times } from './Times'
+import { Together } from './Together'
 import { date, save } from './save'
 
 const PERIODS = [7, 30, 90, 365]
@@ -91,6 +92,7 @@ function Content({ report }: { report: Report }) {
           {found.length > FEW && <button type="button" className="small" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Show fewer' : `Show all ${found.length}`}</button>}
         </section>
       )}
+      <Together report={report} />
       <div className="cards">
         <section className="card">
           <h3>Stored in all workspaces</h3>
@@ -116,9 +118,14 @@ function Content({ report }: { report: Report }) {
       <details className="day-table">
         <summary>Show the days as a table</summary>
         <table className="report-table">
-          <thead><tr><th>Day</th><th className="right">Uploads</th><th className="right">Recordings</th><th className="right">Stored</th></tr></thead>
+          <thead><tr><th>Day</th><th className="right">Uploads</th><th className="right">Recordings</th><th className="right">Stored</th><th className="right">People at the same time</th></tr></thead>
           <tbody>
-            {[...report.history].reverse().map((x) => <tr key={x.day}><td>{formatDay(x.day)}</td><td className="right">{formatCount(x.uploads)}</td><td className="right">{x.recordings === null ? '–' : formatCount(x.recordings)}</td><td className="right">{x.size_bytes === null ? '–' : formatBytes(x.size_bytes)}</td></tr>)}
+            {eachDay(report).map(({ day, row, people }) => (
+              <tr key={day}>
+                <td>{formatDay(day)}</td><td className="right">{formatCount(row?.uploads ?? 0)}</td><td className="right">{row?.recordings == null ? '–' : formatCount(row.recordings)}</td>
+                <td className="right">{row?.size_bytes == null ? '–' : formatBytes(row.size_bytes)}</td><td className="right">{people === null ? '–' : formatCount(people)}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </details>

@@ -360,7 +360,7 @@ def export_signals(
         for x in signals
     ]
     start, end = sorted((body.start_ns, body.end_ns))
-    target = storage.tmp / f"{new_id()}.{body.format}"
+    target = storage.local_tmp / f"{new_id()}.{body.format}"
     try:
         if body.format == "csv":
             export.write_csv(target, sources, start, end, body.raster_ns)

@@ -263,7 +263,7 @@ class Context:
         except FormulaError as e:
             raise ServiceError(400, f"“{x.name}”: {e}") from e
         if self._tmp is None:
-            self._tmp = tempfile.TemporaryDirectory(dir=self.storage.tmp, prefix="assistant-")
+            self._tmp = tempfile.TemporaryDirectory(dir=self.storage.local_tmp, prefix="assistant-")
         path = Path(self._tmp.name) / f"{x.id.replace(' ', '-')}.parquet"
         values = pa.array(result.v, mask=~np.isfinite(result.v))
         pq.write_table(pa.table({"t_ns": pa.array(result.t, pa.int64()), "value": values}), path)
@@ -324,7 +324,7 @@ class Context:
 
     def _new_file(self) -> Path:
         if self._tmp is None:
-            self._tmp = tempfile.TemporaryDirectory(dir=self.storage.tmp, prefix="assistant-")
+            self._tmp = tempfile.TemporaryDirectory(dir=self.storage.local_tmp, prefix="assistant-")
         return Path(self._tmp.name) / f"moved-{len(self._moved)}.parquet"
 
     def label(self, x: Signal) -> str:

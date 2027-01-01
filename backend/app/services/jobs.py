@@ -26,6 +26,10 @@ log = logging.getLogger(__name__)
 HEAVY = {"ingest", "change", "unpack", "convert", "video"}
 HEARTBEAT_SECONDS = 20
 LOST_AFTER = timedelta(minutes=5)
+# After this, a job that no worker has started is sent again if nothing waits in its queue: then the
+# broker has lost its message, such as after a crash. The longer time is for a queue that is never
+# empty.
+SENT_AGAIN, SENT_ANYWAY = timedelta(minutes=10), timedelta(hours=6)
 MAX_ATTEMPTS = 3
 
 
@@ -120,6 +124,19 @@ def dispatch(job: Job) -> None:
         )
 
 
+def _is_empty(queue: str) -> bool:
+    """Whether no job waits in it. Workers can have taken some that they have not started yet."""
+    if get_settings().job_backend == "thread":
+        return _pools()[queue]._work_queue.empty()
+    from app.workers.celery_app import waiting
+
+    try:
+        return waiting(queue) == 0
+    except Exception:
+        log.exception("Could not look into the queue %s", queue)
+        return False
+
+
 def send_waiting_delete(measurement_id: str) -> None:
     """A recording is only deleted when none of its jobs is running. Every job calls this at its
     end, also the one that deletes when it had to go back to the queue: whichever is last finds
@@ -205,10 +222,19 @@ def reconcile() -> int:
         waiting = s.scalars(
             select(Job).where(
                 Job.state == JobState.QUEUED,
-                or_(Job.dispatched_at.is_(None), Job.dispatched_at < now - timedelta(hours=6)),
+                or_(Job.dispatched_at.is_(None), Job.dispatched_at < now - SENT_AGAIN),
                 Job.created_at < now - timedelta(seconds=30),
             )
         ).all()
+    sent = [x for x in waiting if x.dispatched_at]
+    empty = {q for q in {queue_for(x.kind) for x in sent} if _is_empty(q)}
+    waiting = [
+        x
+        for x in waiting
+        if x.dispatched_at is None
+        or x.dispatched_at < now - SENT_ANYWAY
+        or queue_for(x.kind) in empty
+    ]
     for job in waiting:
         dispatch(job)
     return len(waiting)

@@ -2,6 +2,10 @@ from alembic import context
 
 from app.core.db import get_engine
 from app.domain.models import Base
+from app.storage.check import check_mounted, check_new_database
+
+check_new_database()
+check_mounted()
 
 with get_engine().connect() as connection:
     if connection.dialect.name == "sqlite":

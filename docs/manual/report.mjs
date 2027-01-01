@@ -26,6 +26,11 @@ export function report(days = 30) {
   const free = (n) => [0, 6].includes(new Date(now - n * DAY).getUTCDay())
   const all = Array.from({ length: days }, (_, i) => days - 1 - i)
   const history = all.map((n) => ({ day: date(n), uploads: free(n) ? 0 : Math.round(6 + 14 * wave(n, 0)), recordings: Math.round(recordings * (1 - n / 130)), size_bytes: total * (1 - n / 110 + 0.012 * wave(n, 2)) }))
+  // A server that has just begun to count them would have fewer days, so all are there.
+  const together = {
+    since: date(days - 1),
+    history: all.map((n) => ({ day: date(n), people: free(n) ? Math.round(wave(n, 3)) : Math.round(9 + 14 * wave(n, 3)), at: `${date(n)}T0${7 + (n % 3)}:${1 + (n % 5)}0:00Z` })),
+  }
   const numbers = (questions) => ({ questions, failed: Math.round(questions / 40), uncounted: 0, prompt_tokens: questions * 7400, answer_tokens: questions * 310, seconds: questions * 3.4 })
   const ai = {
     since: date(days - 1),
@@ -35,7 +40,7 @@ export function report(days = 30) {
     suggestions: { name: { kept: 214, changed: 19 }, memory: { kept: 96, changed: 3 }, ai: { kept: 41, changed: 9 } },
   }
   return {
-    days, ai, times: times(days), since: date(90), history, disk_total: 500 * GB, disk_free: 292 * GB, disk_warn_percent: 80, disk_block_percent: 90, trash_bytes: 1.3 * GB,
+    days, ai, times: times(days), since: date(90), history, together, disk_total: 500 * GB, disk_free: 292 * GB, disk_warn_percent: 80, disk_block_percent: 90, trash_bytes: 1.3 * GB,
     nobody_recordings: 0, nobody_bytes: 0, workspaces, people,
   }
 }

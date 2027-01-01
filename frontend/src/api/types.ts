@@ -217,6 +217,9 @@ export interface WorkspaceRow extends Workspace {
 }
 export interface PersonRow { id: string; name: string; username: string; role: User['role']; fixed: boolean; active: boolean; workspaces: number; used_bytes: number; quota_bytes: number; last_login_at: string }
 export interface ReportDay { day: string; uploads: number; recordings: number | null; size_bytes: number | null }
+/** The most people who were active in the same ten minutes, which began `at`. */
+export interface PeopleDay { day: string; people: number; at: string | null }
+export interface PeopleReport { since: string | null; history: PeopleDay[] }
 /** `failed` of the questions had no useful answer. For `uncounted` ones the endpoint has not said the tokens. */
 export interface AiNumbers { questions: number; failed: number; uncounted: number; prompt_tokens: number; answer_tokens: number; seconds: number }
 export interface AiDay extends AiNumbers { day: string }
@@ -244,6 +247,7 @@ export interface Report {
   ai: AiReport | null
   since: string | null
   history: ReportDay[]
+  together: PeopleReport
   disk_total: number
   disk_free: number
   disk_warn_percent: number

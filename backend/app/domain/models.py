@@ -419,6 +419,27 @@ class AiUsageDay(Base):
     seconds: Mapped[float] = mapped_column(Float)
 
 
+class PeopleDay(Base):
+    """The most people who were active in the same ten minutes of a day, for the report, see
+    services/active_people.py. Only the number: not who it was."""
+
+    __tablename__ = "people_days"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    people: Mapped[int] = mapped_column(Integer)
+    at: Mapped[datetime] = mapped_column(UtcDateTime)  # when these ten minutes began
+
+
+class ActivePerson(Base):
+    """Who was active in these ten minutes, so that nobody is counted twice. The rows go when the
+    next ten minutes have begun."""
+
+    __tablename__ = "active_people"
+
+    at: Mapped[datetime] = mapped_column(UtcDateTime, primary_key=True)  # when they began
+    user_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+
+
 class UserSession(Base):
     __tablename__ = "user_sessions"
 

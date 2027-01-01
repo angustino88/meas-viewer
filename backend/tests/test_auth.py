@@ -76,7 +76,8 @@ def test_the_start_page_gets_the_authors(entra, monkeypatch):
 
 
 def test_every_endpoint_needs_a_login(entra):
-    public = {"/api/health", f"{API}/auth/config", f"{API}/auth/login", f"{API}/auth/logout"}
+    public = {"/api/health", "/api/ready"}
+    public |= {f"{API}/auth/{x}" for x in ("config", "login", "logout")}
     paths = app.openapi()["paths"]
     checked = 0
     for path, methods in paths.items():
