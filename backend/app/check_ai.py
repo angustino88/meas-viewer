@@ -8,10 +8,10 @@ the administrators does not count these questions.
 import logging
 import sys
 from urllib.parse import urlsplit
-from urllib.request import getproxies, proxy_bypass
+from urllib.request import ProxyHandler, build_opener, getproxies, proxy_bypass
 
 from app.core.config import get_settings
-from app.llm import ai
+from app.llm import ai, copilot
 from app.services import ai_signals
 from app.services.auth import tls_context
 from app.services.errors import ServiceError
@@ -34,6 +34,22 @@ def _ask(lines: list[str]) -> bool:
     return any(x.signal == "PsiPunkt" for answer in said.answers for x in answer.found[:1])
 
 
+def _copilot(url: str) -> bool:
+    """Only people can sign in with GitHub, so their questions are not tried here."""
+    try:
+        with build_opener(ProxyHandler({})).open(f"{url.rstrip('/')}/health", timeout=10):
+            pass
+        copilot.begin()
+    except OSError:
+        print("FAILED: The container “copilot” does not answer. Is it in COMPOSE_PROFILES?")
+        return False
+    except ServiceError as e:
+        print(f"FAILED: GitHub Copilot: {e.message}")
+        return False
+    print("GitHub Copilot: the container answers, and GitHub knows COPILOT_CLIENT_ID.")
+    return True
+
+
 def main() -> int:
     s = get_settings()
     try:
@@ -43,10 +59,14 @@ def main() -> int:
         print(f"FAILED: {e}")
         return 1
     if not ai.available():
-        print("No AI is set up: AI_BASE_URL, AI_MODEL and AI_PROVIDERS are empty.")
+        print(
+            "No AI is set up: AI_BASE_URL, AI_MODEL, AI_PROVIDERS and COPILOT_CLIENT_ID are empty."
+        )
         return 1
     for x in s.ai_providers:
         print(f"Only with own tokens, so it is not tried here: {x.name}, {x.url}, {x.model}")
+    if s.copilot_client_id and not _copilot(s.copilot_url):
+        return 1
     if not s.ai_base_url:
         print("The server has no token for the AI, so there is nothing to try.")
         return 0

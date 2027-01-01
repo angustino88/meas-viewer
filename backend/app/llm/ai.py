@@ -96,13 +96,14 @@ class _Access:
     model: str
     address: str
     own: bool = False  # of the person who asks
+    sign_in: bool = False  # with GitHub, for Copilot
 
 
 def _access(asker: Asker | None) -> _Access:
     s = get_settings()
     if asker and not asker.server:
         own = ai_tokens.own(asker.cookie)
-        return _Access(own.token, own.model, own.address, own=True)
+        return _Access(own.token, own.model, own.address, own=True, sign_in=own.sign_in)
     if (server := ai_tokens.of_server()) is None:
         raise ServiceError(409, "This server has no token for the AI. Enter your own one.")
     if asker and s.ai_day_tokens:
@@ -120,7 +121,7 @@ def _access(asker: Asker | None) -> _Access:
 
 def check(token: str, model: str, at: ai_tokens.Endpoint) -> None:
     """Asks a very short question, to see whether the AI takes this token and this model."""
-    access = _Access(token, model or at.model, at.address, own=True)
+    access = _Access(token, model or at.model, at.address, own=True, sign_in=at.sign_in)
     messages = [
         {"role": "system", "content": "You answer with one word."},
         {"role": "user", "content": "Answer only: OK"},
@@ -239,6 +240,8 @@ def _asked(body: dict, access: _Access, seconds: float = 0) -> bytes:
         text = "(not shown, because an own token was used)" if access.own else repr(e.text)
         log.warning("The AI endpoint answered %s: %s", e.code, text)
         reasons = _REASONS | _REASONS_OWN if access.own else _REASONS
+        if access.sign_in:
+            reasons |= _REASONS_COPILOT
         raise ServiceError(502, reasons.get(e.code, f"The AI reported an error ({e.code}).")) from e
     except TimeoutError as e:
         raise Slow(504, "The AI took too long to answer.") from e
@@ -269,6 +272,17 @@ _REASONS_OWN = {
     403: f"The AI refused your own token, or it may not use this model. {_CHANGE}",
     404: f"The AI does not know this model, or your own token may not use it. {_CHANGE}",
     429: "The limit of your own token is reached. Try again later.",
+}
+
+_REASONS_COPILOT = {
+    400: "GitHub Copilot did not accept the question. Perhaps it is too long for this model.",
+    401: "GitHub does not accept your sign-in any more. Sign in again under your name.",
+    402: "You have used up what your plan of GitHub Copilot includes. Take another AI under your "
+    "name, or look at your plan on GitHub.",
+    403: "Your GitHub account may not use GitHub Copilot here. It needs a plan with Copilot, and "
+    "your company has to allow it for other tools. Ask who manages GitHub there.",
+    404: f"GitHub Copilot does not know this model, or your plan does not have it. {_CHANGE}",
+    429: "GitHub Copilot has had too many of your questions. Try again later.",
 }
 
 
@@ -347,8 +361,12 @@ def _post(body: dict, access: _Access, seconds: float) -> bytes:
         f"{access.address}/chat/completions", json.dumps(body).encode(), headers
     )
     # HTTPS_PROXY and NO_PROXY count here, as for the login.
+    # But not for the container of Copilot: Docker can set a proxy for everything.
+    beside = access.sign_in and access.address.startswith("http://")
     opener = urllib.request.build_opener(
-        _NoRedirect, urllib.request.HTTPSHandler(context=tls_context())
+        _NoRedirect,
+        urllib.request.HTTPSHandler(context=tls_context()),
+        *([urllib.request.ProxyHandler({})] if beside else []),
     )
     try:
         with opener.open(request, timeout=seconds) as response:

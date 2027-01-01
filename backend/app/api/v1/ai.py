@@ -9,6 +9,9 @@ from app.api.schemas import (
     AiFindQuery,
     AiOwnUsage,
     AiSignalsQuery,
+    AiSignIn,
+    AiSignInState,
+    AiSignInTry,
     AiState,
     AiTokenIn,
     AiTokenUse,
@@ -16,7 +19,7 @@ from app.api.schemas import (
 )
 from app.core.config import get_settings
 from app.domain.models import Measurement, User
-from app.llm import ai, ai_tokens, ai_usage
+from app.llm import ai, ai_tokens, ai_usage, copilot
 from app.services import ai_signals, learned, roles, usage
 from app.services.workspaces import Access
 
@@ -55,10 +58,30 @@ def save_token(body: AiTokenIn, s: Db, user: CurrentUser) -> AiState:
     at = ai_tokens.provider(s, user.cookie, body.provider)
     token = ai_tokens.entered(s, user.cookie, body.token.get_secret_value(), at)
     s.commit()  # gives the connection to the database back while the AI is asked
-    ai.check(token, body.model, at)
+    ai.check(ai_tokens.sent(token, at), body.model, at)
     ai_tokens.save(s, user, token, body.model, at)
     s.commit()
     return state(s, user)
+
+
+@router.post("/ai/copilot", dependencies=[FOR_MEMBERS])
+def begin_sign_in(user: CurrentUser) -> AiSignIn:
+    """With GitHub, to ask GitHub Copilot"""
+    return AiSignIn(**ai_tokens.begin_sign_in(user.cookie))
+
+
+@router.post("/ai/copilot/finish", dependencies=[FOR_MEMBERS])
+def finish_sign_in(body: AiSignInTry, s: Db, user: CurrentUser) -> AiSignInState:
+    """The browser asks this again and again, until the person has entered the code."""
+    at = ai_tokens.provider(s, user.cookie, copilot.NAME)
+    s.commit()  # as above
+    found = ai_tokens.finish_sign_in(user.cookie, body.ticket)
+    if isinstance(found, int):
+        return AiSignInState(wait=found)
+    ai.check(ai_tokens.sent(found, at), body.model, at)
+    ai_tokens.save(s, user, found, body.model, at)
+    s.commit()
+    return AiSignInState(state=state(s, user))
 
 
 @router.put("/ai/token/used", dependencies=[FOR_MEMBERS])

@@ -343,6 +343,7 @@ class AiProviderOut(BaseModel):
     host: str
     model: str  # without another one of the person
     takes_own: bool  # False: without HTTPS, others could read an own token on the way
+    sign_in: bool = False  # with GitHub, instead of entering a token
 
 
 class AiState(BaseModel):
@@ -446,15 +447,37 @@ class TicketIssue(BaseModel):
     solved: bool  # says the ticket
 
 
-class AiTokenIn(BaseModel):
-    token: SecretStr = SecretStr("")  # empty: that of before
-    provider: str = Field(default="", max_length=300)  # empty: that of before, or the first one
+class AiModel(BaseModel):
     model: str = Field(default="", max_length=180)  # empty: that of the provider
 
     @field_validator("model")
     @classmethod
     def _clean(cls, value: str) -> str:
         return " ".join(value.split())
+
+
+class AiTokenIn(AiModel):
+    token: SecretStr = SecretStr("")  # empty: that of before
+    provider: str = Field(default="", max_length=300)  # empty: that of before, or the first one
+
+
+class AiSignIn(BaseModel):
+    """What the person needs on the page of GitHub"""
+
+    code: str
+    page: str
+    seconds: int  # until the code does not work any more
+    wait: int  # seconds between two tries to finish it
+    ticket: str  # to finish it
+
+
+class AiSignInTry(AiModel):
+    ticket: str = Field(max_length=2000)
+
+
+class AiSignInState(BaseModel):
+    state: AiState | None = None  # None: the code was not entered yet
+    wait: int = 0  # so many seconds from now on, if it is not 0
 
 
 class AiTokenUse(BaseModel):

@@ -9,6 +9,9 @@ made from the cookie of this sign-in. The server only has a hash of the cookie, 
 the token from the database, the data folder or a backup: only a request of this browser opens it,
 for the question that it asks.
 
+For GitHub Copilot, people sign in with GitHub instead of entering a token, see copilot.py. What
+they get there is kept in the same way. It can end before the sign-in here, and is then renewed.
+
 It only goes to the AI for which it was entered, and this has to be in the settings. Nothing falls
 back to the key of the server when it fails: that would use the tokens of others without saying so.
 """
@@ -28,9 +31,11 @@ from app.core.config import get_settings, safe_for_tokens
 from app.core.cookies import hash_of
 from app.core.db import session_scope
 from app.domain.models import AiToken, User, UserSession, utcnow
+from app.llm import copilot
 from app.services.errors import ServiceError
 
 SHOWN = 4  # letters at the end
+_SIGN_IN = b"sign-in with GitHub"
 MOST = 4000  # letters
 
 
@@ -46,16 +51,17 @@ class Endpoint:
     name: str
     address: str  # without /chat/completions
     model: str  # if a person has not entered another one
+    sign_in: bool = False  # with GitHub, instead of a token
 
     @property
     def host(self) -> str:
-        return host_of(self.address)
+        return "GitHub" if self.sign_in else host_of(self.address)
 
     @property
     def takes_own(self) -> bool:
         """The browser only gets its cookie, which a token needs, with HTTPS or on the same
         computer."""
-        return safe_for_tokens(self.address)
+        return self.sign_in or safe_for_tokens(self.address)
 
 
 @dataclass(frozen=True)
@@ -63,6 +69,7 @@ class Own:
     token: str = field(repr=False)
     model: str
     address: str
+    sign_in: bool = False
 
 
 def of_server() -> Endpoint | None:
@@ -75,7 +82,10 @@ def of_server() -> Endpoint | None:
 
 def endpoints() -> list[Endpoint]:
     """All that people can choose from"""
-    more = [Endpoint(x.name, x.url.rstrip("/"), x.model) for x in get_settings().ai_providers]
+    s = get_settings()
+    more = [Endpoint(x.name, x.url.rstrip("/"), x.model) for x in s.ai_providers]
+    if s.copilot_client_id:
+        more.append(Endpoint(copilot.NAME, s.copilot_url.rstrip("/"), s.copilot_model, True))
     return [*([x] if (x := of_server()) else []), *more]
 
 
@@ -119,7 +129,13 @@ def state(s: Session, user: User) -> dict:
         "uses": "server" if server_pays(user) else "own",
         "server": server and {"host": server.host, "model": server.model},
         "providers": [
-            {"name": x.name, "host": x.host, "model": x.model, "takes_own": x.takes_own}
+            {
+                "name": x.name,
+                "host": x.host,
+                "model": x.model,
+                "takes_own": x.takes_own,
+                "sign_in": x.sign_in,
+            }
             for x in endpoints()
         ],
         "hours": get_settings().session_hours,
@@ -159,16 +175,48 @@ def provider(s: Session, cookie: str, name: str) -> Endpoint:
 
 
 def entered(s: Session, cookie: str, token: str, at: Endpoint) -> str:
-    """The token to try. Without one, that of before, for example to try another model. But it is
-    never sent to another AI than that for which it was entered."""
+    """The token to try, as it is kept. Without one, that of before, for example to try another
+    model. But it is never sent to another AI than that for which it was entered."""
     if token := cleaned(token):
+        if at.sign_in:
+            raise ServiceError(400, "GitHub Copilot needs no token. Sign in with GitHub.")
         return token
     x = _find(s, cookie)
+    if at.sign_in and (x is None or x.address != at.address):
+        raise ServiceError(400, "Sign in with GitHub first.")
     if x is None:
         raise ServiceError(400, "Enter your token.")
     if x.address != at.address:
         raise ServiceError(400, f"Enter your token for {at.name}.")
-    return _read(x, cookie)
+    return _read(s, x, cookie)
+
+
+def sent(kept: str, at: Endpoint) -> str:
+    """What the AI gets of what is kept"""
+    return copilot.SignedIn.of(kept).token if at.sign_in else kept
+
+
+def begin_sign_in(cookie: str) -> dict:
+    """What the person needs for the page of GitHub. `ticket` is for `finish_sign_in`, and nobody
+    else can use it: only the cookie of this browser opens it."""
+    if not any(x.sign_in for x in endpoints()):
+        raise ServiceError(404, "This server does not know this AI.")
+    x = copilot.begin()
+    ticket = cipher(cookie, _SIGN_IN).encrypt(x.device.encode())
+    return {
+        "code": x.shown, "page": x.page, "seconds": x.seconds, "wait": x.wait,
+        "ticket": ticket.decode(),
+    }  # fmt: skip
+
+
+def finish_sign_in(cookie: str, ticket: str) -> str | int:
+    """What is kept of it, or the seconds to wait, as in copilot.py"""
+    try:
+        device = cipher(cookie, _SIGN_IN).decrypt(ticket.encode()).decode()
+    except (InvalidToken, ValueError) as e:
+        raise ServiceError(409, "The code does not work any more. Sign in again.") from e
+    found = copilot.finish(device)
+    return found if isinstance(found, int) else found.text()
 
 
 def save(s: Session, user: User, token: str, model: str, at: Endpoint) -> None:
@@ -178,7 +226,7 @@ def save(s: Session, user: User, token: str, model: str, at: Endpoint) -> None:
             session_hash=hash_of(user.cookie),
             token=cipher(user.cookie).encrypt(token.encode()).decode(),
             # Of a short one, the last letters would be too much of it.
-            ending=token[-SHOWN:] if len(token) >= 4 * SHOWN else "",
+            ending=token[-SHOWN:] if len(token) >= 4 * SHOWN and not at.sign_in else "",
             address=at.address,
             model=model,
             used_at=None,
@@ -219,14 +267,15 @@ def own(cookie: str) -> Own:
         x = _find(s, cookie)
         if x is None:
             raise _missing()
-        token, now = _read(x, cookie), utcnow()
-        found = Own(token, x.model or _at(x.address).model, x.address)
+        kept, now = _read(s, x, cookie), utcnow()
+        at = _at(x.address)
+        found = Own(sent(kept, at), x.model or at.model, x.address, at.sign_in)
         if x.used_at is None or x.used_at < now - timedelta(minutes=1):
             x.used_at = now
         return found
 
 
-def _read(x: AiToken, cookie: str) -> str:
+def _read(s: Session, x: AiToken, cookie: str) -> str:
     also = ", or choose the token of the server" if of_server() else ""
     if (at := _at(x.address)) is None:
         raise ServiceError(
@@ -239,8 +288,33 @@ def _read(x: AiToken, cookie: str) -> str:
             403, "Own tokens need an AI with HTTPS, so that nobody can read them on the way."
         )
     try:
-        return cipher(cookie).decrypt(x.token.encode()).decode()
+        kept = cipher(cookie).decrypt(x.token.encode()).decode()
+        return _renewed(s, x, cookie) if at.sign_in and _ends(kept) else kept
     except InvalidToken as e:
         raise ServiceError(
             409, f"Your own token cannot be read any more. Enter it again under your name{also}."
         ) from e
+
+
+def _ends(kept: str) -> bool:
+    return copilot.SignedIn.of(kept).ends_soon
+
+
+def _renewed(s: Session, x: AiToken, cookie: str) -> str:
+    """The next token of GitHub. Each can only be renewed once, so two questions at the same time
+    must not both do it: the second one waits here, and finds what the first one got."""
+    s.refresh(x, with_for_update=True)
+    kept = cipher(cookie).decrypt(x.token.encode()).decode()
+    if not (now := copilot.SignedIn.of(kept)).ends_soon:
+        return kept
+    try:
+        if not now.renew:
+            raise ServiceError(409, copilot.ENDED)
+        kept = copilot.renewed(now).text()
+    except ServiceError:
+        if now.over:
+            raise
+        return kept  # it still works for a moment, and the next question tries again
+    x.token = cipher(cookie).encrypt(kept.encode()).decode()
+    s.commit()  # at once: that of before works no more
+    return kept
