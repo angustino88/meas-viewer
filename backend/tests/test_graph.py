@@ -9,6 +9,9 @@ from test_auth import entra  # noqa: F401
 from test_evidence import CASE, KNOWLEDGE, talk  # noqa: F401
 from test_workspaces import create, me, person, share
 
+from app.agent import collecting
+from app.agent.context import Context
+from app.agent.tools.knowledge import search_knowledge
 from app.core.db import session_scope
 from app.domain.models import (
     Analysis,
@@ -21,10 +24,10 @@ from app.domain.models import (
     Workspace,
     utcnow,
 )
+from app.knowledge import comparing, extraction, sorting
+from app.knowledge.graph import View
 from app.processing import clash
-from app.services import collecting, comparing, extraction, kept_analyses, sorting
-from app.services.agent_tools import Tools
-from app.services.graph import View
+from app.services import kept_analyses
 
 G = f"{API}/graph"
 # Words that no other test has, because what is published there can be read here
@@ -208,6 +211,13 @@ def test_entries_are_connected_by_what_they_name(two):
         space = s.get_one(Knowledge, case).workspace_id
         (line,) = View(s, None, space).told("What does U0100 mean?", (), None)
         assert line.startswith("- U0100 shows “Bad ground of the BMS”, solved by “Clean the")
+    # After the problem came back, this fix is no solution until somebody has looked at it.
+    fix = f"{API}/hub/{case}/attempts?workspace={me(ann)}"
+    seen = ann.get(fix).json()["seen"]
+    assert ann.post(fix, json={"seen": seen, "result": "back"}).status_code == 204
+    with session_scope() as s:
+        (line,) = View(s, None, space).told("What does U0100 mean?", (), None)
+        assert "came back after its fix" in line and "solved by" not in line
     dtc = get(ann, "/thing", kind="code", key="u0100")
     assert {y["id"] for y in dtc["sources"]} == {code, case}
     assert [y["id"] for y in get(ann, f"/related/{code}")] == [case]
@@ -325,11 +335,11 @@ def test_two_limits_and_the_decision_of_a_person(two):
     def told():
         with session_scope() as s:
             space = s.get_one(Knowledge, low).workspace_id
-            tools = Tools.__new__(Tools)
+            tools = Context.__new__(Context)
             tools.s, tools.workspace_id, tools.hub_user = s, space, None
             tools.tags, tools.domains, tools.without = [], [], None
             tools.where, tools.may_see = "", lambda _: True
-            return tools.search_knowledge("pantograph docking").text
+            return search_knowledge(tools, "pantograph docking").text
 
     assert "It may contradict the rule “Docking limit”" in told()
     assert ann.put(where, json={"note": "11 V is for the 48 V system"}).status_code == 204

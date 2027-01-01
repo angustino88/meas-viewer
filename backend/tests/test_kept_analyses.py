@@ -14,7 +14,7 @@ from test_workspaces import WS, create, person, share
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Analysis, CaseSighting, KeptAnalysis, Measurement, utcnow
-from app.services.cleanup import cleanup
+from app.services import maintenance
 
 KEPT = f"{API}/kept-analyses"
 FAST = {"signal": "S1", "operator": ">", "value": 10}
@@ -271,13 +271,13 @@ def test_only_a_server_with_a_limit_forgets(samples, endpoint, monkeypatch):
     removed(ann, m)
     with session_scope() as s:
         s.get_one(KeptAnalysis, a["id"]).kept_at = utcnow() - timedelta(days=2000)
-    cleanup()
+    maintenance.run()
     assert archive(ann, project)["total"] == 1
     monkeypatch.setattr(get_settings(), "archive_days", 3000)
-    cleanup()
+    maintenance.run()
     assert archive(ann, project)["total"] == 1 and archive(ann, project)["days"] == 3000
     monkeypatch.setattr(get_settings(), "archive_days", 365)
-    cleanup()
+    maintenance.run()
     assert archive(ann, project)["total"] == 0
 
 

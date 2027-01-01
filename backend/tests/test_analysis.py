@@ -45,11 +45,14 @@ def test_computed_signal_works_like_a_recorded_one(client, drive):
 
 
 def test_the_range_of_a_counter_comes_from_the_dbc(client, samples):
-    m = upload_ready(client, samples / "sample.asc")
+    # In an own workspace, because one remembers the DBC file that other tests have attached.
+    own = client.post(f"{API}/workspaces", json={"name": "Counters"}).json()["id"]
+    m = upload_ready(client, samples / "sample.asc", own)
     url = f"{API}/measurements/{m['id']}"
 
     def attach(text):
-        db = client.post(f"{API}/databases", files={"file": ("x.dbc", text.encode())}).json()["id"]
+        to = f"{API}/databases?workspace={own}"
+        db = client.post(to, files={"file": ("x.dbc", text.encode())}).json()["id"]
         r = client.post(f"{url}/databases", json={"database_id": db, "can_channel": 1})
         assert r.status_code == 201, r.text
         return r.json()["id"]

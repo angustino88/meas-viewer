@@ -52,6 +52,7 @@ import cantools
 from sqlalchemy import func, select, update
 
 from app import benchmark_faults
+from app.agent import asking, loop, runs
 from app.core.config import get_settings
 from app.core.db import get_engine, session_scope
 from app.domain.models import (
@@ -70,7 +71,9 @@ from app.domain.models import (
     WorkspaceMember,
     new_id,
 )
-from app.services import agent, ai, asking, examples, jobs, skills, source_code
+from app.knowledge import skills
+from app.llm import ai
+from app.services import examples, jobs, source_code
 from app.services.errors import ServiceError
 from app.storage.local import get_storage
 
@@ -357,14 +360,14 @@ def ask(q: Question, with_code: bool = True, asks: bool = False) -> Tried:
         newest = select(CodeVersion.id).where(CodeVersion.version == examples.SOFTWARE_VERSION)
         code = s.scalar(newest) if q.file and with_code else None
         mode = asking.Mode.NEEDED if asks else asking.Mode.NEVER
-        a = agent.start(s, user, m, q.text, "", [], [], None, None, [code] if code else [],
+        a = runs.start(s, user, m, q.text, "", [], [], None, None, [code] if code else [],
                         asks=mode)  # fmt: skip
         s.commit()
         analysis_id = a.id
         while a.state in (AnalysisState.RUNNING, AnalysisState.ASKING):
             if step := asking.waits(a.steps) if a.state == AnalysisState.ASKING else None:
-                agent.answer(s, a, step["id"], [q.person or None] * len(step["questions"]))
-            elif agent.advance(s, user, m, a, get_storage()):
+                loop.answer(s, a, step["id"], [q.person or None] * len(step["questions"]))
+            elif loop.advance(s, user, m, a, get_storage()):
                 time.sleep(SOON)
             a = s.get_one(Analysis, analysis_id, populate_existing=True)
         said = a.result or {"summary": "", "causes": []}

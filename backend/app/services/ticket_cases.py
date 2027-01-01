@@ -34,21 +34,10 @@ from app.domain.models import (
     User,
     utcnow,
 )
-from app.processing import clash
-from app.services import (
-    agent,
-    ai,
-    domains,
-    fixes,
-    knowledge,
-    source_code,
-    ticket_changes,
-    ticket_links,
-)
-from app.services.ai_signals import Text
-from app.services.comparing import SYMPTOM, has, quote
-from app.services.errors import ServiceError
-from app.services.ticket_groups import (
+from app.knowledge import contract, domains, entries, fixes
+from app.knowledge.comparing import SYMPTOM, has, quote
+from app.knowledge.contract import TOLD
+from app.knowledge.ticket_groups import (
     DECLINED,
     FROM,
     KEPT,
@@ -56,6 +45,11 @@ from app.services.ticket_groups import (
     PROPOSED,
     WAITING,
 )
+from app.llm import ai
+from app.llm.answers import Text, Texts
+from app.processing import clash
+from app.services import source_code, ticket_changes, ticket_links
+from app.services.errors import ServiceError
 from app.services.ticket_text import short
 
 READ = 5  # tickets of a group that are read whole. More of them say the same once more
@@ -74,7 +68,7 @@ TEXTS = ("symptom", "cause", "proof", "not_it", "fix", "lesson")
 
 
 class _Case(ai.Answer):
-    tickets: agent.Texts = []
+    tickets: Texts = []
     cause_says: Text = ""  # first the words, so that it does not look for some that fit later
     fix_says: Text = ""
     why_not: Text = ""
@@ -119,7 +113,7 @@ can check it in another recording. Empty if the tickets do not say it.
 - `not_it`: causes that the tickets have ruled out, each in an own line with the reason.
 - `fix`: what was changed, with the version if a ticket says it.
 - `lesson`: what to look at first the next time, only if the tickets show it.
-- `domain`: {agent.DOMAIN}
+- `domain`: {TOLD}
 In all texts:
 - Write in the language of the tickets, in simple words and short sentences.
 - Write only what the tickets say. Never invent a number, a signal, a cause or a repair.
@@ -168,7 +162,7 @@ def listed(s: Session, user: User, x: Knowledge) -> dict:
     )
     titles = dict(s.execute(cases).all())
     return {
-        "tickets": x.details.get(knowledge.TICKETS, 0),
+        "tickets": x.details.get(entries.TICKETS, 0),
         "left_out": x.details.get("left_out", {}),
         "code": may_read_code(user),
         "problems": sum(n for n, _ in of.values()),
@@ -315,9 +309,9 @@ def _read(s: Session, user: User, x: Knowledge, group: TicketGroup, code: Code |
     if before != WAITING and not changes:
         raise ServiceError(502, read_links[0]["why_not"])
     told += [f"C{n}: {short(c.told, most // 2 // len(changes))}" for n, c in enumerate(changes, 1)]
-    question = "\n\n---\n\n".join(filter(None, [domains.told(there), *told]))
+    question = "\n\n---\n\n".join(filter(None, [contract.told(there), *told]))
     rules = _RULES + _WITH_CODE if changes else _RULES
-    said = agent.ask_twice(rules, question, _Case, ai.asker(user, "assistant"))
+    said = ai.ask_twice(rules, question, _Case, ai.asker(user, "assistant"))
 
     s.expire_all()
     group = s.get(TicketGroup, group.id, with_for_update=True)
@@ -408,12 +402,12 @@ def _found(s: Session, x: Knowledge, said: _Case, there: list[str], read: list[s
     about = f"{title} {texts['symptom']}"
     alike = [
         h.entry.id
-        for h in knowledge.search(s, x.workspace_id, about, 20, (), True)
+        for h in entries.search(s, x.workspace_id, about, 20, (), True)
         if h.entry.kind == KnowledgeKind.CASE
         and clash.alike(texts["symptom"], h.entry.details.get("symptom", "")) >= SYMPTOM
     ]
     return {
-        "title": title, **texts, "domain": domains.known(said.domain, there), "read": read,
+        "title": title, **texts, "domain": contract.known(said.domain, there), "read": read,
         "alike": list(dict.fromkeys(alike))[:MOST_ALIKE],
     }  # fmt: skip
 
@@ -454,13 +448,13 @@ def decide(s: Session, user: User, x: Knowledge, group_id: str, keep: bool | Non
         "keys": keys[:MOST_KEYS], "count": group.count, "links": links_of(group.tickets),
         "document": x.id, "files": len({(y["name"], y["path"]) for y in code if y["path"]}),
     }  # fmt: skip
-    case = knowledge.save(
+    case = entries.save(
         s, x.workspace_id, user.id, KnowledgeKind.CASE, of["title"], {k: of[k] for k in TEXTS},
-        tags=x.tags, domain=domains.known(of.get("domain") or "", there), more={FROM: about},
+        tags=x.tags, domain=contract.known(of.get("domain") or "", there), more={FROM: about},
     )  # fmt: skip
     group.case_id = case.id
     if code:
         fixes.save(s, case.id, code)
-        knowledge.write(s, case)  # again, with the names in the code
+        entries.write(s, case)  # again, with the names in the code
     group.found = {k: v for k, v in of.items() if k != "code"}  # it is deleted with the case
     return case.id

@@ -8,18 +8,20 @@ from sqlalchemy import select
 from test_auth import entra  # noqa: F401
 from test_workspaces import me, person, share
 
+from app.agent.context import Context
+from app.agent.tools.knowledge import knows_nothing, read_case, search_knowledge
 from app.core.db import session_scope
 from app.domain.models import (
     HubCheck,
     KeptAnalysis,
     Knowledge,
+    Measurement,
     SystemRole,
     User,
     Workspace,
     utcnow,
 )
-from app.services import graph, hub, hybrid, publication
-from app.services.agent_tools import Tools
+from app.knowledge import graph, hub, hybrid, publication
 
 pytestmark = pytest.mark.usefixtures("entra")
 H = f"{API}/hub"
@@ -61,10 +63,12 @@ def test_boundaries_and_assistant():
     uid = me(b)
     with session_scope() as s:
         tools = tools_of(s, uid)
-        assert not tools.knows_nothing()
-        assert any(x["id"] == "hub-" + entry for x in tools.search_knowledge("routing").sources)
+        assert not knows_nothing(tools)
+        assert any(x["id"] == "hub-" + entry for x in search_knowledge(tools, "routing").sources)
         tools.tags = ["release 5"]
-        assert not any(x["id"] == "hub-" + entry for x in tools.search_knowledge("routing").sources)
+        assert not any(
+            x["id"] == "hub-" + entry for x in search_knowledge(tools, "routing").sources
+        )
     assert a.put(f"{H}/{entry}/sharing", json={"mode": "local"}).status_code == 204
     assert b.get(f"{H}/{entry}").status_code == 404
     with session_scope() as s:
@@ -73,17 +77,19 @@ def test_boundaries_and_assistant():
 
 def tools_of(s, uid):
     """What the assistant of this person has"""
-    tools = Tools.__new__(Tools)
+    tools = Context.__new__(Context)
     tools.s, tools.workspace_id, tools.hub_user = s, uid, s.get_one(User, uid)
     tools.tags, tools.domains, tools.without = [], [], None
-    tools.where, tools.may_see = "", lambda _: True
+    tools.where, tools.may_see = "", lambda *_: True
+    tools.m, tools.storage = Measurement(id="none", workspace_id=uid), None
+    tools.versions = ()
     return tools
 
 
 def read(b, title):
     """What the assistant gets, and from which entries"""
     with session_scope() as s:
-        found = tools_of(s, me(b)).read_case(title)
+        found = read_case(tools_of(s, me(b)), title)
         return found.text, [x["id"] for x in found.sources]
 
 
@@ -101,7 +107,7 @@ def test_the_assistant_reads_the_right_case_of_another_team():
         x.evidence = {"steps": [{"title": "S", "detail": "", "text": "secret step"}],
                       "signals": [], "places": [], "code": []}  # fmt: skip
     with session_scope() as s:
-        told = tools_of(s, me(b)).search_knowledge("silent bus after wake-up").text
+        told = search_knowledge(tools_of(s, me(b)), "silent bus after wake-up").text
         assert f"read_case with hub-{one}" in told
     for title in (f"hub-{one}", f"Read hub-{one}.", "“silent  Bus”"):
         text, ids = read(b, title)
@@ -128,6 +134,9 @@ def test_the_assistant_reads_the_right_case_of_another_team():
     assert not ids and "Late table" not in text
 
 
+SECRET = "The quokka sleeps"  # other tests have cases too, and the assistant may find those
+
+
 def everywhere(b, entry, text):
     """All ways in which another team could get this entry"""
     uid = me(b)
@@ -143,12 +152,12 @@ def everywhere(b, entry, text):
     with session_scope() as s:
         tools = tools_of(s, uid)
         for name, said in (
-            ("assistant search", tools.search_knowledge(text)),
-            ("assistant reads the ID", tools.read_case(f"hub-{entry}")),
-            ("assistant reads the title", tools.read_case(text)),
+            ("assistant search", search_knowledge(tools, text)),
+            ("assistant reads the ID", read_case(tools, f"hub-{entry}")),
+            ("assistant reads the title", read_case(tools, text)),
         ):
             # An answer can repeat the title that was asked for.
-            if entry in str(said.sources) or "Late table" in said.text:
+            if entry in str(said.sources) or SECRET in said.text:
                 found.add(name)
         view = graph.View(s, s.get_one(User, uid), uid)
         if entry in str(view.things()) or view.sources({entry: "written"}):
@@ -167,7 +176,7 @@ def test_no_way_to_what_is_not_published():
     b, _ = person("Is curious")
     admin, _ = person("Decides", role=SystemRole.ADMIN)
     title = "Quokka gateway"
-    entry = save(a, title=title, **CASE)
+    entry = save(a, title=title, **CASE | {"cause": SECRET})
     assert everywhere(b, entry, title) == WAYS, "else this test proves nothing"
 
     def share(mode):
@@ -304,6 +313,18 @@ def test_evidence_counts_more_than_votes():
     assert item(5) == item(2), "the same evidence, however popular"
 
 
+def became(by, entry):
+    r = by.get(f"{H}/{entry}/attempts")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def tried(by, entry, result, status=204, **more):
+    body = {"seen": became(by, entry)["seen"], "result": result} | more
+    r = by.post(f"{H}/{entry}/attempts", json=body)
+    assert r.status_code == status, r.text
+
+
 def test_a_fix_that_helped_and_an_expert():
     a, _ = person("Has the case")
     b, _ = person("Tries the fix")
@@ -318,14 +339,17 @@ def test_a_fix_that_helped_and_an_expert():
         body = {"revision": seen(by)["revision"], "value": value} | more
         return by.put(f"{H}/{entry}/{what}", json=body).status_code
 
-    assert (seen()["level"], seen()["solved"], seen()["tried"]) == (1, 0, None)
-    assert say(a, "outcome", True) == 400, "its own team has already said it"
-    assert say(b, "outcome", True) == say(b, "outcome", True) == 204
-    assert (seen()["solved"], seen()["unsolved"], seen()["tried"]) == (1, 0, True)
-    assert say(b, "outcome", False) == 204
+    assert (seen()["level"], seen()["solved"], seen()["own"]) == (1, 0, None)
+    tried(b, entry, "worked")
+    tried(b, entry, "worked", where="Release 4")
+    assert (seen()["solved"], seen()["unsolved"]) == (1, 0)
+    tried(b, entry, "failed")
     assert (seen()["solved"], seen()["unsolved"]) == (0, 1), "one voice for each team"
-    assert say(b, "outcome", None) == 204
-    assert (seen()["unsolved"], seen()["tried"]) == (0, None)
+    tried(b, entry, "worked", done="A new cable")
+    assert (seen()["solved"], seen()["unsolved"]) == (0, 1), "that was not this fix"
+    for x in became(b, entry)["attempts"]:
+        assert b.delete(f"{H}/{entry}/attempts/{x['id']}").status_code == 204
+    assert (seen()["solved"], seen()["unsolved"], became(b, entry)["attempts"]) == (0, 0, [])
 
     assert say(c, "opinion", True, why="Up to version 5") == 403
     assert boss.put(f"{H}/experts", json={"names": ["nobody@x.example"]}).status_code == 400
@@ -339,10 +363,13 @@ def test_a_fix_that_helped_and_an_expert():
     assert say(c, "opinion", True, why="Up to version 5") == 204
     assert (seen()["level"], seen()["right"], seen()["scope"]) == (5, True, "Up to version 5")
     assert seen()["validation"].startswith("Checked by an expert")
-    assert say(b, "outcome", True) == 204
+    tried(b, entry, "worked")
     with session_scope() as s:
-        told = tools_of(s, me(b)).read_case("hub-" + entry).text
-        assert "It is right for: Up to version 5" in told and "of 1 other team," in told
+        told = read_case(tools_of(s, me(b)), "hub-" + entry).text
+        assert (
+            "It is right for: Up to version 5" in told
+            and "It worked, nobody has said where" in told
+        )
     # It was about the text as it was.
     details = CASE | dict(title="Tried", tags=["component=Gateway"], sharing="auto")
     assert a.put(f"{K}/{entry}", json=details | {"cause": "Another one"}).status_code == 200
@@ -438,8 +465,8 @@ def test_kept_results_show_nothing_that_was_withdrawn(monkeypatch):
         return {x["id"]: x for x in r["items"]}
 
     times = []
-    search = hub.knowledge.search
-    monkeypatch.setattr(hub.knowledge, "search", lambda *x, **y: times.append(1) or search(*x, **y))
+    search = hub.entries.search
+    monkeypatch.setattr(hub.entries, "search", lambda *x, **y: times.append(1) or search(*x, **y))
     assert one in found() and one in found()
     with session_scope() as s:
         postgresql = s.get_bind().dialect.name == "postgresql"

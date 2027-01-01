@@ -1219,12 +1219,21 @@ export const SCENES = {
     return around('.knowledge-dialog', 0)
   },
   'knowledge-tried': async ({ files, page, around, button, size }) => {
-    await size(1240, 760)
+    await size(1240, 1040)
+    // What teams have said is invented.
+    const said = (id, result, where, more) => ({ id, result, where, done: '', at: '2026-04-20T09:00:00Z', own: false, mine: false, earlier: false, hidden: false, ...more })
+    await page.route(/\/attempts\?/, (route) => route.fulfill({ json: { seen: '2026-04-01T00:00:00Z', back: false, shared: true, attempts: [
+      said('a', 'worked', 'Model A, summer tires', { mine: true, at: '2026-05-04T09:00:00Z' }),
+      said('b', 'failed', 'Model B, winter tires below 0 °C'),
+      said('c', 'worked', 'Model B, winter tires below 0 °C', { done: 'Winter tires with a tread of more than 6 mm', at: '2026-04-22T09:00:00Z' }),
+      said('d', 'worked', 'Model A', { own: true, at: '2026-04-02T09:00:00Z' }),
+    ] } }))
     await files('supplier')
     await button(/^Shared? ?/, false).first().click()
     await button('Knowledge Center').click()
     await page.locator('.hub-items button', { hasText: 'One front wheel locks' }).click()
-    await page.waitForSelector('.hub-said')
+    await page.waitForSelector('.attempts li')
+    await page.locator('.attempts').scrollIntoViewIfNeeded()
     return around('.knowledge-dialog', 0)
   },
   'knowledge-issues': async ({ files, page, around, button, size }) => {
@@ -1242,6 +1251,28 @@ export const SCENES = {
     await button('Knowledge Center').click()
     await button('Recurring problems').click()
     await page.waitForSelector('.hub-issue')
+    return around('.knowledge-dialog', 0)
+  },
+  'knowledge-experience': async ({ files, page, around, button, size }) => {
+    await size(1240, 1240)
+    // Three invented cases, and what the AI could propose about them
+    const one = (id, title, local, level, recordings, fix) => ({ id, title, local, level, recordings, solved: 0, unsolved: 0, fix, cause: 'The tire of this wheel was worn, so it had less grip.' })
+    const point = (about, text, ...cases) => ({ about, text, cases })
+    await page.route(/\/hub\/issues\?/, (route) => route.fulfill({ json: { judge: true, ai: true, issues: [{
+      id: 'a', total: 3, teams: 3, recordings: 4, confirmed: true, contradictions: 0, alike: [], enough: true,
+      cases: [one('a', 'One front wheel locks before the other', true, 4, 3, 'New tires on both sides of the axle.'), one('b', 'ABS works on one side only', false, 3, 1, 'New tire at the front left.'), one('c', 'Car pulls to the right in a hard stop', false, 1, 0, '')],
+      experiences: [{ id: 'x', title: 'One wheel locks first because its tire is worn', checked: false, again: false, at: '2026-05-04T09:00:00Z', more: 0, points: [
+        point('common', 'In a hard stop, one front wheel locks before the other, although both brakes get the same pressure.', 'a', 'b', 'c'),
+        point('where', 'Seen on dry roads with Model A and Model B. No case says anything about wet roads.', 'a', 'b'),
+        point('how', 'Compare WheelSpeedFL and WheelSpeedFR in the first second of the stop, then measure the tread of both tires.', 'a', 'b'),
+        point('helps', 'New tires on both sides have worked. Nobody has said whether one new tire is enough.', 'a', 'b'),
+      ] }],
+    }] } }))
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge Center').click()
+    await button('Recurring problems').click()
+    await page.waitForSelector('.experience')
     return around('.knowledge-dialog', 0)
   },
   'knowledge-numbers': async ({ files, page, around, button, size }) => {
@@ -1629,6 +1660,24 @@ export const SCENES = {
     await t.size(1240, 620)
     await t.open('vehicle', { lanes: [['WheelSpeedFL', 'WheelSpeedFR'], 'BrakePressure'], view: [62, 72], bottom: null, list: false, known: true })
     await t.page.waitForSelector('.known-problems li')
+  },
+  'knowledge-fit': async (t) => {
+    await t.size(1240, 1100)
+    // The sample recordings have no diagnostics of the same control unit, so these lines are invented.
+    await t.page.route(/\/knowledge\/found\/\w+\/\w+/, (route) => route.fulfill({ json: [
+      { about: 'Vehicle', says: 'same', text: 'the recording of the case is in a folder with the same tags' },
+      { about: 'Control unit', says: 'unknown', text: 'the files do not say which control unit has sent the signals' },
+      { about: 'Version', says: 'other', text: '0x7A8 had the software version 0411 in the case, and 0412 here' },
+      { about: 'Signals', says: 'partly', text: '3 of 4 are here, not here: WheelSlipFL' },
+      { about: 'Trouble codes', says: 'same', text: 'C0035 is here too' },
+    ] }))
+    await t.open('vehicle', { lanes: [['WheelSpeedFL', 'WheelSpeedFR'], 'BrakePressure'], view: [62, 72], bottom: null, list: false, known: true })
+    await t.page.waitForSelector('.known-problems li')
+    await t.button('Read case').click()
+    await t.page.waitForSelector('.fit li')
+    await t.page.waitForSelector('.related li')
+    await t.page.locator('.fit').evaluate((x) => x.scrollIntoView({ block: 'center' }))
+    return t.around('.fit')
   },
   'case-pattern': async (t) => {
     await t.size(1240, 1360)

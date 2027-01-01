@@ -3,6 +3,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select, update
 from sqlalchemy.orm import joinedload, selectinload
 
+from app.agent import runs, steps
 from app.api.deps import (
     CurrentUser,
     Db,
@@ -37,7 +38,6 @@ from app.domain.models import (
     utcnow,
 )
 from app.services import (
-    agent,
     auto_checks,
     cleanup,
     databases,
@@ -78,8 +78,7 @@ def list_measurements(s: Db, access: Listed) -> list[MeasurementOut]:
     together = live.names(s)
     waiting = kept_analyses.unconfirmed(s, access.editable())
     working = {
-        i: [_working(a) for a in asked]
-        for i, asked in agent.working(s, access.workspaces()).items()
+        i: [_working(a) for a in asked] for i, asked in runs.working(s, access.workspaces()).items()
     }
     return [MeasurementOut.of(m, access, together, waiting, working) for m in rows]
 
@@ -89,9 +88,9 @@ def _working(a: Analysis) -> WorkingOut:
         id=a.id,
         question=a.question,
         by=a.user.display_name,
-        step=agent.step_now(a),
-        most_steps=agent.most_steps(a),
-        paused=agent.paused(a),
+        step=runs.step_now(a),
+        most_steps=steps.most_steps(a),
+        paused=runs.paused(a),
         asks=a.state == AnalysisState.ASKING,
     )
 

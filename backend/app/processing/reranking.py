@@ -1,11 +1,12 @@
 """Reads a question together with each passage, on CPU, and says how well they fit. Never fetch
-files or send texts over the network here.
+files here, and send texts to nobody but the own service with the models, see model_service.py.
 
 The vectors of E5 are made of one text alone, so they only know what it is about. This model
 (cross-encoder/mmarco-mMiniLMv2-L12-H384-v1, 14 languages) compares the words of both, which takes
 a hundred times as long. So it only gets the few best passages of the search. Without its files,
 everything works as before."""
 
+import json
 import logging
 import threading
 from collections.abc import Sequence
@@ -13,6 +14,9 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+
+from app.core.config import get_settings
+from app.processing import model_client
 
 MODEL = Path(__file__).resolve().parents[2] / "reranker"
 VERSION = "mmarco-mMiniLMv2-L12-H384-v1"
@@ -44,6 +48,7 @@ def _load():
 
 
 def there() -> bool:
+    """Also with the service: it has the same files, because it is the same image"""
     return (MODEL / "model.onnx").exists()
 
 
@@ -53,6 +58,10 @@ def scores(pairs: Sequence[tuple[str, str]]) -> list[float] | None:
     global missed
     if not pairs or not there():
         return None
+    if get_settings().models_url:
+        data = model_client.ask("/rank", {"pairs": list(pairs)})
+        missed += data is None
+        return None if data is None else json.loads(data)
     if not _lock.acquire(timeout=WAIT):
         missed += 1
         return None

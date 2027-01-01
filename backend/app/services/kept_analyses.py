@@ -30,7 +30,8 @@ from app.domain.models import (
     User,
     utcnow,
 )
-from app.services import extraction, fixes, source_code
+from app.knowledge import contract, extraction
+from app.services import code_in_answers
 from app.services.errors import ServiceError
 from app.services.workspaces import EXAMPLES, Access
 
@@ -40,6 +41,8 @@ MOST_WORDS = 20  # of a search
 OF_STEP = ("id", "action", "title", "why", "detail", "state", "text", "signals", "ranges", "search",
            "sources", "recordings", "places", "logic", "setters", "rule", "requirement", "earlier",
            "ticket", "cause", "given")  # fmt: skip
+# What the lists below do not need, and what is large
+LIGHT = {x: (defer(x.steps), defer(x.signals)) for x in (Analysis, KeptAnalysis)}
 
 
 # ---------------------------------------------------------------- what people have said
@@ -186,10 +189,10 @@ def keep(s: Session, m: Measurement) -> None:
     ).all()
     for a in rows:
         signals = _signals(s, m, a)
-        steps, result = fixes.without_code(a.steps), a.result
+        steps, result = contract.without_code(a.steps), a.result
         if a.context.get("code"):  # it is not kept longer than people want, and not for everybody
-            steps = source_code.without_code(steps, "Source code is not kept in the archive.")
-            result = source_code.without_logic(result)
+            steps = code_in_answers.without_code(steps, "Source code is not kept in the archive.")
+            result = code_in_answers.without_logic(result)
         s.add(
             KeptAnalysis(
                 id=a.id,

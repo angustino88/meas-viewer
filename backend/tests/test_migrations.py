@@ -1,4 +1,5 @@
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -26,3 +27,18 @@ def test_the_migration_makes_the_tables_of_the_models(tmp_path):
     assert {"users", "measurements", "live_people"} <= tables()
     alembic(path, "downgrade", "base")
     assert tables() == {"alembic_version"}
+
+
+def test_each_migration_has_its_own_number():
+    """Two branches can each add the same one. Git sees no conflict, and then no server starts."""
+    folder = Path(__file__).parent.parent / "migrations" / "versions"
+    said = {}
+    for x in sorted(folder.glob("*.py")):
+        text = x.read_text("utf-8")
+        said[x.name] = tuple(
+            re.search(rf"^{name} = (.+)$", text, re.MULTILINE)[1].strip('"')
+            for name in ("revision", "down_revision")
+        )
+    numbers = [None, *(x[:4] for x in said)]
+    expected = {x: (x[:4], str(before)) for x, before in zip(said, numbers, strict=False)}
+    assert said == expected, "Give the newer one the next number"

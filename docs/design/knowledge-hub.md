@@ -35,7 +35,7 @@ Each tenant has an ordered display of rules. All selectors in a rule must match.
 
 ## Confidential text
 
-`processing/sensitive.py` knows the rules, `services/publication.py` applies them to entries, and `hub.catalog` counts the result like any other restriction: the strictest one wins.
+`processing/sensitive.py` knows the rules, `knowledge/publication.py` applies them to entries, and `hub.catalog` counts the result like any other restriction: the strictest one wins.
 
 | Decision | Reason |
 |---|---|
@@ -73,7 +73,7 @@ The related entries of the Knowledge Center are computed from shared classificat
 |---|---|
 | All votes together count less than one level | Popular is not true |
 | One result of the fix for each workspace, and not for each person | A team has one vehicle with the problem, and many members |
-| The own team cannot say that the fix has helped | It has said so already, by confirming the cause |
+| The own team says it too, and each result has its conditions | A confirmed cause does not say that the fix was enough. It counts as one voice, as that of each other team |
 | Results and checks are bound to the text (`updated_at`) | A changed text was never tried |
 | An expert has to say for which vehicles and versions it is right | “Right” alone would be taken for every vehicle |
 | Two experts who do not agree settle nothing | A person has to decide, and not the last click |
@@ -81,7 +81,7 @@ The related entries of the Knowledge Center are computed from shared classificat
 
 ## The same problem in several teams
 
-`services/issues.py` compares cases in the background. Whole texts do not tell whether two cases are the same: “ABS lamp while parking” and “ABS lamp at high speed” are nearly the same text. So the vectors only choose the 8 nearest cases, and then the second model reads both causes, in both directions. Measured with invented pairs in `tests/search_quality.json`:
+`knowledge/issues.py` compares cases in the background. Whole texts do not tell whether two cases are the same: “ABS lamp while parking” and “ABS lamp at high speed” are nearly the same text. So the vectors only choose the 8 nearest cases, and then the second model reads both causes, in both directions. Measured with invented pairs in `tests/search_quality.json`:
 
 | How | Same problem found, of 14 | Taken for the same by mistake, of 15 |
 |---|---|---|
@@ -97,9 +97,22 @@ The related entries of the Knowledge Center are computed from shared classificat
 | Same symptoms with another cause are kept too | This is what an engineer has to rule out |
 | No case is merged, changed or deleted | Each team keeps its own words and access rules |
 
+### Experience from several cases
+
+`knowledge/experience.py` lets the AI write down what at least three confirmed cases teach together.
+
+| Decision | Reason |
+|---|---|
+| Only when an expert or an administrator asks for it | It costs tokens, and somebody has to read it. A proposal that nobody reads helps nobody |
+| Each point names its cases, and what is common needs two | The server can check this without an AI. A sentence without a case is what the AI believes |
+| The AI reads the attempts as somebody in no workspace | Conditions with a confidential word would else get to other teams through the experience |
+| Who cannot open one of its cases sees nothing of it | A summary says what a case says |
+| It counts for the texts that were read | A changed case can say something else. It has to be proposed and checked again |
+| It is no entry of the knowledge | So no search finds it without the check of its cases |
+
 ## Numbers
 
-`services/insights.py` computes them at each request, from the answers and entries. A conversation is one problem. Each share has what it was counted of, and the interface shows no percentage below five. There is nothing about people: nobody would say any more that an answer was wrong. All teams together are only for administrators, and without the names of workspaces. `confirmed_at` is new, so the time to a confirmed cause begins with this version.
+`knowledge/insights.py` computes them at each request, from the answers and entries. A conversation is one problem. Each share has what it was counted of, and the interface shows no percentage below five. There is nothing about people: nobody would say any more that an answer was wrong. All teams together are only for administrators, and without the names of workspaces. `confirmed_at` is new, so the time to a confirmed cause begins with this version.
 
 ## Facts, connections and contradictions
 
@@ -226,8 +239,9 @@ The price is one evaluation after each change, 1.1 s with 20,000 entries. The ti
 | `hub_decisions` | Administrator decision for the exact source and policy revision, with a reason. |
 | `hub_checks` | What was found in a shared entry, for which text and which version of the rules. Can be deleted at any time: it is made again. |
 | `hub_votes` | One mutable rating per user, revision and entry. |
-| `hub_outcomes` | Whether the fix has helped in a workspace, for one text of the entry. |
+| `fix_attempts` | What became of the fix in a workspace: the result, the conditions, and what was done instead, for one text of the entry. |
 | `hub_opinions` | What an expert says about one text, and for which vehicles. |
+| `experiences`, `experience_cases` | What several cases teach together, who has checked it, and which text of each case it is about. |
 | `hub_pairs`, `hub_compared` | Pairs of cases about the same problem with the decision of a person, and which text of a case was compared with which model. Without the decisions, they can be deleted at any time. |
 | `GET /api/v1/hub` | Paginated catalog, text and label filtering, scoped counts, current settings and administrator queue. Text search returns up to 50 ranked passages grouped by entry. |
 | `GET /api/v1/hub/{id}` | Recheck visibility and read 50 passages at a time. Return up to eight related entries. |
@@ -241,7 +255,7 @@ The price is one evaluation after each change, 1.1 s with 20,000 entries. The ti
 
 ## Deployment
 
-The migration `0001_initial_schema` creates the whole database, so a server starts with an empty one. `0002_publication_checks` adds the check for confidential text to an existing one. Entries that were shared before are checked by the job within minutes, and need an approval until then. `0003_evidence_and_issues` adds the results of fixes, experts and recurring problems, and has all facts read again in the background. On PostgreSQL, `0001` also creates the extension `vector`. Verify membership and the rules on a test workspace. Use a global rule with no conditions and mode review for a staged rollout. Test that a second workspace can read an approved entry and loses it on withdrawal.
+The migration `0001_initial_schema` creates the whole database, so a server starts with an empty one. On PostgreSQL, it also creates the extension `vector`. Verify membership and the rules on a test workspace. Use a global rule with no conditions and mode review for a staged rollout. Test that a second workspace can read an approved entry and loses it on withdrawal.
 
 ## What is open
 

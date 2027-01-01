@@ -54,6 +54,7 @@ def tidy(client):
 
 def test_a_test_from_the_questions_to_the_verdicts(client, blf, endpoint):
     mid = blf["id"]
+    before = client.get(url(mid)).json()  # other tests use this recording too
     assert "Add a standard question" in start(client, 400)["detail"]
     first = question(client, mid, tags=["Release 4", "release 4"])
     assert first["tags"] == ["Release 4"] and first["filename"] and first["by"] == "Test"
@@ -80,7 +81,7 @@ def test_a_test_from_the_questions_to_the_verdicts(client, blf, endpoint):
     # The assistant itself never gets the confirmed answer.
     assert "was worn" not in json.dumps(endpoint.asked[:2])
     # The answers are not questions of people.
-    assert client.get(url(mid)).json() == []
+    assert client.get(url(mid)).json() == before
 
     # A person knows better, and the next test is compared with this.
     third = done["answers"][2]["id"]

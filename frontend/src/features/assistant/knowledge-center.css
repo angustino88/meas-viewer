@@ -25,3 +25,12 @@
 .file-table.hub-numbers tbody th { font-size: inherit; font-weight: 400; color: inherit; border-bottom-color: var(--grid); }
 .file-table.hub-numbers tbody tr:last-child th { border-bottom: 0; }
 .file-table.hub-numbers td:first-child:not(.empty) { min-width: 0; }
+.experience { margin: 10px 0; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 8px; }
+.experience.checked { border-style: solid; border-color: var(--good); }
+.experience > p { margin: 0 0 6px; }
+.experience h5 { margin: 0 0 6px; font-size: inherit; }
+.experience input { width: 100%; margin-bottom: 6px; }
+.experience li { overflow-wrap: anywhere; }
+.experience-point { display: flex; align-items: flex-start; gap: 6px; }
+.experience-point textarea { flex: 1; min-width: 0; field-sizing: content; }
+.experience .experience-act { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; }

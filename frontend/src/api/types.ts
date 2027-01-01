@@ -748,6 +748,8 @@ export interface KnowledgeConflict { id: string; kind: 'contradiction' | 'unclea
 /** Its tags, its domains with the last one for all parts of the vehicle, and how many entries can still be sorted. `waiting`: documents that nobody has read yet */
 export interface KnowledgeSummary { waiting: number; sets: { tags: string[]; count: number }[]; domains: { name: string; count: number }[]; unsorted: number; sort_at_once: number }
 /** Solved cases whose pattern is in a recording. */
+/** Whether a solved case is about the same vehicle, control unit and so on as a recording */
+export interface FitReason { about: string; says: 'same' | 'partly' | 'other' | 'unknown'; text: string }
 export interface KnownProblems { checking: boolean; found: { entry: KnowledgeEntry; total: number; total_ns: number; first_ns: number }[] }
 /** What the knowledge could not answer. nothing: nothing in it has helped, wrong: people have ruled out all causes. */
 export interface OpenQuestion { id: string; measurement_id: string; filename: string; question: string; by: string; created_at: string; why: 'nothing' | 'wrong'; searched: string[]; ruled_out: string[]; tags: string[] }
@@ -899,6 +901,7 @@ export interface KnowledgeOverview {
   proved: number // cases that have the steps which prove them
   answers: number // of the assistant, whose recording is still there
   start: KnowledgeEntry[]
+  back: KnowledgeEntry[] // the problem came back after the fix of these cases
   frequent: { entry: KnowledgeEntry; recordings: number; last_at: string }[]
   lessons: KnowledgeEntry[]
   learned: { analysis_id: string; number: number; kind: 'rule' | 'term'; title: string; text: string; domain: string | null; question: string }[] // proposed by the assistant, nobody has decided yet

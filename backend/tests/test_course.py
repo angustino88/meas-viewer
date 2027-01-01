@@ -12,7 +12,6 @@ from test_assistant import FINISH, action, ask, brake, report, run
 
 from app.query import course as courses
 from app.query.course import course, told
-from app.services import agent_tools
 
 MS = 1_000_000
 
@@ -103,7 +102,7 @@ def test_a_state_has_no_course(client, blf, endpoint):
 
 
 def test_only_of_a_short_time(client, samples, endpoint, monkeypatch):
-    monkeypatch.setattr(agent_tools, "SHORT", 5 * 10**9)
+    monkeypatch.setattr("app.agent.context.SHORT", 5 * 10**9)
     m = upload_ready(client, samples / "sample.mf4")["id"]
     look = [action("statistics", signals=["VehicleSpeed"], end_s=x) for x in (5, 6)]
     endpoint.says(action("find_signals", text="VehicleSpeed"), *look, FINISH, report())

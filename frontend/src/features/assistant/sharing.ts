@@ -1,4 +1,4 @@
-/** What limits the sharing of an entry, as the server has found it. See backend/app/services/publication.py */
+/** What limits the sharing of an entry, as the server has found it. See backend/app/knowledge/publication.py */
 export type Finding = { kind: string; mode: 'review' | 'local'; text: string; part: number | null }
 /** A word of the administrators */
 export type Term = { text: string; mode: 'review' | 'local' }
@@ -16,8 +16,15 @@ const LEVELS = ['Unchecked AI text', 'Reported case', 'Shown by signals', 'Confi
 export const levelOf = (level: number | null, recordings: number) =>
   recordings > 1 && level !== 5 ? `Confirmed in ${recordings} recordings` : level === null ? recordings ? 'Confirmed cause' : '' : LEVELS[level] ?? ''
 
-/** What other teams have said about the fix, or nothing */
-export function triedOf({ solved, unsolved }: { solved: number; unsolved: number }) {
+type Tried = { solved: number; unsolved: number; own?: string | null; back?: boolean }
+/** What teams have said about the fix, or nothing. When the problem came back, nothing else counts. */
+export function triedOf({ solved, unsolved, own, back }: Tried) {
+  if (back) return 'the problem came back'
+  const here = own ? `the fix ${own === 'worked' ? 'worked' : 'did not work'} for its team` : ''
+  return [here, others(solved, unsolved)].filter(Boolean).join(', ')
+}
+
+function others(solved: number, unsolved: number) {
   const teams = (n: number) => `${n} other ${n === 1 ? 'team' : 'teams'}`
   if (!solved) return unsolved ? `the fix did not help ${teams(unsolved)}` : ''
   return `the fix helped ${teams(solved)}${unsolved ? `, and not ${unsolved}` : ''}`

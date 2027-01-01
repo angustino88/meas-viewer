@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.cookies import hash_of
 from app.core.tls import tls_context
 from app.domain.models import LoginNonce, User, UserSession, utcnow
 from app.services import workspaces
@@ -133,11 +134,6 @@ def login(s: Session, id_token: str, nonce_secret: str) -> tuple[User, str]:
     )
     s.commit()
     return user, token
-
-
-def hash_of(token: str) -> str:
-    # The database only holds hashes, so a copy of it contains no usable session.
-    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def user_for(s: Session, token: str | None) -> User | None:

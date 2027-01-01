@@ -18,7 +18,6 @@ import logging
 from collections.abc import Iterable
 from datetime import timedelta
 from enum import StrEnum
-from pathlib import Path
 from typing import Literal
 
 from sqlalchemy import and_, delete, func, or_, select, update
@@ -29,18 +28,13 @@ from app.domain.models import (
     BusDatabase,
     Check,
     CheckNames,
-    CodeLink,
-    CodeVersion,
-    DatabaseAttachment,
     DatabaseChoice,
     Display,
     Folder,
     Job,
-    KeptAnalysis,
     Knowledge,
     Learned,
     Measurement,
-    NamesAttachment,
     NamesFile,
     StandardQuestion,
     StandardTest,
@@ -54,7 +48,7 @@ from app.domain.models import (
 from app.services import cleanup, databases, names, notifications, roles, uploads
 from app.services.errors import ServiceError
 from app.services.notifications import Topic
-from app.storage.local import LocalStorage, get_storage
+from app.storage.local import LocalStorage
 
 log = logging.getLogger(__name__)
 
@@ -248,55 +242,6 @@ def restore(s: Session, user: User, w: Workspace) -> None:
         .values(last_opened_at=utcnow())
     )
     s.flush()
-
-
-def remove(s: Session, w: Workspace) -> tuple[list[Job], list[Path]]:
-    """Delete a workspace with everything in it for good.
-
-    When the transaction is committed, the caller dispatches the jobs, which delete the
-    recordings, and removes the files of the DBC databases, those with names, and the source code.
-    """
-    recordings = s.scalars(select(Measurement).where(Measurement.workspace_id == w.id)).all()
-    running = [cleanup.mark_deleting(s, m) for m in recordings if m.status != Status.DELETING]
-    s.flush()
-    # They are hidden already, and gone when their job has run. That can be at this very moment, so
-    # this must not expect that all of them are still there.
-    s.execute(update(Measurement).where(Measurement.workspace_id == w.id).values(workspace_id=None))
-    for used in (DatabaseAttachment, NamesAttachment):
-        s.execute(delete(used).where(used.measurement_id.in_([m.id for m in recordings])))
-    storage = get_storage()
-    files = [
-        path(x)
-        for table, path in (
-            (BusDatabase, storage.database_path),
-            (BusDatabase, storage.database_index_path),
-            (NamesFile, storage.names_path),
-            (NamesFile, storage.converted_names_path),
-            (CodeVersion, storage.code_path),
-        )
-        for x in s.scalars(select(table.id).where(table.workspace_id == w.id))
-    ]
-    for table in (DatabaseChoice, BusDatabase, NamesFile, Display, Check, Folder):
-        s.execute(delete(table).where(table.workspace_id == w.id))
-    s.execute(delete(CheckNames).where(CheckNames.workspace == w.id))
-    from app.services import source_code  # which needs this module itself
-
-    for x in s.scalars(select(CodeVersion).where(CodeVersion.workspace_id == w.id)).all():
-        source_code.forget_in_answers(s, x)  # of the workspaces that it is shared with
-    for table in (
-        CodeLink,
-        CodeVersion,
-        KeptAnalysis,
-        Learned,
-        Knowledge,
-        StandardQuestion,
-        StandardTest,
-    ):
-        s.execute(delete(table).where(table.workspace_id == w.id))
-    s.flush()
-    s.delete(w)  # its members follow by foreign key
-    s.flush()
-    return running, files
 
 
 def move(s: Session, m: Measurement, user: User, target: str, storage: LocalStorage) -> None:

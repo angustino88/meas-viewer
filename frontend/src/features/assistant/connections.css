@@ -43,3 +43,15 @@
 .fix-code { max-height: 340px; margin: 4px 0 12px; padding: 8px 10px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
 .fix-code .added { background: var(--good-soft); color: var(--good); }
 .fix-code .removed { background: var(--critical-soft); color: var(--critical); }
+
+.attempts { margin-top: 14px; }
+.attempts ul { margin: 0 0 10px; padding-left: 18px; }
+.hub-panel .attempts ul { margin-bottom: 10px; }
+.attempts li { overflow-wrap: anywhere; }
+.attempts-form { display: flex; flex-wrap: wrap; gap: 6px; }
+.attempts-form input { flex: 1 1 260px; min-width: 0; }
+.attempts-form span { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: 6px; }
+.fit { margin: 6px 0 14px; }
+.fit ul { display: grid; gap: 2px; margin: 4px 0 0; padding: 0; list-style: none; }
+.fit li { overflow-wrap: anywhere; }
+.attempts-form p { flex-basis: 100%; margin: 0; }

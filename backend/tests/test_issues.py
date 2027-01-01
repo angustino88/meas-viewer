@@ -1,4 +1,4 @@
-"""The same problem in the cases of several teams, see app/services/issues.py"""
+"""The same problem in the cases of several teams, see knowledge/issues.py"""
 
 import numpy as np
 import pytest
@@ -7,10 +7,11 @@ from test_auth import entra  # noqa: F401
 from test_hub import CASE, H, save, tools_of
 from test_workspaces import me, person
 
+from app.agent.tools.knowledge import read_case
 from app.core.db import session_scope
 from app.domain.models import HubCompared, HubPair, SystemRole
+from app.knowledge import hybrid, issues
 from app.processing import embedding, reranking
-from app.services import hybrid, issues
 
 pytestmark = pytest.mark.usefixtures("entra")
 
@@ -26,7 +27,9 @@ def model(monkeypatch):
     monkeypatch.setattr(embedding, "encode", lambda texts, **_: np.array([flat] * len(texts)))
     monkeypatch.setattr(reranking, "there", lambda: True)
     monkeypatch.setattr(reranking, "scores", scores)
+    # The cases of other tests have the same symptoms.
     monkeypatch.setattr(issues, "NEAREST", 1000)
+    monkeypatch.setattr(issues, "MOST_TOLD", 1000)
     with session_scope() as s:
         s.query(HubPair).delete()
         s.query(HubCompared).delete()
@@ -73,7 +76,7 @@ def test_the_same_problem_of_two_teams(model):
     # Only what a person has said gets to the assistant as a fact.
     def told():
         with session_scope() as s:
-            return tools_of(s, me(a)).read_case("Lamp while parking").text
+            return read_case(tools_of(s, me(a)), "Lamp while parking").text
 
     assert "another cause" in told() and "Lamp at speed" in told()
     assert "about the same problem" not in told()
@@ -140,3 +143,19 @@ def test_groups():
     assert found(pair("a", "b", kind=None, same=True)) == [["a", "b"]]
     kept = pair("a", "c", same=False, kind="same")
     assert found(pair("a", "b", score=9), pair("b", "c"), kept) == [["a", "b"]]
+
+
+def test_cases_wait_for_the_model(model, monkeypatch):
+    """What is compared by vectors only would stay like this."""
+    a, _ = person("Waits")
+    one, two = case(a, "Lamp", "Osmium gap large"), case(a, "Light", "Osmium gap too large")
+
+    def away(_):
+        reranking.missed += 1
+
+    with monkeypatch.context() as x:
+        x.setattr(reranking, "scores", away)
+        model()
+    assert of(a, one) is None
+    model()
+    assert ids(of(a, one)) == {one, two}

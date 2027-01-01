@@ -27,6 +27,8 @@ test('how well a case is proved', () => {
 test('what other teams say about a fix', () => {
   expect([[0, 0], [1, 0], [2, 1], [0, 2]].map(([solved, unsolved]) => triedOf({ solved: solved!, unsolved: unsolved! })))
     .toEqual(['', 'the fix helped 1 other team', 'the fix helped 2 other teams, and not 1', 'the fix did not help 2 other teams'])
+  expect(triedOf({ solved: 1, unsolved: 0, own: 'worked' })).toBe('the fix worked for its team, the fix helped 1 other team')
+  expect(triedOf({ solved: 3, unsolved: 0, own: 'worked', back: true })).toBe('the problem came back')
 })
 
 test('a few cases have no percentage', () => {

@@ -13,7 +13,7 @@ from conftest import API, query, signals_by_name, wait_for
 from app.core.config import get_settings
 from app.processing.compute import read_series
 from app.query import series, unpacked
-from app.services import cleanup
+from app.services import cleanup, maintenance
 from app.storage.local import LocalStorage, get_storage
 
 N = 60_000
@@ -187,8 +187,8 @@ def test_they_go_first_when_the_disk_is_full(client, monkeypatch):
         used = lambda: 99 if any(storage.unpacked.rglob("*.f4")) else 50  # noqa: E731
         monkeypatch.setattr(cleanup, "used_percent", used)
         released = []
-        monkeypatch.setattr(cleanup, "_release_converted", lambda: released.append(1) or 1)
-        assert cleanup.cleanup()["released"] == 0 and not released
+        monkeypatch.setattr(maintenance, "_release_converted", lambda: released.append(1) or 1)
+        assert maintenance.run()["released"] == 0 and not released
         assert not any(storage.unpacked.rglob("*.f4")) and path.exists()
     finally:
         storage.delete_measurement("m")

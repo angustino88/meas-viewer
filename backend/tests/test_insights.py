@@ -1,4 +1,4 @@
-"""The numbers about the knowledge, see app/services/insights.py"""
+"""The numbers about the knowledge, see knowledge/insights.py"""
 
 import uuid
 from datetime import timedelta
@@ -9,8 +9,8 @@ from test_hub import CASE, H, save
 from test_workspaces import me, person
 
 from app.core.db import session_scope
-from app.domain.models import HubOutcome, KeptAnalysis, Knowledge, SystemRole, utcnow
-from app.services import insights
+from app.domain.models import FixAttempt, KeptAnalysis, Knowledge, SystemRole, utcnow
+from app.knowledge import insights
 
 pytestmark = pytest.mark.usefixtures("entra")
 
@@ -43,7 +43,7 @@ def test_numbers():
     asked(uid, "Old", "confirmed", 1, cause=0, outdated=True)
     with session_scope() as s:
         at = s.get_one(Knowledge, entry).updated_at
-        s.add(HubOutcome(entry_id=entry, workspace_id=me(b), user_id="x", seen=at, solved=True))
+        s.add(FixAttempt(entry_id=entry, workspace_id=me(b), user_id="x", seen=at, result="worked"))
     x = a.get(f"{H}/insights").json()
     whole = x["all"]
     assert (whole["problems"], whole["known"]) == (5, 4), "a conversation is one problem"

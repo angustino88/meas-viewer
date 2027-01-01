@@ -13,10 +13,13 @@ from test_admin import ADMIN, root  # noqa: F401
 from test_auth import entra, sign_in  # noqa: F401
 from test_workspaces import add, create, me, person, share
 
+from app.agent import loop, told
+from app.agent.forms import Texts
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Analysis, Knowledge, KnowledgePart, utcnow
-from app.services import agent, agent_tools, ai, ai_signals, learned
+from app.llm import ai
+from app.services import ai_signals, learned
 
 QUESTION = "Why does the driver brake?"
 
@@ -333,7 +336,7 @@ def test_what_has_changed_at_a_moment(client, drive, endpoint):
 
 
 def test_too_many_signals_to_compare(one_step, monkeypatch):
-    monkeypatch.setattr(agent_tools, "MOST_COMPARED", 2)
+    monkeypatch.setattr("app.agent.tools.causes.MOST_COMPARED", 2)
     all_, some = one_step(
         "", action("what_changed", start_s=2), action("what_changed", start_s=2, text="speed")
     )
@@ -421,7 +424,7 @@ def test_other_recordings_have_no_names_for_the_ai(client, blf, samples, endpoin
 
 
 def test_only_some_of_many_recordings_are_searched(client, blf, samples, one_step, monkeypatch):
-    monkeypatch.setattr(agent_tools, "MOST_RECORDINGS", 1)
+    monkeypatch.setattr("app.agent.context.MOST_RECORDINGS", 1)
     newest = [upload_ready(client, samples / "sample.mf4")["id"] for _ in range(2)][1]
     (found,) = one_step("vehicle speed", action("other_recordings", conditions=[
         {"signal": "VehicleSpeed", "operator": ">=", "value": "0"}]))  # fmt: skip
@@ -432,7 +435,7 @@ def test_only_some_of_many_recordings_are_searched(client, blf, samples, one_ste
 def test_recordings_of_the_same_folder_are_searched_first(
     client, blf, samples, one_step, monkeypatch
 ):
-    monkeypatch.setattr(agent_tools, "MOST_RECORDINGS", 2)
+    monkeypatch.setattr("app.agent.context.MOST_RECORDINGS", 2)
     near, newest = [upload_ready(client, samples / "sample.mf4")["id"] for _ in range(2)]
     place = client.post(f"{API}/folders", json={"name": "Customer 7"}).json()["id"]
     for x in (blf["id"], near):
@@ -470,7 +473,7 @@ def test_it_ends_when_it_only_repeats_itself(client, blf, endpoint):
 
 
 def test_it_ends_after_all_steps(client, blf, endpoint, monkeypatch):
-    monkeypatch.setattr(agent, "MOST_STEPS", 2)
+    monkeypatch.setattr("app.agent.steps.MOST_STEPS", 2)
     endpoint.says(*(action("find_signals", text=x) for x in ("brake", "gear")), report())
     a = run(client, blf["id"], ask(client, blf["id"]))
     assert a["state"] == "done" and len(a["steps"]) == a["most_steps"] == 2
@@ -512,7 +515,7 @@ def test_answers_that_are_nearly_right(client, blf, endpoint, text):
 
 
 def test_a_list_in_one_text():
-    texts = TypeAdapter(agent.Texts).validate_python
+    texts = TypeAdapter(Texts).validate_python
     assert texts("S1, S2") == texts('["S1", "S2"]') == ["S1", "S2"]
     assert texts("S1 - S2") == ["S1 - S2"], "a formula"
     assert texts("") == texts(None) == [] and texts("[bar]") == ["[bar]"]
@@ -561,7 +564,7 @@ def test_the_report_has_more_time(client, blf, endpoint, monkeypatch):
     a = run(client, blf["id"], ask(client, blf["id"]))
     assert a["state"] == "done" and len(endpoint.asked) == seen + 3
     left = (busy[0] - utcnow()).total_seconds()
-    assert left > 2 * agent.FOR_THE_REPORT, "nobody else may begin the same step meanwhile"
+    assert left > 2 * loop.FOR_THE_REPORT, "nobody else may begin the same step meanwhile"
 
 
 def test_stopping_while_the_ai_thinks(client, blf, endpoint):
@@ -634,7 +637,7 @@ def test_an_endpoint_only_has_to_read_what_is_new(client, blf, endpoint):
 def test_old_results_are_shortened_seldom_and_stay_so():
     def shortened(count, room=10_000, size=2000):
         steps = [{"id": f"E{i}", "text": "x" * size} for i in range(1, count + 1)]
-        return sorted(agent._shortened(steps, room), key=lambda x: int(x[1:]))
+        return sorted(told.to_shorten(steps, room), key=lambda x: int(x[1:]))
 
     assert shortened(5) == [] and shortened(1, room=1000) == ["E1"]
     each = [shortened(n) for n in range(1, 12)]
@@ -644,12 +647,12 @@ def test_old_results_are_shortened_seldom_and_stay_so():
         {"id": "E1", "text": "x" * 9000, "ticket": {"key": "A-1"}},
         {"id": "E2", "text": "x" * 5500},
     ]
-    assert agent._shortened(whole, 10_000) == {"E2"}, "a ticket is never shortened"
+    assert told.to_shorten(whole, 10_000) == {"E2"}, "a ticket is never shortened"
 
 
 def test_questions_that_are_refused(client, blf, endpoint, monkeypatch):
     assert "Enter a question" in ask(client, blf["id"], 400, question=" ")["detail"]
-    monkeypatch.setattr(agent, "MOST", 0)
+    monkeypatch.setattr("app.agent.runs.MOST", 0)
     assert "Delete one" in ask(client, blf["id"], 409)["detail"]
     monkeypatch.setattr(get_settings(), "ai_base_url", "")
     assert "No AI" in ask(client, blf["id"], 404)["detail"]

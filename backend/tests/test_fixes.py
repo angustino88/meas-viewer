@@ -19,8 +19,9 @@ from test_workspaces import create, person, share
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import CaseFix, KnowledgeWord
+from app.knowledge import contract, fixes, hybrid
 from app.processing import embedding
-from app.services import fixes, hybrid, ticket_changes
+from app.services import ticket_changes
 
 KNOWLEDGE = f"{API}/knowledge"
 LINE = "!Temp_Valid || Temp_Outside"
@@ -141,7 +142,7 @@ def test_the_assistant_reads_it(two, there, allowed, endpoint, samples, monkeypa
         return
     seen = bob.get(url(m, a["id"]))
     assert "The heater of the radome was off" in seen.text, "the case itself"
-    assert LINE not in seen.text and fixes.BEGINS not in seen.text
+    assert LINE not in seen.text and contract.BEGINS not in seen.text
 
     # Not in what a case keeps of an answer, and not in the archive
     offered = ann.get(f"{KNOWLEDGE}/answers/{a['id']}/steps", params={"workspace": project})

@@ -10,10 +10,10 @@ from asammdf import Signal as MdfSignal
 from conftest import API, upload_ready
 from test_assistant import FINISH, action, ask, clean, report, run, step, url  # noqa: F401
 
+from app.agent import report_check
 from app.core.config import get_settings
 from app.processing import said, said_time
 from app.query import cause
-from app.services import agent, report_check
 
 S = 1_000_000_000
 EXAMPLES = Path(__file__).parents[2] / "docs" / "example"
@@ -283,7 +283,7 @@ def test_a_skill_that_begins_with_what_the_server_has_done(client, blf, endpoint
 
 
 def test_the_server_looks_first(client, oil, endpoint, better, monkeypatch):
-    monkeypatch.setattr(agent, "MOST_STEPS", 1)
+    monkeypatch.setattr("app.agent.steps.MOST_STEPS", 1)
     endpoint.says(action("find_signals", text="pump"), report(causes=[]))
     a = run(client, oil, ask(client, oil, question="At 55.3 s, the oil lamp comes on. Why?"))
     looked, found = a["steps"]
@@ -309,7 +309,7 @@ def test_there_is_not_always_something_to_look_at(client, oil, endpoint, better,
     assert titles(question="Why?", start_ns=10 * S, end_ns=110 * S) == []
     assert titles(question="Why is it on at 0.4 s?") == []
     # Without a result, it is no step, and the AI can still do it.
-    monkeypatch.setattr("app.services.agent_tools.MOST_COMPARED", 2)
+    monkeypatch.setattr("app.agent.tools.causes.MOST_COMPARED", 2)
     assert titles(question="Why is it on at 55.3 s?") == []
 
 

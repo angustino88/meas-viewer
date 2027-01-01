@@ -15,7 +15,7 @@ from test_workspaces import WS, add, me, person
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Job, JobState, Measurement, Status, User, Workspace
-from app.services import cleanup, examples, jobs, usage, workspaces
+from app.services import cleanup, examples, jobs, maintenance, usage
 from app.services.workspaces import EXAMPLES
 from app.storage.local import get_storage
 
@@ -47,7 +47,7 @@ def remove():
     with session_scope() as s:
         if (w := s.get(Workspace, EXAMPLES)) is None:
             return
-        running, files = workspaces.remove(s, w)
+        running, files = cleanup.remove_all_of(s, w)
     for job in running:
         jobs.dispatch(job)
     for path in files:
@@ -156,7 +156,7 @@ def test_they_stay(ann):
     with session_scope() as s:
         for m in s.scalars(select(Measurement).where(Measurement.workspace_id == EXAMPLES)):
             m.last_opened_at = m.last_opened_at.replace(year=2000)
-    cleanup.cleanup()
+    maintenance.run()
     fill()
     assert {k: m["id"] for k, m in listed(ann).items()} == before, "links to them still work"
 

@@ -37,8 +37,8 @@ from app.domain.models import (
     WorkspaceMember,
     new_id,
 )
+from app.llm import ai
 from app.services import (
-    ai,
     cleanup,
     feedback,
     file_times,

@@ -34,7 +34,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.domain.models import AccessToken, User, UserSession, utcnow
-from app.services import ai_tokens, auth
+from app.llm import ai_tokens
+from app.services import auth
 from app.services.errors import ServiceError
 
 type Service = Literal["jira", "git"]

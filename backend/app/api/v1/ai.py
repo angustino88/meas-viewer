@@ -16,7 +16,8 @@ from app.api.schemas import (
 )
 from app.core.config import get_settings
 from app.domain.models import Measurement, User
-from app.services import ai, ai_signals, ai_tokens, learned, roles, usage
+from app.llm import ai, ai_tokens, ai_usage
+from app.services import ai_signals, learned, roles, usage
 from app.services.workspaces import Access
 
 router = APIRouter(tags=["ai"])
@@ -32,7 +33,7 @@ def state(s: Db, user: CurrentUser) -> AiState:
     if not (ai.available() and roles.may(user, roles.Feature.AI)):
         return AiState(available=False)
     limit = get_settings().ai_day_tokens
-    day = {"used": usage.ai_today(s, user.id), "limit": limit} if limit else None
+    day = {"used": ai_usage.ai_today(s, user.id), "limit": limit} if limit else None
     code = get_settings().ai_source_code
     token = ai_tokens.state(s, user.cookie)
     return AiState(available=True, day=day, source_code=code, **token)
@@ -44,7 +45,7 @@ def own_usage(
     s: Db, user: CurrentUser, days: Annotated[int, Query(ge=1, le=usage.KEEP_DAYS)] = 30
 ) -> AiOwnUsage:
     """The tokens that this person has used with own tokens. Nobody sees those of others here."""
-    return AiOwnUsage(**usage.own_ai(s, user.id, days))
+    return AiOwnUsage(**ai_usage.own_ai(s, user.id, days))
 
 
 @router.put("/ai/token", dependencies=[FOR_MEMBERS])

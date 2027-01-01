@@ -12,7 +12,7 @@ import random
 from itertools import combinations
 from pathlib import Path
 
-from app.services import ticket_groups
+from app.knowledge import ticket_groups
 
 ROUNDS = 40  # each with other tickets and another order, because a few of them change a lot
 

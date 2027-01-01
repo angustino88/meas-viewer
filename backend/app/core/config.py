@@ -97,13 +97,17 @@ class Settings(BaseSettings):
     max_frames_per_page: int = 1000
     max_database_bytes: int = 50_000_000
 
+    # The program with the two search models, see processing/model_service.py. Empty: this process
+    # loads them itself, such as during development
+    models_url: str = ""
+
     # An own AI endpoint that suggests signals, see "AI suggestions" in README.md. It has to
     # understand the chat completions of OpenAI, as vLLM, Ollama and LiteLLM do. Without an
     # address there is no AI, and nothing is sent anywhere.
     ai_base_url: str = ""  # without /chat/completions, e.g. "http://ai.example.com:8000/v1"
     ai_api_key: SecretStr = SecretStr("")
     ai_model: str = ""
-    # Seconds for a question. The report of the assistant has more, see agent.FOR_THE_REPORT. nginx
+    # Seconds for a question. The report of the assistant has more, see loop.FOR_THE_REPORT. nginx
     # waits 600 s, because each can be asked twice.
     ai_timeout: float = Field(default=90, ge=10, le=270)
     # The list of signals in one question. 40,000 characters are about 15,000 tokens.
@@ -120,8 +124,12 @@ class Settings(BaseSettings):
     # also do up to 3 more steps the first time. 0: never
     ai_corrections: int = Field(default=2, ge=0, le=5)
 
-    # Questions to the assistant that each process of the API works on at once, also when nobody has
-    # the recording open. 0: only while the browser of the person who asked has it open
+    # Containers that only work on the questions to the assistant, see app/agent/runner.py. 0: the
+    # processes of the API do it, such as during development
+    assistant_containers: int = Field(default=0, ge=0)
+
+    # Questions to the assistant that each of these works on at once, also when nobody has the
+    # recording open. 0: only while the browser of the person who asked has it open
     ai_background: int = Field(default=4, ge=0, le=8)
 
     # Whether the assistant may read source code and send parts of it to the AI: "off", "server"

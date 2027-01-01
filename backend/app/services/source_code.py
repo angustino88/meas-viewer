@@ -23,7 +23,6 @@ from pathlib import Path, PurePosixPath
 
 from sqlalchemy import ColumnElement, delete, or_, select, update
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.config import get_settings
 from app.domain.models import (
@@ -36,10 +35,11 @@ from app.domain.models import (
     Workspace,
     utcnow,
 )
+from app.llm import ai_tokens
 from app.parsers.zip_file import UnpackError, ZipReader
 from app.processing import code_scan, code_writes, names
 from app.processing.passages import words_of
-from app.services import ai_tokens, uploads
+from app.services import code_in_answers, uploads
 from app.services.code_files import MOST_TOGETHER, Code, Database, open_code
 from app.services.errors import ServiceError
 from app.services.workspaces import EXAMPLES, Access, Role
@@ -427,34 +427,12 @@ def _delete(s: Session, storage: LocalStorage, x: CodeVersion) -> None:
 
 def remove(s: Session, storage: LocalStorage, x: CodeVersion) -> None:
     """With what the assistant has read in it. The answers stay, with the places."""
-    forget_in_answers(s, x)
+    code_in_answers.forget(s, x)
     _delete(s, storage, x)
     # Else somebody who imports another project with this name later would share it unknowingly.
     same = CodeVersion.workspace_id == x.workspace_id, CodeVersion.project == x.project
     if s.scalar(select(CodeVersion.id).where(*same).limit(1)) is None:
         s.execute(delete(CodeShare).where(*_same_project(x)))
-
-
-def forget_in_answers(s: Session, x: CodeVersion) -> None:
-    """Also in those of other workspaces that it is shared with"""
-    of_project = select(CodeVersion.id).where(CodeVersion.workspace_id == x.workspace_id)
-    code = Analysis.context["code"]
-    others = [code["others"].as_string().contains(i) for i in s.scalars(of_project)]
-    used = or_(code["id"].as_string().in_(of_project), *others)
-    for a in s.scalars(select(Analysis).where(used)):
-        if x.id in [y["id"] for y in chosen(a.context)]:
-            a.steps = without_code(a.steps, DELETED)
-            if a.result:
-                a.result = without_logic(a.result)
-                flag_modified(a, "result")
-        elif any(_has_compared(e, x) for e in a.steps):
-            # Its lines are only in the text. The places are of the version that is still there.
-            gone = {"text": DELETED, "compared": None}
-            a.steps = [e | gone if _has_compared(e, x) else e for e in a.steps]
-
-
-def _has_compared(step: dict, x: CodeVersion) -> bool:
-    return (step.get("compared") or {}).get("id") == x.id
 
 
 def forget_unfinished(s: Session) -> None:
@@ -465,50 +443,16 @@ def forget_unfinished(s: Session) -> None:
 
 # ---------------------------------------------------------------- who may see it
 
-DELETED = "The source code was deleted."
 NOT_SHARED = "The source code is not shared with this workspace any more."
 NOT_YOURS = "Only people who can edit the workspace can see source code."
-STEPS = ("find_in_code", "read_code", "check_logic", "where_set", "who_set", "check_rule",
-         "compare_code")  # fmt: skip
-
-
-def without_code(steps: list[dict], why: str) -> list[dict]:
-    """For who may not see it, for the archive, and after it was deleted. The places stay."""
-    return [
-        without_logic(x) | {"text": why, "compared": None}
-        if x.get("places") or x.get("logic") or x["action"] in STEPS
-        else x
-        for x in steps
-    ]
-
-
-def without_logic(x: dict) -> dict:
-    """Of a step or a result: the lines and values are from the code, the formulas are not."""
-
-    def blank(rows: Iterable[dict]) -> list[dict]:
-        return [row | {"code": ""} for row in rows]
-
-    left = {"logic": blank(x.get("logic", ()))}
-    if of := x.get("setters"):
-        places = [p | {"checks": blank(p["checks"]), "sets": ""} for p in blank(of["places"])]
-        left["setters"] = of | {"places": places}
-    if of := x.get("rule"):
-        left["rule"] = of | {"checks": blank(of["checks"])}
-    return x | left
-
-
-def chosen(context: dict) -> list[dict]:
-    """The versions of a question: ID, project, version, and the folder if there are several"""
-    code = context.get("code")
-    return [code, *code.get("others", ())] if code else []
 
 
 def hidden(s: Session, user: User, a: Analysis) -> str:
     """Why this user does not see the code that an analysis has read, or nothing. With several
     versions, all have to be visible: a result can have lines of each."""
-    versions = [s.get(CodeVersion, x["id"]) for x in chosen(a.context)]
+    versions = [s.get(CodeVersion, x["id"]) for x in code_in_answers.chosen(a.context)]
     if None in versions:
-        return DELETED
+        return code_in_answers.DELETED
     if all(can_see(s, user, x) for x in versions):
         return ""
     m = s.get(Measurement, a.measurement_id)
@@ -537,7 +481,7 @@ def check_for_ai(user: User) -> None:
 
 def still_there(s: Session, user: User, context: dict) -> list[str]:
     """Which versions of a question the next one of the same conversation can use"""
-    versions = [s.get(CodeVersion, x["id"]) for x in chosen(context)]
+    versions = [s.get(CodeVersion, x["id"]) for x in code_in_answers.chosen(context)]
     return [x.id for x in versions if x is not None and can_see(s, user, x)]
 
 
@@ -602,7 +546,7 @@ class Passage:
 def _open(code: Code) -> closing[Database]:
     paths = [code] if isinstance(code, Path) else [path for _, path in code.parts]
     if not all(path.exists() for path in paths):
-        raise ServiceError(404, DELETED)
+        raise ServiceError(404, code_in_answers.DELETED)
     return open_code(code)
 
 

@@ -22,7 +22,7 @@ from test_workspaces import create, person, share
 
 from app.core.db import session_scope
 from app.domain.models import Knowledge, SystemRole, User, Workspace
-from app.services import hybrid, knowledge
+from app.knowledge import entries, hybrid
 
 KNOWLEDGE = f"{API}/knowledge"
 CAUSE = {"title": "Red light", "likelihood": "high", "why": "It was red.", "evidence": ["E2"]}
@@ -148,7 +148,7 @@ def test_a_case_of_another_team_is_read_by_its_id(client, blf, endpoint):
         s.add(space)
         s.flush()
         texts = {k: x for k, x in CASE.items() if k not in ("kind", "title")}
-        x = knowledge.save(s, space.id, other.id, "case", "Quiet gateway", texts)
+        x = entries.save(s, space.id, other.id, "case", "Quiet gateway", texts)
         x.sharing, entry, there = "auto", x.id, space.id
     m = blf["id"]
     endpoint.says(

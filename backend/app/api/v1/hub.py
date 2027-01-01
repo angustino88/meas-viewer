@@ -1,26 +1,31 @@
 """Organization knowledge. Return only public labels and passage text."""
 
+from dataclasses import asdict
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select
 
-from app.api.deps import Admin, CurrentUser, Db, EditWorkspace, OpenWorkspace
+from app.api.deps import Admin, CurrentUser, Db, EditWorkspace, OpenWorkspace, needs
 from app.domain.models import (
+    FixResult,
     HubDecision,
     HubOpinion,
-    HubOutcome,
     HubPolicy,
     HubVote,
     Knowledge,
+    KnowledgeKind,
     KnowledgePart,
     User,
     new_id,
     utcnow,
 )
+from app.knowledge import attempts, experience, hub, insights, issues
+from app.llm import ai
 from app.processing import sensitive
-from app.services import hub, insights, issues, roles
+from app.services import roles
 
 router = APIRouter(prefix="/hub", tags=["knowledge"])
 Mode = Literal["auto", "review", "local"]
@@ -70,12 +75,35 @@ class Sharing(BaseModel):
     mode: Mode
 
 
-class Outcome(BaseModel):
+class AttemptIn(BaseModel):
+    seen: datetime  # the date of the text that this person has read
+    result: FixResult
+    where: str = Field("", max_length=300)
+    done: str = Field("", max_length=300)
+
+
+class AttemptOut(BaseModel):
+    id: str
+    result: FixResult
+    where: str
+    done: str
+    at: datetime
+    own: bool
+    mine: bool
+    earlier: bool
+    hidden: bool
+
+
+class Attempts(BaseModel):
+    seen: datetime
+    back: bool  # the problem came back, and nobody has looked at the case since
+    shared: bool  # others can read what is written here
+    attempts: list[AttemptOut]
+
+
+class Opinion(BaseModel):
     revision: str
     value: bool | None  # None: it is taken back
-
-
-class Opinion(Outcome):
     why: str = Field("", max_length=500)
 
 
@@ -188,7 +216,11 @@ def may_judge(s, user) -> bool:
 def list_issues(s: Db, user: CurrentUser, w: OpenWorkspace):
     """Problems that several cases are about"""
     check(w, user)
-    return {"judge": may_judge(s, user), "issues": issues.groups(s, user, w.id)}
+    judge, found = may_judge(s, user), issues.groups(s, user, w.id)
+    if found:
+        experience.attach(s, issues.visible(s, user, w.id), found, judge)
+    may_ask = judge and ai.available() and roles.may(user, roles.Feature.AI)
+    return {"judge": judge, "ai": may_ask, "issues": found}
 
 
 @router.put("/issues", status_code=204)
@@ -197,6 +229,51 @@ def decide_issue(s: Db, user: CurrentUser, w: OpenWorkspace, body: SameProblem):
     if not may_judge(s, user):
         raise HTTPException(403, "Only experts and administrators can do this.")
     issues.decide(s, user, w.id, body.entries, body.same, body.one)
+    s.commit()
+
+
+class Together(BaseModel):
+    entries: list[str] = Field(min_length=experience.LEAST, max_length=issues.MOST_CASES)
+
+
+class Point(BaseModel):
+    about: Literal["common", "where", "how", "helps", "differs"]
+    text: str = Field(max_length=experience.LONGEST)
+    cases: list[str] = Field(max_length=experience.MOST)
+
+
+class Confirmed(BaseModel):
+    title: str = Field(max_length=200)
+    points: list[Point] = Field(max_length=experience.MOST_POINTS)
+
+
+@router.post("/experiences", status_code=204, dependencies=[needs(roles.Feature.AI)])
+def propose_experience(s: Db, user: CurrentUser, w: OpenWorkspace, body: Together):
+    """The AI writes down what these cases have in common. Nobody else sees it until it was
+    checked."""
+    check(w, user)
+    if not may_judge(s, user):
+        raise HTTPException(403, "Only experts and administrators can do this.")
+    experience.propose(s, user, w.id, body.entries)
+    s.commit()
+
+
+@router.put("/experiences/{one}", status_code=204)
+def confirm_experience(one: str, s: Db, user: CurrentUser, w: OpenWorkspace, body: Confirmed):
+    """It is right, as it is written here"""
+    check(w, user)
+    if not may_judge(s, user):
+        raise HTTPException(403, "Only experts and administrators can do this.")
+    experience.confirm(s, user, w.id, one, body.title, [x.model_dump() for x in body.points])
+    s.commit()
+
+
+@router.delete("/experiences/{one}", status_code=204)
+def remove_experience(one: str, s: Db, user: CurrentUser, w: OpenWorkspace):
+    check(w, user)
+    if not may_judge(s, user):
+        raise HTTPException(403, "Only experts and administrators can do this.")
+    experience.remove(s, user, w.id, one)
     s.commit()
 
 
@@ -288,8 +365,6 @@ def read(entry: str, s: Db, user: CurrentUser, w: OpenWorkspace, start: int = Qu
             if common and other.id != entry:
                 related.append(dict(id=other.id, title=other.title, via=common))
     related.sort(key=lambda r: -len(r["via"]))
-    o = s.get(HubOutcome, (entry, w.id))
-    tried = o.solved if o and o.seen == x.seen else None
     author = s.scalar(select(Knowledge.added_by_id).where(Knowledge.id == entry))
     expert = x.state == "published" and author != user.id and is_expert(s, user)
     own = s.get(HubOpinion, (entry, user.id)) if expert else None
@@ -299,7 +374,7 @@ def read(entry: str, s: Db, user: CurrentUser, w: OpenWorkspace, start: int = Qu
         decided = s.get(HubDecision, (entry, x.revision))
         reason = decided.reason if decided else ""
     return dict(
-        **x.public(admin), reason=reason, tried=tried, expert=expert, checked=checked,
+        **x.public(admin), reason=reason, expert=expert, checked=checked,
         parts=parts[:50],
         more=len(parts) > 50,
         related=related[:8],
@@ -333,21 +408,40 @@ def feedback(entry: str, s: Db, user: CurrentUser, w: OpenWorkspace, body: Actio
     s.commit()
 
 
-@router.put("/{entry}/outcome", status_code=204)
-def outcome(entry: str, s: Db, user: CurrentUser, w: EditWorkspace, body: Outcome):
-    """Whether the fix has solved the problem of this workspace too"""
-    x = item_for(s, user, w, entry)
-    if x.revision != body.revision:
-        raise HTTPException(409, "Read the new revision before you report a result.")
-    if x.local:
-        raise HTTPException(400, "Only another team can say that the fix helped there too.")
-    if x.kind != "case":
+def case_for(s, user, w, entry) -> Knowledge:
+    """Of this workspace, also when nobody else can read it, or shared by another team"""
+    x = s.get(Knowledge, entry)
+    if x is None or x.workspace_id != w.id:
+        item_for(s, user, w, entry)
+    if x.kind != KnowledgeKind.CASE:
         raise HTTPException(400, "Only a case has a fix.")
-    if body.value is None:
-        s.execute(delete(HubOutcome).filter_by(entry_id=entry, workspace_id=w.id))
-    else:
-        s.merge(HubOutcome(entry_id=entry, workspace_id=w.id, user_id=user.id, seen=x.seen,
-                           solved=body.value, at=utcnow()))  # fmt: skip
+    return x
+
+
+@router.get("/{entry}/attempts")
+def list_attempts(entry: str, s: Db, user: CurrentUser, w: OpenWorkspace) -> Attempts:
+    """What became of the fix of a case"""
+    x = case_for(s, user, w, entry)
+    return Attempts(
+        seen=x.updated_at,
+        back=x.id in attempts.came_back(s, [x.id]),
+        shared=x.workspace_id != w.id or entry in hub.catalog(s, user, w.id, one=entry),
+        attempts=[asdict(y) for y in attempts.listed(s, x, w.id)],
+    )
+
+
+@router.post("/{entry}/attempts", status_code=204)
+def add_attempt(entry: str, s: Db, user: CurrentUser, w: EditWorkspace, body: AttemptIn):
+    x = case_for(s, user, w, entry)
+    if x.updated_at != body.seen:
+        raise HTTPException(409, "The case has changed. Read it again before you report a result.")
+    attempts.add(s, user, w.id, x, body.result, body.where, body.done)
+    s.commit()
+
+
+@router.delete("/{entry}/attempts/{attempt}", status_code=204)
+def take_back_attempt(entry: str, attempt: str, s: Db, user: CurrentUser, w: EditWorkspace):
+    attempts.take_back(s, w.id, entry, attempt)
     s.commit()
 
 

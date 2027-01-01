@@ -33,6 +33,13 @@ export function Overview({ space, edit, recording, go, close }: { space: string;
         {x.start.length > 0 ? <ul className="knowledge-list">{x.start.map((y) => row(y, factsOf(y), y.details.text ?? y.details.cause ?? y.details.when))}</ul>
           : <p className="empty">{edit ? 'Nothing is chosen yet. Open an entry, change it, and tick “Start here”.' : 'Nothing is chosen yet.'}</p>}
       </section>
+      {x.back.length > 0 && (
+        <section>
+          <h4>Came back</h4>
+          <p className="muted small">After the fix of these cases, somebody has seen the problem again. Look at them: what has the fix missed?</p>
+          <ul className="knowledge-list">{x.back.map((y) => row(y, `${y.by} · ${date(y.updated_at)}`, y.details.fix))}</ul>
+        </section>
+      )}
       <section>
         <h4>Frequent problems</h4>
         <p className="muted small">Solved cases whose pattern was found in the most recordings. Deleted recordings count too.</p>

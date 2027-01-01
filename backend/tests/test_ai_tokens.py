@@ -14,7 +14,8 @@ from test_workspaces import me, person
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import AiToken, AiUsageDay, Base, UserSession, utcnow
-from app.services import ai, ai_tokens, auth, cleanup, usage
+from app.llm import ai, ai_tokens, ai_usage
+from app.services import auth, maintenance, usage
 from app.services.errors import ServiceError
 
 URL = f"{API}/ai/token"
@@ -109,7 +110,7 @@ def test_people_see_what_their_own_token_has_used(ann, endpoint):
     ask(ann)  # these two with that of the server
     ask(bob)
     one = {"failed": 0, "uncounted": 0, "prompt_tokens": 1000, "answer_tokens": 50, "seconds": 2.5}
-    own = f"other{usage.OWN}"
+    own = f"other{ai_usage.OWN}"
     with session_scope() as s:
         for ago in (3, 60):
             day = today - timedelta(days=ago)
@@ -202,7 +203,7 @@ def test_it_is_gone_after_the_sign_out(root, endpoint):  # noqa: F811
         assert [s.get(AiToken, x) is None for x in hashes] == [True, False]
         s.get(UserSession, hashes[1]).expires_at = utcnow() - timedelta(minutes=1)
     assert other.get(f"{API}/ai").status_code == 401
-    cleanup.cleanup()
+    maintenance.run()
     with session_scope() as s:
         assert s.get(AiToken, hashes[1]) is None
 
@@ -282,7 +283,7 @@ def test_the_limit_of_a_day(ann, endpoint, monkeypatch):
     save(ann)
     ask(ann)
     assert state(ann)["day"]["used"] == 2 * (1234 + 56)
-    monkeypatch.setattr(usage, "today", lambda: utcnow().date() + timedelta(days=1))
+    monkeypatch.setattr(ai_usage, "today", lambda: utcnow().date() + timedelta(days=1))
     assert state(ann)["day"]["used"] == 0
 
 

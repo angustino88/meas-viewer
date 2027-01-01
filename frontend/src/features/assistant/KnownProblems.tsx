@@ -9,6 +9,7 @@ import { useSpaces } from '../spaces/spaces'
 import { useHiddenNotes } from '../workspace/notes'
 import { useLayout } from '../workspace/shortcuts'
 import { useAssistant } from './assistant'
+import { Fit } from './Fit'
 import { KnowledgeDialog, showPattern } from './KnowledgeDialog'
 
 const FEW = 2 // cases that are shown at first
@@ -46,6 +47,7 @@ export function KnownProblems({ measurementId, workspace, groups, mine }: { meas
                   <b>{entry.title}</b> <span className="muted small">{howOften(times)}</span>
                   <p><span className="muted">Cause:</span> {entry.details.cause}</p>
                   {entry.details.fix && <p><span className="muted">Fix:</span> {entry.details.fix}</p>}
+                  <Fit recording={measurementId} entry={entry.id} short />
                   {entry.details.lesson && <p><span className="muted">Lesson learned:</span> {entry.details.lesson}</p>}
                 </div>
                 <span className="known-links">

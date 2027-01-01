@@ -13,13 +13,14 @@ from test_auth import entra  # noqa: F401
 from test_knowledge import URL, add
 from test_workspaces import create, person, share
 
+from app.agent import tools
 from app.core.db import session_scope
 from app.decoders import documents, requirements
 from app.decoders.documents import InvalidDocument
 from app.domain.models import Knowledge, StatusRule
+from app.knowledge import entries
 from app.processing import requirement
 from app.processing.code_rule import Steps
-from app.services import agent, knowledge
 
 MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -351,7 +352,7 @@ def counts(entry):
 def for_ai(entry, text):
     with session_scope() as s:
         place = s.get_one(Knowledge, entry["id"]).workspace_id
-        return [x.part.heading for x in knowledge.search(s, place, text, 6, for_ai=True)]
+        return [x.part.heading for x in entries.search(s, place, text, 6, for_ai=True)]
 
 
 def test_the_assistant_gets_no_rejected_requirements(client):
@@ -369,7 +370,7 @@ def test_of_two_with_the_same_id_the_valid_one_counts(client):
     x = upload(client, content="ID,Text,Status\nR-1,old,Obsolete\nR-1,new,Approved\n")
     with session_scope() as s:
         place = s.get_one(Knowledge, x["id"]).workspace_id
-        (found,) = knowledge.requirements(s, place, "r-1")
+        (found,) = entries.requirements(s, place, "r-1")
         assert (found.text.split("\n")[0], found.state) == ("new", None)
 
 
@@ -428,7 +429,7 @@ def test_chinese_and_japanese_words_inside_of_a_sentence(client, text, search, o
     ("要件-7/BRK-3", ["要件-7/brk-3", "要件-7", "brk-3"]),
 ])  # fmt: skip
 def test_what_can_be_an_id(text, ids):
-    assert knowledge.named_in(text) == ids
+    assert entries.named_in(text) == ids
 
 
 def test_a_requirement_is_found_by_its_id(client):
@@ -443,7 +444,7 @@ def test_a_requirement_is_found_by_its_id(client):
     assert len({(h["entry"]["id"], h["number"]) for h in hits}) == len(hits)
     assert client.get(f"{URL}/search", params={"text": "X-7"}).json()[0]["heading"] == "X-7"
     of = [h for h in hits if h["entry"]["title"] == "More"]
-    assert len(of) == knowledge.OF_REQUIREMENTS, "each one is something else"
+    assert len(of) == entries.OF_REQUIREMENTS, "each one is something else"
 
 
 def test_the_next_version_replaces_the_older_one(client):
@@ -462,11 +463,11 @@ def test_the_next_version_replaces_the_older_one(client):
     assert [h["entry"]["id"] for h in hits[:2]] == [new["id"], old["id"]], "the newer one first"
     with session_scope() as s:
         place = s.scalar(select(Knowledge.workspace_id).where(Knowledge.id == new["id"]))
-        (x,) = knowledge.requirements(s, place, " brk-req-2 ", ["Model A"])
+        (x,) = entries.requirements(s, place, " brk-req-2 ", ["Model A"])
         assert "300" in x.text and x.id == "BRK-REQ-2"
-        assert knowledge.requirements(s, place, "BRK-REQ-1", ["Model A"]) == []
-        assert len(knowledge.requirements(s, place, "BRK-REQ-2")) == 2
-        assert not knowledge.has_requirements(s, place, ["Model C"])
+        assert entries.requirements(s, place, "BRK-REQ-1", ["Model A"]) == []
+        assert len(entries.requirements(s, place, "BRK-REQ-2")) == 2
+        assert not entries.has_requirements(s, place, ["Model C"])
 
 
 # ---------------------------------------------------------------- the assistant
@@ -562,7 +563,7 @@ def test_without_requirements_the_ai_is_not_told_of_them(client, blf, endpoint):
     endpoint.says(FINISH, report())
     a = run(client, blf["id"], ask(client, blf["id"]))
     assert "check_requirement" not in str(endpoint.asked) and a["result"]["requirements"] == []
-    assert "check_requirement" not in agent.possible(True, True, True)
+    assert "check_requirement" not in tools.possible(True, True, True)
     assert a["steps"] == [] and "find_requirements" not in str(endpoint.asked)
 
 
@@ -572,7 +573,7 @@ def test_without_requirements_the_ai_is_not_told_of_them(client, blf, endpoint):
 def fitting(entry, question, tickets=""):
     with session_scope() as s:
         place = s.get_one(Knowledge, entry["id"]).workspace_id
-        return [x.part.heading for x in knowledge.fitting(s, place, question, tickets)]
+        return [x.part.heading for x in entries.fitting(s, place, question, tickets)]
 
 
 def test_the_requirements_are_searched_before_the_first_step(client, blf, brake_file, endpoint):
@@ -637,8 +638,8 @@ def test_only_requirements_with_most_of_the_words(client):
 
 
 def test_semantic_requirements_keep_status_and_exact_id_priority(client, monkeypatch):
+    from app.knowledge import hybrid
     from app.processing import embedding
-    from app.services import hybrid
 
     def same_vector(texts, *, query=False):
         return np.eye(1, 384, dtype=np.float32).repeat(len(texts), axis=0)
@@ -650,6 +651,6 @@ def test_semantic_requirements_keep_status_and_exact_id_priority(client, monkeyp
     assert for_ai(entry, "L-3 đèn phanh")[0] == "L-3"
     with session_scope() as s:
         place = s.get_one(Knowledge, entry["id"]).workspace_id
-        hits = knowledge.fitting(s, place, "đèn phanh")
+        hits = entries.fitting(s, place, "đèn phanh")
         assert [hit.part.heading for hit in hits][:2] == ["L-7", "L-8"]
         assert all(hit.part.state != "rejected" for hit in hits)

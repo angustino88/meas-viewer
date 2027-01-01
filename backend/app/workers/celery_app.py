@@ -54,22 +54,23 @@ def run_job_task(job_id: str) -> None:
 
 @celery_app.task(name="reconcile")
 def reconcile_task() -> None:
-    from app.services import jobs, knowledge
+    from app.knowledge import reading
+    from app.services import jobs
 
     jobs.reconcile()
-    knowledge.send_waiting()
+    reading.send_waiting()
 
 
 @celery_app.task(name="read_documents")
 def read_documents_task() -> None:
-    from app.services.knowledge import read_waiting
+    from app.knowledge.reading import read_waiting
 
     read_waiting()
 
 
 @celery_app.task(name="sort_documents")
 def sort_documents_task(ids: list[str], user_id: str) -> None:
-    from app.services.sorting import sort_new
+    from app.knowledge.sorting import sort_new
 
     sort_new(ids, user_id)
 
@@ -83,9 +84,9 @@ def mail_task() -> None:
 
 @celery_app.task(name="cleanup")
 def cleanup_task() -> None:
-    from app.services.cleanup import cleanup
+    from app.services import maintenance
 
-    cleanup()
+    maintenance.run()
 
 
 @celery_app.task(name="examples")
@@ -97,7 +98,7 @@ def examples_task() -> None:
 
 @celery_app.task(name="embed_knowledge")
 def embed_knowledge() -> None:
-    from app.services import hybrid, issues, publication
+    from app.knowledge import hybrid, issues, publication
 
     publication.fill()
     hybrid.fill()
@@ -106,7 +107,7 @@ def embed_knowledge() -> None:
 
 @celery_app.task(name="learn")
 def learn_task() -> None:
-    from app.services import comparing, extraction
+    from app.knowledge import comparing, extraction
 
     extraction.fill()
     comparing.fill()

@@ -68,8 +68,8 @@ The answer: the AEB is not broken. The driver steered, the AES became active at 
 
 | What is there | What it means for this feature |
 |---|---|
-| The assistant works in steps, and each cause names its steps (`services/agent.py`) | New steps fit in without another structure |
-| Steps can calculate formulas with signals (`agent_tools.py`) | The check of conditions is mostly there already |
+| The assistant works in steps, and each cause names its steps (`agent/loop.py`) | New steps fit in without another structure |
+| Steps can calculate formulas with signals (`agent/tools`) | The check of conditions is mostly there already |
 | Knowledge cuts documents into passages of 1,200 letters and searches by similar words | Wrong for code: it cuts functions apart, and `Aeb_Ttc` must be found exactly |
 | A result can have a fifth of `AI_LIST_CHARS`, 8,000 characters by default | About 150 to 200 lines of code in one step, so long functions are read in parts |
 | Workers read documents from a queue in the database | The same way works for code |
@@ -205,7 +205,7 @@ Internal variables in an MF4 file that was recorded with XCP often have the name
 |---|---|
 | `backend/app/processing/code_writes.py` | New: where something is set, and under which conditions |
 | `backend/app/processing/code_scan.py`, `services/source_code.py`, `api/v1/source_code.py` | New: the scanner, import and search, the API |
-| `services/agent.py`, `services/agent_tools.py` | The three steps, `logic` in the report, the check of places |
+| `agent/report.py`, `agent/tools/code.py`, `agent/tools/logic.py` | The three steps, `logic` in the report, the check of places |
 | `services/cleanup.py`, `services/kept_analyses.py`, the backup | Delete, keep and copy the code correctly |
 | `frontend/src/features/code` | New: import, list and viewer |
 | `AssistantPanel.tsx`, `Step.tsx`, `report.ts` | The choice of the code, **Logic**, links to places |

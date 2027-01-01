@@ -10,7 +10,8 @@ from test_knowledge import URL, add
 from app.core.db import session_scope
 from app.decoders import documents
 from app.domain.models import Knowledge
-from app.services import knowledge, ticket_export
+from app.knowledge import entries
+from app.services import ticket_export
 
 HEAD = ["Summary", "Issue key", "Issue id", "Issue Type", "Status", "Resolution", "Assignee",
         "Reporter", "Created", "Component/s", "Component/s", "Description",
@@ -106,8 +107,8 @@ def test_the_search_and_the_assistant_find_tickets(client, one_step):  # noqa: F
     assert hits[0]["heading"].startswith("VEH-1: ")
     with session_scope() as s:
         place = s.get_one(Knowledge, x["id"]).workspace_id
-        assert not knowledge.has_requirements(s, place)
-        assert len(knowledge.search(s, place, "radar blind", 5)) == 5, "each is another problem"
+        assert not entries.has_requirements(s, place)
+        assert len(entries.search(s, place, "radar blind", 5)) == 5, "each is another problem"
     (step,) = one_step("", action("search_knowledge", text="FrntRdr_Blind"))
     assert "ticket “VEH-1: Radar blind after a cold start”" in step["text"]
     assert "The heater of the radome was off" in step["text"]

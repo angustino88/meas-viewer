@@ -11,7 +11,8 @@ from urllib.parse import urlsplit
 from urllib.request import getproxies, proxy_bypass
 
 from app.core.config import get_settings
-from app.services import ai, ai_signals
+from app.llm import ai
+from app.services import ai_signals
 from app.services.auth import tls_context
 from app.services.errors import ServiceError
 

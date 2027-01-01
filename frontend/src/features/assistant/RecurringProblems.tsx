@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from '../../api/client'
 import { formatCount } from '../../shared/format'
-import { Notice, Spinner } from '../../shared/ui'
+import { Icon, Notice, Spinner } from '../../shared/ui'
+import { AiWaiting } from '../analysis/AiWaiting'
+import { Experience } from './Experience'
+import type { Experience as OfCases, Point } from './experience'
 import { levelOf, triedOf } from './sharing'
 
-type Case = { id: string; title: string; local: boolean; cause: string; fix: string; level: number | null; recordings: number; solved: number; unsolved: number }
+type Case = { id: string; title: string; local: boolean; cause: string; fix: string; level: number | null; recordings: number; solved: number; unsolved: number; own?: string | null; back?: boolean }
 type Alike = Pick<Case, 'id' | 'title' | 'local' | 'cause'>
-type Issue = { id: string; cases: Case[]; total: number; teams: number; recordings: number; confirmed: boolean; contradictions: number; alike: Alike[] }
+type Issue = { id: string; cases: Case[]; total: number; teams: number; recordings: number; confirmed: boolean; contradictions: number; alike: Alike[]; enough?: boolean; experiences?: OfCases[] }
 type Said = { entries: string[]; same: boolean; one?: string }
 
 const count = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`
@@ -15,16 +18,21 @@ const count = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} $
 export function RecurringProblems({ space, open }: { space: string; open: (id: string) => void }) {
   const client = useQueryClient()
   const path = `/hub/issues?workspace=${encodeURIComponent(space)}`
-  const { data, error } = useQuery({ queryKey: ['hub', space, 'issues'], gcTime: 0, retry: false, queryFn: () => request<{ judge: boolean; issues: Issue[] }>(path) })
+  const { data, error } = useQuery({ queryKey: ['hub', space, 'issues'], gcTime: 0, retry: false, queryFn: () => request<{ judge: boolean; ai?: boolean; issues: Issue[] }>(path) })
   const say = useMutation({
     mutationFn: (body: Said) => request<void>(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['hub'] }),
+  })
+  // The AI can take a minute. The rest of the page still works meanwhile.
+  const about = useMutation({
+    mutationFn: ({ method, id = '', body }: { method: string; id?: string; of?: string; body?: object }) => request<void>(`/hub/experiences${id && `/${id}`}?workspace=${encodeURIComponent(space)}`, { method, ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['hub'] }),
   })
   if (error) return <Notice tone="error">{error.message}</Notice>
   if (!data) return <Spinner label="Loading" />
   return <>
     <p className="muted small">Meadas compares the causes of all cases that you can see, and puts those together that seem to be the same problem. It changes no case.{!data.judge && ' Experts and administrators can confirm it.'}</p>
-    {say.error && <Notice tone="error">{say.error.message}</Notice>}
+    {(say.error ?? about.error) && <Notice tone="error">{(say.error ?? about.error)!.message}</Notice>}
     {!data.issues.length && <p className="empty">No two cases are about the same problem. New ones are compared within a few minutes.</p>}
     {data.issues.map((x) => {
       const ids = x.cases.map((y) => y.id)
@@ -45,6 +53,11 @@ export function RecurringProblems({ space, open }: { space: string; open: (id: s
           <p className="small"><b>Same symptoms, but another cause:</b></p>
           <ul>{x.alike.map((y) => <li key={y.id}><button type="button" className="link" onClick={() => open(y.id)}>{y.title}</button> <span className="small">{y.cause}</span></li>)}</ul>
         </>}
+        {x.experiences?.map((y) => <Experience key={y.id} of={y} titles={new Map(x.cases.map((z) => [z.id, z.title]))} busy={about.isPending}
+          confirm={data.judge ? (title: string, points: Point[]) => about.mutate({ method: 'PUT', id: y.id, body: { title, points } }) : null}
+          remove={data.judge ? () => { if (confirm(`Delete the experience “${y.title}” for everybody? The cases stay.`)) about.mutate({ method: 'DELETE', id: y.id }) } : null} />)}
+        {data.ai && x.enough && (about.isPending && about.variables.of === x.id ? <AiWaiting>The AI reads the cases</AiWaiting>
+          : <button type="button" disabled={about.isPending} title="The AI writes down what these cases have in common. You check it before others see it" onClick={() => about.mutate({ method: 'POST', of: x.id, body: { entries: ids } })}><Icon name="spark" /> {x.experiences?.length ? 'Propose the experience again' : 'Propose an experience'}</button>)}
         {data.judge && !x.confirmed && <button type="button" disabled={say.isPending} onClick={() => say.mutate({ entries: ids, same: true })}>All of these are the same problem</button>}
       </section>
     })}

@@ -18,8 +18,7 @@ from test_workspaces import me, person
 from app.core.config import Settings, get_settings
 from app.core.db import session_scope
 from app.domain.models import AccessToken, Base, User, utcnow
-from app.services import access_tokens, git, repositories
-from app.services.cleanup import cleanup
+from app.services import access_tokens, git, maintenance, repositories
 from app.services.errors import ServiceError
 
 URL = f"{API}/tokens"
@@ -193,7 +192,7 @@ def test_what_nobody_uses_is_deleted(root, key, rights):  # noqa: F811
         old = utcnow() - timedelta(days=91)
         s.execute(update(AccessToken).where(AccessToken.user_id == ids["Ann"]).values(used_at=old))
         s.execute(update(User).where(User.id == ids["Bob"]).values(active=False))
-    cleanup()
+    maintenance.run()
     with session_scope() as s:
         assert s.scalars(select(AccessToken.user_id)).all() == [ids["Carla"]]
         s.execute(update(User).where(User.id == ids["Bob"]).values(active=True))

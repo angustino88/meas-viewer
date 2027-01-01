@@ -10,11 +10,15 @@ from test_evidence import CAUSE, DRAFT, KNOWLEDGE, brake, read, talk  # noqa: F4
 from test_knowledge import add, send
 from test_workspaces import create, person, share
 
+from app.agent import collecting
 from app.core.db import session_scope
 from app.domain.models import Knowledge, User, Workspace
-from app.services import ai, ai_tokens, collecting, domains, knowledge, sorting, workspaces
+from app.knowledge import domains, entries, reading, sorting
+from app.knowledge.contract import GENERAL
+from app.llm import ai, ai_tokens
+from app.services import workspaces
 
-BRAKES, BATTERY, GENERAL = "Chassis and brakes", "Battery and charging", domains.GENERAL
+BRAKES, BATTERY, GENERAL = "Chassis and brakes", "Battery and charging", GENERAL
 USUAL = [*domains.USUAL, GENERAL]
 CASE = {"kind": "case", "symptom": "The sensor reports a fault", "cause": "Low voltage"}
 
@@ -219,7 +223,7 @@ def test_it_tries_again_while_the_ai_is_busy(client, endpoint, monkeypatch):
 
 
 def test_documents_are_sorted_when_they_are_read(client, endpoint, monkeypatch):
-    monkeypatch.setattr(knowledge, "send", lambda: None)
+    monkeypatch.setattr(reading, "send", lambda: None)
     text = b"# Cells\nThe cells need 3 V.\n# Charging\nBelow 45 C."
     sent = [
         send(client, "Cells.md", text),
@@ -227,7 +231,7 @@ def test_documents_are_sorted_when_they_are_read(client, endpoint, monkeypatch):
         send(client, "Hello.txt", b"Hello"),
     ]
     endpoint.says(sorted_as(BATTERY, BATTERY))
-    knowledge.read_waiting()
+    reading.read_waiting()
     wait_for(lambda: None not in now(client)[1])
     assert [read(client, x)["domain"] for x in sent] == [BATTERY, "Powertrain", BATTERY]
     assert "K1: document “Cells”\nChapters: Cells\nThe cells need" in endpoint.question()
@@ -237,14 +241,14 @@ def test_documents_are_sorted_when_they_are_read(client, endpoint, monkeypatch):
 def test_documents_of_somebody_with_an_own_token_wait(client, endpoint, monkeypatch):
     asked = []
     monkeypatch.setattr(sorting, "_send", lambda ids, _: asked.append(ids))
-    monkeypatch.setattr(knowledge, "send", lambda: None)
+    monkeypatch.setattr(reading, "send", lambda: None)
     x = send(client, "Cells.txt", b"Cells")
-    knowledge.read_waiting()
+    reading.read_waiting()
     assert asked == [[x["id"]]]
     # A worker cannot open the token, and must not use the key of the server without saying so.
     monkeypatch.setattr(ai_tokens, "who_use_them", lambda _s, users: set(users))
     send(client, "Rack.txt", b"Rack")
-    knowledge.read_waiting()
+    reading.read_waiting()
     assert len(asked) == 1 and now(client)[1] == {None: 2}
 
 
@@ -291,7 +295,7 @@ def found(domain, text="sensor fault voltage", most=3, **more):
     with session_scope() as s:
         newest = select(Knowledge.workspace_id).order_by(Knowledge.updated_at.desc())
         workspace_id = s.scalar(newest.limit(1))
-        hits = knowledge.search(s, workspace_id, text, most, for_ai=True, domain=domain, **more)
+        hits = entries.search(s, workspace_id, text, most, for_ai=True, domain=domain, **more)
         return [x.entry.title for x in hits]
 
 

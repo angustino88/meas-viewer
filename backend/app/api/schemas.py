@@ -14,6 +14,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.agent.asking import Mode as AskingMode
 from app.domain import buses
 from app.domain.models import (
     AnalysisState,
@@ -31,14 +32,13 @@ from app.domain.models import (
     SystemRole,
     Verdict,
 )
+from app.knowledge.skill_texts import State as SkillState
 from app.processing.changes import Kind as ChangeKind
 from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
 from app.query.events import Operator
-from app.services.asking import Mode as AskingMode
 from app.services.cleanup import expires_at
 from app.services.notifications import Topic
-from app.services.skills import State as SkillState
 from app.services.workspaces import Access, FolderColor, Role
 
 
@@ -1324,7 +1324,7 @@ SkillArea = Literal["recording", "code"]
 SkillId = Annotated[str, Field(max_length=100)]
 
 
-# As many as services/skill_draft.py reads
+# As many as agent/skill_draft.py reads
 WrongIds = Annotated[list[Annotated[str, Field(max_length=32)]], Field(max_length=5)]
 
 
@@ -1341,7 +1341,7 @@ class KnowledgeIn(BaseModel):
     fix: Paragraphs = ""
     lesson: Paragraphs = ""  # what to do or to look at the next time
     text: Paragraphs = ""  # of a rule or a term
-    when: Paragraphs = ""  # of a skill, see services/skills.py. The AI chooses it by this
+    when: Paragraphs = ""  # of a skill, see knowledge/skills.py. The AI chooses it by this
     needs: Paragraphs = ""
     steps: Paragraphs = ""
     decide: Paragraphs = ""
@@ -1392,7 +1392,7 @@ class AskBackCause(BaseModel):
 
 
 class AskBack(BaseModel):
-    """An answer whose real cause nobody has said, see services/collecting.py"""
+    """An answer whose real cause nobody has said, see agent/collecting.py"""
 
     id: str
     workspace_id: str
@@ -1540,7 +1540,7 @@ class KnowledgeSet(BaseModel):
 
 
 class DomainOut(BaseModel):
-    """A part of the vehicle, see services/domains.py"""
+    """A part of the vehicle, see knowledge/domains.py"""
 
     name: str
     count: int  # entries
@@ -1666,7 +1666,7 @@ class TicketCase(BaseModel):
 
 class TicketCases(BaseModel):
     tickets: int
-    left_out: dict[str, int]  # by the reason, see services/ticket_groups.py
+    left_out: dict[str, int]  # by the reason, see knowledge/ticket_groups.py
     code: bool  # changes of the source code can be read too
     problems: int
     waiting: int  # that the AI has not read yet
@@ -1731,7 +1731,7 @@ class SkillTexts(BaseModel):
 
 
 class SkillOut(BaseModel):
-    """A method that the assistant can follow, see services/skills.py"""
+    """A method that the assistant can follow, see knowledge/skills.py"""
 
     id: SkillId
     title: str
@@ -1820,6 +1820,14 @@ class KnownProblem(BaseModel):
     total: int
     total_ns: int
     first_ns: int
+
+
+class FitReason(BaseModel):
+    """See services/fit.py"""
+
+    about: str
+    says: Literal["same", "partly", "other", "unknown"]
+    text: str
 
 
 class KnownProblems(BaseModel):
@@ -2075,7 +2083,7 @@ class AnalysisStep(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: str  # E1, as the evidence of the causes calls it
-    action: str  # the tool, see ACTIONS in services/agent.py
+    action: str  # the tool, see agent/tools
     title: str
     why: str
     detail: str = ""
@@ -2158,7 +2166,7 @@ class AnalysisOut(AnalysisRow):
     steps: list[AnalysisStep]
     most_steps: int
     corrects: bool = False  # the server has found something wrong in a first answer
-    result: dict | None  # see agent.py
+    result: dict | None  # see agent/report.py
     ruled_out: dict[int, RuledOut]  # by the number of the cause
     case: CaseLink | None  # that was written for it, if the user can read it
     cause: int | None  # the one that it was
@@ -2269,6 +2277,7 @@ class Overview(BaseModel):
     proved: int  # cases that have the steps which prove them
     answers: int  # of the assistant, whose recording is still there
     start: list[KnowledgeOut]
+    back: list[KnowledgeOut]  # the problem came back after the fix of these cases
     frequent: list[FrequentCase]
     lessons: list[KnowledgeOut]
     learned: list[OpenLesson]  # the first ones
@@ -2323,7 +2332,7 @@ class StandardAnswer(BaseModel):
     why: str
     by: str | None  # who has corrected the verdict of the AI
     before: Verdict | None  # of the same question in the test before
-    result: dict | None  # see agent.py
+    result: dict | None  # see agent/report.py
 
 
 class StandardTestOut(StandardTestRow):

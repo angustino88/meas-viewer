@@ -15,11 +15,12 @@ from typing import NamedTuple
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.decoders import contents
 from app.decoders.arxml import Cluster
 from app.decoders.comparison import NOTHING, ByHand, compare
-from app.decoders.contents import entries
 from app.domain.models import Check, Display, Knowledge, VehicleSetup, utcnow
-from app.services import auto_checks, knowledge
+from app.knowledge import entries
+from app.services import auto_checks
 
 Name = tuple[str, str]  # message and signal
 _SENDER = re.compile(r" \(SA 0x[0-9A-F]{2}\)$")  # of J1939, see `databases.attach`
@@ -36,7 +37,7 @@ class Lost(NamedTuple):
 
 class Lookup:
     def __init__(self, before: Cluster, after: Cluster, by_hand: ByHand = NOTHING):
-        old = entries(before)
+        old = contents.entries(before)
         counts = Counter(s.name for e in old for s in e.message.signals)
         self.messages = {e.message.name for e in old}
         self.lost = {(x.message, x.signal): x for x in lost(before, after, by_hand)}
@@ -51,7 +52,7 @@ class Lookup:
 
 
 def lost(before: Cluster, after: Cluster, by_hand: ByHand = NOTHING) -> list[Lost]:
-    old, new = entries(before), entries(after)
+    old, new = contents.entries(before), contents.entries(after)
     now = Counter(s.name for e in new for s in e.message.signals)
     there = {(e.message.name, s.name) for e in new for s in e.message.signals}
     result = []
@@ -176,7 +177,7 @@ def rename(
         pattern = deepcopy(x.pattern)
         if any([_rename(ref, lookup, chosen) for ref in _refs(pattern)]):
             x.pattern = pattern
-            knowledge.write(s, x)
+            entries.write(s, x)
             counts["cases"] += 1
     if counts["checks"] or counts["cases"]:
         auto_checks.mark_stale(s, workspace_id)
