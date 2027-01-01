@@ -19,10 +19,10 @@ It is **not** a chat about anything, it never changes a recording, and it does n
 
 ## At a glance
 
-What goes in, what is done with it, and what comes out. The AI and the server take turns: the AI chooses a step, the server calculates it, until the AI can name the causes. Then the
-server checks the answer, and what is not proven goes back to the AI. A person decides, and a confirmed cause becomes knowledge for the next question:
+You ask why something happened in a recording. Meadas first looks at what is unusual in it. Then the AI looks for the cause, one step at a time, and Meadas calculates each step. At the end, Meadas
+checks the answer. What is not proven goes back to the AI. You decide what it really was, and Meadas learns from it for the next question:
 
-![Input, processing and output of the AI Assistant](pictures/ai-assistant-simple.png)
+![From the question to the answer, and what the AI Assistant reads](pictures/ai-assistant-simple.png)
 
 The main parts, with their files on the server. [One question](#one-question-from-start-to-end) shows it step by step, and [The parts](#the-parts) has all files:
 
