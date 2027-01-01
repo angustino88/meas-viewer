@@ -474,7 +474,7 @@ cd backend
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.lock -e '.[dev]'
 python install_models.py        # local multilingual search, also run by the Docker build
-pip install ./native            # optional, needs Rust 1.88 or newer: BLF and ASC files are read and written much faster
+pip install ./native            # optional, needs Rust 1.88 or newer: BLF and ASC files are read and written, and invalid values are found, much faster
 mkdir -p data && alembic upgrade head
 python -m tests.fake_entra &    # stands in for Microsoft, so no app registration is needed
 export AAD_AUTHORITY=http://localhost:8765 AAD_CLIENT_ID=dev-client COOKIE_SECURE=false
@@ -3026,7 +3026,7 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | Folder | Content |
 |---|---|
 | `backend/app/parsers` | MF4/MDF, ByteSoup and BLF/ASC reading. `bus_frames.py` reads the buses other than CAN |
-| `backend/native` | reading and writing of BLF and ASC files in [Rust](backend/native/README.md) |
+| `backend/native` | reading and writing of BLF and ASC files, and finding invalid values, in [Rust](backend/native/README.md) |
 | `backend/app/decoders` | DBC, ARXML, KCD and SYM files, matching and comparing them, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, tables of samples, trace and export from Parquet |
@@ -3072,6 +3072,8 @@ Rules worth knowing before changing code:
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - **BLF and ASC files are read and written by Rust** (`backend/native`). Where that is not installed, `parsers/can_log.py` and `parsers/can_writer.py` do the same
   with python-can. Change both together. `test_native.py` compares them, also with damaged files.
+- **Invalid values are found by Rust too** (`backend/native/src/invalid.rs`). `_Signal` in `processing/checks.py` does the same with NumPy, for the rare signals that Rust leaves out, and where it
+  is not installed. Change both together. `processing/native_values.py` decides who checks a signal, and `test_native.py` compares them with random messages.
 - **One read for many messages:** most of the time to decode a message is spent on finding its frames in the recording. So a worker that decodes one takes the other
   messages of the recording that wait along (`conversion.take_along`), up to 5 million frames together, and reads their frames at once. Each keeps its own job, so one that fails does not stop the
   others. After a lost worker, each one is read alone.

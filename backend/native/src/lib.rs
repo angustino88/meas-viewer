@@ -3,6 +3,7 @@
 mod asc;
 mod blf;
 mod columns;
+mod invalid;
 mod writer;
 
 use pyo3::prelude::*;
@@ -17,7 +18,7 @@ mod meadas_native {
     use pyo3::types::PyBytes;
 
     use crate::columns::{Columns, Row, Source, Table};
-    use crate::{asc, blf, writer};
+    use crate::{asc, blf, invalid, writer};
 
     type Batch<'py> = (usize, Vec<Bound<'py, PyBytes>>);
 
@@ -263,6 +264,135 @@ mod meadas_native {
         fn finish(&mut self, py: Python<'_>) -> PyResult<(u32, u64, u64)> {
             let writer = self.0.take().ok_or_else(|| PyValueError::new_err("It is closed"))?;
             py.detach(|| writer.finish()).map_err(why)
+        }
+    }
+
+    // The three below are NamedTuples of app/processing/native_values.py, which says what is in
+    // them.
+
+    #[derive(FromPyObject)]
+    struct Bits {
+        byte: usize,
+        right: u32,
+        big_endian: bool,
+        last: usize,
+        kind: String,
+        length: u32,
+    }
+
+    #[derive(FromPyObject)]
+    struct Page {
+        inside: Option<usize>,
+        multiplexer: Bits,
+        numbers: Vec<i64>,
+    }
+
+    #[derive(FromPyObject)]
+    struct Values {
+        bits: Bits,
+        page: Option<usize>,
+        whole: Option<(i64, i64)>,
+        real: Option<(f64, f64)>,
+        range: Option<(f64, f64)>,
+        reserved: Option<(u64, u64)>,
+        names: Vec<(i64, bool)>,
+    }
+
+    impl Bits {
+        fn read(self) -> PyResult<invalid::Bits> {
+            let kind = match self.kind.as_str() {
+                "unsigned" => invalid::Kind::Unsigned,
+                "signed" => invalid::Kind::Signed,
+                "float" => invalid::Kind::Float,
+                "double" => invalid::Kind::Double,
+                other => return Err(PyValueError::new_err(format!("Unknown kind {other}"))),
+            };
+            let Self { byte, right, big_endian, last, length, .. } = self;
+            Ok(invalid::Bits { byte, right, big_endian, last, kind, length })
+        }
+    }
+
+    impl Page {
+        fn read(self) -> PyResult<invalid::Page> {
+            let (inside, numbers) = (self.inside, self.numbers);
+            Ok(invalid::Page { inside, multiplexer: self.multiplexer.read()?, numbers })
+        }
+    }
+
+    impl Values {
+        fn read(mut self) -> PyResult<invalid::Signal> {
+            self.names.sort_unstable();
+            let scaling = match (self.whole, self.real) {
+                (Some((scale, offset)), _) => invalid::Scaling::Whole(scale, offset),
+                (_, Some((scale, offset))) => invalid::Scaling::Real(scale, offset),
+                _ => invalid::Scaling::None,
+            };
+            Ok(invalid::Signal {
+                bits: self.bits.read()?,
+                page: self.page,
+                scaling,
+                range: self.range,
+                reserved: self.reserved,
+                names: self.names,
+            })
+        }
+    }
+
+    /// Of a NumPy array with int64
+    fn numbers(content: &[u8]) -> impl ExactSizeIterator<Item = i64> {
+        content.as_chunks().0.iter().map(|x| i64::from_ne_bytes(*x))
+    }
+
+    /// Frames, those with an invalid value, the last time, the time range that is still open, the
+    /// number of those that have ended, and the longest of them
+    type Found = (u64, u64, i64, Option<(i64, f64, u8)>, u64, Vec<invalid::Range>);
+
+    /// Finds the invalid values of one message. app/processing/checks.py uses it.
+    #[pyclass]
+    struct InvalidValues(invalid::Check);
+
+    #[pymethods]
+    impl InvalidValues {
+        /// `length`: bytes of the message
+        #[new]
+        fn new(length: usize, pages: Vec<Page>, signals: Vec<Values>) -> PyResult<Self> {
+            let pages = pages.into_iter().map(Page::read).collect::<PyResult<_>>()?;
+            let signals = signals.into_iter().map(Values::read).collect::<PyResult<_>>()?;
+            invalid::Check::new(length, pages, signals)
+                .map(Self)
+                .ok_or_else(|| PyValueError::new_err("A signal does not fit into the message"))
+        }
+
+        /// The next frames, in the order of time. Three arrays with int64: the times, where the
+        /// data of each frame begins in `content`, and its size.
+        fn add(
+            &mut self,
+            py: Python<'_>,
+            t_ns: PyBackedBytes,
+            starts: PyBackedBytes,
+            sizes: PyBackedBytes,
+            content: PyBackedBytes,
+        ) -> PyResult<()> {
+            py.detach(|| {
+                let (t_ns, starts, sizes) = (numbers(&t_ns), numbers(&starts), numbers(&sizes));
+                if t_ns.len() != starts.len() || t_ns.len() != sizes.len() {
+                    return None;
+                }
+                for ((t, start), size) in t_ns.zip(starts).zip(sizes) {
+                    let start = usize::try_from(start).ok()?;
+                    let end = start.checked_add(usize::try_from(size).ok()?)?;
+                    self.0.add(t, content.get(start..end)?);
+                }
+                Some(())
+            })
+            .ok_or_else(|| PyValueError::new_err("The arrays do not fit together"))
+        }
+
+        /// For each signal
+        fn found(&self) -> Vec<Found> {
+            let of =
+                |x: &invalid::Found| (x.frames, x.bad, x.last, x.open, x.count, x.longest.clone());
+            self.0.found().map(of).collect()
         }
     }
 }

@@ -34,7 +34,7 @@ from app.decoders.bulk import (
     write_raw,
 )
 from app.decoders.dbc import Match
-from app.processing import crc
+from app.processing import crc, native_values
 from app.processing.algorithms import KNOWN, Use, read_value
 from app.processing.formula import FormulaError
 from app.processing.frame_formula import Bytes, FrameFormula, whole
@@ -526,7 +526,8 @@ def _matches(
 
 
 class _Signal:
-    """Time ranges in which one signal has an invalid value."""
+    """Time ranges in which one signal has an invalid value. Most signals are checked by Rust, see
+    native_values.py. `check` has to give the same."""
 
     def __init__(self, signal: DbcSignal, j1939: bool) -> None:
         self.signal = signal
@@ -587,6 +588,9 @@ class _Signal:
         self.open = rows[len(ends)] if len(rows) > len(ends) else None
         if closed:
             self._add(closed, t[ends])
+
+    def take(self, found: native_values.Found) -> None:
+        self.frames, self.bad, self.last, self.open, self.runs.count, self.runs.rows = found
 
     def _add(self, rows: list[tuple[int, float, int]], ends: np.ndarray) -> None:
         start, value, reason = (np.array(c) for c in zip(*rows, strict=True))
@@ -1004,6 +1008,8 @@ class _Message:
     quiet: float = QUIET_NS
     cycle: float | None = None
     signals: list[_Signal] = field(default_factory=list)
+    native: native_values.Check | None = None  # of most of the signals
+    others: list[_Signal] = field(default_factory=list)
 
     # Of a PDU only. processing/bus.py knows them for the frames.
     count: int = 0
@@ -1063,10 +1069,17 @@ def analyze(
         _learn(m, None, names)
 
     for table in large_parts(file, [*BASE, "data"], report):
+        content = None  # all rows of this part have the same one
         for m, rows, key, new in rows_of(table):
             if new:  # too rare to be in the sample
                 _learn(m, None if m.can_id is None else cycles.get(key_parts(key)), names)
             _check(m, rows)
+            if m.native and m.native.signals:
+                content = rows.content.tobytes() if content is None else content
+                m.native.add(rows.t, rows.starts, rows.sizes, content)
+    for m in (*messages.values(), *pdus.values()):
+        for signal, found in m.native.found() if m.native else ():
+            signal.take(found)
     return Result(
         [_out(key, m) for key, m in sorted(messages.items())],
         [_out_pdu(*key, m) for key, m in sorted(pdus.items())],
@@ -1238,6 +1251,8 @@ def _learn(m: _Message, cycle: float | None, names: Names) -> None:
     j1939 = m.find.source_address is not None
     signals = [_Signal(x, j1939) for x in message.signals]
     m.signals = [x for x in signals if x.useful]
+    m.native = native_values.Check(message, m.signals)
+    m.others = [x for x in m.signals if x not in m.native.signals]
     distance = max(BURST_NS, m.quiet) if cycle else BURST_NS
 
     signals = signals_of(message)
@@ -1456,9 +1471,9 @@ def _check(m: _Message, rows: _Rows) -> None:
         frames = _Frames(m.find.message, *rows.payloads(m.length))
         for c in (*m.counters, *m.checksums, *m.own):
             c.check(frames, rows.t)
-    if m.signals:
+    if m.others:
         decoded = decode_matrix(m.find.message, *rows.payloads(m.find.message.length))
-        for signal in m.signals:
+        for signal in m.others:
             d = decoded[signal.signal.name]
             signal.check(rows.t[d.valid], d.values[d.valid], d.raw[d.valid])
 
