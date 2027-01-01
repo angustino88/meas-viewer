@@ -2,6 +2,8 @@
 
 **Meadas** is the **Mea**surement **D**ata **A**nalysis **S**ystem: a browser-based viewer for automotive measurement files and logs of CAN, LIN, FlexRay and Ethernet. Recordings are never changed: a CAN log with your changes is always a new recording.
 
+**For developers:** [how Meadas is built, where things are, and how to add something](docs/developer/README.md).
+
 ![CAN log with DBC decoding, charts and trace](docs/manual/pictures/trace.webp)
 
 - **Files:** MF4, MDF, BLF, ASC and [ByteSoup](#bytesoup-files) (`.bs`, `.bytesoup`), up to 10 GB, also several of them in a ZIP
@@ -517,6 +519,8 @@ cd backend && python -m app.samples ../samples
 ```
 
 ## Develop
+
+[docs/developer](docs/developer/README.md) is the place to start: the system in pictures, where things are in the code, and how to add an endpoint, a table, a file format or a panel.
 
 Python 3.14 or newer and Node 22. No Docker, PostgreSQL or Redis needed: by default the API uses SQLite and
 runs jobs in its own process.

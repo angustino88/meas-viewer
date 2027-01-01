@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="claude:search" content="Developer documentation of Meadas, a browser tool for vehicle measurements and bus logs: architecture, first start, containers, jobs, API, code map, database, recipes for adding something, tests, running and security.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#fff, #0f1419); --text: light-dark(#141b22, #e9eef2); --soft: light-dark(#55616d, #a3b0bb);
+  --line: light-dark(#ccd3da, #36424e); --panel: light-dark(#f4f6f8, #1a2128); --teal: light-dark(#0b6e78, #4fc3cf);
+  --band: light-dark(#07525a, #0a3a40); --head: "Barlow Semi Condensed", "Arial Narrow", sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", monospace;
+}
+:root[data-theme=light] { color-scheme: light }
+:root[data-theme=dark] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+html { scroll-padding-top: 20px }
+body { margin: 0; background: var(--page); color: var(--text); font: 17px/1.55 Barlow, system-ui, sans-serif; overflow-x: clip }
+.top { background: var(--band); color: #fff }
+.top > div, .frame { max-width: 1260px; margin: auto; padding-inline: 24px }
+.top > div { padding-block: 34px 28px }
+h1, h2, h3 { font-family: var(--head); line-height: 1.15; text-wrap: balance }
+h1 { font-size: clamp(34px, 5vw, 50px); font-weight: 700; margin: 0 0 10px }
+.top p { margin: 0; max-width: 68ch; font-size: 18px; color: #dcebed }
+.top a { color: #fff }
+h2 { font-size: clamp(27px, 3.2vw, 34px); font-weight: 700; margin: 0 0 14px }
+h3 { font-size: 22px; font-weight: 600; margin: 34px 0 8px }
+.frame { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 48px }
+nav { padding-top: 42px }
+nav > div { position: sticky; top: 20px; display: grid; gap: 1px }
+nav a { color: var(--soft); text-decoration: none; padding: 5px 0; font-size: 16px; line-height: 1.3 }
+nav a:hover, nav a[aria-current] { color: var(--teal) }
+nav a[aria-current] { font-weight: 600 }
+main { padding-bottom: 60px }
+.level2 { padding-top: 42px }
+p, li { max-width: 76ch }
+p { margin: 0 0 14px }
+ul, ol { margin: 0 0 16px; padding-left: 1.3em }
+li { margin-bottom: 7px }
+li > p { margin-bottom: 8px }
+a { color: var(--teal); text-underline-offset: 3px }
+a.file { text-decoration-color: color-mix(in srgb, currentColor 35%, transparent) }
+a:hover { text-decoration-thickness: 2px }
+code { font: 0.86em/1.5 var(--mono); overflow-wrap: anywhere }
+:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px }
+.commands { display: flex; margin: 0 0 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px }
+pre { order: -1; flex: 1; margin: 0; padding: 16px 18px; overflow-x: auto; font-size: 15.5px; line-height: 1.55 }
+pre code { overflow-wrap: normal }
+.commands button { flex: none; align-self: start; margin: 8px; min-width: 64px; min-height: 32px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: var(--text); font: 500 14.5px Barlow, sans-serif; cursor: pointer }
+.commands button:hover { border-color: var(--teal); color: var(--teal) }
+.picture { margin: 6px 0 24px; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow-x: auto }
+.picture img { display: block; width: 100%; min-width: 860px; height: auto }
+table { width: 100%; border-collapse: collapse; margin: 4px 0 22px; font-size: 16px; line-height: 1.45 }
+th, td { text-align: left; vertical-align: top; padding: 9px 18px 9px 0; border-bottom: 1px solid var(--line) }
+th { color: var(--soft); font-weight: 500; font-size: 15px; border-bottom-color: var(--soft) }
+td:first-child { min-width: 9em }
+.c2 td:first-child { width: 34% }
+@media (max-width: 1000px) {
+  .frame { grid-template-columns: minmax(0, 1fr); gap: 0 }
+  nav { padding-top: 22px }
+  nav > div { position: static; display: flex; flex-wrap: wrap; gap: 2px 20px }
+  nav a { padding: 6px 0 }
+}
+@media (max-width: 640px) {
+  .top > div, .frame { padding-inline: 16px }
+  body { font-size: 16.5px }
+  .commands { display: block }
+  .commands button { display: block; margin: 8px 8px 0 auto; min-height: 40px }
+  pre { padding-top: 4px }
+  thead { display: none }
+  table, tbody, tr, td { display: block; width: auto }
+  tr { padding: 11px 0; border-bottom: 1px solid var(--line) }
+  td, .c2 td:first-child { border: 0; padding: 0 0 2px; width: auto }
+  td:first-child { font-weight: 600 }
+  td:empty { display: none }
+  .c3 td:not(:first-child)::before, .c4 td:not(:first-child)::before { content: attr(data-name) ": "; color: var(--soft) }
+}
+@media print { nav, .commands button { display: none } .frame { display: block } pre { white-space: pre-wrap } .picture img { min-width: 0 } }
+</style>
+</head>
+<body>
+<header class="top"><div><h1>{{title}}</h1>{{intro}}</div></header>
+<div class="frame">
+<nav aria-label="Contents"><div>
+{{contents}}
+</div></nav>
+<main>
+{{body}}
+</main>
+</div>
+<script>
+for (const button of document.querySelectorAll('.commands button')) {
+  button.addEventListener('click', async () => {
+    const code = button.parentElement.querySelector('code')
+    try {
+      await navigator.clipboard.writeText(code.textContent.trimEnd())
+      button.textContent = 'Copied'
+    } catch {
+      getSelection().selectAllChildren(code) // not allowed here: then Ctrl C does it
+      button.textContent = 'Ctrl C'
+    }
+    setTimeout(() => { button.textContent = 'Copy' }, 2000)
+  })
+}
+const links = [...document.querySelectorAll('nav a')]
+const sections = links.map((a) => document.getElementById(a.hash.slice(1)))
+function mark() {
+  const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4
+  const at = atEnd ? sections.length - 1 : sections.findLastIndex((x) => x.getBoundingClientRect().top < 140)
+  links.forEach((a, i) => (i === at ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')))
+}
+addEventListener('scroll', mark, { passive: true })
+mark()
+</script>
+</body>
+</html>
