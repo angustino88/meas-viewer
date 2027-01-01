@@ -17,8 +17,11 @@ flowchart LR
   Policy --> Published[Organization catalog]
   Published --> Search[Eligible IDs]
   Search --> Index
-  Index --> Again[Second model reads the best 12]
-  Again --> Rank[RRF, context and evidence]
+  Index --> Fuse[RRF puts both orders together]
+  Fuse --> Free{Second model free within 5 s?}
+  Free -->|yes| Again[It reads the best 12 again]
+  Free -->|no, known at once| Rank[Context and evidence]
+  Again --> Rank
   Rank --> Center[Knowledge Center]
   Rank --> Agent[Assistant search]
   Center --> Feedback[Votes, results of the fix, checks of experts]

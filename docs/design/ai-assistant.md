@@ -56,9 +56,9 @@ flowchart LR
     panel["AI Assistant panel<br/>AssistantPanel.tsx"]
     dialog["Knowledge<br/>KnowledgeDialog.tsx, EntryForm.tsx"]
   end
-  subgraph Server["API processes"]
+  subgraph Server["API processes and assistant containers, with the same code"]
     api["api/v1<br/>analyses, knowledge, skills, kept_analyses, standard"]
-    runs["runner.py<br/>threads that do the steps"]
+    runs["runner.py<br/>threads in the assistant containers"]
     agent["loop.py, told.py, report.py<br/>loop, what the AI is told, report"]
     asking["asking.py<br/>when it may ask back"]
     tools["agent/tools<br/>carries out one step"]
@@ -67,7 +67,7 @@ flowchart LR
     collect["collecting.py<br/>a case with one click, asks back"]
     draft["case_draft.py<br/>writes a case, rules, terms"]
     learn["skill_draft.py<br/>proposes a skill from wrong answers"]
-    know["knowledge.py, evidence.py, domains.py<br/>entries, search, proof"]
+    know["entries.py, hybrid.py, evidence.py, domains.py<br/>entries, search, proof"]
     skill["skills.py, app/skills<br/>how to look for a cause"]
     sort["sorting.py<br/>to which domain an entry belongs"]
     ticket["jira.py, ticket_text.py, access_tokens.py<br/>the tickets of a question"]
@@ -76,18 +76,24 @@ flowchart LR
   end
   db[("Database")]
   files[("Samples and<br/>source code")]
-  model["AI endpoint"]
+  models["Container models<br/>model_service.py: the two search models"]
+  copilot["Container copilot, if it is set up<br/>copilot_service.py"]
+  github["GitHub Copilot"]
+  model["AI endpoint<br/>of the server, or the one a person has chosen"]
   jira["Jira"]
   panel --> api
   dialog --> api
-  api --> runs --> agent
-  api --> agent
+  api -->|"writes the question down"| db
+  runs -->|"looks for questions once a second"| db
+  runs --> agent
+  api -->|"each step of a question with an own token"| agent
   api -->|"with the token of the person"| ticket --> jira
   agent -->|"first the requirements and the obvious places, then what the AI chooses"| tools --> calc --> files
   tools --> files
   agent --> asking
   agent -->|"the answer, again when something is wrong"| check
   tools --> know --> db
+  know -->|"only words, when it is away"| models
   tools --> required
   know --> required
   agent --> skill --> db
@@ -99,6 +105,7 @@ flowchart LR
   learn -->|"wrong answers, their cases and the skills"| know
   api -->|"after an entry was saved"| sort --> ai
   agent --> ai --> model
+  ai --> copilot --> github
   agent --> db
 ```
 
@@ -112,7 +119,7 @@ flowchart LR
 | `agent/prompts.py`, `told.py` | The rules for the AI, and what it is told of the recording, the steps and the conversation |
 | `agent/forms.py`, `report.py` | What the AI fills in, and how the report is made from it |
 | `agent/context.py` | What a question may use: recordings, signals, source code, knowledge |
-| `agent/runner.py` | Threads in each process of the API that do one step after the other, also when the browser is closed |
+| `agent/runner.py` | Threads that do one step after the other, also when the browser is closed: in the containers `assistant`, or in each process of the API with `ASSISTANT_CONTAINERS=0` |
 | `agent/asking.py` | When the AI can ask the person back, its rules for this, and what it is told of the answer |
 | `agent/tools/` | One definition for each step: its name, what the AI is told of it, what it needs, and its function. That returns a text for the AI, and signals, times and sources for people |
 | `query/contrast.py` | Compares the time of events with the rest of a recording, for all signals, and says what begins before them |

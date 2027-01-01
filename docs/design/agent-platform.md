@@ -67,6 +67,44 @@ flowchart TB
 
 Today the knowledge needs two things from the others: the steps behind a confirmed case, and which recordings a case was seen in. In the end, whoever calls hands these over, so that no arrow goes back.
 
+### The containers
+
+Who talks to whom in `docker-compose.dev.yml`. All but `web`, `postgres`, `redis` and `copilot` are the same image with another command.
+
+```mermaid
+flowchart TB
+  browser["Browser"] --> web["web<br/>Nginx, the pages"]
+  web --> backend["backend<br/>API_PROCESSES, 4 if not set"]
+  assistant["assistant<br/>ASSISTANT_CONTAINERS, 2 if not set<br/>steps of the questions"]
+  light["worker-light<br/>decoding, vectors"]
+  heavy["worker-heavy<br/>reading files, automatic checks, comparing cases"]
+  beat["beat<br/>what comes regularly"]
+  redis[("redis<br/>jobs")]
+  store[("postgres and /data<br/>knowledge, questions, samples")]
+  models["models<br/>MODELS_AT_ONCE<br/>/embed and /rank, no data"]
+  copilot["copilot<br/>only if it is set up, no data"]
+  ai["AI endpoint"]
+  github["GitHub Copilot"]
+  backend --> redis
+  beat --> redis
+  redis --> light
+  redis --> heavy
+  backend --> store
+  assistant -->|"looks for questions"| store
+  light --> store
+  heavy --> store
+  backend --> models
+  assistant --> models
+  light --> models
+  heavy --> models
+  backend --> ai
+  assistant --> ai
+  heavy --> ai
+  backend --> copilot --> github
+```
+
+The migration and the backup are not in the picture. They only run at the start, and at their times.
+
 ### Inside of the agent
 
 ```text
@@ -159,6 +197,33 @@ The time does rise, because all 4 cores are busy. But it rises by less than half
 | While a request waits for it | A search that only reads gives its database connection and its turn to others (`without_turn` in `core/db.py`). At most 40 in each process do so, and there are more threads than these and all turns together, so that they cannot block each other |
 | Memory | 0.9 GB once, and not in each process. 1.5 GB with `MODELS_AT_ONCE=4` |
 | Later | A GPU or a larger model changes only this service. `bge-reranker-v2-m3` was better and three times slower, see [the search](knowledge-hub.md#retrieval-and-scaling) |
+
+One search in the Knowledge Center, when many people search:
+
+```mermaid
+sequenceDiagram
+  actor P as Person
+  participant A as API process
+  participant D as PostgreSQL
+  participant M as models
+  P->>A: Search
+  A->>A: Wait for one of 30 turns
+  A->>D: What this person can see, passages with the words
+  Note over A,D: Gives back its turn and its connection
+  A->>M: /embed, the question
+  M-->>A: Its vector, or nothing: then only words count
+  Note over A,D: Takes a turn again
+  A->>D: The closest passages, all found ones together
+  Note over A,D: Gives back its turn and its connection
+  A->>M: /rank, the best 12 passages
+  alt its turn comes within 5 s
+    M-->>A: How well each one fits, for a better order
+  else too many wait already
+    M-->>A: 503 at once, the first order stays
+  end
+  Note over A,D: Takes a turn again
+  A-->>P: The results
+```
 
 **Proof:** `tests/test_model_service.py`: the numbers are the same as without the service, 8 searches at once keep their order, and a queue that is too long is refused at once.
 
