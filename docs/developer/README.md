@@ -1,10 +1,10 @@
 # Meadas for developers
 
-For people who change, run or check Meadas: how it is built, where things are, and how to add something. It is the place to start. Every limit and setting is in the
+For people who change, run or check Meadas: how it is built, where things are, and how to add something. It is the place to start. [Settings](#settings) has every line of `.env`. Every limit is in the
 [README](../../README.md), and how to use the tool in the [manual](../manual/manual.md). The code is on [GitHub](https://github.com/angustino88/meas-viewer).
 
 Contents: [In short](#in-short) · [Start on your PC](#start-on-your-pc) · [The programs](#the-programs) · [A recording](#how-a-recording-goes-through-meadas) · [A request](#how-a-request-is-answered) ·
-[The code](#where-things-are-in-the-code) · [The data](#what-is-stored-where) · [Add something](#add-something) · [Tests](#test-and-send-a-change) · [Run it](#run-it-for-others) · [Security](#security) · [Read more](#read-more)
+[The code](#where-things-are-in-the-code) · [The data](#what-is-stored-where) · [Add something](#add-something) · [Tests](#test-and-send-a-change) · [Run it](#run-it-for-others) · [Settings](#settings) · [Security](#security) · [Read more](#read-more)
 
 ## In short
 
@@ -295,7 +295,7 @@ The name stays forever, because it is in the answers that people have kept. The 
 
 1. Add it to `backend/app/core/config.py`, with a value that is right for most.
 2. Pass it on in `docker-compose.dev.yml`. Without this, a container does not see it.
-3. Describe it in `.env.example` and in the README.
+3. Describe it in `.env.example`, and in [Settings](#settings) with how to choose its value. The check **Manual is up to date** fails without it.
 
 ## Test and send a change
 
@@ -320,7 +320,7 @@ GitHub checks every pull request:
 | backend | Style, all tests with SQLite and again with PostgreSQL, the migrations, and the causes that the assistant finds |
 | frontend | Tests, types and the build |
 | images | Starts all containers, tries whether they ask for the sign-in, waits until the examples are read, and starts again with HTTPS |
-| Manual is up to date | The manual has changed with the tool, and this page only names files and tables that exist |
+| Manual is up to date | The manual has changed with the tool, this page only names files and tables that exist, and it has every setting with the right value |
 | documents | Takes all pictures of the manual again. So it also finds a feature that does not work any more |
 
 ## Run it for others
@@ -332,7 +332,7 @@ docker compose up --build -d
 
 | Question | Answer |
 |---|---|
-| Which settings are there? | `.env.example` has them with a sentence for each |
+| Which settings are there? | [Settings](#settings) has all of them, and how to choose each value |
 | Does it run? | `docker compose ps`. `/api/health` says that the API runs, and `/api/ready` that it also has its database and its files |
 | HTTPS, domain, proxy | [Login and HTTPS](../../README.md#login-and-https) |
 | Backup | [Backup](../../README.md#backup). The database and the data folder belong together |
@@ -358,6 +358,200 @@ Which jobs are there, and what went wrong:
 docker compose exec postgres psql -U meas -c "select kind, state, count(*) from jobs group by 1, 2 order by 1, 2"
 docker compose exec postgres psql -U meas -c "select kind, error, finished_at from jobs where state = 'FAILED' order by finished_at desc limit 10"
 ```
+
+## Settings
+
+All settings are in the file `.env`, next to `docker-compose.dev.yml`. Most people only need the [first four](#what-you-have-to-set) and [those for their PC](#memory-and-cpu). Everything else can stay as it is.
+
+### Change a setting
+
+1. Write it into `.env`, as `NAME=value`, without spaces around the `=`.
+2. Run `docker compose up -d`. It starts only those containers again whose settings have changed. Do it when few people work.
+3. When something does not start, `docker compose logs backend` says which setting is wrong.
+
+- **Empty or missing:** the setting has the value under **If not set**.
+- **Text with a `$`, or with a space and a `#`:** put it between single quotes, such as `'my$text'`. Otherwise a part of it is lost.
+- **Lists** have brackets and double quotes, and are on one line: `["a.example.com", "b.example.com"]`.
+- **Bytes** are written in full: `50000000000` is 50 GB. **Memory** has a short form: `24g` or `2500m`.
+- **Keep a copy of `.env` in a safe place.** It has passwords, it is not in the backup, and Git ignores it. Never send it to anybody.
+
+### What you have to set
+
+Without the first three, Meadas does not start.
+
+| Setting | What it is | If not set | How to choose |
+|---|---|---|---|
+| `POSTGRES_PASSWORD` | Password of the database. No person has to type it | Required | Make one with `openssl rand -hex 24`. Use only letters and digits, because an `@` or a `%` breaks the address of the database. Choose it before the first start: the database keeps its first password |
+| `AAD_TENANT_ID` | Your organization at Microsoft | Required | **Directory (tenant) ID** of the [app registration](../../README.md#login-and-https) |
+| `AAD_CLIENT_ID` | Meadas at Microsoft | Required | **Application (client) ID** on the same page |
+| `ADMINS` | The first administrators | `[]` | Yourself and one more person, such as `["ann@example.com", "bob@example.com"]`. They make others administrators in the tool. These here cannot lose the role there |
+| `AAD_ALLOWED_DOMAINS` | Only these domains can sign in | `[]` | Keep `[]` when everybody of your organization may sign in. Else for example `["example.com"]` |
+
+### Memory and CPU
+
+First look at your PC. `free -h` shows the memory under **total**, and `nproc` shows the CPUs.
+
+| Your PC | `API_PROCESSES` | `BACKEND_MEMORY` | `ASSISTANT_CONTAINERS` |
+|---|---|---|---|
+| 48 GB | `2` | `12g` | `2` |
+| 64 GB | `4` | `24g` | `2` |
+| More than 64 GB | `4` | `24g` | `2`, or `3` when questions often wait |
+
+**`MODELS_AT_ONCE`** depends on the CPUs: leave it empty with up to 19, and write `4` with 20 or more.
+
+Nobody has measured a PC with less than 48 GB. Begin there with one process, `6g` and one container. The [load test](../../README.md#load-test) says how many people your PC can take, and `docker stats` shows what each container uses now.
+
+| Setting | What it is | If not set | How to choose |
+|---|---|---|---|
+| `API_PROCESSES` | Programs that answer the browsers | `4` | 6 GB of memory for each, and not more than half of the real CPU cores. With more than 4, also change `POSTGRES_CONNECTIONS` |
+| `BACKEND_MEMORY` | Most memory of all these processes together | `24g` | `API_PROCESSES` × 6 GB. The limits of all containers together should be a few GB less than your PC has: they are 57 GB with the values of this page |
+| `SAMPLE_CACHE_BYTES` | Space on the disk for unpacked samples, so that graphs are faster | `8000000000` | 8 GB are about 30 hours of 16 signals with 1,000 Hz. More when many people look at long recordings, and the disk has space. `0` switches it off |
+| `MODELS_AT_ONCE` | Searches in the knowledge that are put in a better order at the same time. Each needs 2 CPUs | Empty | Empty is a quarter of the CPUs. Never more than `4`: the container can take 2 GB. While documents were added, 4 needed 1.9 GB, 5 needed 2.0 GB, and 10 needed 2.5 GB. Less, such as `2`, when graphs get slow while many people search. Who would wait too long still gets a result, in a simpler order |
+| `ASSISTANT_CONTAINERS` | Programs that only work on questions to the assistant, so that graphs stay fast | `2` | `0` when there is no AI, or when everybody uses an own token: they only work on questions with the **Token of the server**. Each one more needs 2.5 GB |
+| `AI_BACKGROUND` | Questions that each of these containers works on at once, `8` at most | `4` | Containers × this number is how many questions go on at the same time, so 8. When questions wait, first set this to `8`, and only then add a container. Your AI has to allow so many at once. `0`: a question stops when its browser is closed |
+| `ASSISTANT_MEMORY` | Most memory of each of these containers | `2500m` | Keep it. Take more when `docker stats` shows that it is always full |
+| `POSTGRES_CONNECTIONS` | Connections to the database | `200` | 40 for each of `API_PROCESSES`, and 40 for all others. So `200` for 4, and `280` for 6 |
+| `POSTGRES_MEMORY` | Most memory of the database | `2g` | `2g` for 200 connections, `4g` for 600 |
+| `COPILOT_MEMORY` | Most memory of GitHub Copilot, if it is switched on | `4g` | Keep it. Each question needs about 120 MB, and it works on 24 at once |
+
+### Address and HTTPS
+
+| Setting | What it is | If not set | How to choose |
+|---|---|---|---|
+| `COMPOSE_FILE` | With or without HTTPS | Required | `docker-compose.dev.yml`, as in `.env.example`, to try it on one PC. `docker-compose.prod.yml` for a team: it has HTTPS |
+| `BIND_ADDRESS` | Who can reach Meadas | `127.0.0.1` | `127.0.0.1`: only this PC. `0.0.0.0`: everybody in the network, only together with HTTPS |
+| `PORT` | The port without HTTPS | `8080` | Another one when a program already uses it. Then also change the redirect URI at Microsoft |
+| `CERTS_PATH` | Folder with the certificate and its key | Empty | Needed with HTTPS, for example `/srv/meas-viewer-certs` |
+| `CERT_FILE` | Name of the certificate in this folder | `server.crt` | The name that your file has |
+| `CERT_KEY_FILE` | Name of its key | `server.key` | The name that your file has. The key cannot have a password |
+| `SERVER_NAME` | The domain name | Empty | Only the name, such as `meadas.example.com`. Other names then lead to it. Empty: Meadas answers to every name |
+| `NGINX_HTTPS_PORT` | The port with HTTPS | `443` | Keep it. Another port is a part of the address that people type |
+| `NGINX_HTTP_PORT` | Leads to HTTPS | `80` | Another one only when a program already uses it |
+| `PUBLIC_URL` | The address for links in e-mails | Empty | Needed with e-mails: what people type, such as `https://meadas.example.com` |
+| `TOOL_AUTHOR` | "Developed by …" on the start page | Empty | Names with `;` between them. Everybody can read them, also without signing in |
+
+### Behind a proxy
+
+Leave all three empty when your server reaches the internet by itself. See [Proxy](../../README.md#proxy).
+
+| Setting | What it is | If not set | How to choose |
+|---|---|---|---|
+| `BACKEND_HTTPS_PROXY` | The proxy on the way to Microsoft, the AI and GitHub | Empty | Ask your IT department, for example `http://proxy.example.com:8080` |
+| `BACKEND_NO_PROXY` | What is reached without it | Empty | Servers in your own network, with commas: `ai.example.com,.corp.example.com`. `*.example.com` does not work |
+| `ROOT_CA_FILE` | A certificate of your company that the server also trusts | Empty | Only when the log says `CERTIFICATE_VERIFY_FAILED`. Put the file into `certs`, and write `./certs/root-ca.crt` |
+
+### People and their storage
+
+Everybody begins as a visitor. An administrator makes somebody a member, see [Membership](../../README.md#membership).
+
+| Setting | What it is | If not set | How to choose |
+|---|---|---|---|
+| `VISITOR_QUOTA_BYTES` | Storage of a visitor | `5000000000` | 5 GB: enough to try it. At least as much as one usual recording |
+| `MEMBER_QUOTA_BYTES` | Storage of a member | `50000000000` | 50 GB. Members × this number can be more than the disk has, because few people use all of it. **Administration** shows what they really use |
+| `ADMIN_QUOTA_BYTES` | Storage of an administrator | `100000000000` | 100 GB. More when administrators upload for a whole team |
+| `VISITOR_SIGNALS` | Signals that a visitor sees at once in the graph | `10` | Members can see 500. Less makes more visitors ask for the membership |
+
+### Files and cleanup
+
+Above 80% of the disk, Meadas warns and empties **Recently deleted** earlier. Above 90%, it takes no uploads.
+
+| Setting | What it is | If not set | How to choose |
+|---|---|---|---|
+| `DATA_PATH` | Folder for all recordings | Empty | Empty is a volume of Docker. Better a folder on your largest disk, such as `/srv/meas-viewer`. First run `sudo chown 10001` with this folder. Choose it before the first upload |
+| `POSTGRES_PATH` | Folder for the database, only on Linux | Empty | Empty is a volume of Docker. A folder when the database should be on another, fast disk. Move it only [step by step](../../README.md#more-than-one-pc) |
+| `EXPIRE_DAYS` | Days until a recording is deleted that nobody opens | `14` | Less when the disk gets full, more when people come back to old recordings. Pinned recordings stay |
+| `TRASH_DAYS` | Days in which something deleted can be restored | `7` | Deleted files still need space on the disk. So less when it is full |
+| `ARCHIVE_DAYS` | Days that answers of the assistant stay after their recording was deleted | `0` | `0` is as long as the workspace. Another number when you have a rule about personal data |
+| `EXAMPLES` | The folder **Examples** for everyone | `true` | `false` before the first start, when you do not want it. It needs some 100 MB |
+
+### E-mails
+
+Without `EMAIL_HOST` there are no e-mails, and people find all news behind the bell. Try it with **Send me a test** at the end of **Administration**.
+
+| Setting | What it is | If not set | How to choose |
+|---|---|---|---|
+| `EMAIL_HOST` | The mail server | Empty | Ask your IT department. Then `DEFAULT_FROM_EMAIL` and `PUBLIC_URL` are needed too |
+| `EMAIL_PORT` | Its port | `25` | `587` or `25` with TLS, `465` with SSL |
+| `EMAIL_USE_TLS` | Encrypts after the start (STARTTLS) | `true` | Keep it for port 587 and 25 |
+| `EMAIL_USE_SSL` | Encrypts from the start | `false` | `true` for port 465, and then `EMAIL_USE_TLS=false`. Both cannot be `true` |
+| `EMAIL_HOST_USER` | Name for the mail server | Empty | Only when it wants a login. This needs TLS or SSL |
+| `EMAIL_HOST_PASSWORD` | Password for it | Empty | The same |
+| `DEFAULT_FROM_EMAIL` | The sender | Empty | An address that the mail server accepts, such as `Meadas <meadas@example.com>` |
+
+### AI
+
+Meadas works without an AI. There are three ways to have one, and you can use more than one. After a change, `docker compose exec backend python -m app.check_ai` tries it.
+
+| You want | Set |
+|---|---|
+| One AI for all, which the company pays | `AI_BASE_URL`, `AI_MODEL`, and `AI_API_KEY` if the AI wants a token |
+| Each person uses an own token | `AI_PROVIDERS` |
+| People use their GitHub Copilot | `COPILOT_CLIENT_ID`, `COPILOT_CLIENT_SECRET`, `COMPOSE_PROFILES` |
+
+| Setting | What it is | If not set | How to choose |
+|---|---|---|---|
+| `AI_BASE_URL` | Address of your AI | Empty | Without `/chat/completions`, for example `http://ai.example.com:8000/v1`. Not `localhost`, which is the container itself |
+| `AI_MODEL` | Name of the model | Empty | As your AI calls it. Needed with `AI_BASE_URL` |
+| `AI_API_KEY` | The **Token of the server** | Empty | One that belongs to the service, not to a person. People choose in the tool if they use it or an own one |
+| `AI_PROVIDERS` | More AIs for own tokens | `[]` | Only those that may get names of signals, questions and parts of the knowledge. On one line, as in `.env.example` |
+| `COPILOT_CLIENT_ID` | GitHub Copilot | Empty | From your GitHub App, see [GitHub Copilot](../../README.md#github-copilot) |
+| `COPILOT_CLIENT_SECRET` | Its secret | Empty | The same |
+| `COPILOT_MODEL` | Model of Copilot, if a person chooses none | `auto` | Keep it: Copilot chooses |
+| `AI_LIST_CHARS` | Most letters of signals and results in one question | `40000` | These are about 15,000 tokens. Less for a model with a small context |
+| `AI_MAX_TOKENS` | Most tokens of one answer | `4000` | `16000` for a model that thinks before it answers. `0` is no limit |
+| `AI_TIMEOUT` | Seconds for one answer, 10 to 270 | `90` | More, such as `180`, when a slow model often does not finish |
+| `AI_DAY_TOKENS` | Tokens of each member in a day with the **Token of the server** | `0` | `0` is no limit. One question about a cause needs about 200,000. So `1000000` are about 5 questions a day |
+| `AI_FIRST_LOOK` | The server looks at the usual places before the assistant begins | `true` | Keep it. The server does it without the AI |
+| `AI_CORRECTIONS` | How often the assistant may correct its answer, 0 to 5 | `2` | More is better and costs more tokens. `0` when tokens are short |
+
+### Source code, Jira and tokens
+
+| Setting | What it is | If not set | How to choose |
+|---|---|---|---|
+| `AI_SOURCE_CODE` | If the assistant may read source code and send parts of it to the AI | `off` | `off` until your company has allowed it. `server`: only to the AI of `AI_BASE_URL` with its token. `all`: also to the AIs of own tokens |
+| `GITHUB_HOSTS` | Servers from which people can import source code | `["github.com", "bitbucket.org"]` | Add the name of your own server. `[]` switches it off |
+| `JIRA_URL` | Your Jira servers | Empty | For example `["example.atlassian.net"]`. The text of a ticket goes to the AI |
+| `TOKEN_KEY` | Lets people keep their tokens for Jira, GitHub and Bitbucket | Empty | Empty: they enter them after each sign-in. Else make one with `openssl rand -base64 32`, and keep it away from the backups. With a new key, people enter their tokens again |
+
+### Backups
+
+Meadas makes no backup until you switch it on. The storage has to be on another machine, see [Backup](../../README.md#backup).
+
+| Setting | What it is | If not set | How to choose |
+|---|---|---|---|
+| `COMPOSE_PROFILES` | Extra programs | Empty | `backup`, `copilot`, or both: `backup,copilot` |
+| `BACKUP_S3_ENDPOINT` | Address of MinIO or another S3 storage | Empty | That of the API, such as `https://minio.example.com:9000`. Not `localhost` |
+| `BACKUP_S3_BUCKET` | The bucket | Empty | One that nothing else uses, such as `meadas` |
+| `BACKUP_S3_ACCESS_KEY` | Its key | Empty | A key only for this bucket |
+| `BACKUP_S3_SECRET_KEY` | The secret of the key | Empty | The same |
+| `BACKUP_S3_REGION` | The region | `us-east-1` | Keep it for MinIO. For a cloud storage, the region of the bucket |
+| `BACKUP_SCHEDULE` | When | `30 2 * * *` | How much work can you lose? Every night is right for most. `'0 */2 * * *'` is every 2 hours. Always between single quotes |
+| `BACKUP_TIMEZONE` | The time zone of it | `UTC` | Yours, such as `Europe/Berlin` |
+| `BACKUP_KEEP_DAYS` | Days that old backups stay | `14` | Longer than it takes until somebody notices a loss. More needs more space |
+
+### Several PCs
+
+Leave these three as they are on one PC. See [More than one PC](../../README.md#more-than-one-pc).
+
+| Setting | What it is | If not set | How to choose |
+|---|---|---|---|
+| `LOCAL_PATH` | Folder for temporary files of this PC, when `DATA_PATH` is shared | Empty | A folder on a fast disk in this PC. Never share it |
+| `LOAD_BALANCERS` | IP addresses of the load balancers | Empty | With spaces between them: `10.0.10.11 10.0.10.12` |
+| `STOP_WAIT` | How long open requests can finish at a stop | `10s` | `5m` with a load balancer. On one PC, nobody could work meanwhile |
+
+### Not in this file
+
+Some values are only in `backend/app/core/config.py`, because nearly nobody has to change them. Writing them into `.env` does nothing until you pass them on, see [A setting](#a-setting).
+
+| Value | What it is | Now |
+|---|---|---|
+| `MAX_UPLOAD_BYTES` | Largest file | 10 GB |
+| `SPACE_FACTOR` | Free space that an upload needs, as a multiple of its size | 2.5 |
+| `DISK_WARN_PERCENT` | Meadas warns, and empties **Recently deleted** | 80 |
+| `DISK_BLOCK_PERCENT` | Meadas takes no uploads | 90 |
+| `SESSION_HOURS` | Hours until people sign in again | 12 |
+
+`docker-compose.dev.yml` sets others itself, such as `DATABASE_URL`, `REDIS_URL`, `DATA_DIR` and `MODELS_URL`. Do not change them.
 
 ## Security
 

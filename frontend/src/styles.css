@@ -2671,9 +2671,13 @@ button.tested:hover:not(:disabled) { border-color: currentColor; }
   .manual aside { position: static; max-height: none; }
   .manual aside nav { max-height: 220px; }
 }
+@media screen and (max-width: 1000px) {
+  .manual article :is(th, td) { padding-inline: 6px; }
+}
 @media screen and (max-width: 500px) {
-  .manual article td:first-child { min-width: 90px; }
-  .manual article td code { overflow-wrap: anywhere; }
+  .manual article table { font-size: 14px; }
+  .manual article td:first-child { min-width: 80px; }
+  .manual article :is(th, td) code { overflow-wrap: anywhere; }
 }
 
 @media (max-width: 1000px) {

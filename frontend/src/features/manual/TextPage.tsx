@@ -107,7 +107,7 @@ function Shown({ block }: { block: Block }) {
     case 'answer': return <p><Text>{block.text}</Text></p>
     case 'steps': return <ol>{block.items.map((x) => <li key={x}><Text>{x}</Text></li>)}</ol>
     case 'list': return <ul>{block.items.map((x) => <li key={x}><Text>{x}</Text></li>)}</ul>
-    case 'code': return <Code text={block.text} />
+    case 'code': return <Commands text={block.text} />
     case 'note': case 'tip': return <div className={`manual-box ${block.type}`}><Blocks blocks={block.blocks} /></div>
     case 'table': return (
       <table>
@@ -127,7 +127,10 @@ function Shown({ block }: { block: Block }) {
   }
 }
 
-function Code({ text }: { text: string }) {
+/** A long name of a file or a setting, and an address, only breaks between its parts. */
+const Code = ({ children }: { children: string }) => <code>{children.split(/:\/\/|,/.test(children) ? /(?<=[/.,:])/ : /(?<=[/_])/).map((x, i) => <Fragment key={i}>{i > 0 && <wbr />}{x}</Fragment>)}</code>
+
+function Commands({ text }: { text: string }) {
   const [said, setSaid] = useState('Copy')
   return (
     <div className="manual-code">
@@ -148,8 +151,8 @@ export function Text({ children }: { children: string }) {
       <Fragment key={i}>{
         link ? link[2]!.startsWith('#') ? <a href={`#/${name}/${link[2]!.slice(1)}`}>{link[1]}</a> : <a href={outside?.(link[2]!)} target="_blank" rel="noreferrer">{link[1]}</a>
           : part.startsWith('**') ? <b><Text>{part.slice(2, -2)}</Text></b>
-            : file ? <a href={file} target="_blank" rel="noreferrer"><code>{code.split(/(?<=\/)/).map((x, j) => <Fragment key={j}>{j > 0 && <wbr />}{x}</Fragment>)}</code></a>
-              : code ? <code>{code}</code>
+            : file ? <a href={file} target="_blank" rel="noreferrer"><Code>{code}</Code></a>
+              : code ? <Code>{code}</Code>
                 : part
       }</Fragment>
     )

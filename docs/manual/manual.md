@@ -3645,14 +3645,14 @@ At the end of **Administration** you see whether the server sends e-mails, and f
 
 ![The page for developers](developer-page.png)
 
-- It says how Meadas is built, where things are in the code, and how to add something. **Copy** next to a command copies it.
+- It says how Meadas is built, where things are in the code, and how to add something. **Settings** has every setting of the server, and how to choose its value. **Copy** next to a command copies it.
 - **Search this page** on the left finds words in it. Click the name of a file to open the file on GitHub, if you may see it there.
 - Only administrators see the button and can open the page. Other people who have its address see **You cannot open this page**.
 - To give it to a new developer, click **Print or save as PDF** and send the file.
 
 ## Settings of the server {#server-settings}
 
-The installation, the login and all settings of the server are described in the file `README.md` of the project.
+The installation and the login are described in the file `README.md` of the project. All settings of the server are on [the page for developers](#for-developers), under **Settings**, with how to choose each value.
 
 # Keys {#keys}
 

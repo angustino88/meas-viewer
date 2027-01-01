@@ -37,6 +37,22 @@ for (const [, x] of groups.matchAll(/`(\w+)`/g)) if (!tables.has(x) && ![...tabl
 const develop = read('README.md').match(/^## Develop$([\s\S]*?)^### /m)?.[1] ?? ''
 const start = text.match(/^## Start on your PC$([\s\S]*?)^## /m)?.[1] ?? ''
 for (const [, block] of start.matchAll(/^```bash\n([\s\S]*?)^```$/gm)) for (const line of block.trim().split('\n')) if (!develop.split('\n').includes(line)) problems.push(`Not in README.md, Develop: ${line}`)
+// Every setting of .env has one row that says how to choose it, with the value that counts without it.
+const settings = text.match(/^## Settings$([\s\S]*?)^## /m)?.[1] ?? ''
+const rows = [...settings.matchAll(/^\| `([A-Z][A-Z0-9_]+)` \| [^|]+ \| ([^|]+) \| [^|]+ \|$/gm)].map(([, name, value]) => [name, value.replace(/^`(.*)`$/, '$1')])
+const example = new Map([...read('.env.example').matchAll(/^([A-Z][A-Z0-9_]+)=(.*)$/gm)].map(([, name, value]) => [name, value.replace(/^'(.*)'$/, '$1')]))
+const compose = read('docker-compose.dev.yml') + read('infra/https.yml')
+const used = new Map([...compose.matchAll(/\$\{([A-Z][A-Z0-9_]+):([-?])([^}]*)\}/g)].map(([, name, kind, value]) => [name, kind === '-' ? value : null]))
+for (const name of new Set([...example.keys(), ...used.keys()])) {
+  const found = rows.filter(([x]) => x === name)
+  if (found.length !== 1) problems.push(`Settings has ${found.length} rows for ${name}, and not one`)
+  if (!example.has(name)) problems.push(`${name} is in no line of .env.example`)
+  else if (example.get(name) && used.get(name) && used.get(name) !== example.get(name)) problems.push(`${name} is ${example.get(name)} in .env.example, and ${used.get(name)} without it`)
+  for (const [, value] of found) if (!(value === 'Required' ? !used.get(name) : value === (example.get(name) || 'Empty'))) problems.push(`Settings says ${value} for ${name}, and .env.example says ${example.get(name) || 'nothing'}`)
+}
+for (const [name] of rows) if (!example.has(name) && !used.has(name)) problems.push(`There is no setting ${name}`)
+const config = read('backend/app/core/config.py')
+for (const [, name] of settings.matchAll(/^\| `([A-Z][A-Z0-9_]+)` \| [^|]+ \| [^|]+ \|$/gm)) if (!config.includes(`\n    ${name.toLowerCase()}: `)) problems.push(`config.py has no ${name}`)
 if (problems.length) {
   console.error(`docs/developer/README.md is not right any more:\n\n${problems.map((x) => `  ${x}`).join('\n')}`)
   process.exit(1)
@@ -55,6 +71,7 @@ body = body.slice(body.indexOf(intro) + intro.length).replace(/<\/section>\s*$/,
 const withLinks = (html) => html
   .replace(/href="(?!https?:|#)([^"#]+)(#[^"]*)?"/g, (_, file, anchor = '') => `href="${online(relative(ROOT, normalize(join(HERE, file))))}${anchor}"`)
   .replace(/<code>([^<]+)<\/code>/g, (all, x) => (isPath(x) && existsSync(join(ROOT, x)) ? `<a class="file" href="${online(x)}"><code>${x.replaceAll('/', '/<wbr>')}</code></a>` : all))
+  .replace(/<code>([A-Z0-9]+(?:_[A-Z0-9]+)+)<\/code>/g, (_, x) => `<code>${x.replaceAll('_', '_<wbr>')}</code>`)
 body = withLinks(body)
   .replace(/<p><img src="([^"]+)" alt="([^"]*)" \/><\/p>|<figure>\s*<img src="([^"]+)" alt="([^"]*)" \/>[\s\S]*?<\/figure>/g, (_, a, b, c, d) => `<div class="picture" tabindex="0" role="group" aria-label="${b ?? d}"><img src="data:image/png;base64,${readFileSync(join(HERE, a ?? c)).toString('base64')}" alt="${b ?? d}"></div>`)
   .replace(/<table>([\s\S]*?)<\/table>/g, (_, table) => {

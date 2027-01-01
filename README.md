@@ -67,6 +67,8 @@ docker compose up --build -d
 Open http://localhost:8080 and sign in with Microsoft. The two IDs come from an app registration, see below. The login
 is required: without them, the server does not start. This setup has no HTTPS, so it only listens on `127.0.0.1`.
 
+**All settings of `.env`, and how to choose each value,** are in [Settings](docs/developer/README.md#settings) on the page for developers.
+
 `COMPOSE_FILE` in `.env` chooses the setup: `docker-compose.dev.yml` without HTTPS, or `docker-compose.prod.yml` with it.
 
 The containers are called `meadas-frontend`, `meadas-backend`, `meadas-postgres` and so on, for example in `docker ps` and
@@ -102,8 +104,8 @@ The settings are for a PC with 64 GB and 8 CPU cores or more. For another one, c
   with up to `ASSISTANT_MEMORY`, 2500m if not set. A PC with more CPU cores can have more of them.
 - The two models of the [search](#knowledge) are only loaded once, in the container `models`. When it is away, everything else goes on, and the search uses words only.
 - **Many searches in the knowledge at once:** the second model is the slowest part. `MODELS_AT_ONCE` in `.env` is how many searches it works on at the same time,
-  with 2 CPU cores for each. Empty, it is a quarter of the cores, so 2 for 10 cores. For many people who search, use up to half of the cores, such as `4` or `5` for 10. More do
-  not help, and the recordings need cores too. 4 of them needed 1.5 GB of the 2 GB that the container may take. `docker compose logs models` shows the number.
+  with 2 CPU cores for each. Empty, it is a quarter of the cores, so 2 for 10 cores. For many people who search, use up to `4`. More do
+  not fit: while documents were added, 4 needed 1.9 GB of the 2 GB that the container may take, and 5 all of it. So write `4` for 20 cores or more. `docker compose logs models` shows the number.
 - **On Windows**, Docker with WSL2 only gets half of the memory. Write `[wsl2]` and `memory=58GB` into `%UserProfile%\.wslconfig`, then run
   `wsl --shutdown` and start Docker Desktop again. `docker info` shows what it has as **Total Memory**.
 
