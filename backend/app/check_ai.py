@@ -43,8 +43,13 @@ def main() -> int:
         print(f"FAILED: {e}")
         return 1
     if not ai.available():
-        print("No AI is set up: AI_BASE_URL and AI_MODEL are empty.")
+        print("No AI is set up: AI_BASE_URL, AI_MODEL and AI_PROVIDERS are empty.")
         return 1
+    for x in s.ai_providers:
+        print(f"Only with own tokens, so it is not tried here: {x.name}, {x.url}, {x.model}")
+    if not s.ai_base_url:
+        print("The server has no token for the AI, so there is nothing to try.")
+        return 0
     address = urlsplit(s.ai_base_url)
     proxy = getproxies().get(address.scheme)
     if proxy and proxy_bypass(address.netloc):

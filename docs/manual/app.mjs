@@ -65,6 +65,7 @@ export async function start(folder) {
     AI_BASE_URL: `http://localhost:${PORTS.ai}/v1`,
     AI_MODEL: 'example-model',
     AI_API_KEY: '',
+    AI_PROVIDERS: JSON.stringify([{ name: 'Example AI', url: 'https://api.example.com/v1', model: 'example-model-large' }]), // never asked
     AI_DAY_TOKENS: '1000000',
     AI_SOURCE_CODE: 'server',
     JIRA_URL: JIRA,

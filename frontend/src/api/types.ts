@@ -600,7 +600,18 @@ export interface MatchedSignal {
 }
 /** From the AI, which also says how it knows it. */
 /** Whether there is an AI for this person, and with which token it is asked. */
-export interface AiState { available: boolean; source_code: 'off' | 'server' | 'all'; model: string; host: string; own_allowed: boolean; hours: number; day: { used: number; limit: number } | null; own: { ending: string; model: string; used: boolean; used_at: string | null; outdated: boolean; until: string } | null }
+export interface AiState {
+  available: boolean
+  source_code: 'off' | 'server' | 'all'
+  uses: 'own' | 'server' // 'own' without an own token: the person has to enter one, or to choose that of the server
+  server: { host: string; model: string } | null // null: it has no token, so there are only own ones
+  providers: AiProvider[]
+  hours: number
+  day: { used: number; limit: number } | null
+  own: { ending: string; provider: string; model: string; used_at: string | null; outdated: boolean; until: string } | null
+}
+/** An AI that a person can choose. takes_own: false without HTTPS, where others could read the token on the way */
+export interface AiProvider { name: string; host: string; model: string; takes_own: boolean }
 /** A server for which people can enter an own token. cloud: Jira Cloud, which also needs the e-mail address of the account.
  *  can_keep: for all browsers of this person. works: it can be read, and its server is still in the settings */
 export interface TokenServer {

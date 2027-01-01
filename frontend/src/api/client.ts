@@ -302,7 +302,7 @@ export const api = {
     send<{ status: 'ready'; signals: Match[] } | { status: 'pending' }>('POST', `${m(id)}/match`, { signals }, signal),
   ai: () => request<AiState>('/ai'),
   aiUsage: (days: number) => request<AiOwnUsage>(`/ai/usage?days=${days}`),
-  saveAiToken: (body: { token: string; model: string }) => send<AiState>('PUT', '/ai/token', body),
+  saveAiToken: (body: { token: string; model: string; provider: string }) => send<AiState>('PUT', '/ai/token', body),
   useAiToken: (used: boolean) => send<AiState>('PUT', '/ai/token/used', { used }),
   removeAiToken: () => send<void>('DELETE', '/ai/token'),
   jira: () => request<{ available: boolean }>('/jira'),

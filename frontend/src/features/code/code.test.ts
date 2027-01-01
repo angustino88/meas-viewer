@@ -50,11 +50,12 @@ it('imports all files, or says why not', async () => {
 })
 
 it('says when the assistant may not read code', () => {
-  const ai = (more: object) => ({ available: true, source_code: 'server', own: null, ...more }) as AiState
+  const ai = (more: object) => ({ available: true, source_code: 'server', uses: 'server', server: { host: 'ai.example.com', model: 'm' }, own: null, ...more }) as AiState
   expect(whyNoCode(ai({}))).toBe('')
   expect(whyNoCode(ai({ source_code: 'off' }))).toContain('administrator')
-  expect(whyNoCode(ai({ own: { used: true } }))).toContain('own token')
-  expect(whyNoCode(ai({ own: { used: true }, source_code: 'all' }))).toBe('')
+  expect(whyNoCode(ai({ uses: 'own' }))).toContain('own token')
+  expect(whyNoCode(ai({ uses: 'own', source_code: 'all' }))).toBe('')
+  expect(whyNoCode(ai({ uses: 'own', server: null }))).toContain('administrator')
   expect(whyNoCode(undefined)).toContain('needs an AI')
 })
 

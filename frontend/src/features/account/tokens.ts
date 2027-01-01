@@ -8,13 +8,19 @@ type Own = NonNullable<AiState['own']>
 export const ending = (own: Pick<Own, 'ending'> | null) => own?.ending ? `…${own.ending}` : 'your token'
 
 /** With whose token the AI is asked, in the account */
-export function whichToken({ own }: Pick<AiState, 'own'>) {
-  if (!own?.used) return 'Token of the server'
+export function whichToken(state: Pick<AiState, 'own' | 'uses' | 'providers'>) {
+  const { own, uses, providers } = state
+  if (uses === 'server') return 'Token of the server'
+  if (!own) return 'Enter your own token'
   if (own.outdated) return 'Enter your own token again'
-  return own.ending ? `Your own token ${ending(own)}` : 'Your own token'
+  const at = providers.length > 1 ? `, ${own.provider}` : ''
+  return `Your own token${own.ending ? ` ${ending(own)}` : ''}${at}`
 }
 
-export const tokenBody = (token: string, model: string) => ({ token: token.trim(), model: model.trim() })
+/** Nothing can be asked before this person has entered a token, or has chosen that of the server. */
+export const needsToken = (state: Pick<AiState, 'available' | 'own' | 'uses'> | undefined) => !!state?.available && state.uses === 'own' && (!state.own || state.own.outdated)
+
+export const tokenBody = (provider: string, token: string, model: string) => ({ provider, token: token.trim(), model: model.trim() })
 
 /** The sum of today and the days before it. The last row is always today, and days without a question have none. */
 export function inLastDays(history: AiDay[], days: number): AiNumbers {

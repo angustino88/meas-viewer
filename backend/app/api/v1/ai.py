@@ -33,9 +33,10 @@ def state(s: Db, user: CurrentUser) -> AiState:
     if not (ai.available() and roles.may(user, roles.Feature.AI)):
         return AiState(available=False)
     limit = get_settings().ai_day_tokens
-    day = {"used": ai_usage.ai_today(s, user.id), "limit": limit} if limit else None
+    limited = limit and ai_tokens.of_server()
+    day = {"used": ai_usage.ai_today(s, user.id), "limit": limit} if limited else None
     code = get_settings().ai_source_code
-    token = ai_tokens.state(s, user.cookie)
+    token = ai_tokens.state(s, user)
     return AiState(available=True, day=day, source_code=code, **token)
 
 
@@ -51,17 +52,18 @@ def own_usage(
 @router.put("/ai/token", dependencies=[FOR_MEMBERS])
 def save_token(body: AiTokenIn, s: Db, user: CurrentUser) -> AiState:
     """Only if the AI takes it. Without a token, that of before gets this model."""
-    token = ai_tokens.entered(s, user.cookie, body.token.get_secret_value())
+    at = ai_tokens.provider(s, user.cookie, body.provider)
+    token = ai_tokens.entered(s, user.cookie, body.token.get_secret_value(), at)
     s.commit()  # gives the connection to the database back while the AI is asked
-    ai.check(token, body.model)
-    ai_tokens.save(s, user.cookie, token, body.model)
+    ai.check(token, body.model, at)
+    ai_tokens.save(s, user, token, body.model, at)
     s.commit()
     return state(s, user)
 
 
 @router.put("/ai/token/used", dependencies=[FOR_MEMBERS])
 def choose_token(body: AiTokenUse, s: Db, user: CurrentUser) -> AiState:
-    ai_tokens.choose(s, user.cookie, body.used)
+    ai_tokens.choose(s, user, body.used)
     s.commit()
     return state(s, user)
 

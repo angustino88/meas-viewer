@@ -158,7 +158,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
         <button type="button" title="A table for Excel with all inputs, and the signals that are chosen here"
           onClick={() => download(new Blob([writeMapping(current, groups)], { type: 'text/csv' }), 'vehicle_mapping.csv')}>Save mapping</button>
         <button type="button" title="Look for the signals by their names again: of the own car, and of everything around it" disabled={suggest.isPending} onClick={() => suggest.mutate()}>Suggest</button>
-        {hasAi && <button type="button" title="Let the AI look for signals for the inputs that have none. The names, messages, units, comments and states of the signals are sent to the AI of this server, but no samples"
+        {hasAi && <button type="button" title="Let the AI look for signals for the inputs that have none. The names, messages, units, comments and states of the signals are sent to the AI, but no samples"
           disabled={ai.isPending} onClick={() => ai.mutate(++asked.current)}>Ask the AI</button>}
       </div>
       {hasAi && <AiWhere disabled={ai.isPending} />}

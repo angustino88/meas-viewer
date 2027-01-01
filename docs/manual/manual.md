@@ -125,7 +125,7 @@ Click your **name** next to the bell for your account:
 ![Your account](account.png)
 
 - You see your role, and how much of your storage is used.
-- Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. If you have used your own token, you see [how many tokens](#token-usage) it has used. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
+- Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. If you have used your own token, you see [how many tokens](#token-usage) it has used. **Enter** lets you enter your [own token](#ai-token), and **Change** another one. This is only there for members, and when your administrator has connected an AI.
 - Next to **My tokens**, you see how many tokens you have entered for [Jira, GitHub and Bitbucket](#my-tokens). This is only there when your administrator has allowed one of these servers.
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute, and at most one in an hour about the same thing. The subject of each e-mail starts with `[MEADAS]`.
 - **About Meadas** names everybody who made the tool, says which **Version** it is, and opens this manual. The version is the day and time when it was built. This is only there when your administrator has entered who made it.
@@ -1742,23 +1742,36 @@ The AI can be wrong and still give a good reason. Check its suggestions, above a
 
 ## Your own token for the AI {#ai-token}
 
-Meadas provides a token for the AI, the **Token of the server**, so you do not need one. Your administrator can set how much each member can use of it in a day. What others use does not count for you. When you need more, you can use a token of your own for the same AI.
+You ask the AI with a token of your own. So you can use the AI that you know, and nobody else uses up your limit. You get a token from your AI provider, or from the team in your company that is responsible for it.
 
-1. Click your **name** at the top right. Next to **AI**, click **Change**. The choice with the colored frame is the one that is chosen, and shows its details. Below **Token of the server**, you see its **Model**. If there is a limit, a bar shows how much of it you have used today. It gets red when the limit is reached. Each day begins at 00:00 UTC.
-2. Choose **My own token**, and paste it into **Token**.
-3. You can enter another **Model**, for example a better one that your token may use. Leave it empty for the model of the server.
-4. Click **Save**. Meadas tries the token with a very short question. When the AI does not take it, you see why, and nothing is kept.
+Before you have entered one, Meadas asks you for it:
+
+![Without a token, you cannot ask yet](ai-token-needed.png)
+
+1. Click **Enter my token**. Or click your **name** at the top right, and next to **AI**, click **Enter**.
+2. **My own token** is chosen. Under **AI**, choose the one for which you have a token. The list is only there when your administrator has connected several.
+3. Paste your token into **Token**.
+4. You can enter another **Model**, for example a better one that your token may use. Leave it empty for the one that you see in the field.
+5. Click **Save**. Meadas tries the token with a very short question. When the AI does not take it, you see why, and nothing is kept.
 
 ![Your own token for the AI](ai-token.png)
 
-From then on, all your questions use it: the assistant, and everywhere where you click **Ask the AI**. Questions of others never do. To go back, choose **Token of the server**. **Delete my token** removes yours at once.
+From then on, all your questions use it: the assistant, and everywhere where you click **Ask the AI**. Questions of others never do. **Change** lets you take another AI, model or token. A token only works for the AI for which you have entered it, so another AI needs another token. **Delete my token** removes yours at once.
 
 With your own token, the assistant only works while you have the recording open, see [Ask a question](#assistant-ask).
 
 When your token does not work any more, for example because its limit is reached, Meadas tells you, and does not use the token of the server by itself.
 
+## You have no token of your own {#ai-token-server}
+
+Your server can have a token for everybody. Meadas only uses it when you choose it:
+
+1. Click your **name** at the top right. Next to **AI**, click **Enter** or **Change**.
+2. Choose **Token of the server**. You see its **AI** and its **Model**. If there is a limit for each member, a bar shows how much of it you have used today. It gets red when the limit is reached. Each day begins at 00:00 UTC. What others use does not count for you.
+3. Click **Save**. This counts in all your browsers, until you choose **My own token** again.
+
 ::: note
-You can only choose **My own token** when the AI of your server uses HTTPS. If not, ask your administrator.
+When **Token of the server** is not there, your server has none. When you cannot choose **My own token**, the AI of your server does not use HTTPS, and everybody uses the token of the server. Ask your administrator in both cases.
 :::
 
 ## How many tokens you have used {#token-usage}
@@ -1784,7 +1797,7 @@ The numbers are what the AI says about each answer. When it does not say them, M
 
 ## How your token is protected {#ai-token-safe}
 
-- **Until you sign out:** Meadas keeps your token until you click **Sign out**, at most 12 hours. After the next sign-in, your questions use the token of the server until you enter yours again. You also enter it again in another browser.
+- **Until you sign out:** Meadas keeps your token until you click **Sign out**, at most 12 hours. After the next sign-in, you enter it again. You also enter it again in another browser.
 - **Encrypted:** the key to open it is in the sign-in of your browser. Nobody can read it from the files, the database or a backup of the server. Meadas only shows its last letters.
 - **For your questions only:** it is opened for each of your questions, and only sent to the AI that you see in the window. Who controls the server could read it at this moment, so only use it on a server that you trust.
 
@@ -1817,15 +1830,15 @@ Ask a question about a recording, such as “Why does the front left wheel lock?
 
 At the top, **It can look into** shows where the assistant can search for the answer. **Source code** is only there when you have chosen some. The questions below the field are examples: click one to write it into the field.
 
-You see each step as it happens, and how many there can be at most. When Meadas finds something wrong in the first answer, the assistant looks again and corrects it, see [Tested causes](#assistant-tested). This can take some minutes, and you can go on working. You can also close the recording or the browser: the assistant goes on, and the answer is there when you open the recording again. **Stop** ends the work, and **Continue** goes on.
+You see each step as it happens, and how many there can be at most. When Meadas finds something wrong in the first answer, the assistant looks again and corrects it, see [Tested causes](#assistant-tested). This can take some minutes, and you can go on working. Leave the recording open until the answer is there. **Stop** ends the work, and **Continue** goes on.
 
 ::: note
-With [your own token](#ai-token), leave the recording open. Only your browser can open this token, so the assistant waits when you close the recording. It goes on when you open it again.
+Only your browser can open [your own token](#ai-token), so the assistant waits when you close the recording. It goes on when you open it again. With the [token of the server](#ai-token-server), you can close the recording or the browser: the assistant goes on, and the answer is there when you come back.
 :::
 
 All questions about this recording are in the list on the left, with the date and time when somebody asked. For a conversation, this is the time of its last question. When a long question does not fit, drag the line between the list and the question to make the list wider, or hold the mouse on the question to read all of it.
 
-The line next to **Ask the assistant** says what the assistant starts with. With source code, it also says that **parts of the source code go to the AI of this server**. The text below it says what else the AI gets.
+The line next to **Ask the assistant** says what the assistant starts with. With source code, it also says that **parts of the source code go to the AI**. The text below it says what else the AI gets.
 
 The assistant knows which signals are in your graph and which time you look at. So zoom to the interesting place before you ask.
 
@@ -2557,7 +2570,7 @@ The bin deletes a version. The answers stay, but without the code in them.
 | What you see | What to do |
 |---|---|
 | **On this server, the assistant may not read source code** | Ask your administrator to allow it. Nobody can choose software before that |
-| **Source code is only sent with the token of the server** | You use [your own token](#ai-token). Choose the one of the server under **Change**, next to **AI** |
+| **Source code is only sent with the token of the server** | You use [your own token](#ai-token). Choose the [one of the server](#ai-token-server) next to **AI** |
 | **This is sample software** | You are in **Examples**, where nobody can import. Open a recording in your own workspace |
 | Your software is not in the list | Click **Import other software** at the end of the list. The list also has the software of your other workspaces, if you can edit them |
 | The line is not there | You can only view this workspace. Ask its owner for the right to edit |
@@ -3112,7 +3125,7 @@ Add the requirements of your project as a table. Then everybody finds each one b
 **When there is a new version,** export the file again with the same name, and add it with the same tags. Meadas marks the older one as **Outdated** by itself, so the assistant only uses the new one. The new entry says how many requirements are new, changed and removed. If the file has another name now, mark the older one yourself, see [Tags and old versions](#knowledge-tags).
 
 ::: note
-For every question, the requirements that fit are sent to the AI of your server, with their texts. Ask first if your customer allows this.
+For every question, the requirements that fit are sent to the AI, with their texts. Ask first if your customer allows this.
 :::
 
 ## Status of requirements {#requirement-status}
@@ -3170,7 +3183,7 @@ You need no token for this, and your administrator does not have to connect Jira
 - Tickets of the type `Requirement` stay [requirements](#knowledge-requirements).
 
 ::: note
-Everybody in the workspace can read the tickets, also people who cannot open them in Jira. The tickets that fit a question are sent to the AI of your server. Ask first if your company allows this.
+Everybody in the workspace can read the tickets, also people who cannot open them in Jira. The tickets that fit a question are sent to the AI. Ask first if your company allows this.
 :::
 
 ## Find cases in tickets {#knowledge-ticket-cases}
@@ -3734,7 +3747,7 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 : It needs an AI that your administrator has connected, and you must be a [member](#membership). The [knowledge](#knowledge) works without it, under **Share** of the workspace.
 
 **Can I close the browser while the assistant works?**
-: Yes. The answer is in the recording when you come back. Only with [your own token](#ai-token) you have to leave the recording open.
+: Only with the [token of the server](#ai-token-server). The answer is in the recording when you come back. With [your own token](#ai-token), leave the recording open: the assistant waits when you close it, and goes on when you open it again.
 
 **Meadas says “There is no such ticket, or your account in Jira may not read it”.**
 : Open the ticket in Jira with the same account. If this does not work, ask for access there. If it works, check the key, see [Ask about a Jira ticket](#assistant-ticket).

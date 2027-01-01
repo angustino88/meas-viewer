@@ -188,7 +188,7 @@ function Questions() {
       <p>Some recordings have other names for these signals. Please check them. Your answer is remembered for the next time, and suggested to the others in the workspace of the recording if you can edit it.</p>
       {hasAi && (
         <div className="ask-ai">
-          <button type="button" title="The names, messages, units, comments and states of the signals are sent to the AI of this server, but no samples" disabled={ai.isPending} onClick={() => ai.mutate()}>Ask the AI</button>
+          <button type="button" title="The names, messages, units, comments and states of the signals are sent to the AI, but no samples" disabled={ai.isPending} onClick={() => ai.mutate()}>Ask the AI</button>
           <AiWhere disabled={ai.isPending} />
           {ai.isPending ? <AiWaiting>The AI looks for these signals. This can take a minute</AiWaiting> : ai.error ? <span className="error-text" role="alert">{ai.error.message}</span> : <span className="muted small">It can also find names that have nothing in common, and it can be wrong.</span>}
         </div>

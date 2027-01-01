@@ -138,7 +138,7 @@ def _claim() -> tuple[str, str, str | None] | None:
 
 def ask_all(s: Session, workspace_id: str, user: User) -> int:
     """Compares all cases, rules and terms again. The tokens count for who asks."""
-    how = "ai" if ai.available() and _may_ask(s, user) else "rules"
+    how = "ai" if ai.available() and _may_ask(user) else "rules"
     here = select(Knowledge.id).where(
         Knowledge.workspace_id == workspace_id,
         Knowledge.kind.in_(COMPARED),
@@ -158,13 +158,9 @@ def waiting(s: Session, workspace_id: str) -> int:
     return s.scalar(here) or 0
 
 
-def _may_ask(s: Session, user: User) -> bool:
+def _may_ask(user: User) -> bool:
     """A worker cannot open the own token of a person, and must not take that of the server."""
-    return (
-        user.active
-        and roles.may(user, roles.Feature.AI)
-        and not ai_tokens.who_use_them(s, [user.id])
-    )
+    return user.active and roles.may(user, roles.Feature.AI) and ai_tokens.server_pays(user)
 
 
 # ---------------------------------------------------------------- one entry
@@ -184,7 +180,7 @@ def _compare(entry_id: str, with_ai: bool, asked_by: str | None) -> None:
             o for o in others
             if o.entry.id in found or clash.alike(_about(x), f"{o.entry.title} {o.text}") >= ALIKE
         ]  # fmt: skip
-        if near and with_ai and ai.available() and user and _may_ask(s, user):
+        if near and with_ai and ai.available() and user and _may_ask(user):
             question, asker = _told(x, near), ai.asker(user, "assistant")
             texts = {o.entry.id: _whole(o) for o in near}
             mine, ids = _about(x), [o.entry.id for o in near]

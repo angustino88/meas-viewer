@@ -1,14 +1,42 @@
 import json
 from email.utils import parseaddr
 from functools import lru_cache
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 GB = 1_000_000_000
+
+
+class AiProvider(BaseModel):
+    """An AI that people can only ask with their own token"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=60)  # as people know it
+    url: str  # without /chat/completions
+    model: str = Field(min_length=1, max_length=180)  # if somebody enters no other one
+
+
+def on_this_computer(host: str) -> bool:
+    if host in ("localhost", "host.docker.internal"):
+        return True
+    try:
+        return ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def safe_for_tokens(url: str) -> bool:
+    """Not over a network where others could read them"""
+    address = urlsplit(url)
+    return address.scheme == "https" or (
+        address.scheme == "http" and on_this_computer(address.hostname or "")
+    )
 
 
 class Settings(BaseSettings):
@@ -107,6 +135,10 @@ class Settings(BaseSettings):
     ai_base_url: str = ""  # without /chat/completions, e.g. "http://ai.example.com:8000/v1"
     ai_api_key: SecretStr = SecretStr("")
     ai_model: str = ""
+    # More AIs, for which each person needs an own token: '[{"name": "Example", "url":
+    # "https://api.example.com/v1", "model": "example-model"}]'. People can only choose from these
+    # and the one above, so that nobody can send data to, or reach, another address.
+    ai_providers: list[AiProvider] = []
     # Seconds for a question. The report of the assistant has more, see loop.FOR_THE_REPORT. nginx
     # waits 600 s, because each can be asked twice.
     ai_timeout: float = Field(default=90, ge=10, le=270)
@@ -175,13 +207,29 @@ class Settings(BaseSettings):
             )
 
     def check_ai(self) -> None:
-        if not (self.ai_base_url or self.ai_model):
-            return
-        address = urlsplit(self.ai_base_url)
-        if address.scheme not in ("http", "https") or not address.hostname or not self.ai_model:
+        if self.ai_base_url or self.ai_model:
+            address = urlsplit(self.ai_base_url)
+            if address.scheme not in ("http", "https") or not address.hostname or not self.ai_model:
+                raise RuntimeError(
+                    "Set both AI_BASE_URL, such as http://ai.example.com:8000/v1, and AI_MODEL, "
+                    "or none of them. See “AI suggestions” in README.md."
+                )
+        here = [self.ai_base_url.rstrip("/")] if self.ai_base_url else []
+        urls = here + [x.url.rstrip("/") for x in self.ai_providers]
+        names = [urlsplit(x).netloc.rpartition("@")[2].lower() for x in here]
+        names += [x.name.lower() for x in self.ai_providers]
+        for x in self.ai_providers:
+            address = urlsplit(x.url)
+            plain = not (address.query or address.fragment or address.username)
+            if not (address.hostname and plain and safe_for_tokens(x.url)):
+                raise RuntimeError(
+                    f"The url of “{x.name}” in AI_PROVIDERS has to begin with https://, because "
+                    "people send their own tokens there. See “AI suggestions” in README.md."
+                )
+        if len(set(urls)) < len(urls) or len(set(names)) < len(names):
             raise RuntimeError(
-                "Set both AI_BASE_URL, such as http://ai.example.com:8000/v1, and AI_MODEL, "
-                "or none of them. See “AI suggestions” in README.md."
+                "Each AI in AI_PROVIDERS needs another name and url, also than AI_BASE_URL. "
+                "See “AI suggestions” in README.md."
             )
 
     def check_jira(self) -> None:
