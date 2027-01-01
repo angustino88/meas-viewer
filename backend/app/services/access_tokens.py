@@ -32,7 +32,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import get_settings, safe_for_tokens
 from app.domain.models import AccessToken, User, UserSession, utcnow
 from app.llm import ai_tokens
 from app.services import auth
@@ -67,8 +67,7 @@ class Server:
         """Not over a network where others could read them"""
         if self.service != "jira":
             return True  # always HTTPS
-        x = urlsplit(self.address)
-        return x.scheme == "https" or ai_tokens.on_this_computer(x.hostname or "")
+        return safe_for_tokens(self.address)
 
     @property
     def always_writes(self) -> bool:

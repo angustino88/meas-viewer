@@ -128,7 +128,7 @@ def test_every_endpoint_of_the_ai_is_for_members(entra, monkeypatch):  # noqa: F
     from app.api.v1.ai import router
 
     asked = [r.path for r in router.routes if isinstance(r, APIRoute) and "POST" in r.methods]
-    assert len(asked) == 3
+    assert len(asked) == 5
     for path in asked:
         url = API + path.replace("{measurement_id}", "x")
         assert vic.post(url, json={"text": "a", "signals": [], "part": "ego"}).status_code == 403

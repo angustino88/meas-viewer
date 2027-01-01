@@ -16,9 +16,9 @@ const PERIODS = [30, 90, 365]
 const useOwnUsage = (days: number) => useQuery({ queryKey: ['ai-usage', days], queryFn: () => api.aiUsage(days), refetchOnMount: 'always' })
 
 /** What the own token has used, in short. Also when it is not chosen or already deleted: every sign-out does that, but the bill stays. */
-export function OwnTokens({ own, onOpen }: { own: AiState['own']; onOpen?: () => void }) {
+export function OwnTokens({ state, onOpen }: { state: AiState; onOpen?: () => void }) {
   const { data } = useOwnUsage(30)
-  if (!data || !(own?.used || data.since)) return null
+  if (!data || !((state.own && state.uses === 'own') || data.since)) return null
   return (
     <div className="own-tokens">
       <span>Your own token, today</span><b>{usedText(inLastDays(data.history, 1))}</b>

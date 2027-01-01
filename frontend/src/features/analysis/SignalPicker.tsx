@@ -156,7 +156,7 @@ export function SignalPicker({ groups, value, onPick, pattern = null, onPattern 
                 }
                 if (i === last) {
                   return (
-                    <div key="ai" {...row} title="Describe the signal in your own words, in any language. This text and the names, messages, units, comments and states of the signals are sent to the AI of this server, but no samples" onClick={askAi}>
+                    <div key="ai" {...row} title="Describe the signal in your own words, in any language. This text and the names, messages, units, comments and states of the signals are sent to the AI, but no samples" onClick={askAi}>
                       <span>Ask the AI for <b>{typed.trim()}</b></span>
                     </div>
                   )

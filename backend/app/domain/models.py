@@ -199,6 +199,9 @@ class User(Base):
     # Only when Microsoft says it. Ask services/notifications.py, which also knows the user name.
     email: Mapped[str | None] = mapped_column(String(255))
     no_mail: Mapped[list[str] | None] = mapped_column(JSON)  # topics about which it is not wanted
+    # Has chosen the token of the server for the AI. Else only an own one is used, see
+    # llm/ai_tokens.py.
+    ai_server: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     last_login_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     # No column: that of the browser that asks now, see api/deps.py. It opens the own token.
@@ -920,7 +923,7 @@ class UserSetting(Base):
 
 
 class AiToken(Base):
-    """An own token of a person for the AI endpoint. It goes with the sign-in, and only its cookie
+    """An own token of a person for one of the AIs. It goes with the sign-in, and only its cookie
     can open it, see llm/ai_tokens.py."""
 
     __tablename__ = "ai_tokens"
@@ -930,9 +933,8 @@ class AiToken(Base):
     )
     token: Mapped[str] = mapped_column(Text)  # encrypted
     ending: Mapped[str] = mapped_column(String(8))  # to recognize it
-    address: Mapped[str] = mapped_column(Text)  # of the endpoint for which it was entered
-    model: Mapped[str] = mapped_column(String(200))  # empty: that of the server
-    used: Mapped[bool]  # or the key of the server
+    address: Mapped[str] = mapped_column(Text)  # of the AI for which it was entered
+    model: Mapped[str] = mapped_column(String(200))  # empty: that of the settings
     used_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # for a question
 
 

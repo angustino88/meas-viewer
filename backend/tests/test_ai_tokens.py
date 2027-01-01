@@ -1,4 +1,5 @@
-"""Own tokens of people for the AI endpoint, and the limit of a day for that of the server"""
+"""Own tokens of people for the AIs, whose token is used, and the limit of a day for that of the
+server"""
 
 import logging
 from datetime import timedelta
@@ -6,14 +7,14 @@ from datetime import timedelta
 import pytest
 from conftest import API, upload_ready
 from pydantic import SecretStr
-from sqlalchemy import select
+from sqlalchemy import select, update
 from test_admin import ADMIN, root  # noqa: F401
 from test_auth import entra, sign_in  # noqa: F401
 from test_workspaces import me, person
 
-from app.core.config import get_settings
+from app.core.config import AiProvider, Settings, get_settings
 from app.core.db import session_scope
-from app.domain.models import AiToken, AiUsageDay, Base, UserSession, utcnow
+from app.domain.models import AiToken, AiUsageDay, Base, User, UserSession, utcnow
 from app.llm import ai, ai_tokens, ai_usage
 from app.services import auth, maintenance, usage
 from app.services.errors import ServiceError
@@ -41,8 +42,31 @@ def state(b):
     return b.get(f"{API}/ai").json()
 
 
+def who(b):
+    """As in a request of this browser"""
+    with session_scope() as s:
+        user = s.get_one(User, me(b))
+    user.cookie = b.cookies.get(auth.COOKIE)
+    return user
+
+
 def ask(b):
-    return ai.ask("", "", Said, ai.Asker(me(b), "find", b.cookies.get(auth.COOKIE)))
+    return ai.ask("", "", Said, ai.asker(who(b), "find"))
+
+
+def use(b, own, status=200):
+    r = b.put(f"{URL}/used", json={"used": own})
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+@pytest.fixture
+def more(endpoint, monkeypatch):
+    """Another AI, at another path of the same small server"""
+    url = f"{get_settings().ai_base_url.replace('/v1/', '/other')}/"
+    x = AiProvider(name="Other AI", url=url, model="other-model")
+    monkeypatch.setattr(get_settings(), "ai_providers", [x])
+    return x
 
 
 def key_of(endpoint):
@@ -52,13 +76,14 @@ def key_of(endpoint):
 def test_own_and_common_token_side_by_side(ann, endpoint):
     bob, _ = person("Bob")
     now = state(ann)
-    assert now["available"] and now["own"] is None and now["model"] == "own-model"
-    assert now["own_allowed"] and now["hours"] == 12 and now["day"] is None
-    assert now["host"].startswith("127.0.0.1:") and "secret" not in str(now)
+    assert now["available"] and now["own"] is None and now["server"]["model"] == "own-model"
+    assert now["providers"][0]["takes_own"] and now["hours"] == 12 and now["day"] is None
+    assert now["server"]["host"].startswith("127.0.0.1:") and "secret" not in str(now)
 
     endpoint.says("OK")
-    own = save(ann, token=f" Bearer {TOKEN}\n", model=" better  model ")["own"]
-    assert (own["ending"], own["model"], own["used"]) == ("abcd", "better model", True)
+    now = save(ann, token=f" Bearer {TOKEN}\n", model=" better  model ")
+    own = now["own"]
+    assert (own["ending"], own["model"], now["uses"]) == ("abcd", "better model", "own")
     assert not own["outdated"] and own["used_at"] is None and own["until"] > utcnow().isoformat()
     assert key_of(endpoint) == (f"Bearer {TOKEN}", "better model"), "it was tried"
 
@@ -68,10 +93,11 @@ def test_own_and_common_token_side_by_side(ann, endpoint):
     assert state(ann)["own"]["used_at"]
     ask(bob)
     assert key_of(endpoint) == ("Bearer secret", "own-model"), "only for the owner"
-    assert not ann.put(f"{URL}/used", json={"used": False}).json()["own"]["used"]
+    now = use(ann, False)
+    assert now["uses"] == "server" and now["own"], "it stays there"
     ask(ann)
     assert key_of(endpoint) == ("Bearer secret", "own-model")
-    assert ann.put(f"{URL}/used", json={"used": True}).json()["own"]["used"]
+    assert use(ann, True)["uses"] == "own"
     ask(ann)
     assert key_of(endpoint) == (f"Bearer {TOKEN}", "better model")
     with session_scope() as s:
@@ -85,8 +111,9 @@ def test_own_and_common_token_side_by_side(ann, endpoint):
     assert save(ann, token="", model="")["own"]["model"] == ""
     assert key_of(endpoint) == (f"Bearer {TOKEN}", "own-model")
     assert ann.delete(URL).status_code == 204
-    assert state(ann)["own"] is None
-    assert ann.put(f"{URL}/used", json={"used": True}).status_code == 404
+    now = state(ann)
+    assert now["own"] is None and now["uses"] == "own", "not that of the server by itself"
+    use(ann, True, status=404)
     assert save(ann, 400, token="")["detail"] == "Enter your token."
 
 
@@ -106,7 +133,7 @@ def test_people_see_what_their_own_token_has_used(ann, endpoint):
     endpoint.says("OK", {"x": 1}, {"x": 2}, {"x": 3})
     save(ann, model="better")
     ask(ann)  # with the own token
-    ann.put(f"{URL}/used", json={"used": False})
+    use(ann, False)
     ask(ann)  # these two with that of the server
     ask(bob)
     one = {"failed": 0, "uncounted": 0, "prompt_tokens": 1000, "answer_tokens": 50, "seconds": 2.5}
@@ -137,16 +164,140 @@ def test_a_worker_knows_who_uses_an_own_token(ann, endpoint):
     """It cannot open the token, so it leaves the work to the browser of this person."""
     bob, _ = person("Bob")
 
-    def who():
-        with session_scope() as s:
-            return ai_tokens.who_use_them(s, [me(ann), me(bob)])
+    def paid():
+        return [ai_tokens.server_pays(who(x)) for x in (ann, bob)]
 
-    assert who() == set()
+    assert paid() == [True, True]
     endpoint.says("OK")
     save(ann)
-    assert who() == {me(ann)}
-    ann.put(f"{URL}/used", json={"used": False})
-    assert who() == set()
+    assert paid() == [False, True]
+    use(ann, False)
+    assert paid() == [True, True]
+
+
+def test_nobody_uses_the_token_of_the_server_by_itself(ann, endpoint, samples):
+    bob, _ = person("Bob")
+    with session_scope() as s:  # as for everybody who has not chosen it, see fake_ai.py
+        s.execute(update(User).values(ai_server=User.__table__.c.ai_server.default.arg))
+    for x in (ann, bob):
+        assert state(x)["uses"] == "own"
+        assert not ai_tokens.server_pays(who(x))
+        with pytest.raises(ServiceError, match="Enter your own token .* or choose the token"):
+            ask(x)
+    # The question is not kept, because it could not go on.
+    mid = upload_ready(ann, samples / "sample.asc")["id"]
+    url = f"{API}/measurements/{mid}/ai/analyses"
+    r = ann.post(url, json={"question": "Why?"})
+    assert r.status_code == 409 and "Enter your own token" in r.json()["detail"]
+    assert ann.get(url).json() == [] and endpoint.asked == []
+
+    endpoint.says({"x": 1}, "OK", {"x": 2})
+    assert use(ann, False)["uses"] == "server"
+    ask(ann)
+    assert key_of(endpoint) == ("Bearer secret", "own-model")
+    # An own token is used at once. After the sign-out, it is not replaced by that of the server.
+    save(ann)
+    ask(ann)
+    assert key_of(endpoint)[0] == f"Bearer {TOKEN}"
+    assert ann.delete(URL).status_code == 204
+    with pytest.raises(ServiceError, match="Enter your own token"):
+        ask(ann)
+
+
+def test_people_choose_one_of_several_ais(ann, endpoint, more):
+    now = state(ann)
+    assert [(x["name"], x["model"]) for x in now["providers"]] == [
+        (now["server"]["host"], "own-model"), ("Other AI", "other-model"),
+    ]  # fmt: skip
+    endpoint.says("OK", {"x": 1}, {"x": 2}, "OK")
+    own = save(ann, provider="Other AI")["own"]
+    assert (own["provider"], own["model"], own["outdated"]) == ("Other AI", "", False)
+    ask(ann)
+    assert endpoint.paths == ["/other/chat/completions"] * 2
+    assert key_of(endpoint) == (f"Bearer {TOKEN}", "other-model")
+    with session_scope() as s:
+        assert ai_tokens.model_of(s, who(ann)) == "other-model"
+    # The key of the server only goes to its own AI.
+    use(ann, False)
+    ask(ann)
+    assert endpoint.paths[-1] == "/v1/chat/completions" and key_of(endpoint)[0] == "Bearer secret"
+    # The same token with another model stays there. It never goes to another AI by itself.
+    assert save(ann, token="", model="better")["own"]["provider"] == "Other AI"
+    assert endpoint.paths[-1] == "/other/chat/completions"
+    first = now["providers"][0]["name"]
+    assert f"Enter your token for {first}" in save(ann, 400, token="", provider=first)["detail"]
+    for unknown in ("Third", more.url):
+        assert "does not know this AI" in save(ann, 404, provider=unknown)["detail"]
+    assert len(endpoint.asked) == 4
+
+
+def test_an_ai_that_is_taken_away(ann, endpoint, more, monkeypatch):
+    endpoint.says("OK")
+    save(ann, provider="Other AI")
+    monkeypatch.setattr(get_settings(), "ai_providers", [])
+    assert state(ann)["own"]["outdated"]
+    with pytest.raises(ServiceError, match="not in the settings of this server any more"):
+        ask(ann)
+    assert len(endpoint.asked) == 1
+
+
+def test_a_server_without_a_token(ann, endpoint, more, monkeypatch):
+    """Only own tokens"""
+    monkeypatch.setattr(get_settings(), "ai_base_url", "")
+    monkeypatch.setattr(get_settings(), "ai_model", "")
+    monkeypatch.setattr(get_settings(), "ai_day_tokens", 1000)
+    now = state(ann)
+    assert now["available"] and now["server"] is None and now["day"] is None
+    assert now["uses"] == "own", "also of somebody who has chosen the server before"
+    assert [x["name"] for x in now["providers"]] == ["Other AI"]
+    use(ann, False, status=404)
+    with pytest.raises(ServiceError, match="Enter your own token") as e:
+        ask(ann)
+    assert "token of the server" not in e.value.message
+    with pytest.raises(ServiceError, match="no token for the AI"):
+        ai.ask("", "", Said, None)
+    endpoint.says("OK", {"x": 1})
+    save(ann)
+    ask(ann)
+    assert endpoint.paths[-1] == "/other/chat/completions"
+
+
+@pytest.mark.parametrize(
+    "more, problem",
+    [
+        ([], ""),
+        ([{}], ""),
+        ([{"url": "http://localhost:1/v1"}], ""),
+        ([{}, {"name": "B", "url": "https://b.example.com/v1"}], ""),
+        ([{"url": "http://a.example.com/v1"}], "has to begin with https"),
+        ([{"url": "a.example.com/v1"}], "has to begin with https"),
+        ([{"url": "https://"}], "has to begin with https"),
+        ([{"url": "https://me:secret@a.example.com/v1"}], "has to begin with https"),
+        ([{}, {"url": "https://b.example.com/v1"}], "another name"),
+        ([{}, {"name": "B"}], "another name"),
+        ([{"url": "https://ai.example.com/v1/"}], "another name"),
+        ([{"name": "AI.example.com"}], "another name"),
+    ],
+)
+def test_the_settings_of_more_ais(more, problem):
+    one = {"name": "A", "url": "https://a.example.com/v1", "model": "m"}
+    s = Settings(
+        ai_base_url="https://ai.example.com/v1", ai_model="m",
+        ai_providers=[one | x for x in more], _env_file=None,
+    )  # fmt: skip
+    if problem:
+        with pytest.raises(RuntimeError, match=problem):
+            s.check_ai()
+    else:
+        s.check_ai()
+
+
+def test_more_ais_come_from_the_environment(monkeypatch):
+    text = '[{"name": "A", "url": "https://a.example.com/v1", "model": "m"}]'
+    monkeypatch.setenv("AI_PROVIDERS", text)
+    s = Settings(ai_base_url="", ai_model="", _env_file=None)
+    s.check_ai()
+    assert [x.name for x in s.ai_providers] == ["A"]
 
 
 def test_the_requests_of_a_browser_use_its_token(ann, endpoint, samples):
@@ -209,13 +360,16 @@ def test_it_is_gone_after_the_sign_out(root, endpoint):  # noqa: F811
 
 
 def test_a_token_that_does_not_work_is_not_kept(ann, endpoint):
-    endpoint.says(401, 402, 404, 429)
-    for words in ("refused your own token", "no credit", "does not know this model", "limit of"):
+    endpoint.says(400, 401, 402, 404, 429)
+    for words in (
+        "Perhaps your own token", "refused your own token", "no credit", "does not know this model",
+        "limit of",
+    ):  # fmt: skip
         assert words in save(ann, 502)["detail"]
     for wrong in ("two words", "line\r\nX-Other: 1", "schlüssel", "x" * 5000):
         r = save(ann, 400, token=wrong)
         assert "This is no token" in r["detail"] and wrong not in str(r)
-    assert state(ann)["own"] is None and len(endpoint.asked) == 4
+    assert state(ann)["own"] is None and len(endpoint.asked) == 5
     # Of a short token, not even the end is shown.
     endpoint.says("OK")
     assert save(ann, token="short")["own"]["ending"] == ""
@@ -227,9 +381,9 @@ def test_a_token_only_goes_to_the_address_it_was_entered_for(ann, endpoint, monk
     s = get_settings()
     monkeypatch.setattr(s, "ai_base_url", s.ai_base_url.replace("/v1", "/v2"))
     assert state(ann)["own"]["outdated"]
-    with pytest.raises(ServiceError, match="another address now"):
+    with pytest.raises(ServiceError, match="not sent there"):
         ask(ann)
-    assert "another address" in save(ann, 409, token="")["detail"]
+    assert "Enter your token for" in save(ann, 400, token="")["detail"]
     assert len(endpoint.asked) == 1
     endpoint.says("OK")
     assert not save(ann)["own"]["outdated"]
@@ -238,7 +392,7 @@ def test_a_token_only_goes_to_the_address_it_was_entered_for(ann, endpoint, monk
 def test_only_over_https(ann, endpoint, monkeypatch):
     def at(address):
         monkeypatch.setattr(get_settings(), "ai_base_url", address)
-        return state(ann)["own_allowed"]
+        return state(ann)["providers"][0]["takes_own"]
 
     endpoint.says("OK")
     save(ann)
@@ -247,8 +401,7 @@ def test_only_over_https(ann, endpoint, monkeypatch):
     for address in ("http://ai.example.com/v1", "http://10.0.0.1/v1", "http://localhost.evil.com"):
         assert not at(address), address
         assert "need an AI with HTTPS" in save(ann, 403)["detail"]
-        with pytest.raises(ServiceError, match="need an AI with HTTPS"):
-            ask(ann)
+        assert state(ann)["uses"] == "server", "nothing else is possible here"
     assert len(endpoint.asked) == 1
 
 
@@ -256,7 +409,7 @@ def test_who_may_have_one(ann, endpoint, monkeypatch):
     visitor, _ = person("Vic", role=None)
     assert visitor.put(URL, json={"token": TOKEN}).status_code == 403
     assert state(visitor) == {
-        "available": False, "model": "", "host": "", "own_allowed": False, "hours": 0,
+        "available": False, "uses": "own", "server": None, "providers": [], "hours": 0,
         "own": None, "day": None, "source_code": "off",
     }  # fmt: skip
     # The server has no key itself

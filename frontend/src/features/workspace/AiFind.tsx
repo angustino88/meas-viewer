@@ -22,7 +22,7 @@ export function AiFind({ measurementId, recording, text, items }: { measurementI
       {text.trim() && (
         <div className="ai-find">
           <button type="button" disabled={ask.isPending} onClick={() => ask.mutate(text)}
-            title="Describe the signal in your own words, in any language, such as “how hard the driver brakes”. This text and the names, messages, units, comments and states of the signals are sent to the AI of this server, but no samples">Ask the AI</button>
+            title="Describe the signal in your own words, in any language, such as “how hard the driver brakes”. This text and the names, messages, units, comments and states of the signals are sent to the AI, but no samples">Ask the AI</button>
           <button type="button" className="link small" aria-expanded={limits} title="Choose which messages and channels the AI may see" onClick={() => setLimits(!limits)}>{where ? `in ${where}` : 'in all messages'}</button>
           {limits && <AiWhere disabled={ask.isPending} />}
         </div>

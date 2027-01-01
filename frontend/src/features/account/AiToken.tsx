@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { api } from '../../api/client'
 import type { AiState } from '../../api/types'
@@ -7,23 +7,39 @@ import { formatCount } from '../../shared/format'
 import { Dialog, Meter, Notice } from '../../shared/ui'
 import { useAiState } from '../analysis/ai'
 import { AiUsageDialog, OwnTokens } from './AiUsage'
+import { listenForGithub } from './github'
 import { ago } from './notifications'
-import { ending, tokenBody, whichToken } from './tokens'
+import { ending, howToBegin, needsToken, tokenBody, whichToken } from './tokens'
 
 /** The window is there once, over all pages. */
 const useDialog = create<{ open: boolean }>()(() => ({ open: false }))
 const close = () => useDialog.setState({ open: false })
+const show = () => useDialog.setState({ open: true })
 
 /** In the account, only where there is an AI. */
 export function AiAccess({ onOpen }: { onOpen: () => void }) {
   const state = useAiState(true)
   if (!state?.available) return null
+  const what = needsToken(state) ? 'Enter' : 'Change'
   return (
     <div className="account-ai">
       <span>AI</span><span>{whichToken(state)}</span>
-      <button type="button" className="link" aria-label="Change the AI token" onClick={() => { onOpen(); useDialog.setState({ open: true }) }}>Change</button>
-      {!state.own?.used && <Today day={state.day} />}
-      <OwnTokens own={state.own} onOpen={onOpen} />
+      <button type="button" className="link" aria-label={`${what} the AI token`} onClick={() => { onOpen(); show() }}>{what}</button>
+      {state.uses === 'server' && <Today day={state.day} />}
+      <OwnTokens state={state} onOpen={onOpen} />
+    </div>
+  )
+}
+
+/** Where people ask the AI, before they can do it */
+export function TokenNeeded() {
+  const state = useAiState()
+  if (!state || !needsToken(state)) return null
+  const words = howToBegin(state)
+  return (
+    <div className="token-needed">
+      <div><b>{words.title}</b><span>{words.about}</span></div>
+      <button type="button" className="primary" onClick={show}>{words.button}</button>
     </div>
   )
 }
@@ -51,69 +67,112 @@ export function AiTokenDialog() {
   )
 }
 
+/** The page of GitHub opens beside this one, so that nothing is lost here. It ends in GithubReturn. */
+function Github({ signedIn, model }: { signedIn: boolean; model: string }) {
+  const client = useQueryClient()
+  const [waits, setWaits] = useState(false)
+  useEffect(() => listenForGithub(() => { client.invalidateQueries({ queryKey: ['ai'] }); close() }), [client])
+  const begin = useMutation({
+    mutationFn: async (tab: Window | null) => {
+      try {
+        const { page } = await api.beginGithub(model)
+        if (!tab) throw new Error('Your browser has blocked the page of GitHub. Allow windows from Meadas, and try again.')
+        tab.location.href = page
+      } catch (e) {
+        tab?.close()
+        throw e
+      }
+    },
+    onSuccess: () => setWaits(true),
+  })
+  // The tab has to open with the click. After the answer of the server, browsers would block it.
+  const open = () => { setWaits(false); begin.mutate(window.open('about:blank', '_blank')) }
+  return (
+    <div className="github">
+      <span>{signedIn ? 'You are signed in with GitHub. Your questions use your plan of GitHub Copilot.' : 'Your questions use your plan of GitHub Copilot. You need no token.'}</span>
+      <button type="button" className={signedIn ? '' : 'primary'} disabled={begin.isPending} onClick={open}>{signedIn ? 'Sign in with another account' : 'Sign in with GitHub'}</button>
+      {waits && <span className="muted small" role="status">Go on in the window of GitHub. This one closes by itself when you are signed in.</span>}
+      {begin.error && <Notice tone="error">{begin.error.message}</Notice>}
+    </div>
+  )
+}
+
 function Content({ state }: { state: AiState }) {
   const client = useQueryClient()
-  const { own } = state
-  const [mine, setMine] = useState(own?.used ?? false)
+  const { own, server } = state
+  const possible = state.providers.filter((x) => x.takes_own)
+  const [mine, setMine] = useState(state.uses === 'own')
+  const [provider, setProvider] = useState((possible.find((x) => x.name === own?.provider) ?? possible[0])?.name ?? '')
+  const at = possible.find((x) => x.name === provider)
   const [token, setToken] = useState('')
   const [model, setModel] = useState(own?.model ?? '')
   const keep = (now: AiState) => { client.setQueryData(['ai'], now); close() }
-  const save = useMutation({ mutationFn: () => mine ? api.saveAiToken(tokenBody(token, model)) : api.useAiToken(false), onSuccess: keep })
+  const save = useMutation({ mutationFn: () => mine ? api.saveAiToken(tokenBody(provider, token, model)) : api.useAiToken(false), onSuccess: keep })
   const remove = useMutation({ mutationFn: api.removeAiToken, onSuccess: () => keep({ ...state, own: null }) })
   const busy = save.isPending || remove.isPending
-  const needed = !own || own.outdated
+  const needed = !own || own.outdated || own.provider !== provider // a token never goes to another AI
+  const github = !!at?.sign_in
   const error = save.error ?? remove.error
   const choose = (x: boolean) => { setMine(x); save.reset() }
+  const change = (name: string) => { setProvider(name); setModel(name === own?.provider ? own.model : ''); save.reset() }
   function submit(e: FormEvent) {
     e.preventDefault()
     if (!busy) save.mutate()
   }
   return (
     <form className="ai-token" onSubmit={submit}>
-      <p>Your questions go to the AI at <b>{state.host}</b>. Choose whose token is used for them.</p>
+      <p>{server ? 'Choose whose token is used for your questions to the AI.' : 'Your questions to the AI use your own token.'}</p>
       <div className="choices" role="radiogroup" aria-label="Whose token is used">
         <div className="choice">
           <label>
-            <input type="radio" name="ai-token" checked={!mine} onChange={() => choose(false)} />
-            <span className="about"><b>Token of the server</b><span className="muted">Provided by Meadas</span></span>
-          </label>
-          {!mine && (
-            <div className="more">
-              <span className="model"><span>Model</span><b>{state.model}</b></span>
-              <Today day={state.day} />
-              {state.day && <span className="muted small">Each day begins at 00:00 UTC</span>}
-            </div>
-          )}
-        </div>
-        <div className="choice">
-          <label>
-            <input type="radio" name="ai-token" checked={mine} disabled={!state.own_allowed && !mine} onChange={() => choose(true)} />
-            <span className="about"><b>My own token</b><span className="muted">{state.own_allowed ? 'Only for your questions, with its own limits' : 'Not possible here: the AI of this server does not use HTTPS, so others could read your token on the way'}</span></span>
+            <input type="radio" name="ai-token" checked={mine} disabled={!possible.length} onChange={() => choose(true)} />
+            <span className="about"><b>My own token</b><span className="muted">{possible.length ? 'Only for your questions, with its own limits' : 'Not possible here: the AI of this server does not use HTTPS, so others could read your token on the way'}</span></span>
           </label>
           {mine && (
             <div className="more">
-              {own?.outdated && <Notice tone="warning">The AI has another address since you have entered your token. Enter it again.</Notice>}
-              <label>Token<input type="password" autoComplete="new-password" spellCheck={false} required={needed} value={token} placeholder={needed ? 'As you have got it for this AI' : `You have entered ${ending(own)}. Leave it empty to keep it`} onChange={(e) => setToken(e.target.value)} /></label>
-              <label>Model<input autoComplete="off" spellCheck={false} maxLength={180} value={model} placeholder={`${state.model}, as on the server`} onChange={(e) => setModel(e.target.value)} /></label>
+              {own?.outdated && <Notice tone="warning">This server does not use the AI of your token any more. Enter another token.</Notice>}
+              {possible.length > 1 ? (
+                <label>AI<select value={provider} onChange={(e) => change(e.target.value)}>{possible.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}</select></label>
+              ) : <span className="model"><span>AI</span><b>{provider}</b></span>}
+              {github ? <Github signedIn={!needed} model={model.trim()} /> : <label>Token<input type="password" autoComplete="new-password" spellCheck={false} required={needed} value={token} placeholder={needed ? `As you have got it for ${provider}` : `You have entered ${ending(own)}. Leave it empty to keep it`} onChange={(e) => setToken(e.target.value)} /></label>}
+              <label>Model<input autoComplete="off" spellCheck={false} maxLength={180} value={model} placeholder={`${at?.model}, if you enter no other one`} onChange={(e) => setModel(e.target.value)} /></label>
               {own?.used_at && <span className="muted small">Last used: {ago(own.used_at)}</span>}
-              <OwnTokens own={own} />
+              <OwnTokens state={state} />
               <div className="promise">
-                <h3>How your token is protected</h3>
+                <h3>{github ? 'How your sign-in is protected' : 'How your token is protected'}</h3>
                 <ul>
                   <li><b>Kept until you sign out</b>, at most {state.hours} hours.</li>
                   <li><b>Encrypted:</b> the key is in the sign-in of your browser. Nobody can read it from the files or a backup of the server.</li>
-                  <li><b>Only for your own questions,</b> and only sent to {state.host}.</li>
-                  <li><b>What you can do:</b> use a separate token for work with a spending limit. You can revoke it at your AI provider at any time.</li>
+                  <li><b>Only for your own questions,</b> and only sent to {at?.host}.</li>
+                  {github
+                    ? <li><b>What you can do:</b> you can take it back at any time on GitHub, in your settings under <b>Applications</b>.</li>
+                    : <li><b>What you can do:</b> use a separate token for work with a spending limit. You can revoke it at your AI provider at any time.</li>}
                 </ul>
               </div>
             </div>
           )}
         </div>
+        {server && (
+          <div className="choice">
+            <label>
+              <input type="radio" name="ai-token" checked={!mine} onChange={() => choose(false)} />
+              <span className="about"><b>Token of the server</b><span className="muted">Provided by Meadas</span></span>
+            </label>
+            {!mine && (
+              <div className="more">
+                <span className="model"><span>AI</span><b>{server.host}</b></span>
+                <span className="model"><span>Model</span><b>{server.model}</b></span>
+                <Today day={state.day} />
+                {state.day && <span className="muted small">Each day begins at 00:00 UTC</span>}
+              </div>
+            )}
+          </div>
+        )}
       </div>
       {error && <Notice tone="error">{error.message}</Notice>}
       <footer>
-        {own ? <button type="button" disabled={busy} onClick={() => remove.mutate()}>Delete my token</button> : <span />}
-        <button type="submit" className="primary" disabled={busy || (mine && needed && !token.trim())}>{save.isPending && mine ? 'Trying it…' : 'Save'}</button>
+        {own ? <button type="button" disabled={busy} onClick={() => remove.mutate()}>{own.provider && state.providers.find((x) => x.name === own.provider)?.sign_in ? 'Remove my sign-in' : 'Delete my token'}</button> : <span />}
+        <button type="submit" className="primary" disabled={busy || (mine && needed && (github || !token.trim()))}>{save.isPending && mine ? 'Trying it…' : 'Save'}</button>
       </footer>
     </form>
   )

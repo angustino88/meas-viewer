@@ -1,21 +1,41 @@
 import { expect, test } from 'vitest'
 import type { AiDay, AiState, TokenServer } from '../../api/types'
-import { aboutToken, alwaysWrites, ending, howManyTokens, inLastDays, savedFor, tokenBody, usedText, whichToken } from './tokens'
+import { aboutToken, alwaysWrites, ending, howManyTokens, inLastDays, howToBegin, needsToken, savedFor, tokenBody, usedText, whichToken } from './tokens'
 
-const state = (own: Partial<NonNullable<AiState['own']>> | null) => ({
-  own: own && { ending: 'abcd', model: '', used: true, used_at: null, outdated: false, until: '2026-01-01T12:00:00Z', ...own },
+const AIS = ['ai.example.com', 'Other AI'].map((name) => ({ name, host: name, model: 'm', takes_own: true, sign_in: false }))
+const COPILOT = { name: 'GitHub Copilot', host: 'GitHub', model: 'auto', takes_own: true, sign_in: true }
+const state = (own: Partial<NonNullable<AiState['own']>> | null, uses: AiState['uses'] = 'own', providers = AIS.slice(0, 1)) => ({
+  available: true, uses, providers,
+  own: own && { ending: 'abcd', provider: 'ai.example.com', model: '', used_at: null, outdated: false, until: '2026-01-01T12:00:00Z', ...own },
 })
 
 test('says with whose token the AI is asked', () => {
-  expect(whichToken(state(null))).toBe('Token of the server')
-  expect(whichToken(state({ used: false }))).toBe('Token of the server')
+  expect(whichToken(state(null))).toBe('Enter your own token')
+  expect(whichToken(state(null, 'server'))).toBe('Token of the server')
+  expect(whichToken(state({}, 'server'))).toBe('Token of the server')
   expect(whichToken(state({}))).toBe('Your own token …abcd')
   expect(whichToken(state({ ending: '' }))).toBe('Your own token')
   expect(whichToken(state({ outdated: true }))).toBe('Enter your own token again')
+  expect(whichToken(state({ provider: 'Other AI' }, 'own', AIS))).toBe('Your own token …abcd, Other AI')
+})
+
+test('knows when somebody has to enter a token first', () => {
+  expect([state(null), state({ outdated: true })].map(needsToken)).toEqual([true, true])
+  expect([undefined, state({}), state(null, 'server'), { ...state(null), available: false }].map(needsToken)).toEqual([false, false, false, false])
+})
+
+test('a sign-in with GitHub has no letters of a token', () => {
+  expect(whichToken(state({ provider: 'GitHub Copilot', ending: '' }, 'own', [COPILOT]))).toBe('GitHub Copilot')
+  expect(whichToken(state({ provider: 'GitHub Copilot', ending: '', outdated: true }, 'own', AIS))).toBe('Enter your own token again')
+  const server = { host: 'ai.example.com', model: 'm' }
+  expect(howToBegin({ providers: [COPILOT], server: null })).toMatchObject({ title: 'Sign in with GitHub first', button: 'Sign in with GitHub' })
+  expect(howToBegin({ providers: [...AIS, COPILOT], server })).toEqual({ title: 'Enter your own token for the AI, or sign in with GitHub, first', about: 'Your questions use it, and nobody else can. You can also choose the token of the server.', button: 'Choose my AI' })
+  expect(howToBegin({ providers: [{ ...AIS[0]!, takes_own: false }, COPILOT], server }).button).toBe('Sign in with GitHub')
+  expect(howToBegin({ providers: AIS, server: null })).toEqual({ title: 'Enter your own token for the AI first', about: 'Your questions use it, and nobody else can.', button: 'Enter my token' })
 })
 
 test('what is sent and shown of a token', () => {
-  expect(tokenBody(' sk-1\n', ' ')).toEqual({ token: 'sk-1', model: '' })
+  expect(tokenBody('Other AI', ' sk-1\n', ' ')).toEqual({ provider: 'Other AI', token: 'sk-1', model: '' })
   expect(ending({ ending: 'abcd' })).toBe('…abcd')
   expect(ending({ ending: '' })).toBe('your token')
 })

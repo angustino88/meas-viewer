@@ -25,7 +25,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.knowledge.library import Library
-from app.llm import ai
+from app.llm import ai, ai_tokens
 from app.services import ai_signals, jira, source_code
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
@@ -63,6 +63,7 @@ def start(
         raise ServiceError(404, "No AI is set up on this server.")
     if not (question := question.strip()):
         raise ServiceError(400, "Enter a question.")
+    ai_tokens.need_one(s, user)
     count = select(func.count()).where(Analysis.measurement_id == m.id, Analysis.test_id.is_(None))
     if s.scalar(count) >= MOST:
         raise ServiceError(409, f"A recording can have {MOST} analyses. Delete one first.")
@@ -320,6 +321,7 @@ def resume(s: Session, user: User, m: Measurement, a: Analysis, background: bool
     `background`: as for `start`, because the person can use another token now."""
     if a.test_id is None and talk_of(s, user, m, thread_of(a))[-1].id != a.id:
         raise ServiceError(409, "The conversation has gone on. Ask again at its end.")
+    ai_tokens.need_one(s, user)
     a.context = {**a.context, "background": background, "lost": 0}
     go_on(s, a)
 

@@ -61,7 +61,7 @@ def drive(client, tmp_path_factory):
     return mid
 
 
-SOMEBODY = ai.Asker("somebody", "search")
+SOMEBODY = ai.Asker("somebody", "search", server=True)
 
 
 def same(*found, wanted=1):

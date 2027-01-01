@@ -227,6 +227,15 @@ async function selectFrames(t) {
   await rows.nth(at + 7).click({ position: { x: 420, y: 8 }, modifiers: ['Control'] })
 }
 
+/** As for somebody who has not entered a token yet */
+const withoutToken = (page, more = []) => page.route('**/api/v1/ai', async (route) => {
+  const response = await route.fetch()
+  const state = await response.json()
+  const [first, ...others] = state.providers
+  const name = 'ai.example.com' // and not the port of the stand-in
+  await route.fulfill({ response, json: { ...state, uses: 'own', own: null, server: { ...state.server, host: name }, providers: [{ ...first, name, host: name }, ...others, ...more], day: { used: 230_000, limit: 1_000_000 } } })
+})
+
 export const SCENES = {
   // ------------------------------------------------------------------ first steps
   login: (t) => signedOut(t, 1240, 700),
@@ -1980,19 +1989,36 @@ export const SCENES = {
     return dialog()
   },
   'ai-token': async ({ page, size, around }) => {
-    await size(1240, 700)
-    await page.route('**/api/v1/ai', async (route) => {
-      const response = await route.fetch()
-      await route.fulfill({ response, json: { ...(await response.json()), host: 'ai.example.com', day: { used: 230_000, limit: 1_000_000 } } })
-    })
+    await size(1240, 860)
+    await withoutToken(page)
     await page.route('**/api/v1/ai/usage?*', (route) => route.fulfill({ json: ownUsage() }))
     await page.goto(`${WEB}/#/`)
     await page.locator('.account-button').click()
-    await page.getByRole('button', { name: 'Change the AI token' }).click()
-    await page.getByRole('radio', { name: /My own token/ }).check()
+    await page.getByRole('button', { name: 'Enter the AI token' }).click()
+    await page.locator('.ai-token select').selectOption('Example AI')
     await page.getByLabel('Token', { exact: true }).fill('made-up-token-for-the-picture')
-    await page.getByLabel('Model', { exact: true }).fill('example-model-large')
+    await page.getByLabel('Model', { exact: true }).fill('example-model-new')
     return around('.ai-token-dialog', 0)
+  },
+  'ai-copilot': async ({ page, size, around }) => {
+    await size(1240, 860)
+    await withoutToken(page, [{ name: 'GitHub Copilot', host: 'GitHub', model: 'auto', takes_own: true, sign_in: true }])
+    await page.goto(`${WEB}/#/`)
+    await page.locator('.account-button').click()
+    await page.getByRole('button', { name: 'Enter the AI token' }).click()
+    await page.locator('.ai-token select').selectOption('GitHub Copilot')
+    await page.getByRole('button', { name: 'Sign in with GitHub' }).hover()
+    return around('.ai-token-dialog', 0)
+  },
+  'ai-token-needed': async (t) => {
+    await t.size(1320, 800)
+    await withoutToken(t.page)
+    await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 480)
+    await t.button('New question').click()
+    await t.page.fill('#assistant-question', QUESTION)
+    await t.page.waitForSelector('.token-needed')
+    return t.around('.bottom', 0)
   },
   'token-usage': async ({ page, size, around }) => {
     await size(1240, 860)

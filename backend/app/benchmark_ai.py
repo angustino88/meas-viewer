@@ -72,7 +72,7 @@ from app.domain.models import (
     new_id,
 )
 from app.knowledge import skills
-from app.llm import ai
+from app.llm import ai_tokens
 from app.services import examples, jobs, source_code
 from app.services.errors import ServiceError
 from app.storage.local import get_storage
@@ -675,7 +675,7 @@ def main(given: list[str] | None = None) -> int:
             raise RuntimeError("The settings were read too early.")
         try:
             s.check_ai()
-            if not ai.available():
+            if not ai_tokens.of_server():
                 raise RuntimeError("No AI is set up: AI_BASE_URL and AI_MODEL are empty.")
             print(f"Model: {s.ai_model}\nReading the sample recordings", flush=True)
             Base.metadata.create_all(get_engine())
