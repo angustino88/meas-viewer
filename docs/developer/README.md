@@ -241,13 +241,13 @@ def list_bookmarks(measurement_id: str, s: Db, user: CurrentUser) -> list[Bookma
 ### A table or a column
 
 1. Change `backend/app/domain/models.py`.
-2. Let Alembic write the migration, with the commands below. `0006` is the next number here.
-3. Read the new file in `backend/migrations/versions`, and correct it. A new column without NULL needs a value for the rows that are there, see `backend/migrations/versions/0004_own_ai_token.py`.
+2. Let Alembic write the migration, with the commands below. `0002` is the next number here.
+3. Read the new file in `backend/migrations/versions`, and correct it. A new column without NULL needs a value for the rows that are there: give it a `server_default`.
 4. Run `alembic upgrade head`, `alembic check` and `pytest tests/test_migrations.py`.
 
 ```bash
 alembic upgrade head
-alembic revision --autogenerate --rev-id 0006 -m "what it is for"
+alembic revision --autogenerate --rev-id 0002 -m "what it is for"
 ```
 
 Another branch can have the same number. Git sees no conflict there, but the test does.

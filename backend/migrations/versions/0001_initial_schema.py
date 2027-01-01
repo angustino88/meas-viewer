@@ -101,6 +101,7 @@ def upgrade() -> None:
         sa.Column("role", sa.String(length=8), nullable=False),
         sa.Column("email", sa.String(length=255), nullable=True),
         sa.Column("no_mail", sa.JSON(), nullable=True),
+        sa.Column("ai_server", sa.Boolean(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("last_login_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id"),
@@ -315,7 +316,6 @@ def upgrade() -> None:
         sa.Column("ending", sa.String(length=8), nullable=False),
         sa.Column("address", sa.Text(), nullable=False),
         sa.Column("model", sa.String(length=200), nullable=False),
-        sa.Column("used", sa.Boolean(), nullable=False),
         sa.Column("used_at", sa.DateTime(timezone=True), nullable=True),
         sa.ForeignKeyConstraint(["session_hash"], ["user_sessions.token_hash"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("session_hash"),
@@ -1209,17 +1209,22 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("entry_id"),
     )
     op.create_table(
-        "hub_outcomes",
+        "fix_attempts",
+        sa.Column("id", sa.String(length=32), nullable=False),
         sa.Column("entry_id", sa.String(length=32), nullable=False),
         sa.Column("workspace_id", sa.String(length=32), nullable=False),
         sa.Column("user_id", sa.String(length=32), nullable=False),
         sa.Column("seen", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("solved", sa.Boolean(), nullable=False),
+        sa.Column("result", sa.String(length=10), nullable=False),
+        sa.Column("where", sa.String(length=300), nullable=False),
+        sa.Column("done", sa.String(length=300), nullable=False),
         sa.Column("at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(["entry_id"], ["knowledge.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["workspace_id"], ["workspaces.id"], ondelete="CASCADE"),
-        sa.PrimaryKeyConstraint("entry_id", "workspace_id"),
+        sa.PrimaryKeyConstraint("id"),
     )
+    op.create_index(op.f("ix_fix_attempts_entry_id"), "fix_attempts", ["entry_id"])
+    op.create_index(op.f("ix_fix_attempts_workspace_id"), "fix_attempts", ["workspace_id"])
     op.create_table(
         "hub_opinions",
         sa.Column("entry_id", sa.String(length=32), nullable=False),
@@ -1254,14 +1259,57 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["entry_id"], ["knowledge.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("entry_id"),
     )
+    op.create_table(
+        "experiences",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("tenant", sa.String(length=36), nullable=False),
+        sa.Column("title", sa.String(length=200), nullable=False),
+        sa.Column("points", sa.JSON(), nullable=False),
+        sa.Column("total", sa.Integer(), nullable=False),
+        sa.Column("by_id", sa.String(length=32), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("checked_by_id", sa.String(length=32), nullable=True),
+        sa.Column("checked_at", sa.DateTime(timezone=True), nullable=True),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_experiences_tenant"), "experiences", ["tenant"])
+    op.create_table(
+        "experience_cases",
+        sa.Column("experience_id", sa.String(length=32), nullable=False),
+        sa.Column("case_id", sa.String(length=32), nullable=False),
+        sa.Column("seen", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["experience_id"], ["experiences.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["case_id"], ["knowledge.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("experience_id", "case_id"),
+    )
+    op.create_index(op.f("ix_experience_cases_case_id"), "experience_cases", ["case_id"])
+    op.create_table(
+        "people_days",
+        sa.Column("day", sa.Date(), primary_key=True),
+        sa.Column("people", sa.Integer(), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+    )
+    op.create_table(
+        "active_people",
+        sa.Column("at", sa.DateTime(timezone=True), primary_key=True),
+        sa.Column("user_id", sa.String(32), primary_key=True),
+    )
 
 
 def downgrade() -> None:
+    op.drop_table("active_people")
+    op.drop_table("people_days")
+    op.drop_index(op.f("ix_experience_cases_case_id"), table_name="experience_cases")
+    op.drop_table("experience_cases")
+    op.drop_index(op.f("ix_experiences_tenant"), table_name="experiences")
+    op.drop_table("experiences")
     op.drop_table("hub_compared")
     op.drop_index("ix_hub_pairs_b_id", table_name="hub_pairs")
     op.drop_table("hub_pairs")
     op.drop_table("hub_opinions")
-    op.drop_table("hub_outcomes")
+    op.drop_index(op.f("ix_fix_attempts_workspace_id"), table_name="fix_attempts")
+    op.drop_index(op.f("ix_fix_attempts_entry_id"), table_name="fix_attempts")
+    op.drop_table("fix_attempts")
     op.drop_table("hub_checks")
     op.drop_index(op.f("ix_file_times_measurement_id"), table_name="file_times")
     op.drop_index(op.f("ix_file_times_day"), table_name="file_times")
