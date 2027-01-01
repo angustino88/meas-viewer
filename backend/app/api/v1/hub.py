@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select
 
 from app.api.deps import Admin, CurrentUser, Db, EditWorkspace, OpenWorkspace, needs
+from app.core.db import only_reads
 from app.domain.models import (
     FixResult,
     HubDecision,
@@ -145,6 +146,7 @@ def browse(
         "failed": sum(x.failed for x in items.values()),
     }
     if q.strip():
+        only_reads(s)
         hits = hub.search(s, w.id, q, items, context["labels"], most=50)
         results = {}
         for hit in hits:

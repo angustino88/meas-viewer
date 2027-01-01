@@ -154,11 +154,11 @@ The time does rise, because all 4 cores are busy. But it rises by less than half
 | Reason | Less memory, and no search that gives up when many people ask |
 | How | A small service in the inner network, `models` (`processing/model_service.py`): `POST /embed` and `POST /rank`, texts in, numbers out. `MODELS_URL` is its address. Without it, such as during development, each process loads the models itself |
 | Why this one early | It has no users, no rights and no data, so nothing can get out through it, and it can stop and start at any time |
-| When it is away | Search by words only, as without the files of the models. It is asked again after 5 s. New cases wait with their comparison until it is there |
+| When it is away | Search by words only, as without the files of the models. It is asked again after 5 s. One answer that takes too long does not count as away, as long as others get theirs. New cases wait with their comparison until it is there |
 | Memory | 0.9 GB once, and not in each process |
 | Later | A GPU or a larger model changes only this service. `bge-reranker-v2-m3` was better and three times slower, see [the search](knowledge-hub.md#retrieval-and-scaling) |
 
-**Proof:** `tests/test_model_service.py`: the numbers are the same as without the service, and 8 searches at once keep their order.
+**Proof:** `tests/test_model_service.py`: the numbers are the same as without the service, 8 searches at once keep their order, and a queue that is too long is refused at once.
 
 ### Stage 4: the knowledge as a service
 

@@ -2,6 +2,7 @@
 in between. The server stood still when all threads waited for a connection."""
 
 import asyncio
+import threading
 import time
 
 import httpx
@@ -9,9 +10,10 @@ import pytest
 from conftest import API
 
 from app.core import db
-from app.core.db import MOST, REQUESTS, get_engine
+from app.core.db import MOST, REQUESTS, WAITING, get_engine
 from app.domain.models import new_id
 from app.main import app
+from app.processing import embedding
 
 
 def browser(client):
@@ -129,3 +131,51 @@ def test_a_slow_line_keeps_nothing(client, blf, what):
     asyncio.run(run())
     if what == "upload":
         client.delete(f"{API}/measurements/{started.json()['id']}")
+
+
+@pytest.mark.parametrize("path", ["/knowledge/search?text=", "/hub?q="])
+@pytest.mark.parametrize("many", [WAITING, WAITING + 3 * REQUESTS])
+def test_who_waits_for_the_search_models_keeps_no_turn(client, monkeypatch, path, many):
+    """Of very many, the rest keeps its turn. They all come to an end, because there is always a
+    thread for those with a turn."""
+    rule = {"kind": "rule", "title": "Umbra", "text": "umbra", "sharing": "auto"}
+    made = client.post(f"{API}/knowledge", json=rule)
+    assert made.status_code == 201, made.text
+    asked, go = [], threading.Event()
+
+    def encode(texts, query=False):
+        asked.append(1)
+        assert go.wait(20)
+        return None  # the search goes on with words
+
+    monkeypatch.setattr(embedding, "encode", encode)
+
+    async def until(check):
+        async with asyncio.timeout(20):
+            while not check():
+                await asyncio.sleep(0.01)
+
+    async def run():
+        async with browser(client) as c:
+            ask = [asyncio.create_task(c.get(f"{API}{path}umbra {i}", timeout=60))
+                   for i in range(many)]  # fmt: skip
+            turns = db._turns()
+            if many == WAITING:
+                await until(lambda: len(asked) == many and turns._value == REQUESTS)
+                async with asyncio.timeout(10):
+                    assert (await c.get(f"{API}/measurements")).status_code == 200
+            else:
+                await until(lambda: len(asked) == WAITING + REQUESTS)
+            go.set()
+            async with asyncio.timeout(30):
+                found = await asyncio.gather(*ask)
+            assert turns._value == REQUESTS
+            return found
+
+    try:
+        found = asyncio.run(run())
+    finally:
+        go.set()
+        client.delete(f"{API}/knowledge/{made.json()['id']}")
+    assert {r.status_code for r in found} == {200}
+    assert all("Umbra" in r.text for r in found)

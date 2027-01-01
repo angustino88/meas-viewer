@@ -9,6 +9,7 @@ everything works as before."""
 import json
 import logging
 import threading
+import time
 from collections.abc import Sequence
 from functools import lru_cache
 from pathlib import Path
@@ -24,6 +25,7 @@ LONGEST = 256  # tokens of a question with its passage
 AT_ONCE = 8
 WAIT = 5  # seconds for others. Then the order stays as it is
 _lock = threading.Lock()
+took = 0.6  # seconds for one question without the waiting, about as the last ones
 missed = 0  # how often it was there and could not answer. Such a result is not kept, see hub.search
 log = logging.getLogger(__name__)
 
@@ -55,7 +57,7 @@ def there() -> bool:
 def scores(pairs: Sequence[tuple[str, str]]) -> list[float] | None:
     """For each pair of a question and a text: about 8 if the text answers it, about -8 if it is
     about something else. None: there is no model, or it is busy for too long."""
-    global missed
+    global missed, took
     if not pairs or not there():
         return None
     if get_settings().models_url:
@@ -69,6 +71,7 @@ def scores(pairs: Sequence[tuple[str, str]]) -> list[float] | None:
         if not (model := _load()):
             return None
         tokenizer, session = model
+        begin = time.monotonic()
         found = np.zeros(len(pairs), dtype=np.float32)
         # Texts of the same length together: a short one has to wait for the longest
         order = sorted(range(len(pairs)), key=lambda i: len(pairs[i][0]) + len(pairs[i][1]))
@@ -82,6 +85,7 @@ def scores(pairs: Sequence[tuple[str, str]]) -> list[float] | None:
             found[some] = out.reshape(len(some), -1)[:, 0]
         if not np.isfinite(found).all():
             raise ValueError("Invalid output of the reranker")
+        took += (time.monotonic() - begin - took) / 5
         return found.tolist()
     except Exception:
         log.exception("The passages could not be read again, so their order stays")

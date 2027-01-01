@@ -4,12 +4,13 @@ import uuid
 
 import numpy as np
 import pytest
+from sqlalchemy import event
 from test_auth import entra  # noqa: F401
 from test_hub import CASE, save
 from test_workspaces import me, person
 
 from app import benchmark_search
-from app.core.db import session_scope
+from app.core.db import get_engine, session_scope
 from app.domain.models import KeptAnalysis, utcnow
 from app.knowledge import entries, hybrid
 from app.processing import reranking
@@ -117,3 +118,26 @@ def test_a_learned_order():
     assert more > 0.3 and low > 0, "the words say it, and the fixed order does not know them"
     _, _, low, _ = benchmark_search.learned([one(n, False) for n in range(120)])
     assert low <= 0, "there is nothing to learn"
+
+
+@pytest.mark.usefixtures("entra")
+def test_what_was_found_is_loaded_together(monkeypatch):
+    """There was a statement for each entry and each passage, 200 in one search."""
+    a, _ = person("Loads")
+    for n in range(20):
+        save(a, title=f"Umbra {n}", text="umbra " * (n + 1), tags=[])
+    asked = []
+
+    def count(_, __, statement, *___):
+        asked.append(statement)
+
+    event.listen(get_engine(), "before_cursor_execute", count)
+    try:
+        with session_scope() as s:
+            found = entries.search(s, me(a), "umbra", 50)
+    finally:
+        event.remove(get_engine(), "before_cursor_execute", count)
+    assert len({x.entry.id for x in found}) == 20 and len(asked) < 15
+    with session_scope() as s:
+        again = entries.search(s, me(a), "umbra", 5)
+        assert [x.entry.id for x in again] == [x.entry.id for x in found[:5]]

@@ -99,6 +99,9 @@ The settings are for a PC with 64 GB and 8 CPU cores or more. For another one, c
 - The questions to [the assistant](#the-assistant) have containers of their own, so that they do not make the recordings slow: `ASSISTANT_CONTAINERS`, 2 if not set, each
   with up to `ASSISTANT_MEMORY`, 2500m if not set. A PC with more CPU cores can have more of them.
 - The two models of the [search](#knowledge) are only loaded once, in the container `models`. When it is away, everything else goes on, and the search uses words only.
+- **Many searches in the knowledge at once:** the second model is the slowest part. `MODELS_AT_ONCE` in `.env` is how many searches it works on at the same time,
+  with 2 CPU cores for each. Empty, it is a quarter of the cores, so 2 for 10 cores. For many people who search, use up to half of the cores, such as `4` or `5` for 10. More do
+  not help, and the recordings need cores too. 4 of them needed 1.5 GB of the 2 GB that the container may take. `docker compose logs models` shows the number.
 - **On Windows**, Docker with WSL2 only gets half of the memory. Write `[wsl2]` and `memory=58GB` into `%UserProfile%\.wslconfig`, then run
   `wsl --shutdown` and start Docker Desktop again. `docker info` shows what it has as **Total Memory**.
 
@@ -2604,7 +2607,8 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
 - **The best passages are read again:** a second model on the CPU, `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (Apache 2.0, 118 MB, quantized), reads the question together with each of the best 12 passages (`processing/reranking.py`).
   Its order and that of the search count the same. When it finds that none of them is about the question, nothing is shown. Passages with the exact name of a signal or a code of the question always stay. This is only for the assistant and the search in the **Knowledge Center**, because it takes about 0.3 s. The search while you type in **Knowledge** does not wait for it.
   - `install_models.py` loads it from huggingface.co at a fixed revision and verifies its SHA-256 hash. The files come from `us.aws.cdn.hf.co`, so a firewall has to allow both. `HF_ENDPOINT` can name a mirror. If it cannot be loaded, the script only prints a warning, and the search works as before.
-  - When more than 5 s are needed, because the server is busy, the order of the search stays.
+  - A search that would wait more than 5 s for it, because many people search, does not wait at all: the order of the first search stays. `MODELS_AT_ONCE` lets more of them be read again,
+    see [Many people at once](#many-people-at-once).
 - **How good the search is:** `python tests/search_quality.py` in `backend` asks 148 questions with known answers, about the user manual and about 45 invented entries of a vehicle. Nothing is trained: the model stays as it is. How often the right passage is among the first five:
 
   | Questions | Only words | Words and meanings | Read again |
@@ -3080,7 +3084,7 @@ Rules worth knowing before changing code:
   of people only for who works together in a session. Those of folders are chosen by people, and only on the page with all files. Those of the feedback say its state and its kind, and are only on its pages. Teal is the color of the tool: the main button, the initials and news of the user, and what is switched on, chosen or on its way. Violet is only for the membership. In the answers of the assistant, four colors say where something comes from: this recording (teal), knowledge (violet), other recordings (dark pink) or source code (olive), always with an icon. They were chosen so that people with a color vision deficiency can tell them apart. Teal and violet have the same hue in both themes. Any other button that only does something has no color, and no color stands without a text or symbol.
   Text has a contrast of 4.5:1 or more, and curves, icons, fields and filled buttons 3:1, as in WCAG 2.2. `frontend/src/colors.test.ts` measures it in both themes.
 - **Many requests at once** wait for their turn before they take a thread or a database connection (`core/db.py`), so they cannot block each other. A request gives its
-  connection back before its answer is sent. One that receives for long calls `give_back`. Each process of the API opens at most 40 connections, so `docker-compose.dev.yml`
+  connection back before its answer is sent. One that receives for long calls `give_back`. A search that only reads gives both back while it waits for the search models (`without_turn`). Each process of the API opens at most 40 connections, so `docker-compose.dev.yml`
   allows 200 in PostgreSQL.
 - **An endpoint that reads many samples** is marked with `@shared` and returns a `Read` (`api/reads.py`): what it does with the database comes first, also the
   check of the access, and the rest is only done once for all who ask the same. `Read.facts` has to name everything that the answer depends on.
