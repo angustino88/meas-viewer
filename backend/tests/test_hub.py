@@ -134,6 +134,9 @@ def test_the_assistant_reads_the_right_case_of_another_team():
     assert not ids and "Late table" not in text
 
 
+SECRET = "The quokka sleeps"  # other tests have cases too, and the assistant may find those
+
+
 def everywhere(b, entry, text):
     """All ways in which another team could get this entry"""
     uid = me(b)
@@ -154,7 +157,7 @@ def everywhere(b, entry, text):
             ("assistant reads the title", read_case(tools, text)),
         ):
             # An answer can repeat the title that was asked for.
-            if entry in str(said.sources) or "Late table" in said.text:
+            if entry in str(said.sources) or SECRET in said.text:
                 found.add(name)
         view = graph.View(s, s.get_one(User, uid), uid)
         if entry in str(view.things()) or view.sources({entry: "written"}):
@@ -173,7 +176,7 @@ def test_no_way_to_what_is_not_published():
     b, _ = person("Is curious")
     admin, _ = person("Decides", role=SystemRole.ADMIN)
     title = "Quokka gateway"
-    entry = save(a, title=title, **CASE)
+    entry = save(a, title=title, **CASE | {"cause": SECRET})
     assert everywhere(b, entry, title) == WAYS, "else this test proves nothing"
 
     def share(mode):

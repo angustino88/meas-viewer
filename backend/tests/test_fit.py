@@ -2,7 +2,7 @@
 
 import pytest
 from conftest import upload_ready
-from test_assistant import FINISH, action, ask, report, run
+from test_assistant import FINISH, action, ask, clean, report, run  # noqa: F401
 from test_auth import entra  # noqa: F401
 from test_evidence import CASE, talk  # noqa: F401
 from test_evidence import save as saved
