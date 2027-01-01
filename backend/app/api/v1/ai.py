@@ -2,16 +2,16 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from app.api.deps import CurrentUser, Db, needs, ready_measurement
 from app.api.schemas import (
     AiFindQuery,
+    AiModel,
     AiOwnUsage,
     AiSignalsQuery,
     AiSignIn,
-    AiSignInState,
-    AiSignInTry,
+    AiSignInAnswer,
     AiState,
     AiTokenIn,
     AiTokenUse,
@@ -65,23 +65,24 @@ def save_token(body: AiTokenIn, s: Db, user: CurrentUser) -> AiState:
 
 
 @router.post("/ai/copilot", dependencies=[FOR_MEMBERS])
-def begin_sign_in(user: CurrentUser) -> AiSignIn:
+def begin_sign_in(body: AiModel, request: Request, user: CurrentUser) -> AiSignIn:
     """With GitHub, to ask GitHub Copilot"""
-    return AiSignIn(**ai_tokens.begin_sign_in(user.cookie))
+    # The address that people see. `same_origin` has compared it with that of this server.
+    if not (origin := request.headers.get("origin", "")).startswith(("https://", "http://")):
+        raise HTTPException(400, "This only works in a browser.")
+    return AiSignIn(page=ai_tokens.begin_sign_in(user.cookie, origin, body.model))
 
 
 @router.post("/ai/copilot/finish", dependencies=[FOR_MEMBERS])
-def finish_sign_in(body: AiSignInTry, s: Db, user: CurrentUser) -> AiSignInState:
-    """The browser asks this again and again, until the person has entered the code."""
+def finish_sign_in(body: AiSignInAnswer, s: Db, user: CurrentUser) -> AiState:
+    """Only if Copilot answers this person"""
     at = ai_tokens.provider(s, user.cookie, copilot.NAME)
     s.commit()  # as above
-    found = ai_tokens.finish_sign_in(user.cookie, body.ticket)
-    if isinstance(found, int):
-        return AiSignInState(wait=found)
-    ai.check(ai_tokens.sent(found, at), body.model, at)
-    ai_tokens.save(s, user, found, body.model, at)
+    kept, model = ai_tokens.finish_sign_in(user.cookie, body.code, body.state)
+    ai.check(ai_tokens.sent(kept, at), model, at)
+    ai_tokens.save(s, user, kept, model, at)
     s.commit()
-    return AiSignInState(state=state(s, user))
+    return state(s, user)
 
 
 @router.put("/ai/token/used", dependencies=[FOR_MEMBERS])

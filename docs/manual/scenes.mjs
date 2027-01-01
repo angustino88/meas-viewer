@@ -228,12 +228,12 @@ async function selectFrames(t) {
 }
 
 /** As for somebody who has not entered a token yet */
-const withoutToken = (page) => page.route('**/api/v1/ai', async (route) => {
+const withoutToken = (page, more = []) => page.route('**/api/v1/ai', async (route) => {
   const response = await route.fetch()
   const state = await response.json()
   const [first, ...others] = state.providers
   const name = 'ai.example.com' // and not the port of the stand-in
-  await route.fulfill({ response, json: { ...state, uses: 'own', own: null, server: { ...state.server, host: name }, providers: [{ ...first, name, host: name }, ...others], day: { used: 230_000, limit: 1_000_000 } } })
+  await route.fulfill({ response, json: { ...state, uses: 'own', own: null, server: { ...state.server, host: name }, providers: [{ ...first, name, host: name }, ...others, ...more], day: { used: 230_000, limit: 1_000_000 } } })
 })
 
 export const SCENES = {
@@ -1998,6 +1998,16 @@ export const SCENES = {
     await page.locator('.ai-token select').selectOption('Example AI')
     await page.getByLabel('Token', { exact: true }).fill('made-up-token-for-the-picture')
     await page.getByLabel('Model', { exact: true }).fill('example-model-new')
+    return around('.ai-token-dialog', 0)
+  },
+  'ai-copilot': async ({ page, size, around }) => {
+    await size(1240, 860)
+    await withoutToken(page, [{ name: 'GitHub Copilot', host: 'GitHub', model: 'auto', takes_own: true, sign_in: true }])
+    await page.goto(`${WEB}/#/`)
+    await page.locator('.account-button').click()
+    await page.getByRole('button', { name: 'Enter the AI token' }).click()
+    await page.locator('.ai-token select').selectOption('GitHub Copilot')
+    await page.getByRole('button', { name: 'Sign in with GitHub' }).hover()
     return around('.ai-token-dialog', 0)
   },
   'ai-token-needed': async (t) => {

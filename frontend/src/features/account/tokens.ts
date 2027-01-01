@@ -13,12 +13,22 @@ export function whichToken(state: Pick<AiState, 'own' | 'uses' | 'providers'>) {
   if (uses === 'server') return 'Token of the server'
   if (!own) return 'Enter your own token'
   if (own.outdated) return 'Enter your own token again'
+  if (providers.find((x) => x.name === own.provider)?.sign_in) return own.provider
   const at = providers.length > 1 ? `, ${own.provider}` : ''
   return `Your own token${own.ending ? ` ${ending(own)}` : ''}${at}`
 }
 
 /** Nothing can be asked before this person has entered a token, or has chosen that of the server. */
 export const needsToken = (state: Pick<AiState, 'available' | 'own' | 'uses'> | undefined) => !!state?.available && state.uses === 'own' && (!state.own || state.own.outdated)
+
+/** What somebody reads who has neither */
+export function howToBegin({ providers, server }: Pick<AiState, 'providers' | 'server'>) {
+  const possible = providers.filter((x) => x.takes_own)
+  const github = possible.some((x) => x.sign_in)
+  const also = server ? ' You can also choose the token of the server.' : ''
+  if (github && possible.every((x) => x.sign_in)) return { title: 'Sign in with GitHub first', about: `Your questions use your plan of GitHub Copilot.${also}`, button: 'Sign in with GitHub' }
+  return { title: `Enter your own token for the AI${github ? ', or sign in with GitHub,' : ''} first`, about: `Your questions use it, and nobody else can.${also}`, button: github ? 'Choose my AI' : 'Enter my token' }
+}
 
 export const tokenBody = (provider: string, token: string, model: string) => ({ provider, token: token.trim(), model: model.trim() })
 

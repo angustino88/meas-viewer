@@ -304,6 +304,9 @@ export const api = {
   aiUsage: (days: number) => request<AiOwnUsage>(`/ai/usage?days=${days}`),
   saveAiToken: (body: { token: string; model: string; provider: string }) => send<AiState>('PUT', '/ai/token', body),
   useAiToken: (used: boolean) => send<AiState>('PUT', '/ai/token/used', { used }),
+  /** Returns the page of GitHub, which leads back to /github. */
+  beginGithub: (model: string) => send<{ page: string }>('POST', '/ai/copilot', { model }),
+  finishGithub: (code: string, state: string) => send<AiState>('POST', '/ai/copilot/finish', { code, state }),
   removeAiToken: () => send<void>('DELETE', '/ai/token'),
   jira: () => request<{ available: boolean }>('/jira'),
   accessTokens: () => request<AccessTokens>('/tokens'),

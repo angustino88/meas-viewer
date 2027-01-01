@@ -462,22 +462,14 @@ class AiTokenIn(AiModel):
 
 
 class AiSignIn(BaseModel):
-    """What the person needs on the page of GitHub"""
-
-    code: str
-    page: str
-    seconds: int  # until the code does not work any more
-    wait: int  # seconds between two tries to finish it
-    ticket: str  # to finish it
+    page: str  # of GitHub
 
 
-class AiSignInTry(AiModel):
-    ticket: str = Field(max_length=2000)
+class AiSignInAnswer(BaseModel):
+    """What GitHub has added to the address of the page to which it leads back"""
 
-
-class AiSignInState(BaseModel):
-    state: AiState | None = None  # None: the code was not entered yet
-    wait: int = 0  # so many seconds from now on, if it is not 0
+    code: str = Field(min_length=1, max_length=500)
+    state: str = Field(max_length=4000)
 
 
 class AiTokenUse(BaseModel):

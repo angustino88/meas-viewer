@@ -39,14 +39,14 @@ def _copilot(url: str) -> bool:
     try:
         with build_opener(ProxyHandler({})).open(f"{url.rstrip('/')}/health", timeout=10):
             pass
-        copilot.begin()
+        copilot.check()
     except OSError:
         print("FAILED: The container “copilot” does not answer. Is it in COMPOSE_PROFILES?")
         return False
     except ServiceError as e:
         print(f"FAILED: GitHub Copilot: {e.message}")
         return False
-    print("GitHub Copilot: the container answers, and GitHub knows COPILOT_CLIENT_ID.")
+    print("GitHub Copilot: the container answers, and GitHub knows the app.")
     return True
 
 

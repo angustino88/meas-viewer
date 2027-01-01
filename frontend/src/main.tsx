@@ -17,6 +17,8 @@ import { FilesPage } from './features/files/FilesPage'
 import { LoginGate } from './features/login/Login'
 import { AboutDialog } from './features/account/About'
 import { AiTokenDialog } from './features/account/AiToken'
+import { readGithub } from './features/account/github'
+import { GithubReturn } from './features/account/GithubReturn'
 import { MyTokensDialog } from './features/account/MyTokens'
 import { MembershipDialog } from './features/membership/Membership'
 import { FileTabs } from './features/workspace/FileTabs'
@@ -55,10 +57,12 @@ function App() {
 // The charts draw text on a canvas, which does not wait for web fonts by itself.
 await document.fonts.load("500 12px 'Barlow Semi Condensed'").catch(() => {})
 
+const github = readGithub(location)
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <LoginGate><App /><FeedbackDialog /><MembershipDialog /><AiTokenDialog /><MyTokensDialog /><AboutDialog /></LoginGate>
+      {github ? <GithubReturn answer={github} /> : <LoginGate><App /><FeedbackDialog /><MembershipDialog /><AiTokenDialog /><MyTokensDialog /><AboutDialog /></LoginGate>}
     </QueryClientProvider>
   </StrictMode>,
 )

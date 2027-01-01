@@ -610,8 +610,9 @@ export interface AiState {
   day: { used: number; limit: number } | null
   own: { ending: string; provider: string; model: string; used_at: string | null; outdated: boolean; until: string } | null
 }
-/** An AI that a person can choose. takes_own: false without HTTPS, where others could read the token on the way */
-export interface AiProvider { name: string; host: string; model: string; takes_own: boolean }
+/** An AI that a person can choose. takes_own: false without HTTPS, where others could read the token on the way.
+ *  sign_in: with GitHub, instead of entering a token */
+export interface AiProvider { name: string; host: string; model: string; takes_own: boolean; sign_in: boolean }
 /** A server for which people can enter an own token. cloud: Jira Cloud, which also needs the e-mail address of the account.
  *  can_keep: for all browsers of this person. works: it can be read, and its server is still in the settings */
 export interface TokenServer {

@@ -279,8 +279,8 @@ _REASONS_COPILOT = {
     401: "GitHub does not accept your sign-in any more. Sign in again under your name.",
     402: "You have used up what your plan of GitHub Copilot includes. Take another AI under your "
     "name, or look at your plan on GitHub.",
-    403: "Your GitHub account may not use GitHub Copilot here. It needs a plan with Copilot, and "
-    "your company has to allow it for other tools. Ask who manages GitHub there.",
+    403: "Your GitHub account may not use GitHub Copilot here. It needs a plan with Copilot "
+    "that also allows other tools. Try another account, or ask who manages your plan.",
     404: f"GitHub Copilot does not know this model, or your plan does not have it. {_CHANGE}",
     429: "GitHub Copilot has had too many of your questions. Try again later.",
 }

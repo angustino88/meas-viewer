@@ -72,7 +72,7 @@ jobs:
           COMPOSE_FILE: docker-compose.dev.yml
         run: |
           sed -i 's/mem_limit: .*/mem_limit: 2g/' docker-compose.dev.yml
-          docker compose up --build --detach --wait --wait-timeout 300 web assistant models worker-heavy worker-light beat
+          docker compose up --build --detach --wait --wait-timeout 300 web assistant models copilot worker-heavy worker-light beat
           # Compose does not wait for nginx, which can still be starting and then resets the connection.
           curl --retry 10 --retry-delay 1 --retry-all-errors --fail --silent --show-error http://localhost:8080/ > /dev/null
           curl --fail http://localhost:8080/api/v1/auth/config

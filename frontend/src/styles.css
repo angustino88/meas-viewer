@@ -300,6 +300,7 @@ button.small, button .small, :is(.small, .hint, .signals-meter, .sources, .dtc-h
 .token-form .promise h3 { font-size: 14px; font-weight: 600; }
 .token-form .promise ul { list-style: disc; display: grid; gap: 4px; margin: 0; padding-left: 18px; }
 .token-form footer { display: flex; justify-content: flex-end; gap: 8px; }
+.ai-token .github { display: grid; justify-items: start; gap: 8px; }
 .ai-token .promise { padding-top: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .ai-token .promise h3 { font-size: 14px; font-weight: 600; }
 .ai-token .promise ul { display: grid; gap: 6px; margin: 6px 0 0; padding-left: 18px; }

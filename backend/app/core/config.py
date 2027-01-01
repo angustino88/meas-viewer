@@ -139,9 +139,10 @@ class Settings(BaseSettings):
     # "https://api.example.com/v1", "model": "example-model"}]'. People can only choose from these
     # and the one above, so that nobody can send data to, or reach, another address.
     ai_providers: list[AiProvider] = []
-    # GitHub Copilot, which people ask after a sign-in with GitHub. The ID of a GitHub App with the
-    # device flow, see “GitHub Copilot” in README.md. Empty: it is not there.
+    # GitHub Copilot, which people ask after a sign-in with GitHub. The ID and a secret of a GitHub
+    # App, see “GitHub Copilot” in README.md. Empty: it is not there.
     copilot_client_id: str = ""
+    copilot_client_secret: SecretStr = SecretStr("")
     copilot_url: str = "http://copilot:8080"  # the container with llm/copilot_service.py
     copilot_model: str = "auto"  # if a person enters no other one
     # Seconds for a question. The report of the assistant has more, see loop.FOR_THE_REPORT. nginx
@@ -242,8 +243,11 @@ class Settings(BaseSettings):
                     "http://copilot:8080, or begin with https://. "
                     "See “GitHub Copilot” in README.md."
                 )
-            if not self.copilot_model:
-                raise RuntimeError("Set COPILOT_MODEL. See “GitHub Copilot” in README.md.")
+            if not (self.copilot_model and self.copilot_client_secret.get_secret_value()):
+                raise RuntimeError(
+                    "COPILOT_CLIENT_ID also needs COPILOT_CLIENT_SECRET and COPILOT_MODEL. "
+                    "See “GitHub Copilot” in README.md."
+                )
         if len(set(urls)) < len(urls) or len(set(names)) < len(names):
             raise RuntimeError(
                 "Each AI in AI_PROVIDERS needs another name and url, also than AI_BASE_URL. "

@@ -69,7 +69,7 @@ function times(days) {
   }
 }
 
-/** A large company, for the list of people. */
+/** Many people, for the list of people. */
 export function manyPeople(count = 1248) {
   const first = ['Ada', 'Ben', 'Clara', 'Dario', 'Emma', 'Felix', 'Hana', 'Ivan', 'Julia', 'Kofi', 'Lena', 'Milan', 'Nora', 'Omar', 'Paula', 'Quinn', 'Rosa', 'Sven', 'Tara', 'Uma']
   const last = ['Abbott', 'Becker', 'Costa', 'Diaz', 'Eriksen', 'Fischer', 'Garcia', 'Haas', 'Ito', 'Jansen', 'Keller', 'Lopez', 'Moreau']

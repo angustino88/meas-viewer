@@ -1742,7 +1742,7 @@ The AI can be wrong and still give a good reason. Check its suggestions, above a
 
 ## Your own token for the AI {#ai-token}
 
-You ask the AI with a token of your own. So you can use the AI that you know, and nobody else uses up your limit. You get a token from your AI provider, or from the team in your company that is responsible for it.
+You ask the AI with a token of your own. So you can use the AI that you know, and nobody else uses up your limit. You get a token from your AI provider, or from the team that is responsible for it. For [GitHub Copilot](#ai-copilot), you need no token.
 
 Before you have entered one, Meadas asks you for it:
 
@@ -1761,6 +1761,27 @@ From then on, all your questions use it: the assistant, and everywhere where you
 With your own token, the assistant only works while you have the recording open, see [Ask a question](#assistant-ask).
 
 When your token does not work any more, for example because its limit is reached, Meadas tells you, and does not use the token of the server by itself.
+
+## Use GitHub Copilot {#ai-copilot}
+
+When you have GitHub Copilot, for example for your work in VS Code, you can use it here too. You sign in with GitHub, and your questions use your own plan.
+
+1. Click your **name** at the top right, and next to **AI**, click **Enter** or **Change**.
+2. Under **AI**, choose **GitHub Copilot**. It is only there when your administrator has connected it.
+3. Click **Sign in with GitHub**. The page of GitHub opens in a new window.
+4. Choose the account that has GitHub Copilot, and allow Meadas to use it.
+5. Meadas tries Copilot with a very short question. Then the window of GitHub closes, and you can ask the AI.
+
+![Sign in with GitHub](ai-copilot.png)
+
+- **Model:** leave it empty, and you get the one that you see in the field. With `auto`, Copilot chooses a model for each question. You can enter another one that your plan has, and click **Save**.
+- **Your plan:** one question to the assistant asks Copilot several times. All of this counts for your plan. When it is used up, Meadas tells you.
+- **Copilot only answers.** It cannot see your files, your repositories or your other chats from here.
+- After the next sign-in to Meadas, you sign in with GitHub again. **Remove my sign-in** removes it at once.
+
+::: note
+When Meadas says that your account may not use GitHub Copilot here, you have chosen an account without a plan, or this plan does not allow Copilot in other tools. Try **Sign in with GitHub** again with another account. If this does not help, ask the person who manages your plan.
+:::
 
 ## You have no token of your own {#ai-token-server}
 
@@ -1806,6 +1827,8 @@ What you can do yourself:
 1. Create a separate token only for Meadas, and give it a spending limit and an end date, if your AI provider has this.
 2. Take a token for work, not one of a private account.
 3. If you think that somebody else has it, revoke it at your AI provider. **Delete my token** only removes it from Meadas.
+
+Your sign-in for [GitHub Copilot](#ai-copilot) is protected in the same way. You can take it back on GitHub: in your settings, click **Applications**, then **Authorized GitHub Apps**, and next to Meadas **Revoke**.
 
 ## Learned signals {#learned}
 
@@ -3183,7 +3206,7 @@ You need no token for this, and your administrator does not have to connect Jira
 - Tickets of the type `Requirement` stay [requirements](#knowledge-requirements).
 
 ::: note
-Everybody in the workspace can read the tickets, also people who cannot open them in Jira. The tickets that fit a question are sent to the AI. Ask first if your company allows this.
+Everybody in the workspace can read the tickets, also people who cannot open them in Jira. The tickets that fit a question are sent to the AI. Ask first if this is allowed.
 :::
 
 ## Find cases in tickets {#knowledge-ticket-cases}
@@ -3550,7 +3573,7 @@ You can also choose the role of each person in the list **People and roles**, wi
 
 ## Find people, and change many roles {#many-people}
 
-![The list of people in a large company](people.png)
+![A long list of people](people.png)
 
 The list has pages, so it also works with thousands of people.
 

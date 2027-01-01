@@ -1,15 +1,18 @@
 """The sign-in with GitHub for Copilot, and the program that asks Copilot"""
 
 import asyncio
+import base64
 import json
 import threading
 import time
+from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from conftest import API
+from pydantic import SecretStr
 from sqlalchemy import select
 from starlette.testclient import TestClient
 from test_admin import root  # noqa: F401
@@ -24,7 +27,6 @@ from app.llm import copilot, copilot_service
 from app.services.errors import ServiceError
 
 URL = f"{API}/ai/copilot"
-WAITING = {"error": "authorization_pending"}
 
 
 def given(n, lasts=8 * 3600):
@@ -39,7 +41,8 @@ def github(endpoint, monkeypatch):
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             form = self.rfile.read(int(self.headers["Content-Length"])).decode()
-            it.asked.append((self.path, {k: v[0] for k, v in parse_qs(form).items()}))
+            assert self.path == "/login/oauth/access_token"
+            it.asked.append({k: v[0] for k, v in parse_qs(form).items()})
             said = it.answers.pop(0)
             self.send_response(said if isinstance(said, int) else 200)
             self.end_headers()
@@ -53,39 +56,32 @@ def github(endpoint, monkeypatch):
     monkeypatch.setattr(copilot, "GITHUB", f"http://127.0.0.1:{server.server_port}")
     s = get_settings()
     monkeypatch.setattr(s, "copilot_client_id", "Iv1.app")
+    monkeypatch.setattr(s, "copilot_client_secret", SecretStr("app-secret"))
     monkeypatch.setattr(s, "copilot_url", s.ai_base_url.replace("/v1/", "/copilot"))
     yield it
     server.shutdown()
     server.server_close()
 
 
-CODE = {
-    "device_code": "the-secret-device",
-    "user_code": "ABCD-1234",
-    "verification_uri": "https://github.com/login/device",
-    "expires_in": 900,
-    "interval": 5,
-}
-
-
-def begin(b, github):
-    github.answers.append(CODE)
-    r = b.post(URL)
+def begin(b, model=""):
+    """What GitHub gets with the address of its page"""
+    r = b.post(URL, json={"model": model}, headers={"Origin": "http://testserver"})
     assert r.status_code == 200, r.text
-    return r.json()
+    page = urlsplit(r.json()["page"])
+    assert page.path == "/login/oauth/authorize"
+    return {k: v[0] for k, v in parse_qs(page.query).items()}
 
 
-def finish(b, ticket, status=200, model=""):
-    r = b.post(f"{URL}/finish", json={"ticket": ticket, "model": model})
+def finish(b, asked, status=200):
+    r = b.post(f"{URL}/finish", json={"code": "the-code", "state": asked["state"]})
     assert r.status_code == status, r.text
     return r.json()
 
 
 def signed_in(b, github, endpoint, **more):
-    ticket = begin(b, github)["ticket"]
     github.answers.append(given(1, **more))
     endpoint.says("OK")
-    return finish(b, ticket)["state"]
+    return finish(b, begin(b))
 
 
 def test_sign_in_with_github(ann, github, endpoint):  # noqa: F811
@@ -97,18 +93,20 @@ def test_sign_in_with_github(ann, github, endpoint):  # noqa: F811
         "takes_own": True,
         "sign_in": True,
     }
-    code = begin(ann, github)
-    assert (code["code"], code["page"]) == ("ABCD-1234", "https://github.com/login/device")
-    assert "the-secret-device" not in str(code), "who has it gets the token"
-    assert github.asked == [("/login/device/code", {"client_id": "Iv1.app"})]
+    asked = begin(ann, " gpt  x ")
+    assert asked["client_id"] == "Iv1.app"
+    assert asked["redirect_uri"] == "http://testserver/github"
+    assert state(ann)["own"] is None and not github.asked
 
-    github.answers += [WAITING, {"error": "slow_down", "interval": 10}, given(1)]
-    assert finish(ann, code["ticket"]) == {"state": None, "wait": 0}
-    assert finish(ann, code["ticket"]) == {"state": None, "wait": 10}
-    assert state(ann)["own"] is None
+    github.answers.append(given(1))
     endpoint.says("OK", {"x": 1})
-    now = finish(ann, code["ticket"], model=" gpt  x ")["state"]
-    assert github.asked[-1][1]["device_code"] == "the-secret-device"
+    now = finish(ann, asked)
+    (form,) = github.asked
+    assert form["code"] == "the-code" and form["client_secret"] == "app-secret"
+    assert form["redirect_uri"] == "http://testserver/github"
+    hashed = base64.urlsafe_b64encode(sha256(form["code_verifier"].encode()).digest())
+    assert asked["code_challenge"] == hashed.decode().rstrip("=")
+    assert form["code_verifier"] not in str(asked), "GitHub only gets its hash at first"
     assert now["uses"] == "own" and now["own"]["provider"] == "GitHub Copilot"
     assert now["own"]["model"] == "gpt x" and now["own"]["ending"] == ""
     ask(ann)
@@ -131,16 +129,22 @@ def test_sign_in_with_github(ann, github, endpoint):  # noqa: F811
 
 def test_what_does_not_work(ann, github, endpoint, monkeypatch):  # noqa: F811
     bob, _ = person("Bob")
-    ticket = begin(ann, github)["ticket"]
-    assert "Sign in again" in finish(bob, ticket, 409)["detail"], "only for this browser"
-    assert len(github.asked) == 1
-    for error, status in (("access_denied", 403), ("expired_token", 409), ("new_one", 502)):
+    asked = begin(ann)
+    assert "did not begin in this browser" in finish(bob, asked, 409)["detail"]
+    with monkeypatch.context() as m:
+        m.setattr(copilot, "TIME", -1)
+        finish(ann, asked, 409)
+    assert not github.asked
+    for error, status in (("bad_verification_code", 409), ("incorrect_client_credentials", 502)):
         github.answers.append({"error": error})
-        finish(ann, ticket, status)
+        finish(ann, asked, status)
+    github.answers += [404, 503]  # no such app
+    finish(ann, asked, 502)
+    finish(ann, asked, 502)
     # An account without Copilot
     github.answers.append(given(1))
     endpoint.says(403)
-    assert "may not use GitHub Copilot" in finish(ann, ticket, 502)["detail"]
+    assert "may not use GitHub Copilot" in finish(ann, asked, 502)["detail"]
     assert state(ann)["own"] is None
     # A token cannot be entered for it, and that of another AI does not go there.
     assert "Sign in with GitHub" in save(ann, 400, provider="GitHub Copilot")["detail"]
@@ -148,12 +152,11 @@ def test_what_does_not_work(ann, github, endpoint, monkeypatch):  # noqa: F811
     save(ann)
     assert "Sign in" in save(ann, 400, token="", provider="GitHub Copilot")["detail"]
 
-    github.answers.append(404)  # no such app
-    assert ann.post(URL).status_code == 502
-    github.answers.append({**CODE, "verification_uri": "https://evil.example/device"})
-    assert ann.post(URL).status_code == 502
+    assert ann.post(URL, json={}).status_code == 400, "no browser"
+    evil = ann.post(URL, json={}, headers={"Origin": "https://evil.example"})
+    assert evil.status_code == 403
     monkeypatch.setattr(get_settings(), "copilot_client_id", "")
-    assert ann.post(URL).status_code == 404
+    assert ann.post(URL, json={}, headers={"Origin": "http://testserver"}).status_code == 404
     assert all(x["name"] != "GitHub Copilot" for x in state(ann)["providers"])
 
 
@@ -163,40 +166,44 @@ def test_the_token_is_renewed_once(ann, github, endpoint):  # noqa: F811
     endpoint.says({"x": 1}, {"x": 2})
     ask(ann)
     assert endpoint.headers[-1]["Authorization"] == "Bearer ghu_token2"
-    path, form = github.asked[-1]
-    assert path == "/login/oauth/access_token" and form["refresh_token"] == "ghr_1"
+    assert github.asked[-1]["refresh_token"] == "ghr_1"
     ask(ann)
     assert endpoint.headers[-1]["Authorization"] == "Bearer ghu_token2"
-    assert not github.answers and len(github.asked) == 3
+    assert not github.answers and len(github.asked) == 2
 
 
 def test_a_token_that_cannot_be_renewed(ann, github, endpoint):  # noqa: F811
     signed_in(ann, github, endpoint, lasts=60)
-    github.answers += [503, {"error": "bad_refresh_token"}]
+    github.answers.append(503)
     endpoint.says({"x": 1})
     ask(ann)
     assert endpoint.headers[-1]["Authorization"] == "Bearer ghu_token1", "it still works"
-    github.answers[:] = [given(1, lasts=-1), {"error": "bad_refresh_token"}]
-    endpoint.says("OK")
-    finish(ann, begin_ticket(ann, github))
+    signed_in(ann, github, endpoint, lasts=-1)
+    github.answers.append({"error": "bad_refresh_token"})
     with pytest.raises(ServiceError, match="Sign in again under your name"):
         ask(ann)
 
 
-def begin_ticket(b, github):
-    github.answers.insert(0, CODE)
-    return b.post(URL).json()["ticket"]
+def test_the_check_of_the_settings(github):
+    for error in ("bad_verification_code", "incorrect_client_credentials"):
+        github.answers.append({"error": error})
+    copilot.check()
+    with pytest.raises(ServiceError, match="does not accept"):
+        copilot.check()
 
 
 def test_settings():
     def check(**more):
-        Settings(_env_file=None, copilot_client_id="Iv1.app", **more).check_ai()
+        more = {"copilot_client_id": "Iv1.app", "copilot_client_secret": "x", **more}
+        Settings(_env_file=None, **more).check_ai()
 
     check()
     check(copilot_url="https://copilot.example.com")
     for url in ("http://copilot.example.com", "ftp://copilot", ""):
         with pytest.raises(RuntimeError, match="COPILOT_URL"):
             check(copilot_url=url)
+    with pytest.raises(RuntimeError, match="COPILOT_CLIENT_SECRET"):
+        check(copilot_client_secret="")
     with pytest.raises(RuntimeError, match="another name"):
         x = {"name": "GitHub copilot", "url": "https://a.example/v1", "model": "m"}
         check(ai_providers=[x])

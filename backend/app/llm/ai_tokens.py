@@ -17,6 +17,8 @@ back to the key of the server when it fails: that would use the tokens of others
 """
 
 import base64
+import json
+import secrets
 from dataclasses import dataclass, field
 from datetime import timedelta
 from urllib.parse import urlsplit
@@ -196,27 +198,28 @@ def sent(kept: str, at: Endpoint) -> str:
     return copilot.SignedIn.of(kept).token if at.sign_in else kept
 
 
-def begin_sign_in(cookie: str) -> dict:
-    """What the person needs for the page of GitHub. `ticket` is for `finish_sign_in`, and nobody
-    else can use it: only the cookie of this browser opens it."""
+def begin_sign_in(cookie: str, origin: str, model: str) -> str:
+    """The page of GitHub. What is needed afterwards goes along, and only this browser opens it: so
+    nobody can make others sign in with a foreign account."""
     if not any(x.sign_in for x in endpoints()):
         raise ServiceError(404, "This server does not know this AI.")
-    x = copilot.begin()
-    ticket = cipher(cookie, _SIGN_IN).encrypt(x.device.encode())
-    return {
-        "code": x.shown, "page": x.page, "seconds": x.seconds, "wait": x.wait,
-        "ticket": ticket.decode(),
-    }  # fmt: skip
+    back, verifier = f"{origin}{copilot.BACK}", secrets.token_urlsafe(48)
+    state = cipher(cookie, _SIGN_IN).encrypt(json.dumps([back, verifier, model]).encode())
+    return copilot.page(back, state.decode(), verifier)
 
 
-def finish_sign_in(cookie: str, ticket: str) -> str | int:
-    """What is kept of it, or the seconds to wait, as in copilot.py"""
+def finish_sign_in(cookie: str, code: str, state: str) -> tuple[str, str]:
+    """What is kept of it, and the model that the person has entered before"""
     try:
-        device = cipher(cookie, _SIGN_IN).decrypt(ticket.encode()).decode()
-    except (InvalidToken, ValueError) as e:
-        raise ServiceError(409, "The code does not work any more. Sign in again.") from e
-    found = copilot.finish(device)
-    return found if isinstance(found, int) else found.text()
+        opened = cipher(cookie, _SIGN_IN).decrypt(state.encode(), ttl=copilot.TIME)
+    except InvalidToken as e:
+        raise ServiceError(
+            409,
+            "This sign-in with GitHub did not begin in this browser, or it took too long. "
+            "Begin again under your name.",
+        ) from e
+    back, verifier, model = json.loads(opened)
+    return copilot.finish(code, back, verifier).text(), model
 
 
 def save(s: Session, user: User, token: str, model: str, at: Endpoint) -> None:

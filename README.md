@@ -2006,6 +2006,7 @@ completions of OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM
 | `AI_MODEL` | Name of the model, as the endpoint calls it |
 | `AI_API_KEY` | The **Token of the server**, only if the endpoint wants one. It is only used for people who have chosen it, stays on the server and is never sent to a browser |
 | `AI_PROVIDERS` | More AIs, each with `name`, `url` and `model`, that people can choose for their [own token](#own-tokens-and-other-ais). `[]`, if not set: only the one of `AI_BASE_URL` |
+| `COPILOT_CLIENT_ID`, `COPILOT_CLIENT_SECRET`, `COPILOT_MODEL` | For [GitHub Copilot](#github-copilot). Empty, if not set: it is not there. The model is `auto`, if not set |
 | `AI_LIST_CHARS` | Length of the list of signals in one question. 40,000 characters are about 15,000 tokens. Use less for a model with a small context |
 | `AI_MAX_TOKENS` | Most tokens of one answer, 4,000 if not set. More for a model that thinks before it answers. 0: no limit |
 | `AI_TIMEOUT` | Seconds that one answer may take, 90 if not set, 10 to 270. More for a slow model. The report of the assistant is much longer than all other answers, so it always has 270 |
@@ -2045,14 +2046,49 @@ AI_PROVIDERS=[{"name": "OpenAI", "url": "https://api.openai.com/v1", "model": "n
 | A gateway, such as LiteLLM | Its address, mostly with `/v1` |
 
 - `model` is what the provider calls it. People can enter another one that their token may use. The assistant needs a larger model that follows a JSON schema.
-- **Only these AIs:** people choose from the list and cannot enter an address. So an administrator decides which companies can get names of signals, questions, tickets and passages of the knowledge, and nobody can use the
+- **Only these AIs:** people choose from the list and cannot enter an address. So an administrator decides which providers can get names of signals, questions, tickets and passages of the knowledge, and nobody can use the
   server to reach other addresses. Only add providers with which this is allowed.
 - **Only own tokens:** leave `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY` empty. **Token of the server** is then not there.
-- **GitHub Copilot is not possible this way:** it has no address that understands chat completions with the token of a person. There is only an SDK, which runs the Copilot program on the server.
-  A gateway that offers Copilot in the format of OpenAI can be in the list, if your contract with GitHub allows it.
+- **GitHub Copilot** has no such address. People sign in with GitHub instead, see [GitHub Copilot](#github-copilot).
 - The server has to reach the addresses, if needed through the [proxy](#proxy).
 
-How own tokens are protected:
+#### GitHub Copilot
+
+People who have GitHub Copilot can use their own plan: they choose **GitHub Copilot** under their name, **AI**, and click **Sign in with GitHub**, as in VS Code. Nobody needs a token. To switch it on:
+
+1. Register a GitHub App, best in your **organization** on GitHub: **Settings**, **Developer settings**, **GitHub Apps**, **New GitHub App**.
+   - **GitHub App name**: people see it when they sign in, for example `Meadas Example`.
+   - **Homepage URL**: the address of this tool, such as `https://meadas.example.com`.
+   - **Callback URL**: the same with `/github`, such as `https://meadas.example.com/github`. It has to be exactly what people have in their browser. GitHub does not have to reach it.
+   - Keep **Expire user authorization tokens** on. The server renews them by itself.
+   - **Webhook**: switch **Active** off.
+   - **Permissions**: none for repositories or the organization. If there is **Copilot Requests** under the permissions of the account, choose **Read-only**.
+   - **Where can this GitHub App be installed?** **Only on this account**: then only members of this organization can sign in. Everybody else needs **Any account**.
+2. Click **Generate a new client secret**, and write both into `.env`. `COMPOSE_PROFILES` starts the container `copilot`. With the backup, it is `backup,copilot`.
+
+   ```
+   COPILOT_CLIENT_ID=Iv23…
+   COPILOT_CLIENT_SECRET=…
+   COMPOSE_PROFILES=copilot
+   ```
+3. Run `docker compose up --build -d`, then `docker compose exec backend python -m app.check_ai`. It says whether the container answers and GitHub knows the app.
+4. Sign in with GitHub yourself, before you tell the others.
+
+What to know before:
+
+- **The plan has to allow it.** With Copilot Business or Enterprise, the organization decides in its policies where members can use Copilot. Copilot then gets the same as every other AI: names of signals, questions, tickets and passages of the
+  knowledge, and source code only with `AI_SOURCE_CODE=all`.
+- **It uses the plan of each person.** One question to the assistant is usually 5 to 13 requests, sometimes more. `COPILOT_MODEL=auto` lets Copilot choose the model. People can enter another one of their plan.
+- **Copilot only answers.** GitHub only offers Copilot to other tools through its [SDK](https://github.com/github/copilot-sdk), with the program of Copilot. This program can normally run commands and change files. Here it has no tools, and is in the
+  container `copilot`, which has no data, no database, no settings of the others and no rights, and can only write into its memory. Each question starts a new one, which is gone after the answer, so nothing of one person is there for the next.
+- **Memory:** about 120 MB for each question at the same time. `COPILOT_MEMORY` is the limit, `4g` if not set.
+- **Network:** the backend has to reach `github.com`. The container `copilot` has to reach `api.github.com` and `*.githubcopilot.com`. Both use the [proxy](#proxy) and its certificate.
+- **Only GitHub.com**, not GitHub Enterprise Server or an own address at `ghe.com`.
+- **The SDK is still young** and changes often. Its version is in `infra/copilot.lock`. The program of Copilot belongs to this version, and its download is checked with the list of GitHub. After another version, try a question.
+- The sign-in is kept and protected as own tokens, see below. GitHub ends it after 8 hours, and the server renews it, until the person signs out of Meadas.
+
+#### How own tokens are protected
+
 
 - **Only with HTTPS:** each `url` has to start with `https://`, or be on the same computer (`localhost`, `host.docker.internal`). The server does not start otherwise. If this is not so for `AI_BASE_URL`, people cannot enter a
   token for it. When it is the only AI, all members use the token of the server.

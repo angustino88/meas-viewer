@@ -105,6 +105,7 @@ flowchart LR
 | Part | What it does |
 |---|---|
 | `llm/ai.py` | One function, `ask`: instructions, question and a Pydantic form in, a checked form out. `ask_twice` asks again when the answer cannot be read. It speaks the chat completions of OpenAI, counts tokens, holds 8 questions at once in each process, and follows no redirects |
+| `llm/copilot.py`, `copilot_service.py` | The sign-in with GitHub, and the program in the container `copilot` that asks GitHub Copilot. For `ai.py`, it is an AI like the others |
 | `llm/ai_tokens.py`, `ai_usage.py`, `answers.py` | Whose token is used and for which AI, own tokens of people, how much each has asked, and fields that forgive how models fill in a form |
 | `agent/loop.py`, `steps.py` | The loop: takes the choice of the AI, carries it out, and keeps the steps |
 | `agent/runs.py` | Starts a question, stops it, goes on with it, and finds the ones of a recording |
@@ -821,6 +822,7 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | A ticket of Jira | Only with the token of the person, only from the servers in `JIRA_URL`, and only by its key. Comments for some people are left out. What is in it is data, as a document |
 | Tokens for Jira and repositories | Until the sign-out like the own token below. For all browsers only with `TOKEN_KEY`, the agreement of the person and a token that can only read, or for Jira Data Center that its owner knows that it can write, see “Tokens of people” in the README |
 | Own token for the AI | Used by everybody who has not chosen the token of the server (`ai_tokens.server_pays`). Encrypted with the cookie of the person, deleted when they sign out, only sent to the AI for which it was entered, never replaced by the key of the server when it fails |
+| GitHub Copilot | Its program is made for agents with a shell, and is not ours. So it is in a container of its own without data, gets no tools, and each question starts a new one, which takes about 10 ms. People sign in with GitHub in the browser, not with a code that they type: GitHub only takes 50 such codes an hour for one app |
 | Costs | `AI_DAY_TOKENS` for each person. The administration sees numbers, but not the questions |
 | A wrong text gets into the knowledge with one click | The case is marked as *not checked* for people and for the AI, and the overview lists it. Its steps are copies of real results. **Undo** and the bin take it out, and the answer is open again |
 | Names of people | Not sent, and not in proposals. But a text that somebody has typed can have names in it, and the server does not find them |

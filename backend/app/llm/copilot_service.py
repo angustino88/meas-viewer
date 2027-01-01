@@ -54,7 +54,7 @@ def _client(home: str):
     return CopilotClient(
         mode="empty",  # nothing that is not asked for: no tools, files, memory or telemetry
         runtime=RuntimeConnection.for_spawned_stdio(
-            base_directory=home, working_directory=home, env={**env, "HOME": home}
+            base_directory=home, working_directory=home, env={**env, "HOME": home, "TMPDIR": home}
         ),
         github={"use_logged_in_user": False},  # never another token than that of the question
     )

@@ -1,10 +1,15 @@
 """The sign-in with GitHub, so that people can ask GitHub Copilot with their own account.
 
-It is the sign-in for devices: the person enters a short code on the page of GitHub. So this server
-needs no secret of an app, and GitHub does not have to reach it. What GitHub gives for it is kept
-as all own tokens, see ai_tokens.py, and only goes to copilot_service.py, which asks Copilot.
+It is the sign-in for web pages, as “Login with GitHub” elsewhere: the page of GitHub asks the
+person, and leads the browser back to /github with a code. This server changes the code into a
+token. GitHub does not have to reach this server. It is not the sign-in with a code that people
+type, as programs without a page have it: only 50 people an hour can do that.
+
+What GitHub gives is kept as all own tokens, see ai_tokens.py, and only goes to copilot_service.py,
+which asks Copilot.
 """
 
+import base64
 import http.client
 import json
 import logging
@@ -12,6 +17,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
+from hashlib import sha256
 from urllib.parse import urlencode
 
 from app.core.config import get_settings
@@ -23,7 +29,8 @@ log = logging.getLogger(__name__)
 NAME = "GitHub Copilot"
 GITHUB = "https://github.com"
 SOON = 15 * 60  # seconds before its end, in which a token is renewed: an answer can take a while
-_DEVICE = "urn:ietf:params:oauth:grant-type:device_code"
+TIME = 15 * 60  # seconds for the page of GitHub
+BACK = "/github"  # the page of the frontend, see GithubReturn.tsx
 
 
 @dataclass(frozen=True)
@@ -50,48 +57,34 @@ class SignedIn:
         return bool(self.until) and self.until <= time.time()
 
 
-@dataclass(frozen=True)
-class Code:
-    """`device` stays on this side: who has it gets the token."""
+def page(back: str, state: str, verifier: str) -> str:
+    """Where the browser goes. Only who has the verifier can use the code that comes back."""
+    hashed = base64.urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip("=")
+    query = {
+        "client_id": get_settings().copilot_client_id,
+        "redirect_uri": back,
+        "state": state,
+        "code_challenge": hashed,
+        "code_challenge_method": "S256",
+        "prompt": "select_account",  # many people also have a private one
+        "allow_signup": "false",
+    }
+    return f"{GITHUB}/login/oauth/authorize?{urlencode(query)}"
 
-    device: str = field(repr=False)
-    shown: str  # the person enters it
-    page: str
-    seconds: int  # until it does not work any more
-    wait: int  # seconds between two questions whether it was entered
+
+def finish(code: str, back: str, verifier: str) -> SignedIn:
+    return _signed_in(_post({"code": code, "redirect_uri": back, "code_verifier": verifier}))
 
 
-def begin() -> Code:
-    said = _post("/login/device/code", {})
-    if "device_code" not in said:
+def check() -> None:
+    """Whether GitHub knows the app of the settings. It says so before it looks at the code."""
+    said = _post({"code": "0" * 20})
+    if said.get("error") != "bad_verification_code":
         raise _problem(said)
-    page = str(said["verification_uri"])
-    if not page.startswith("https://github.com/"):  # people click it
-        raise ServiceError(502, "GitHub gave an answer that cannot be read. Try again.")
-    return Code(
-        str(said["device_code"]),
-        str(said["user_code"]),
-        page,
-        int(said.get("expires_in", 900)),
-        int(said.get("interval", 5)),
-    )
-
-
-def finish(device: str) -> SignedIn | int:
-    """A number: the person has not entered the code yet. So many seconds to wait, 0: as before"""
-    said = _post("/login/oauth/access_token", {"device_code": device, "grant_type": _DEVICE})
-    if said.get("error") in ("authorization_pending", "slow_down"):
-        return int(said.get("interval", 0)) if said["error"] == "slow_down" else 0
-    return _signed_in(said)
 
 
 def renewed(old: SignedIn) -> SignedIn:
-    return _signed_in(
-        _post(
-            "/login/oauth/access_token",
-            {"grant_type": "refresh_token", "refresh_token": old.renew},
-        )
-    )
+    return _signed_in(_post({"grant_type": "refresh_token", "refresh_token": old.renew}))
 
 
 def _signed_in(said: dict) -> SignedIn:
@@ -103,27 +96,29 @@ def _signed_in(said: dict) -> SignedIn:
 
 ENDED = "Your sign-in with GitHub does not work any more. Sign in again under your name."
 _PROBLEMS = {
-    "access_denied": (403, "You have not allowed it on the page of GitHub. Sign in again."),
-    "expired_token": (409, "The code does not work any more. Sign in again to get a new one."),
-    "incorrect_device_code": (409, "The code does not work any more. Sign in again."),
-    "bad_refresh_token": (409, ENDED),
+    "bad_verification_code": "The sign-in took too long. Sign in with GitHub again.",
+    "bad_refresh_token": ENDED,
 }
 
 
 def _problem(said: dict) -> ServiceError:
     error = str(said.get("error", ""))[:60]
     if error in _PROBLEMS:
-        return ServiceError(*_PROBLEMS[error])
+        return ServiceError(409, _PROBLEMS[error])
     log.warning("The sign-in with GitHub does not work: %r", error)
     return ServiceError(
         502, "GitHub does not accept the sign-in of this server. Tell an administrator."
     )
 
 
-def _post(path: str, form: dict) -> dict:
-    form = {"client_id": get_settings().copilot_client_id, **form}
+def _post(form: dict) -> dict:
+    s = get_settings()
+    secret = s.copilot_client_secret.get_secret_value()
+    form = {"client_id": s.copilot_client_id, "client_secret": secret, **form}
     request = urllib.request.Request(
-        GITHUB + path, urlencode(form).encode(), {"Accept": "application/json"}
+        f"{GITHUB}/login/oauth/access_token",
+        urlencode(form).encode(),
+        {"Accept": "application/json"},
     )
     opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=tls_context()))
     try:
