@@ -12,7 +12,8 @@ import { CollaborateMenu } from '../live/LiveMenu'
 import { UserMenu } from '../account/UserMenu'
 import { NoAccess, useLinkedSpace } from '../spaces/Access'
 import { Brand } from '../spaces/Brand'
-import { canEdit, choose, currentOf, EVERYONE, useChosen, useSpaces } from '../spaces/spaces'
+import { AsAdmin, LibraryMenu } from '../spaces/SpaceMenu'
+import { canEdit, choose, currentOf, EVERYONE, libraryAddress, useChosen, useSpaces } from '../spaces/spaces'
 import { ACCEPT_DATABASES, type BusChoice, busesOf, DATABASES } from '../trace/databases'
 import { addressOf, findBus, readAddress } from './address'
 import { Buses } from './Buses'
@@ -42,7 +43,11 @@ export function DatabasesPage({ query }: { query: string }) {
   const spaces = useSpaces()
   const chosen = useChosen((s) => s.id)
   const current = spaces.data && currentOf(spaces.data, chosen)
-  const space = current === EVERYONE ? spaces.data![0]! : current // recordings that are shared one by one have no library
+  const asked = readAddress(query)
+  // The link of somebody else can be for another workspace, and an administrator can choose one of somebody else.
+  const foreign = asked.space && spaces.data && !spaces.data.some((w) => w.id === asked.space) ? asked.space : null
+  const linked = useLinkedSpace(foreign)
+  const space = foreign ? undefined : current === EVERYONE ? spaces.data![0]! : current // recordings that are shared one by one have no library
   const editable = !!space && canEdit(space)
   const library = useQuery({ queryKey: ['databases', space?.id], queryFn: () => api.databases(space!.id), enabled: !!space })
   const [over, setOver] = useState(false)
@@ -52,7 +57,6 @@ export function DatabasesPage({ query }: { query: string }) {
   const choices = busesOf(files.map((f) => ({ ...f, filename: label.get(f.id)! })))
   const refresh = () => client.invalidateQueries({ queryKey: ['databases'] })
 
-  const asked = readAddress(query)
   const found = findBus(files, asked.first)
   const first = choices.find((c) => sameBus(c, found)) ?? null
   const other = first && findBus(files, asked.second, first)
@@ -60,9 +64,6 @@ export function DatabasesPage({ query }: { query: string }) {
   const fileOf = (x: BusChoice | null) => files.find((f) => f.id === x?.id)?.filename
   useTitle([fileOf(first), fileOf(second)].filter(Boolean).join(' and '), 'Databases')
   const missing = library.isSuccess && !library.isFetching && ((asked.first && !first) || (asked.second && !second))
-  // The link of somebody else can be for another workspace.
-  const foreign = asked.space && spaces.data && !spaces.data.some((w) => w.id === asked.space) ? asked.space : null
-  const linked = useLinkedSpace(foreign)
   const elsewhere = asked.space && asked.space !== space?.id && spaces.data?.some((w) => w.id === asked.space) ? asked.space : null
   useEffect(() => { if (elsewhere) choose(elsewhere) }, [elsewhere])
 
@@ -191,7 +192,7 @@ export function DatabasesPage({ query }: { query: string }) {
           {first ? <button type="button" onClick={() => show({ first: null })}><Icon name="back" /> All databases</button>
             : <button type="button" onClick={() => { location.hash = '#/' }}><Icon name="back" /> All files</button>}
           <h2>{second ? 'Compare databases' : 'Databases'}</h2>
-          {space && <span className="muted">Library of “{space.name}”</span>}
+          {space && (first ? <span className="muted">Library of “{space.name}”</span> : <LibraryMenu spaces={spaces.data!} current={space} />)}
           {open.isPending && <Spinner label="Reading the file" />}
           <span className="spacer" />
           {first && second && !overview ? <ComparedNodes first={first} second={second} pairs={pairs} value={asked.node} set={(node) => show({ first, second, node })} />
@@ -200,6 +201,7 @@ export function DatabasesPage({ query }: { query: string }) {
           {second && !together && <CollaborateMenu names={now ? now.live : []} alone={!!space?.mine && !space.members} open={asking} setOpen={(to) => { begin.reset(); setAsking(to); if (to) void refreshKept() }} start={() => begin.mutate()} busy={begin.isPending} error={begin.error}
             about="Go through the differences together: everybody sees the same message, filters and node, and what the others review or write. One person has control, and the others can ask for it." />}
         </div>
+        {space && <AsAdmin space={space} mine={libraryAddress(spaces.data![0]!.id)}>My databases</AsAdmin>}
         {first && (
           <div className="database-slots">
             {slot('first', second ? 'Old file' : 'File', first, choices, pickFirst, 'Choose a file')}

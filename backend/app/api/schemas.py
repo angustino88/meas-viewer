@@ -562,10 +562,29 @@ class WorkspaceOut(BaseModel):
     examples: bool = False  # the sample recordings: everyone can view them, nobody can change them
     recordings: int
     size_bytes: int  # with the converted data
+    databases: int = 0  # DBC, ARXML, KCD and SYM files in its library
     members: int  # besides the owner
+    as_admin: bool = False  # not shared with the user, who only sees it as an administrator
     is_new: bool = False  # shared with the user, who has not opened it yet
     link_key: str | None = None  # only for owners. None: there is no link
     link_edit: bool = False  # what people can do who come by the link
+
+
+class OthersWorkspace(BaseModel):
+    """What an administrator sees to choose one of somebody else"""
+
+    id: str
+    name: str
+    owner: str
+    owner_username: str
+    recordings: int
+    size_bytes: int
+    databases: int
+
+
+class OthersWorkspaces(BaseModel):
+    workspaces: list[OthersWorkspace]
+    more: bool  # there are more than these
 
 
 class LinkIn(BaseModel):

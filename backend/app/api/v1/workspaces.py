@@ -28,6 +28,7 @@ FOR_SHARING = needs(roles.Feature.SHARE)
 
 def _out(s: Db, user: User, ids: set[str]) -> list[WorkspaceOut]:
     access, usage = Access(s, user), workspaces.usage(s, ids)
+    libraries = workspaces.libraries(s, ids)
     members = dict(
         s.execute(
             select(WorkspaceMember.workspace_id, func.count())
@@ -61,7 +62,9 @@ def _out(s: Db, user: User, ids: set[str]) -> list[WorkspaceOut]:
                 examples=w.id == EXAMPLES,
                 recordings=recordings,
                 size_bytes=size,
+                databases=libraries.get(w.id, 0),
                 members=members.get(w.id, 0),
+                as_admin=not access.takes_part(w.id),
                 is_new=w.id in new,
                 link_key=w.link_key if owner else None,
                 link_edit=owner and w.link_edit,

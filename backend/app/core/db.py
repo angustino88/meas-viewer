@@ -1,9 +1,12 @@
 import asyncio
+import threading
 from collections.abc import AsyncIterator, Collection, Iterator
 from contextlib import contextmanager
 from functools import lru_cache
 
 import anyio
+import anyio.from_thread
+import anyio.to_thread
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import ARRAY, Engine, String, any_, cast, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
@@ -15,6 +18,11 @@ from app.core.config import get_settings
 REQUESTS = 30  # that use the database at the same time. The others wait for their turn
 # Connections. The ten are for the assistant in the background, and what opens a session of its own
 KEPT, MOST = 10, REQUESTS + 10
+# Requests without a turn that wait for the search models, see `without_turn`. Each keeps its thread
+WAITING = 40
+# So there is a thread for each request with a turn, whatever those without one wait for. Otherwise
+# these could have all threads, and wait for a turn that nobody can give back without a thread.
+THREADS = REQUESTS + WAITING + 10
 _POOL = {"pool_size": KEPT, "max_overflow": MOST - KEPT}
 
 
@@ -64,6 +72,9 @@ async def get_session() -> AsyncIterator[Session]:
     wait for a connection, no request can go on and give one back. So a request waits here, where
     it has neither, until there is a connection for it.
     """
+    threads = anyio.to_thread.current_default_thread_limiter()
+    if threads.total_tokens < THREADS:  # the 40 of a new event loop
+        threads.total_tokens = THREADS
     turns = _turns()
     await turns.acquire()
     session = _factory()()
@@ -84,6 +95,36 @@ async def give_back(session: Session) -> None:
             await run_in_threadpool(session.close)
     finally:
         turns.release()
+
+
+def only_reads(s: Session) -> None:
+    """This request changes nothing, so its transaction can end before the request does."""
+    s.info["only_reads"] = True
+
+
+_waiting = threading.BoundedSemaphore(WAITING)
+
+
+@contextmanager
+def without_turn(s: Session) -> Iterator[None]:
+    """In the thread of a request, while it waits for something else than the database: others can
+    have its connection and its turn. Only after `only_reads`, because it ends the transaction. For
+    all others, and when too many wait already, nothing changes."""
+    turns = s.info.get("turns")
+    if not turns or not s.info.get("only_reads") or not _waiting.acquire(blocking=False):
+        yield
+        return
+    try:
+        s.commit()
+        del s.info["turns"]
+        anyio.from_thread.run_sync(turns.release)
+        try:
+            yield
+        finally:
+            anyio.from_thread.run(turns.acquire)
+            s.info["turns"] = turns
+    finally:
+        _waiting.release()
 
 
 def among(s: Session, column, ids: Collection[str]):

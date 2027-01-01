@@ -21,11 +21,11 @@ from dataclasses import dataclass
 from datetime import timedelta
 from itertools import islice
 
-from sqlalchemy import delete, func, insert, or_, select, update
+from sqlalchemy import delete, func, insert, or_, select, tuple_, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
-from app.core.db import among, session_scope
+from app.core.db import among, session_scope, without_turn
 from app.decoders import documents
 from app.decoders.documents import InvalidDocument, Piece
 from app.decoders.requirements import REJECTED
@@ -715,21 +715,28 @@ def search(
     wanted_now = max(most, hybrid.AGAIN) if again else most
     there = {(x.entry.id, x.part.number) for x in hits}
     tables = {i for i, x in enumerate(entries) if x.table or x.tickets}
-    for i, number in _first(best, wanted_now, weights, tables):
-        if len(hits) == wanted_now:
-            break
-        if (entries[i].id, number) in there:
-            continue
-        # It can have been deleted just now.
-        entry = s.get(Knowledge, entries[i].id)
-        if entry and (part := s.get(KnowledgePart, (entry.id, number))):
-            hits.append(Hit(entry, part, unsure))
+    keys = ((entries[i].id, n) for i, n in _first(best, wanted_now, weights, tables))
+    fresh = (x for x in keys if x not in there)
+    # It can have been deleted just now. Then the next one comes instead.
+    while some := list(islice(fresh, wanted_now - len(hits))):
+        hits += [Hit(entry, part, unsure) for entry, part in _loaded(s, some)]
     if again:
         read = [(x.entry.title, x.part.heading, x.part.text) for x in hits[sure:]]
-        order, unsure = hybrid.read_again(text, read, sure > 0)
+        with without_turn(s):
+            order, unsure = hybrid.read_again(text, read, sure > 0)
         found = [hits[sure + i] for i in order]
         hits = hits[:sure] + [Hit(x.entry, x.part, x.unsure or unsure) for x in found]
     return hits[:most]
+
+
+def _loaded(s: Session, keys: Sequence[tuple[str, int]]) -> list[tuple[Knowledge, KnowledgePart]]:
+    """These passages with their entries, in this order, without those that are gone. With a
+    statement for each, loading 150 took longer than the rest of the search."""
+    x, p = Knowledge, KnowledgePart
+    of = {e.id: e for e in s.scalars(select(x).where(x.id.in_({i for i, _ in keys})))}
+    parts = select(p).where(tuple_(p.knowledge_id, p.number).in_(keys))
+    found = {(y.knowledge_id, y.number): y for y in s.scalars(parts)}
+    return [(of[k[0]], found[k]) for k in keys if k[0] in of and k in found]
 
 
 def _count_of(x: type[Knowledge]):

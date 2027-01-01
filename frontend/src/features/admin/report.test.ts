@@ -6,7 +6,7 @@ const NOW = Date.parse('2026-12-23T12:00:00Z')
 const ago = (days: number) => new Date(NOW - days * 86_400_000).toISOString()
 const space = (x: Partial<WorkspaceRow>): WorkspaceRow => ({
   id: x.name ?? 'w', name: 'W', role: 'owner', mine: false, owner: 'Ann', owner_id: 'ann', owner_username: 'ann@example.com', first: false, examples: false,
-  recordings: 1, size_bytes: 10, members: 0, uploads: 0, created_at: ago(200), last_used_at: ago(1), trashed_at: null, gone_at: null, is_new: false, link_key: null, link_edit: false, ...x,
+  recordings: 1, databases: 2, as_admin: false, size_bytes: 10, members: 0, uploads: 0, created_at: ago(200), last_used_at: ago(1), trashed_at: null, gone_at: null, is_new: false, link_key: null, link_edit: false, ...x,
 })
 const person = (x: Partial<PersonRow>): PersonRow => ({ id: 'ann', name: 'Ann', username: 'ann@example.com', role: 'member', fixed: false, active: true, workspaces: 1, used_bytes: 0, quota_bytes: 1000, last_login_at: ago(1), ...x })
 const report = (x: Partial<Report>): Report => ({
@@ -83,7 +83,7 @@ it('sorts, with deleted ones at the end', () => {
 
 it('writes no formulas into a CSV file', () => {
   const r = report({ workspaces: [space({ name: '=HYPERLINK("x")', size_bytes: 5 })], people: [person({ name: '@Ann', role: 'admin' })] })
-  expect(spacesTable(r)[1]!.slice(0, 6)).toEqual(['\'=HYPERLINK("x")', 'Ann', 'ann@example.com', 1, 1, 5])
+  expect(spacesTable(r)[1]!.slice(0, 7)).toEqual(['\'=HYPERLINK("x")', 'Ann', 'ann@example.com', 1, 1, 2, 5])
   expect(peopleTable(r)[1]!.slice(0, 3)).toEqual(["'@Ann", 'ann@example.com', 'Administrator'])
 })
 

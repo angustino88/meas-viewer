@@ -59,6 +59,7 @@ from app.api.schemas import (
     TicketDecision,
     WaitingAnswer,
 )
+from app.core.db import only_reads
 from app.decoders.documents import EXTENSIONS, ONLY
 from app.domain.models import (
     Analysis,
@@ -165,6 +166,7 @@ def search(
     domain: str | None = None,
 ) -> list[KnowledgeHit]:  # fmt: skip
     """The search of the assistant, but also with what is outdated. `domain`: only this one"""
+    only_reads(s)
     hits = entries.search(
         s, w.id, text[:500], MOST_HITS, tag or (), domain=domain, only=domain is not None
     )

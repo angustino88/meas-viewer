@@ -11,7 +11,7 @@ import numpy as np
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.core.db import among, session_scope
+from app.core.db import among, session_scope, without_turn
 from app.domain.models import CaseFix, Knowledge, KnowledgePart, KnowledgeState
 from app.knowledge import fixes
 from app.processing import embedding, reranking
@@ -162,7 +162,11 @@ def ranked(
 ) -> tuple[Iterable[Key], bool]:
     """The passages, the best one first. `nearest`: if no word and nothing by its meaning fits, what
     is closest, and True because it is uncertain."""
-    if not place or (query := embedding.of_question(text)) is None:
+    if not place:
+        return words, False
+    with without_turn(s):
+        query = embedding.of_question(text)
+    if query is None:
         return words, False
     first = next(words := iter(words), None)
     if first is not None:

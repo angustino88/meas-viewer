@@ -28,6 +28,8 @@ export function readPlace(hash: string): Place | null {
   return space ? { space, folder: kind === 'f' ? id! : null, join: kind === 'join' ? id! : null } : null
 }
 export const placeAddress = (space: string, folder: string | null = null) => `#/w/${space}${folder ? `/f/${folder}` : ''}`
+/** The page with the databases of a workspace. */
+export const libraryAddress = (space: string) => `#/databases?in=${space}`
 export const joinAddress = ({ id, link_key }: Workspace) => `#/w/${id}/join/${link_key}`
 /** An address of this page for others. */
 export const linkTo = (hash: string) => `${location.origin}${location.pathname}${hash}`
@@ -55,6 +57,9 @@ export const examplesOf = (spaces: Workspace[]) => spaces.find((w) => w.examples
 /** For the browser tab. My first workspace has the same name for everybody until I rename it, which says nothing, so it is left out. */
 export const titleOfSpace = (current: Workspace | typeof EVERYONE | undefined) =>
   current === EVERYONE ? 'Shared with everyone' : current?.mine && current.first && current.name === 'My workspace' ? null : current?.name
+
+/** All words of the search have to be in the text, as in the search of the server. */
+export const hasWords = (text: string, search: string) => search.toLowerCase().split(/\s+/).every((x) => text.toLowerCase().includes(x))
 
 export const canEdit = (w: Workspace) => w.role !== 'view'
 

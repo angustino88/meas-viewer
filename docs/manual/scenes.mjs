@@ -297,6 +297,11 @@ export const SCENES = {
   },
   workspaces: async ({ files, size, page }) => {
     await size(1240, 900)
+    // As most people see it: Ann is an administrator, who has more in this menu. See "others-workspaces".
+    await page.route('**/auth/me', async (route) => {
+      const response = await route.fetch(), me = await response.json()
+      await route.fulfill({ response, json: { ...me, user: { ...me.user, role: 'member' } } })
+    })
     await files('drives')
     await page.click('.space-button')
   },
@@ -2045,6 +2050,19 @@ export const SCENES = {
     await page.route('**/admin/report?*', (route) => route.fulfill({ json: report() }))
     await page.goto(`${WEB}/#/admin`)
     await page.waitForSelector('.tiles')
+  },
+  'others-workspaces': async ({ page, size, files, button }) => {
+    await size(1240, 560)
+    const others = report().workspaces.filter((w) => !w.mine && w.databases)
+    await page.route('**/admin/workspaces?*', (route) => {
+      const text = new URL(route.request().url()).searchParams.get('q')
+      return route.fulfill({ json: { workspaces: others.filter((w) => `${w.name} ${w.owner}`.toLowerCase().includes(text)), more: false } })
+    })
+    await files('drives')
+    await button('Databases').click()
+    await page.click('.library-button')
+    await page.getByLabel('Search workspaces').fill('drives')
+    await page.waitForSelector('.others li:only-child')
   },
   'report-times': async ({ page, size, around, settle }) => {
     await size(1240, 3600)

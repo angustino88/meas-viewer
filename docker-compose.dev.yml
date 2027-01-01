@@ -180,10 +180,11 @@ services:
       interval: 10s
       start_period: 60s
 
-  models: # the two models of the search. It has no settings, because it knows no database and no users
+  models: # the two models of the search. It gets no other settings, because it knows no database and no users
     container_name: meadas-models
     <<: *backend
     environment:
+      MODELS_AT_ONCE: ${MODELS_AT_ONCE:-} # empty: a quarter of the CPU cores
       NO_PROXY: "*"
     command: ["python", "-m", "uvicorn", "app.processing.model_service:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "1", "--no-access-log"]
     volumes: []

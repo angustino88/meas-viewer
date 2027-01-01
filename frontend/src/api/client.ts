@@ -3,6 +3,7 @@ import type {
   Graph, GraphPoint, GraphRelated, KnowledgeConflict, TicketCase, TicketCases, AccessRequest, AiFoundList, AiOwnUsage, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, FitReason, KnownProblems, OpenQuestion, Skills, StandardInput, StandardQuestion, StatusChoices, StatusMeaning, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, Change, ChangeableMessage, Changes, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, FittingDatabases, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, FixPart, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, AccessTokens, TokenInput, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, FramesExport, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, Ticket, TicketIssue, VideoState, SkillDraft, WrongAnswer,
+  OthersWorkspaces,
 } from './types'
 
 const BASE = '/api/v1'
@@ -165,6 +166,7 @@ export const api = {
   feedbackPicture: (id: string, picture: string) => `${BASE}/feedback/${id}/pictures/${picture}`,
   seenFeedback: (id: string) => send<void>('PUT', `/feedback/${id}/seen`),
   removeFeedback: (id: string) => send<void>('DELETE', `/feedback/${id}`),
+  othersWorkspaces: (text: string) => request<OthersWorkspaces>(`/admin/workspaces?q=${encodeURIComponent(text)}`),
   changeOwner: (id: string, username: string) => send<{ id: string; name: string; owner: string }>('PUT', `/admin/workspaces/${id}/owner`, { username }),
 
   /** `also` is a workspace of somebody else, which only administrators get. */

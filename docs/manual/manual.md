@@ -1027,7 +1027,7 @@ The files that describe a bus are called databases. You can look into them and c
 
 ## Open a database {#open-database}
 
-1. The page lists all database files of the workspace. Click one to open it.
+1. The page lists all database files of one workspace. Click one to open it. **Library of “…”** at the top says which workspace it is. Click it to choose another one.
 2. The file is not there? Click **Open file**, or drop it on the page. DBC, ARXML, KCD and SYM files can be opened.
 3. Click a message on the left. On the right you see its cycle time and sender, and all signals with their place, factor, unit and names of values.
 4. **Bit layout** draws where the signals are in the message.
@@ -3524,11 +3524,29 @@ Administrators have **Administration** at the top of the list of files. A number
 - **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody uses.
 - **Upload and reading times:** how long files take, see [below](#file-times).
 - **AI usage:** questions and tokens per day, person and use, and how many suggestions people kept. It never says what was asked.
-- **Workspaces:** open, rename, share or delete each one, or give it a new owner.
-- **People and roles:** the role of everybody, and who stores how much.
+- **Workspaces:** open, rename, share or delete each one, or give it a new owner. Click the number under **Databases** to open its DBC and ARXML files.
+- **People and roles:** the role of everybody, and who stores how much. Click the number under **Own workspaces** to see only the workspaces of this person.
 - **Print or save as PDF**, or save the lists as CSV. Of a long list, only the rows on the page are printed. The CSV file has all of them.
 
 ![Workspaces and people](report-lists.png)
+
+## Open the workspaces and databases of others {#others-workspaces}
+
+As an administrator, you can open everything in all workspaces. But your own lists only show your own workspaces and those that others share with you. This is why **Databases** can be empty although your colleagues have many files there: each workspace has its own library.
+
+![An administrator chooses the databases of somebody else](others-workspaces.png)
+
+1. Click the name of the workspace above the list of files. Or, under **Databases**, click **Library of “…”**.
+2. Type a part of the name of the workspace, or the name of its owner. This searches your own workspaces and those of everybody.
+3. Click the workspace under **Workspaces of others**. Now you see its recordings or its databases.
+
+Without a search, **Workspaces of others** lists those that were used last, and leaves out the empty ones.
+
+At the top, **You see this workspace as an administrator** reminds you that it belongs to somebody else. You can change and delete everything in it, so be careful. **My recordings** or **My databases** goes back to your own workspace.
+
+::: note
+Do you need a workspace often? Ask its owner to share it with you. Then it is always in your list under **Shared with me**.
+:::
 
 ## How long files take {#file-times}
 

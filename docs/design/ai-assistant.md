@@ -19,16 +19,18 @@ It is **not** a chat about anything, it never changes a recording, and it does n
 
 ## At a glance
 
-What goes in, what is done with it, and what comes out. The AI and the server take turns: the AI chooses a step, the server calculates it, until the AI can name the causes. Then the
-server checks the answer, and what is not proven goes back to the AI. A person decides, and a confirmed cause becomes knowledge for the next question:
+You ask why something happened in a recording. Meadas first looks at what is unusual in it. Then the AI looks for the cause, one step at a time, and Meadas calculates each step. At the end, Meadas
+checks the answer. What is not proven goes back to the AI. You decide what it really was, and Meadas learns from it for the next question:
 
-![Input, processing and output of the AI Assistant](pictures/ai-assistant-simple.png)
+![From the question to the answer, and what the AI Assistant reads](pictures/ai-assistant-simple.png)
 
 The main parts, with their files on the server. [One question](#one-question-from-start-to-end) shows it step by step, and [The parts](#the-parts) has all files:
 
 ![The parts of the AI Assistant and their files](pictures/ai-assistant-parts.png)
 
 Both are drawn with [draw.io](https://app.diagrams.net): [ai-assistant-simple.drawio](pictures/ai-assistant-simple.drawio) and [ai-assistant-parts.drawio](pictures/ai-assistant-parts.drawio).
+
+Two more pictures: [how the search in the knowledge works](knowledge-hub.md#retrieval-and-scaling), and [the technology of Meadas](agent-platform.md#the-containers).
 To change one, open its file there, or in the draw.io desktop app. Then save it, and export it with **File > Export as > PNG** (zoom 200%, border 40) over the picture with the same name.
 
 ## The principles
@@ -56,9 +58,9 @@ flowchart LR
     panel["AI Assistant panel<br/>AssistantPanel.tsx"]
     dialog["Knowledge<br/>KnowledgeDialog.tsx, EntryForm.tsx"]
   end
-  subgraph Server["API processes"]
+  subgraph Server["API processes and assistant containers, with the same code"]
     api["api/v1<br/>analyses, knowledge, skills, kept_analyses, standard"]
-    runs["runner.py<br/>threads that do the steps"]
+    runs["runner.py<br/>threads in the assistant containers"]
     agent["loop.py, told.py, report.py<br/>loop, what the AI is told, report"]
     asking["asking.py<br/>when it may ask back"]
     tools["agent/tools<br/>carries out one step"]
@@ -67,7 +69,7 @@ flowchart LR
     collect["collecting.py<br/>a case with one click, asks back"]
     draft["case_draft.py<br/>writes a case, rules, terms"]
     learn["skill_draft.py<br/>proposes a skill from wrong answers"]
-    know["knowledge.py, evidence.py, domains.py<br/>entries, search, proof"]
+    know["entries.py, hybrid.py, evidence.py, domains.py<br/>entries, search, proof"]
     skill["skills.py, app/skills<br/>how to look for a cause"]
     sort["sorting.py<br/>to which domain an entry belongs"]
     ticket["jira.py, ticket_text.py, access_tokens.py<br/>the tickets of a question"]
@@ -76,18 +78,24 @@ flowchart LR
   end
   db[("Database")]
   files[("Samples and<br/>source code")]
-  model["AI endpoint"]
+  models["Container models<br/>model_service.py: the two search models"]
+  copilot["Container copilot, if it is set up<br/>copilot_service.py"]
+  github["GitHub Copilot"]
+  model["AI endpoint<br/>of the server, or the one a person has chosen"]
   jira["Jira"]
   panel --> api
   dialog --> api
-  api --> runs --> agent
-  api --> agent
+  api -->|"writes the question down"| db
+  runs -->|"looks for questions once a second"| db
+  runs --> agent
+  api -->|"each step of a question with an own token"| agent
   api -->|"with the token of the person"| ticket --> jira
   agent -->|"first the requirements and the obvious places, then what the AI chooses"| tools --> calc --> files
   tools --> files
   agent --> asking
   agent -->|"the answer, again when something is wrong"| check
   tools --> know --> db
+  know -->|"only words, when it is away"| models
   tools --> required
   know --> required
   agent --> skill --> db
@@ -99,6 +107,7 @@ flowchart LR
   learn -->|"wrong answers, their cases and the skills"| know
   api -->|"after an entry was saved"| sort --> ai
   agent --> ai --> model
+  ai --> copilot --> github
   agent --> db
 ```
 
@@ -112,7 +121,7 @@ flowchart LR
 | `agent/prompts.py`, `told.py` | The rules for the AI, and what it is told of the recording, the steps and the conversation |
 | `agent/forms.py`, `report.py` | What the AI fills in, and how the report is made from it |
 | `agent/context.py` | What a question may use: recordings, signals, source code, knowledge |
-| `agent/runner.py` | Threads in each process of the API that do one step after the other, also when the browser is closed |
+| `agent/runner.py` | Threads that do one step after the other, also when the browser is closed: in the containers `assistant`, or in each process of the API with `ASSISTANT_CONTAINERS=0` |
 | `agent/asking.py` | When the AI can ask the person back, its rules for this, and what it is told of the answer |
 | `agent/tools/` | One definition for each step: its name, what the AI is told of it, what it needs, and its function. That returns a text for the AI, and signals, times and sources for people |
 | `query/contrast.py` | Compares the time of events with the rest of a recording, for all signals, and says what begins before them |
@@ -476,7 +485,7 @@ It was measured with two questions and a stand-in AI: 88% of the letters are the
 
 ## The knowledge
 
-A workspace has documents, cases, rules, terms and [skills](#skills). All of them become passages of up to 1,200 letters with an index of their words, so one search finds all of them.
+A workspace has documents, cases, rules, terms and [skills](#skills). All of them become passages of up to 1,200 letters with an index of their words, so one search finds all of them. [How the search works](knowledge-hub.md#retrieval-and-scaling) has a picture of it.
 A case also has two parts that are more than text:
 
 | Part of a case | What it is for |

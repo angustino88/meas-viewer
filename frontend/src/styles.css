@@ -355,7 +355,8 @@ button.small, button .small, :is(.small, .hint, .signals-meter, .sources, .dtc-h
 .files-head button, .files-head input:not([type='file']) { height: 32px; }
 .space-button { max-width: 420px; padding: 0 6px; margin-left: -6px; background: none; border-color: transparent; font-size: 24px; font-weight: inherit; }
 .files-head .space-button { height: 36px; }
-.files-head h2 + .popup { right: auto; left: -6px; }
+.files-head :is(h2, .library-button) + .popup { right: auto; left: -6px; }
+.library-button { max-width: 420px; font-weight: 400; }
 .space-menu h3 { padding: 10px 12px 2px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .space-menu ul { margin: 0; padding: 4px 0; list-style: none; }
 .space-menu .apart { border-top: 1px solid var(--line); }
@@ -364,6 +365,12 @@ button.small, button .small, :is(.small, .hint, .signals-meter, .sources, .dtc-h
 .space-menu li button { width: 100%; justify-content: flex-start; gap: 8px; padding: 0 12px 0 8px; background: none; border: 0; text-align: left; }
 .space-menu li button:hover { background: var(--raised); }
 .space-menu li button:focus-visible { outline-offset: -2px; }
+.popup:has(> .space-menu) { max-height: calc(100vh - 150px); }
+.space-menu .search { position: sticky; top: 0; z-index: 1; max-width: none; padding: 10px; background: var(--chrome); border-bottom: 1px solid var(--line); }
+.space-menu .search svg { left: 18px; }
+.space-menu .others { padding-bottom: 6px; border-top: 1px solid var(--line); }
+.space-menu .others h3 .muted { margin-left: 6px; font-weight: 400; }
+.space-menu .others p { margin: 4px 12px; }
 .space-menu .tick { width: 14px; flex: none; }
 .space-menu .name { flex: 1; min-width: 60px; }
 .space-menu .about { overflow: hidden; text-overflow: ellipsis; }

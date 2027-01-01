@@ -188,11 +188,16 @@ export interface Workspace {
   examples: boolean // the sample recordings. Everyone can view them, and nobody can change them
   recordings: number
   size_bytes: number
+  databases: number // DBC, ARXML, KCD and SYM files in its library
   members: number // besides the owner
+  as_admin: boolean // not shared with me: I only see it as an administrator
   is_new: boolean // shared with me, and I have not opened it yet
   link_key: string | null // only for owners. null: there is no link
   link_edit: boolean // what people can do who come by the link
 }
+/** Of somebody else, for an administrator to choose. `more`: there are more than these. */
+export interface OthersWorkspace { id: string; name: string; owner: string; owner_username: string; recordings: number; size_bytes: number; databases: number }
+export interface OthersWorkspaces { workspaces: OthersWorkspace[]; more: boolean }
 export type LinkAccess = 'off' | 'view' | 'edit'
 export interface FoundPerson { name: string; username: string }
 /** Somebody has a link to one of my workspaces, but no access. */
