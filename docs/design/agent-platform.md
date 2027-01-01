@@ -155,7 +155,9 @@ The time does rise, because all 4 cores are busy. But it rises by less than half
 | How | A small service in the inner network, `models` (`processing/model_service.py`): `POST /embed` and `POST /rank`, texts in, numbers out. `MODELS_URL` is its address. Without it, such as during development, each process loads the models itself |
 | Why this one early | It has no users, no rights and no data, so nothing can get out through it, and it can stop and start at any time |
 | When it is away | Search by words only, as without the files of the models. It is asked again after 5 s. One answer that takes too long does not count as away, as long as others get theirs. New cases wait with their comparison until it is there |
-| Memory | 0.9 GB once, and not in each process |
+| When many search at once | Each model works on `MODELS_AT_ONCE` requests, with 2 CPU cores for each. If not set, this is a quarter of the cores. `/rank` knows how long the last ones took, and refuses at once what would wait more than 5 s (`room`). This search keeps its first order. `/embed` has threads of its own, so it never waits behind `/rank` |
+| While a request waits for it | A search that only reads gives its database connection and its turn to others (`without_turn` in `core/db.py`). At most 40 in each process do so, and there are more threads than these and all turns together, so that they cannot block each other |
+| Memory | 0.9 GB once, and not in each process. 1.5 GB with `MODELS_AT_ONCE=4` |
 | Later | A GPU or a larger model changes only this service. `bge-reranker-v2-m3` was better and three times slower, see [the search](knowledge-hub.md#retrieval-and-scaling) |
 
 **Proof:** `tests/test_model_service.py`: the numbers are the same as without the service, 8 searches at once keep their order, and a queue that is too long is refused at once.

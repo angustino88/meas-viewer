@@ -226,6 +226,17 @@ The policy is evaluated over tenant metadata at read time, and votes are added u
 
 **What is kept, and why it cannot show what was withdrawn.** On PostgreSQL, `hub.catalog` first asks for a checksum of all rows that decide who can read what: entries, workspaces, owners, policy, checks, decisions, votes, results and opinions. It uses the same statements as the evaluation, so it cannot forget one. Only if the checksum is the same as before, the evaluated entries in memory are used. The checksum is made at each request, and again after an evaluation, in case something has changed meanwhile. The results of a search are kept under this checksum too, but not while a passage waits for its vector, or when the second model was too busy. No code that changes something has to know about it. SQLite always evaluates.
 
+**Many searches at the same moment.** The passages that were found are loaded together, with one statement for the entries and one for the passages (`entries._loaded`). Before, each one had its own, about 200 in a search of the Knowledge Center, and now a search has 12 in all. Measured with 100 searches at once, 540 cases with passages of 1,200 letters, 4 processes of the API and all of it on 4 cores:
+
+| 100 at once | Before | Now |
+|---|---|---|
+| Half of them have their answer after | 13 s | 1.5 s |
+| The last one | 16 s | 6 s |
+| Read again with the second model | 16 % | 6 % |
+| Only by words, because the models seemed to be away | Some | None |
+
+So few are read again because they all come within a few seconds, and each needs the second model for about 0.6 s. The others keep the order of the first search. `MODELS_AT_ONCE` lets more of them be read again. The first 100 after a restart still took 12 s. See [the search models](agent-platform.md#stage-3-the-search-models-once) for who waits for what.
+
 The price is one evaluation after each change, 1.1 s with 20,000 entries. The time grows with the number of entries. Before introducing a materialized audience index or approximate vector search, measure again with real data.
 
 
