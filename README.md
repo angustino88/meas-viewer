@@ -3102,6 +3102,8 @@ one of the maker). DTCs that had a fault at any time come first. The history onl
 
 ## How it works
 
+![The technology of Meadas](docs/design/pictures/technology.png)
+
 ```text
 Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
                        │  └─── Redis ── Celery workers

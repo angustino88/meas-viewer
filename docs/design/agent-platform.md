@@ -69,6 +69,10 @@ Today the knowledge needs two things from the others: the steps behind a confirm
 
 ### The containers
 
+The technology in one picture, drawn with [draw.io](https://app.diagrams.net): [technology.drawio](pictures/technology.drawio).
+
+![The browser, the parts of the server with their technology, and the other systems](pictures/technology.png)
+
 Who talks to whom in `docker-compose.dev.yml`. All but `web`, `postgres`, `redis` and `copilot` are the same image with another command.
 
 ```mermaid

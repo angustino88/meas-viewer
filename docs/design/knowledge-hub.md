@@ -159,6 +159,10 @@ The related entries of the Knowledge Center still come from shared labels. **Con
 
 ## Retrieval and scaling
 
+![How the search works: by ID, by words and by meaning, put together, and read again](pictures/knowledge-search.png)
+
+Drawn with [draw.io](https://app.diagrams.net): [knowledge-search.drawio](pictures/knowledge-search.drawio).
+
 Words and meanings are ranked separately and put together by rank (RRF). Meaning counts three times, and the title of the entry is a part of each vector. Both were measured with `backend/tests/search_quality.py`: the right passage is among the first five for 80 % of 148 questions, and for 48 % only by words. No model is trained.
 
 **Reading the best ones again.** A cross-encoder reads the question together with each of the best 12 passages. Its place and that of the search count the same. Four were measured on the 148 questions:

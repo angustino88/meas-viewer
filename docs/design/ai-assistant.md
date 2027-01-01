@@ -29,6 +29,8 @@ The main parts, with their files on the server. [One question](#one-question-fro
 ![The parts of the AI Assistant and their files](pictures/ai-assistant-parts.png)
 
 Both are drawn with [draw.io](https://app.diagrams.net): [ai-assistant-simple.drawio](pictures/ai-assistant-simple.drawio) and [ai-assistant-parts.drawio](pictures/ai-assistant-parts.drawio).
+
+Two more pictures: [how the search in the knowledge works](knowledge-hub.md#retrieval-and-scaling), and [the technology of Meadas](agent-platform.md#the-containers).
 To change one, open its file there, or in the draw.io desktop app. Then save it, and export it with **File > Export as > PNG** (zoom 200%, border 40) over the picture with the same name.
 
 ## The principles
@@ -483,7 +485,7 @@ It was measured with two questions and a stand-in AI: 88% of the letters are the
 
 ## The knowledge
 
-A workspace has documents, cases, rules, terms and [skills](#skills). All of them become passages of up to 1,200 letters with an index of their words, so one search finds all of them.
+A workspace has documents, cases, rules, terms and [skills](#skills). All of them become passages of up to 1,200 letters with an index of their words, so one search finds all of them. [How the search works](knowledge-hub.md#retrieval-and-scaling) has a picture of it.
 A case also has two parts that are more than text:
 
 | Part of a case | What it is for |
