@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Measurement, Workspace } from '../../api/types'
-import { canEdit, choose, currentOf, EVERYONE, examplesOf, inSpace, joinAddress, placeAddress, readPlace, titleOfSpace, useChosen } from './spaces'
+import { readAddress } from '../databases/address'
+import { canEdit, choose, currentOf, EVERYONE, examplesOf, hasWords, inSpace, joinAddress, libraryAddress, placeAddress, readPlace, titleOfSpace, useChosen } from './spaces'
 
 const space = (id: string, role: Workspace['role'] = 'owner') => ({ id, role, name: id }) as Workspace
 const recording = (workspace_id: string | null) => ({ workspace_id }) as Measurement
@@ -42,6 +43,15 @@ it('reads and writes the address of a workspace, a folder and a link for others'
   expect(readPlace(joinAddress({ id, link_key: other } as Workspace))).toEqual({ space: id, folder: null, join: other })
   expect(readPlace(placeAddress(EVERYONE))?.space).toBe(EVERYONE)
   for (const hash of ['', '#/', '#/w/', '#/w/x', `#/w/${id}/x/${other}`, `#/m/${id}`]) expect(readPlace(hash)).toBeNull()
+})
+
+it('finds a workspace by all words, in any order', () => {
+  expect(['', 'winter', 'ROSSI win', 'rossi snow'].map((x) => hasWords('Winter tests Elena Rossi', x))).toEqual([true, true, true, false])
+})
+
+it('has an address for the databases of a workspace', () => {
+  const id = 'a'.repeat(32)
+  expect(readAddress(libraryAddress(id).split('?')[1]!)).toMatchObject({ space: id, first: null, second: null })
 })
 
 it('remembers the open folder while the workspace stays the same', () => {

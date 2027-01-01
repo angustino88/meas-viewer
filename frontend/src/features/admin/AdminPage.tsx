@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, type Ref, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { AiReport, Report, UserRole, WorkspaceRow } from '../../api/types'
+import type { AiReport, PersonRow, Report, UserRole, WorkspaceRow } from '../../api/types'
 import { formatBytes, formatCount } from '../../shared/format'
 import { printPage } from '../../shared/print'
 import { useTitle } from '../../shared/title'
@@ -11,7 +11,8 @@ import { refreshFiles, UndoBar, useUndo } from '../files/Trash'
 import { UserMenu } from '../account/UserMenu'
 import { Brand } from '../spaces/Brand'
 import { SpaceDialog } from '../spaces/SpaceDialog'
-import { choose, placeAddress } from '../spaces/spaces'
+import { databases } from '../spaces/SpaceMenu'
+import { choose, libraryAddress, placeAddress } from '../spaces/spaces'
 import { AiBars, DayChart, SizeBars, UploadBars } from './charts'
 import { aiTable, calendar, diskPercent, formatDay, hints, inUse, isEmptyFirst, largest, mostAi, mostUploads, type SortBy, sortSpaces, spacesTable, suggestionRows, tokensOf, totalOf, USES } from './report'
 import { MailState } from './MailState'
@@ -64,6 +65,9 @@ export function AdminPage() {
 function Content({ report }: { report: Report }) {
   const [managed, setManaged] = useState<string | null>(null)
   const [more, setMore] = useState(false)
+  const [search, setSearch] = useState('') // in the workspaces
+  const list = useRef<HTMLElement>(null)
+  const showOwn = (person: PersonRow) => { setSearch(person.username); list.current?.scrollIntoView({ block: 'start' }) }
   const spaces = inUse(report)
   const points = calendar(report)
   const manage = (w: WorkspaceRow) => setManaged(w.id)
@@ -120,8 +124,8 @@ function Content({ report }: { report: Report }) {
       </details>
       <Times report={report} />
       {report.ai && <AiUsage ai={report.ai} report={report} />}
-      <Spaces report={report} manage={manage} />
-      <People report={report} />
+      <Spaces report={report} manage={manage} search={search} setSearch={setSearch} box={list} />
+      <People report={report} showOwn={showOwn} />
       {space && <SpaceDialog space={space} open onClose={() => setManaged(null)} people={report.people} />}
     </>
   )
@@ -202,9 +206,8 @@ function AiUsage({ ai, report }: { ai: AiReport; report: Report }) {
   )
 }
 
-function Spaces({ report, manage }: { report: Report; manage: (w: WorkspaceRow) => void }) {
+function Spaces({ report, manage, search, setSearch, box }: { report: Report; manage: (w: WorkspaceRow) => void; search: string; setSearch: (to: string) => void; box: Ref<HTMLElement> }) {
   const client = useQueryClient()
-  const [search, setSearch] = useState('')
   const [all, setAll] = useState(false)
   const [sorting, setSorting] = useState<{ by: SortBy; down: boolean }>({ by: 'size_bytes', down: true })
   const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSettled: refreshFiles })
@@ -227,7 +230,7 @@ function Spaces({ report, manage }: { report: Report; manage: (w: WorkspaceRow) 
     )
   }
   return (
-    <section>
+    <section ref={box}>
       <div className="files-head">
         <h3>Workspaces</h3>
         <label className="search"><Icon name="search" /><input type="search" aria-label="Search workspaces" placeholder="Search workspaces" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
@@ -237,7 +240,7 @@ function Spaces({ report, manage }: { report: Report; manage: (w: WorkspaceRow) 
       </div>
       {act.error && <Notice tone="error">{act.error.message}</Notice>}
       <table className="report-table">
-        <thead><tr>{head('name', 'Workspace', false)}{head('owner', 'Owner', false)}{head('members', 'People')}{head('recordings', 'Recordings')}{head('size_bytes', 'Size')}{head('uploads', `Uploads, ${report.days} days`)}{head('last_used_at', 'Last used')}<th><span className="sr-only">Actions</span></th></tr></thead>
+        <thead><tr>{head('name', 'Workspace', false)}{head('owner', 'Owner', false)}{head('members', 'People')}{head('recordings', 'Recordings')}{head('databases', 'Databases')}{head('size_bytes', 'Size')}{head('uploads', `Uploads, ${report.days} days`)}{head('last_used_at', 'Last used')}<th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {pages.shown.map((w) => (
             <tr key={w.id} className={w.trashed_at ? 'gone' : ''}>
@@ -245,6 +248,7 @@ function Spaces({ report, manage }: { report: Report; manage: (w: WorkspaceRow) 
               <td title={w.owner_username}>{w.owner}</td>
               <td className="right">{w.members + 1}</td>
               <td className="right">{formatCount(w.recordings)}</td>
+              <td className="right">{w.databases && !w.trashed_at ? <button type="button" className="link" title="Open the library with these files" aria-label={`Open the ${databases(w.databases)} of ${w.name} of ${w.owner}`} onClick={() => { location.hash = libraryAddress(w.id) }}>{formatCount(w.databases)}</button> : formatCount(w.databases)}</td>
               <td className="right">{formatBytes(w.size_bytes)}</td>
               <td className="right">{formatCount(w.uploads)}</td>
               <td className="right">{date(w.last_used_at)}</td>
@@ -255,7 +259,7 @@ function Spaces({ report, manage }: { report: Report; manage: (w: WorkspaceRow) 
               </td>
             </tr>
           ))}
-          {!rows.length && <tr><td colSpan={8} className="empty">{search ? `No workspace matches “${search}”.` : 'No workspace is in use yet.'}</td></tr>}
+          {!rows.length && <tr><td colSpan={9} className="empty">{search ? `No workspace matches “${search}”.` : 'No workspace is in use yet.'}</td></tr>}
         </tbody>
       </table>
       <Pager {...pages} what="workspaces" />

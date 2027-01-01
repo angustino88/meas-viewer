@@ -21,7 +21,7 @@ from enum import StrEnum
 from typing import Literal
 
 from sqlalchemy import and_, delete, func, or_, select, update
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from app.domain.models import (
     AccessRequest,
@@ -58,6 +58,7 @@ FIRST_NAME = "My workspace"
 EXAMPLES = "e" * 32
 MOST = 100  # per user
 MOST_MEMBERS = 200
+MOST_FOUND = 30  # workspaces of others that an administrator sees at once
 ASKED_FOR = timedelta(days=30)  # so long a question for access stays
 
 # Here and not in folders.py, because the names are part of the API.
@@ -203,6 +204,49 @@ def usage(s: Session, ids: Iterable[str]) -> dict[str, tuple[int, int]]:
         .group_by(Measurement.workspace_id)
     )
     return {workspace_id: (count, int(total)) for workspace_id, count, total in rows}
+
+
+def libraries(s: Session, ids: Iterable[str]) -> dict[str, int]:
+    """How many databases, such as DBC files, are in each workspace that has some."""
+    rows = s.execute(
+        select(BusDatabase.workspace_id, func.count())
+        .where(BusDatabase.workspace_id.in_(ids))
+        .group_by(BusDatabase.workspace_id)
+    )
+    return dict(rows.tuples().all())
+
+
+def of_others(s: Session, admin: User, text: str) -> tuple[list[Workspace], bool]:
+    """Workspaces in which an administrator does not take part, the last used ones first, and
+    whether there are more. Every word of `text` has to be in the name or the owner. Without a
+    text not the empty ones, because everybody has one from the first sign-in on."""
+    taking_part = select(WorkspaceMember.workspace_id).where(WorkspaceMember.user_id == admin.id)
+    found = (
+        select(Workspace)
+        .join(Workspace.owner)
+        .where(
+            Workspace.trashed_at.is_(None),
+            Workspace.owner_id.not_in([admin.id, EXAMPLES]),
+            Workspace.id.not_in(taking_part),
+        )
+    )
+    words = text.lower().split()
+    for word in words:
+        fields = (Workspace.name, User.display_name, User.username)
+        found = found.where(or_(*(func.lower(x).contains(word, autoescape=True) for x in fields)))
+    if not words:
+        in_use = Measurement.status.not_in([Status.DELETING, Status.TRASHED])
+        found = found.where(
+            or_(
+                select(Measurement.id)
+                .where(Measurement.workspace_id == Workspace.id, in_use)
+                .exists(),
+                select(BusDatabase.id).where(BusDatabase.workspace_id == Workspace.id).exists(),
+            )
+        )
+    found = found.order_by(Workspace.last_used_at.desc(), Workspace.id).limit(MOST_FOUND + 1)
+    rows = list(s.scalars(found.options(contains_eager(Workspace.owner))))
+    return rows[:MOST_FOUND], len(rows) > MOST_FOUND
 
 
 def put_in_trash(s: Session, w: Workspace) -> list[Job]:

@@ -24,7 +24,7 @@ from app.domain.models import (
 )
 from app.llm import ai_usage
 from app.main import app
-from app.services import maintenance, usage
+from app.services import maintenance, usage, workspaces
 from app.services.uploads import _seconds
 
 pytestmark = pytest.mark.usefixtures("entra")
@@ -181,6 +181,62 @@ def test_an_administrator_can_do_everything_in_every_workspace(root, samples):
     assert bob.post(f"{API}/trash/workspaces/{project}/restore").status_code == 404
     assert root.post(f"{API}/trash/workspaces/{project}/restore").status_code == 204
     assert ann.get(m).status_code == 200
+
+
+def found(b, q=""):
+    r = b.get(f"{ADMIN}/workspaces", params={"q": q})
+    assert r.status_code == 200, r.text
+    return {x["id"]: x for x in r.json()["workspaces"]}
+
+
+def test_an_administrator_finds_the_databases_of_others(root, samples):
+    (ann, ann_name), (bob, _) = person("Ann Keller"), person("Bob")
+    project, empty = create(ann, "Brakes 100%"), create(ann, "Empty")
+    dbc(ann, samples, project)
+    # They are in the library of their workspace, and not in the one of the administrator.
+    assert root.get(f"{API}/databases").json() == []
+    (file,) = root.get(f"{API}/databases", params={"workspace": project}).json()
+    assert root.get(f"{API}/databases/{file['id']}/messages").status_code == 200
+    assert bob.get(f"{API}/databases", params={"workspace": project}).status_code == 404
+
+    # Without a search, those with something in them. The last used ones are first.
+    assert next(iter(found(root))) == project
+    assert empty not in found(root) and me(ann) not in found(root)
+    x = found(root)[project]
+    assert (x["name"], x["owner"], x["owner_username"]) == ("Brakes 100%", "Ann Keller", ann_name)
+    assert (x["recordings"], x["databases"]) == (0, 1)
+    assert set(found(root, ann_name)) == {project, empty, me(ann)}
+    assert set(found(root, f"100% {ann_name.upper()}")) == {project}
+    assert found(root, f"nothing {ann_name}") == {}
+    assert row(root, project)["databases"] == 1 and listed(ann)["Brakes 100%"]["databases"] == 1
+
+
+def test_what_is_shared_with_an_administrator_is_not_of_others(root, samples):
+    ann, ann_name = person("Ann")
+    project = create(ann)
+
+    def seen():
+        rows = root.get(WS, params={"also": project}).json()
+        return next(w for w in rows if w["id"] == project)
+
+    assert seen()["as_admin"] and project in found(root, ann_name)
+    share(ann, project, root.get(f"{API}/auth/me").json()["user"]["username"])
+    assert not seen()["as_admin"] and seen()["role"] == "owner"
+    assert project not in found(root, ann_name)
+    assert not any(w["as_admin"] for w in root.get(WS).json()), "also not the examples"
+    assert ann.delete(f"{WS}/{project}").status_code == 202
+    assert project not in found(root, ann_name)
+
+
+def test_only_some_workspaces_of_others_are_listed(root, monkeypatch):
+    monkeypatch.setattr(workspaces, "MOST_FOUND", 2)
+    ann, ann_name = person("Ann")
+    create(ann, "One")
+    url = f"{ADMIN}/workspaces"
+    assert root.get(url, params={"q": ann_name}).json()["more"] is False
+    create(ann, "Two")
+    r = root.get(url, params={"q": ann_name}).json()
+    assert len(r["workspaces"]) == 2 and r["more"] is True
 
 
 def test_the_owner_can_be_changed(root, samples, entra, monkeypatch):  # noqa: F811

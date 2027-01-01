@@ -16,7 +16,7 @@ const TABS: [UserRole | 'all', string][] = [['all', 'All'], ['visitor', 'Visitor
 const STATES: [PeopleState, string][] = [['all', 'Everybody'], ['full', 'Near or above the limit'], ['away', `Not signed in for ${AWAY_DAYS} days`], ['disabled', 'Disabled']]
 
 /** All people, and their roles. Made for thousands of them. */
-export function People({ report }: { report: Report }) {
+export function People({ report, showOwn }: { report: Report; showOwn: (person: PersonRow) => void }) {
   const client = useQueryClient()
   const me = useMe().data?.user
   const [search, setSearch] = useState('')
@@ -132,7 +132,7 @@ export function People({ report }: { report: Report }) {
                   </select>
                   {p.fixed && <div className="muted small">By the settings of the server</div>}
                 </td>
-                <td className="right">{p.workspaces}</td>
+                <td className="right"><button type="button" className="link" title={`Show the workspaces of ${p.name}`} aria-label={`Show the workspaces of ${p.name}: ${p.workspaces}`} onClick={() => showOwn(p)}>{p.workspaces}</button></td>
                 <td><span className={`meter ${part >= 1 ? 'critical' : part >= 0.8 ? 'warning' : ''}`}><i style={{ width: `${Math.min(100, part * 100)}%` }} /></span> {formatBytes(p.used_bytes)} <span className="muted">of {formatBytes(p.quota_bytes)}</span></td>
                 <td className="right">{date(p.last_login_at)}</td>
               </tr>

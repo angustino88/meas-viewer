@@ -19,6 +19,8 @@ from app.api.schemas import (
     MembershipBefore,
     MembershipRow,
     NewOwner,
+    OthersWorkspace,
+    OthersWorkspaces,
     PeopleRole,
     PersonRow,
     PersonRowRole,
@@ -66,6 +68,7 @@ def report(
         select(Workspace).where(Workspace.id != EXAMPLES).options(joinedload(Workspace.owner))
     ).all()
     sizes = workspaces.usage(s, [w.id for w in spaces])
+    libraries = workspaces.libraries(s, [w.id for w in spaces])
     members = {
         workspace_id: n
         for workspace_id, n in s.execute(
@@ -94,6 +97,7 @@ def report(
                 first=w.id == w.owner_id,
                 recordings=recordings,
                 size_bytes=size,
+                databases=libraries.get(w.id, 0),
                 members=members.get(w.id, 0),
                 link_key=w.link_key,
                 link_edit=w.link_edit,
@@ -224,6 +228,32 @@ def test_mail(admin: Admin) -> None:
         mail.send(mail.Mail(new_id(), to, "Test", "Test of Meadas", text, "#/admin"))
     except (mail.MailFailed, mail.MailRefused) as e:
         raise ServiceError(502, str(e)) from e
+
+
+@router.get("/workspaces")
+def find_workspaces(
+    s: Db, admin: Admin, q: Annotated[str, Query(max_length=200)] = ""
+) -> OthersWorkspaces:
+    """Those of others, for the menus in which a workspace is chosen. The report has all of them,
+    but takes much longer."""
+    found, more = workspaces.of_others(s, admin, q)
+    ids = [w.id for w in found]
+    sizes, libraries = workspaces.usage(s, ids), workspaces.libraries(s, ids)
+    rows = []
+    for w in found:
+        recordings, size = sizes.get(w.id, (0, 0))
+        rows.append(
+            OthersWorkspace(
+                id=w.id,
+                name=w.name,
+                owner=w.owner.display_name,
+                owner_username=w.owner.username,
+                recordings=recordings,
+                size_bytes=size,
+                databases=libraries.get(w.id, 0),
+            )
+        )
+    return OthersWorkspaces(workspaces=rows, more=more)
 
 
 @router.put("/workspaces/{workspace_id}/owner")

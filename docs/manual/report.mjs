@@ -12,12 +12,12 @@ export function report(days = 30) {
     ['Ann Example', 'admin', 6.2, 0], ['Bob Example', 'member', 0.4, 1], ['Carla Weber', 'member', 34, 2], ['David Kim', 'member', 44, 0], ['Elena Rossi', 'member', 32, 5],
     ['Farid Haddad', 'member', 9.1, 3], ['Grace Lee', 'member', 9, 130], ['Henrik Olsen', 'member', 15, 9], ['Ines Costa', 'visitor', 1.2, 0], ['Jonas Brandt', 'visitor', 4.3, 1],
   ].map(([name, role, gb, seen], i) => ({ id: `p${i}`, name, username: `${name.split(' ')[0].toLowerCase()}@example.com`, role, fixed: i === 0, active: true, workspaces: role === 'visitor' ? 1 : 1 + (i % 3), used_bytes: gb * GB, quota_bytes: LIMITS[role] * GB, last_login_at: ago(seen) }))
-  // Name, owner, recordings, GB, uploads, members, last used in days
+  // Name, owner, recordings, GB, uploads, members, last used in days, databases
   const workspaces = [
-    ['Steering ECU', 3, 124, 44, 74, 4, 0], ['Powertrain', 2, 58, 34, 58, 3, 1], ['Battery ageing', 4, 41, 21, 41, 2, 2], ['Winter tests', 7, 27, 15, 3, 0, 9], ['ADAS drives', 4, 22, 11, 10, 5, 0],
-    ['Noise and vibration', 6, 19, 9, 0, 1, 40], ['Test drives', 0, 12, 6.2, 12, 1, 0], ['HIL regression', 5, 33, 5, 99, 2, 1], ['Old prototypes', 5, 4, 4.1, 0, 0, 71], ['Snow days', 1, 1, 0.4, 1, 1, 3],
-  ].map(([name, owner, recordings, gb, uploads, members, used], i) => ({
-    id: `w${i}`, name, role: 'owner', mine: owner === 0, owner: people[owner].name, first: false, recordings, size_bytes: gb * GB, members, owner_id: people[owner].id, owner_username: people[owner].username,
+    ['Steering ECU', 3, 124, 44, 74, 4, 0, 6], ['Powertrain', 2, 58, 34, 58, 3, 1, 4], ['Battery ageing', 4, 41, 21, 41, 2, 2, 2], ['Winter tests', 7, 27, 15, 3, 0, 9, 1], ['ADAS drives', 4, 22, 11, 10, 5, 0, 8],
+    ['Noise and vibration', 6, 19, 9, 0, 1, 40, 0], ['Test drives', 0, 12, 6.2, 12, 1, 0, 3], ['HIL regression', 5, 33, 5, 99, 2, 1, 5], ['Old prototypes', 5, 4, 4.1, 0, 0, 71, 0], ['Snow days', 1, 1, 0.4, 1, 1, 3, 2],
+  ].map(([name, owner, recordings, gb, uploads, members, used, databases], i) => ({
+    id: `w${i}`, name, role: 'owner', mine: owner === 0, owner: people[owner].name, first: false, recordings, databases, size_bytes: gb * GB, members, as_admin: false, owner_id: people[owner].id, owner_username: people[owner].username,
     uploads, created_at: ago(200 - i), last_used_at: ago(used), trashed_at: null, gone_at: null,
   }))
   const total = workspaces.reduce((n, w) => n + w.size_bytes, 0)

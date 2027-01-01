@@ -529,6 +529,7 @@ one. Click its name above the list of files to go to another one or to create on
 | Move a recording to another workspace | The folder in its row. Bookmarks, computed signals, DBC and ARXML files go with it |
 | Change several recordings | Tick them, with `Shift` all up to the last one. Then open, move, keep, check or delete them together. With **Can view**, they can be opened |
 | Go back to the start of the workspace | **Meadas** at the top left of a page. **All files** goes back to the folder that was open |
+| See the databases of another workspace | **Databases** above the list, then **Library of “…”** |
 | Rename or delete it | **Share**. Deleting takes all of its recordings with it. The first workspace stays |
 | Restore what was deleted | **Undo**, or later **Recently deleted** in the menu with the workspaces |
 
@@ -587,13 +588,16 @@ Administrators have **Administration** at the top of the list of files. It shows
 - **Upload and reading times:** the upload speed and the reading speed of bus logs per day, the average times of each format, and the 20 latest and 20 slowest files
 - **AI usage**, if the server has an [AI](#ai-suggestions): questions and tokens per day, the people with most tokens, what the AI was used for with which model, and how many
   suggestions people kept or changed
-- **Workspaces:** **Open** shows the recordings. **Manage** renames, shares or deletes a workspace, or changes its owner. Deleted ones can be restored
+- **Workspaces:** **Open** shows the recordings, and the number under **Databases** the DBC and ARXML files. **Manage** renames, shares or deletes a workspace, or changes its owner. Deleted ones can be restored
 - **People and roles:** the role, what each person stores of the limit, and the last sign-in. The list has pages, and can be searched, filtered by role and by what needs a look, and
   sorted. Several people can be made members or visitors together: all of them, or nobody when it is not possible for one. **Changes of roles** says who has given which role
 
 Both lists, the times of files and the AI usage can be saved as CSV, and the report can be printed or saved as PDF. Long lists are printed with the rows of the page that is open.
 
 - Recordings expire, so the past cannot be counted later. The charts over time begin on the day when the server is started for the first time.
+- **Workspaces of others:** an administrator can open all workspaces, but the lists only have the own ones and those that are shared with this person. The menu with the workspaces, and the one on the page **Databases**, search
+  in all others by name and owner: 30 at once, the last used ones first, without a search only those with recordings or databases. A line above the list says that the workspace belongs to somebody else.
+- This is about the databases in Meadas, such as DBC files. No role gives access to PostgreSQL: it has no port outside of Docker, and only who controls the server can read it.
 - After **Make owner**, the owner until then can still edit the workspace. It counts for the storage limit of the new owner.
 - The first workspace of a person always stays. When it gets a new owner, its content goes to a new workspace of that person.
 - **AI usage** is kept for 400 days. For each day and person it has the number of questions, tokens and seconds, the use and the model, but not

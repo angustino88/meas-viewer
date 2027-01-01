@@ -25,7 +25,7 @@ import { openMembership, useMay, useRequests } from '../membership/state'
 import { AccessRequests, NoAccess, useLinkedSpace } from '../spaces/Access'
 import { Brand } from '../spaces/Brand'
 import { SpaceDialog } from '../spaces/SpaceDialog'
-import { SpaceMenu } from '../spaces/SpaceMenu'
+import { AsAdmin, SpaceMenu } from '../spaces/SpaceMenu'
 import { canEdit, choose as chooseSpace, currentOf, EVERYONE, examplesOf, inSpace, linkTo, type Place, placeAddress, titleOfSpace, useChosen, useSpaces } from '../spaces/spaces'
 import { closeDeleted, nameFile, openFile } from '../workspace/openFiles'
 import { useLayout } from '../workspace/shortcuts'
@@ -164,7 +164,7 @@ export function FilesPage({ at }: { at: Place | null }) {
       <main>
         <div className="files-head">
           {spaces.data && current ? <SpaceMenu spaces={spaces.data} current={current} openTrash={() => setDialog('trash')} shared={files.data?.filter((m) => inSpace(m, EVERYONE, spaces.data!)).length ?? 0} /> : <h2>Recordings</h2>}
-          {space && space !== examples && <button type="button" onClick={() => setSettings(true)}><Icon name="share" /> {!space.mine ? (space.role === 'owner' ? `Workspace of ${space.owner}` : `Shared by ${space.owner}`) : space.members ? `Shared with ${space.members}` : 'Share'}</button>}
+          {space && space !== examples && <button type="button" onClick={() => setSettings(true)}><Icon name="share" /> {!space.mine ? (space.as_admin ? `Workspace of ${space.owner}` : `Shared by ${space.owner}`) : space.members ? `Shared with ${space.members}` : 'Share'}</button>}
           {space && <button type="button" title="What is checked in every new recording" onClick={() => setDialog('checks')}><Icon name="checks" /> Checks</button>}
           {space && <button type="button" title="Open and compare DBC, ARXML, KCD and SYM files" onClick={() => { location.hash = '#/databases' }}><Icon name="table" /> Databases</button>}
           {space && (editable || space === examples) && <button type="button" title="The software of the control units. The assistant reads it to find out why something has happened" onClick={() => showCode({ show: 'last' })}><Icon name="code" /> Source code</button>}
@@ -189,6 +189,7 @@ export function FilesPage({ at }: { at: Place | null }) {
             <span className="muted">Invented drives, and software that fits to them, to try everything. Everyone can open them, and nobody can change or delete them. Download one and upload it to your workspace to change it.</span>
           </div>
         )}
+        {space && <AsAdmin space={space} mine={placeAddress(spaces.data![0]!.id)}>My recordings</AsAdmin>}
         {folder && (
           <DropPlace className="open-folder" put={editable ? (ids) => put(ids, null) : null}>
             <button type="button" title="Back to all folders. Drop recordings here to take them out of this one" onClick={() => go(null)}><Icon name="back" /> All folders</button>

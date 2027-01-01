@@ -79,7 +79,7 @@ export function ticks(max: number, whole = false, n = 4): number[] {
   return result
 }
 
-export type SortBy = 'name' | 'owner' | 'members' | 'recordings' | 'size_bytes' | 'uploads' | 'last_used_at'
+export type SortBy = 'name' | 'owner' | 'members' | 'recordings' | 'databases' | 'size_bytes' | 'uploads' | 'last_used_at'
 const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 
 /** Deleted ones are always at the end. */
@@ -170,8 +170,8 @@ export const aiTable = (ai: AiReport): Cell[][] => [
 ]
 
 export const spacesTable = (report: Report): Cell[][] => safe([
-  ['Workspace', 'Owner', 'User name of the owner', 'People', 'Recordings', 'Size (bytes)', `Uploads in ${report.days} days`, 'Created', 'Last used', 'Deleted'],
-  ...sortSpaces(report.workspaces, 'size_bytes', true).map((w) => [w.name, w.owner, w.owner_username, w.members + 1, w.recordings, w.size_bytes, w.uploads, w.created_at, w.last_used_at, w.trashed_at]),
+  ['Workspace', 'Owner', 'User name of the owner', 'People', 'Recordings', 'Databases', 'Size (bytes)', `Uploads in ${report.days} days`, 'Created', 'Last used', 'Deleted'],
+  ...sortSpaces(report.workspaces, 'size_bytes', true).map((w) => [w.name, w.owner, w.owner_username, w.members + 1, w.recordings, w.databases, w.size_bytes, w.uploads, w.created_at, w.last_used_at, w.trashed_at]),
 ])
 
 export const peopleTable = (report: Report, people = report.people): Cell[][] => safe([
