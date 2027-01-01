@@ -44,8 +44,7 @@ if (problems.length) {
 console.log('The page for developers only names what is there.')
 if (process.argv.includes('--check')) process.exit()
 
-const origin = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: ROOT, encoding: 'utf8' }).trim()
-const CODE = `https://github.com/${origin.match(/([\w.-]+\/[\w.-]+?)(?:\.git)?$/)[1]}`
+const [CODE] = text.match(/https:\/\/github\.com\/[\w-]+\/[\w-]+/)
 /** Its page on GitHub */
 const online = (path) => `${CODE}/${statSync(join(ROOT, path)).isDirectory() ? 'tree' : 'blob'}/main/${path}`
 

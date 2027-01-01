@@ -9,6 +9,7 @@ import { Icon, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { FeedbackButton } from '../feedback/FeedbackButton'
 import { refreshFiles, UndoBar, useUndo } from '../files/Trash'
 import { UserMenu } from '../account/UserMenu'
+import { useMe } from '../login/Login'
 import { Brand } from '../spaces/Brand'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { databases } from '../spaces/SpaceMenu'
@@ -30,6 +31,7 @@ const FEW = 6 // to look at
 export function AdminPage() {
   const [days, setDays] = useState(30)
   const report = useQuery({ queryKey: ['report', days], queryFn: () => api.report(days), refetchInterval: 60_000, placeholderData: keepPreviousData, staleTime: 0 })
+  const admin = useMe().data?.user?.role === 'admin' // others can type the address of this page too
   useTitle('Administration')
   return (
     <div className="files admin">
@@ -48,6 +50,7 @@ export function AdminPage() {
             <select value={days} onChange={(e) => setDays(Number(e.target.value))}>{PERIODS.map((n) => <option key={n} value={n}>Last {n} days</option>)}</select>
           </label>
           <button type="button" title="What users have reported and asked for" onClick={() => { location.hash = '#/feedback/board' }}><Icon name="columns" /> Feedback board</button>
+          {admin && <a className="button" href="#/developer" target="_blank" title="How Meadas is built, and how to change it, in a new tab"><Icon name="code" /> For developers</a>}
           <span className="spacer" />
           <span className="muted small printed">{new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
           <button type="button" disabled={!report.data} title="On paper, or as a PDF file" onClick={() => printPage()}><Icon name="download" /> Print or save as PDF</button>

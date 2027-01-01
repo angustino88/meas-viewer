@@ -521,6 +521,7 @@ cd backend && python -m app.samples ../samples
 ## Develop
 
 [docs/developer](docs/developer/README.md) is the place to start: the system in pictures, where things are in the code, and how to add an endpoint, a table, a file format or a panel.
+Administrators also find it in the tool, with **For developers** in [Administration](#administration).
 
 Python 3.14 or newer and Node 22. No Docker, PostgreSQL or Redis needed: by default the API uses SQLite and
 runs jobs in its own process.
@@ -641,6 +642,9 @@ Administrators have **Administration** at the top of the list of files. It shows
   sorted. Several people can be made members or visitors together: all of them, or nobody when it is not possible for one. **Changes of roles** says who has given which role
 
 Both lists, the times of files and the AI usage can be saved as CSV, and the report can be printed or saved as PDF. Long lists are printed with the rows of the page that is open.
+
+**For developers** at the top opens [docs/developer](docs/developer/README.md) as a page of the tool, `#/developer`. Only this button leads there. Everybody who signs in can open the address, so that an administrator can send it to somebody.
+Nothing in it is secret: like the manual, it is a part of the web pages, and its text and pictures are not behind the login.
 
 - Recordings expire, so the past cannot be counted later. The charts over time begin on the day when the server is started for the first time.
 - **Workspaces of others:** an administrator can open all workspaces, but the lists only have the own ones and those that are shared with this person. The menu with the workspaces, and the one on the page **Databases**, search

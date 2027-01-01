@@ -9,6 +9,7 @@ data
 backend/data
 .env
 docs/manual/build
+docs/developer/build
 docs/example/film
 backend/e5
 backend/reranker

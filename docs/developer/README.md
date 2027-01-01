@@ -1,7 +1,7 @@
 # Meadas for developers
 
 For people who change, run or check Meadas: how it is built, where things are, and how to add something. It is the place to start. Every limit and setting is in the
-[README](../../README.md), and how to use the tool in the [manual](../manual/manual.md).
+[README](../../README.md), and how to use the tool in the [manual](../manual/manual.md). The code is on [GitHub](https://github.com/angustino88/meas-viewer).
 
 Contents: [In short](#in-short) · [Start on your PC](#start-on-your-pc) · [The programs](#the-programs) · [A recording](#how-a-recording-goes-through-meadas) · [A request](#how-a-request-is-answered) ·
 [The code](#where-things-are-in-the-code) · [The data](#what-is-stored-where) · [Add something](#add-something) · [Tests](#test-and-send-a-change) · [Run it](#run-it-for-others) · [Security](#security) · [Read more](#read-more)
@@ -55,7 +55,7 @@ npm install
 npm run dev                                        # http://localhost:5173
 ```
 
-Then open http://localhost:5173 and sign in as Ann. She is an administrator. Bob and Carla begin as visitors. The workspace **Examples** fills itself with recordings in about a minute.
+Then open http://localhost:5173 and sign in as Ann, who is an administrator. Bob and Carla begin as visitors. The workspace **Examples** fills itself with recordings in about a minute.
 
 | | On your PC | On a server |
 |---|---|---|
@@ -66,8 +66,7 @@ Then open http://localhost:5173 and sign in as Ann. She is an administrator. Bob
 
 - **More test files:** `python -m app.samples ../samples` in `backend` writes recordings of every kind, with faults in them to find.
 - **When you save a Python file, the API starts again.** A job that was running then stops, and is only repeated after 5 minutes.
-- **With an AI, Jira or e-mail:** see [AI suggestions](../../README.md#ai-suggestions), [Jira tickets](../../README.md#jira-tickets) and
-  [Notifications and e-mail](../../README.md#notifications-and-e-mail). `backend/tests` has stand-ins for all of them.
+- **With an AI, Jira or e-mail:** see [AI suggestions](../../README.md#ai-suggestions), [Jira tickets](../../README.md#jira-tickets) and [Notifications and e-mail](../../README.md#notifications-and-e-mail). `backend/tests` has stand-ins for all of them.
 
 ## The programs
 
@@ -218,19 +217,18 @@ Each of these has an example in the code that is small and complete. Copy the wa
 Example: `backend/app/api/v1/bookmarks.py`, with its test `backend/tests/test_bookmarks.py`.
 
 1. Write the forms of the request and the answer in `backend/app/api/schemas.py`.
-2. Write the endpoint. Get the recording with a helper, because it checks the access:
-
-   ```python
-   @router.get("")
-   def list_bookmarks(measurement_id: str, s: Db, user: CurrentUser) -> list[BookmarkOut]:
-       ready_measurement(s, measurement_id, user)
-       rows = s.scalars(select(Bookmark).where(Bookmark.measurement_id == measurement_id))
-       return [_out(b) for b in rows]
-   ```
-
+2. Write the endpoint, as below. Get the recording with a helper, because it checks the access.
 3. A new file also needs its name in the list in `backend/app/main.py`.
 4. Add a function to `frontend/src/api/client.ts`, and the type to `frontend/src/api/types.ts`.
 5. Test what happens without access: 404 for strangers, and 403 for who can only view.
+
+```python
+@router.get("")
+def list_bookmarks(measurement_id: str, s: Db, user: CurrentUser) -> list[BookmarkOut]:
+    ready_measurement(s, measurement_id, user)
+    rows = s.scalars(select(Bookmark).where(Bookmark.measurement_id == measurement_id))
+    return [_out(b) for b in rows]
+```
 
 | Helper in `deps.py` | For |
 |---|---|
@@ -243,15 +241,14 @@ Example: `backend/app/api/v1/bookmarks.py`, with its test `backend/tests/test_bo
 ### A table or a column
 
 1. Change `backend/app/domain/models.py`.
-2. Let Alembic write the migration, with the next number:
-
-   ```bash
-   alembic upgrade head
-   alembic revision --autogenerate --rev-id 0006 -m "what it is for"
-   ```
-
+2. Let Alembic write the migration, with the commands below. `0006` is the next number here.
 3. Read the new file in `backend/migrations/versions`, and correct it. A new column without NULL needs a value for the rows that are there, see `backend/migrations/versions/0004_own_ai_token.py`.
 4. Run `alembic upgrade head`, `alembic check` and `pytest tests/test_migrations.py`.
+
+```bash
+alembic upgrade head
+alembic revision --autogenerate --rev-id 0006 -m "what it is for"
+```
 
 Another branch can have the same number. Git sees no conflict there, but the test does.
 
@@ -368,8 +365,7 @@ docker compose exec postgres psql -U meas -c "select kind, error, finished_at fr
 - **Rights:** a recording belongs to a workspace, and only the people of this workspace see it, until its owner shares it with everyone. An administrator can open every workspace.
 - **Other websites** cannot change anything in the name of a person. The server compares the address, and the page may only load its own scripts.
 - **Tokens** of people for the AI, Jira, GitHub and Bitbucket are encrypted, and the database has no key for them. So a copy of it opens no token.
-- **The AI** gets names of signals, values that were calculated, and texts. It gets no frames, no names of files, and of a curve only a few points. It gets source code only when `AI_SOURCE_CODE` allows it. [The assistant](../../README.md#the-assistant) says exactly
-  what is sent. Its answer is a suggestion: the server checks it, and a person confirms it.
+- **The AI** gets names of signals, values that were calculated, and texts. It gets no frames, no names of files, and of a curve only a few points. It gets source code only when `AI_SOURCE_CODE` allows it. [The assistant](../../README.md#the-assistant) says exactly what is sent. Its answer is a suggestion: the server checks it, and a person confirms it.
 - **Files of people are never trusted.** Names in a ZIP file never become paths on the disk, and description files of ECUs are read in a process of their own with limits for time and memory.
 
 ## Read more
@@ -385,4 +381,6 @@ docker compose exec postgres psql -U meas -c "select kind, error, finished_at fr
 | [The manual](../manual/README.md) | How its text and pictures are made |
 | [The part in Rust](../../backend/native/README.md) | What it reads and writes, and how fast |
 
-This page as one file for the browser, with a link behind each name of a file: `node docs/developer/build.mjs`. It needs [pandoc](https://pandoc.org/installing.html), and writes into `docs/developer/build`.
+This page is also in Meadas: administrators open it with **For developers**, at the top of **Administration**. It is made from the same text, so a change here is also there after the next update.
+
+As one file for the browser: `node docs/developer/build.mjs`. It needs [pandoc](https://pandoc.org/installing.html), and writes into `docs/developer/build`.

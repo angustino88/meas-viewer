@@ -3639,6 +3639,16 @@ At the end of **Administration** you see whether the server sends e-mails, and f
 - When e-mails have not arrived in the last 7 days, this box is at the top of the page.
 - Without e-mails, people still find everything behind the [bell](#notifications). The file `README.md` of the project says how to set up the mail server.
 
+## The page for developers {#for-developers}
+
+**For developers**, at the top of **Administration**, opens a page in a new tab. It is for people who change, run or check Meadas.
+
+![The page for developers](developer-page.png)
+
+- It says how Meadas is built, where things are in the code, and how to add something. **Copy** next to a command copies it.
+- **Search this page** on the left finds words in it. Click the name of a file to open the file on GitHub, if you may see it there.
+- Only administrators see the button. To show the page to somebody else, send them its address. Everybody who can sign in can open it. Nothing in it is secret.
+
 ## Settings of the server {#server-settings}
 
 The installation, the login and all settings of the server are described in the file `README.md` of the project.
