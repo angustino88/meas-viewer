@@ -643,8 +643,8 @@ Administrators have **Administration** at the top of the list of files. It shows
 
 Both lists, the times of files and the AI usage can be saved as CSV, and the report can be printed or saved as PDF. Long lists are printed with the rows of the page that is open.
 
-**For developers** at the top opens [docs/developer](docs/developer/README.md) as a page of the tool, `#/developer`. Only this button leads there. Everybody who signs in can open the address, so that an administrator can send it to somebody.
-Nothing in it is secret: like the manual, it is a part of the web pages, and its text and pictures are not behind the login.
+**For developers** at the top opens [docs/developer](docs/developer/README.md) as a page of the tool, `#/developer`. Only administrators see the button and can open the address.
+Still, nothing in it may be secret: like the manual, it is a part of the web pages, and the files with its text and pictures are not behind the login.
 
 - Recordings expire, so the past cannot be counted later. The charts over time begin on the day when the server is started for the first time.
 - **Workspaces of others:** an administrator can open all workspaces, but the lists only have the own ones and those that are shared with this person. The menu with the workspaces, and the one on the page **Databases**, search

@@ -381,6 +381,6 @@ docker compose exec postgres psql -U meas -c "select kind, error, finished_at fr
 | [The manual](../manual/README.md) | How its text and pictures are made |
 | [The part in Rust](../../backend/native/README.md) | What it reads and writes, and how fast |
 
-This page is also in Meadas: administrators open it with **For developers**, at the top of **Administration**. It is made from the same text, so a change here is also there after the next update.
+This page is also in Meadas: administrators open it with **For developers**, at the top of **Administration**. Others cannot open it there. It is made from the same text, so a change here is also there after the next update. Never write a secret here: the files of the web page are not behind the login.
 
 As one file for the browser: `node docs/developer/build.mjs`. It needs [pandoc](https://pandoc.org/installing.html), and writes into `docs/developer/build`.

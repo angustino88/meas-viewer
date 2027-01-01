@@ -3647,7 +3647,8 @@ At the end of **Administration** you see whether the server sends e-mails, and f
 
 - It says how Meadas is built, where things are in the code, and how to add something. **Copy** next to a command copies it.
 - **Search this page** on the left finds words in it. Click the name of a file to open the file on GitHub, if you may see it there.
-- Only administrators see the button. To show the page to somebody else, send them its address. Everybody who can sign in can open it. Nothing in it is secret.
+- Only administrators see the button and can open the page. Other people who have its address see **You cannot open this page**.
+- To give it to a new developer, click **Print or save as PDF** and send the file.
 
 ## Settings of the server {#server-settings}
 

@@ -22,7 +22,7 @@ import { GithubReturn } from './features/account/GithubReturn'
 import { MyTokensDialog } from './features/account/MyTokens'
 import { MembershipDialog } from './features/membership/Membership'
 import { FileTabs } from './features/workspace/FileTabs'
-import { JoinSpace } from './features/spaces/Access'
+import { ForAdmins, JoinSpace } from './features/spaces/Access'
 import { readPlace } from './features/spaces/spaces'
 import { readAddress } from './features/workspace/openFiles'
 import { WorkspacePage } from './features/workspace/WorkspacePage'
@@ -49,7 +49,7 @@ function App() {
   const admin = hash === '#/admin', databases = /^#\/databases(?:\?(.*))?$/.exec(hash)
   const place = readPlace(hash), feedback = readFeedback(hash), files = !id && !admin && !databases && !feedback
   const [, text, section] = /^#\/(manual|developer)(?:\/([\w-]+))?$/.exec(hash) ?? []
-  if (text) return <ErrorBoundary key={text} report={reportCrash}><Suspense fallback={<div className="center"><Spinner label="Loading" /></div>}>{text === 'manual' ? <ManualPage section={section} /> : <DeveloperPage section={section} />}</Suspense></ErrorBoundary>
+  if (text) return <ErrorBoundary key={text} report={reportCrash}><Suspense fallback={<div className="center"><Spinner label="Loading" /></div>}>{text === 'manual' ? <ManualPage section={section} /> : <ForAdmins><DeveloperPage section={section} /></ForAdmins>}</Suspense></ErrorBoundary>
   if (place?.join) return <ErrorBoundary key="join" report={reportCrash}><JoinSpace id={place.space} link={place.join} /></ErrorBoundary>
   const page = <ErrorBoundary key={id ?? (admin ? 'admin' : databases ? 'databases' : feedback ? 'feedback' : 'files')} report={reportCrash}>{id ? <WorkspacePage id={id} live={live} /> : admin ? <AdminPage /> : databases ? <DatabasesPage query={databases[1] ?? ''} /> : feedback ? <FeedbackPage {...feedback} /> : <FilesPage at={place} />}</ErrorBoundary>
   return id || files ? <div className="with-files"><FileTabs shown={id ?? null} /><div>{page}</div></div> : page
