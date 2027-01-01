@@ -145,17 +145,18 @@ def claim(session: Session, job_id: str) -> Job | None:
 
 
 @contextmanager
-def heartbeat(job_id: str):
-    """Marks the job as alive while its thread is busy in native code."""
+def heartbeat(*job_ids: str):
+    """Marks the jobs as alive while their thread is busy in native code."""
+    running = Job.id.in_(job_ids), Job.state == JobState.RUNNING
     stop = threading.Event()
 
     def beat():
         while not stop.wait(HEARTBEAT_SECONDS):
             try:
                 with session_scope() as s:
-                    s.execute(update(Job).where(Job.id == job_id).values(heartbeat_at=utcnow()))
+                    s.execute(update(Job).where(*running).values(heartbeat_at=utcnow()))
             except Exception:
-                log.exception("Heartbeat failed for job %s", job_id)
+                log.exception("Heartbeat failed for job %s", ", ".join(job_ids))
 
     thread = threading.Thread(target=beat, daemon=True)
     thread.start()

@@ -12,11 +12,18 @@ from app.core.db import session_scope
 from app.decoders.dbc import MessageMatcher
 from app.domain.models import Job, JobState
 from app.parsers.can_log import FRAME_SCHEMA
+from app.processing import scan
 from app.processing.checks import Names, analyze, name_pattern
 from app.services import bus_health
 from app.storage.local import get_storage
 
 MS = 1_000_000
+
+
+@pytest.fixture(autouse=True)
+def _small_parts(monkeypatch):
+    """Otherwise each recording is one part here, and nothing goes on in the next."""
+    monkeypatch.setattr(scan, "MOST_ROWS", 200)
 
 
 def crc8(data, polynomial, start=0xFF, final=0xFF, reflected=False):

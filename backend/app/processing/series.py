@@ -1,14 +1,16 @@
 """Signal series on disk: writing, and converting channel groups into them."""
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import closing
 from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
+from cantools.database.can import Message
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import session_scope
@@ -134,19 +136,73 @@ def _publish_channels(measurement_id, by_channel, channels, file, t_ns) -> None:
             m.duration_ns = max(m.duration_ns or 0, int(t_ns[-1]))
 
 
-def decode_group(measurement_id: str, group_id: str, storage: LocalStorage, report: Report) -> None:
+def _recorded(
+    s: Session, group: ChannelGroup, storage: LocalStorage
+) -> tuple[Message, frame_query.Wanted]:
+    """The message of a group, and which frames of the recording it has"""
+    matcher, channel = frame_query.matcher_for(s, group.attachment_id, storage)
+    entries = frame_query.identifiers_for(
+        s, group.measurement_id, channel, matcher, group.message_id, group.source_address
+    )
+    if not entries:
+        raise ValueError("This message is not in the recording.")
+    can_id, extended = entries[0]
+    wanted = frame_query.Wanted(channel, tuple(e[0] for e in entries), extended)
+    return matcher.find(can_id, extended).message, wanted
+
+
+class FrameReader:
+    """Reads the frames of messages that are decoded one after the other. Those of `group_ids`
+    are read together, as soon as the first of them is needed."""
+
+    def __init__(self, group_ids: Collection[str] = ()) -> None:
+        self._waiting = set(group_ids) if len(group_ids) > 1 else set()
+        self._known: set[frame_query.Wanted] = set()
+        self._together: frame_query.Together | None = None
+
+    def read(
+        self, path: Path, wanted: frame_query.Wanted, storage: LocalStorage
+    ) -> frame_query.Payloads:
+        if self._waiting:
+            group_ids, self._waiting = self._waiting, set()
+            try:
+                known = self._find(group_ids, storage)
+                self._together, self._known = frame_query.Together(path, known), known
+            except Exception:  # each one can still be read on its own
+                log.exception("Could not read the frames of %d messages together", len(group_ids))
+        if self._together and wanted in self._known:
+            return self._together.payloads(wanted)
+        return frame_query.payloads(path, wanted)
+
+    @staticmethod
+    def _find(group_ids: set[str], storage: LocalStorage) -> set[frame_query.Wanted]:
+        found = set()
+        with session_scope() as s:
+            for group in s.scalars(select(ChannelGroup).where(ChannelGroup.id.in_(group_ids))):
+                try:
+                    found.add(_recorded(s, group, storage)[1])
+                except ValueError:
+                    continue  # its own job says why
+        return found
+
+
+def decode_group(
+    measurement_id: str,
+    group_id: str,
+    storage: LocalStorage,
+    report: Report,
+    reader: FrameReader | None = None,
+) -> None:
     """All signals of one message, for one channel (and J1939 source address), or of a PDU in
     containers."""
     with session_scope() as s:
         group = s.get_one(ChannelGroup, group_id)
-        matcher, channel = frame_query.matcher_for(s, group.attachment_id, storage)
         in_containers = group.message_id is None
         if in_containers:
+            matcher, channel = frame_query.matcher_for(s, group.attachment_id, storage)
             keys = frame_query.recorded_identifiers(s, measurement_id)
         else:
-            entries = frame_query.identifiers_for(
-                s, measurement_id, channel, matcher, group.message_id, group.source_address
-            )
+            message, wanted = _recorded(s, group, storage)
         name = group.name
         source_address = group.source_address
         signal_ids = {x.name: x.id for x in group.signals}
@@ -159,13 +215,9 @@ def decode_group(measurement_id: str, group_id: str, storage: LocalStorage, repo
         }
         found = {key: m for key, m in found.items() if containers.of(m)}
         message, t_ns, data, sizes = pdus.payloads(path, found, name)
-    elif entries:
-        can_id, extended = entries[0]
-        message = matcher.find(can_id, extended).message
-        t_ns, payloads = frame_query.payloads(path, channel, [e[0] for e in entries], extended)
-        data, sizes = payload_matrix(payloads, message.length)
     else:
-        raise ValueError("This message is not in the recording.")
+        t_ns, payloads = (reader or FrameReader()).read(path, wanted, storage)
+        data, sizes = payload_matrix(payloads, message.length)
     report(None)
     if len(t_ns) > 1 and np.any(t_ns[1:] < t_ns[:-1]):
         order = np.argsort(t_ns, kind="stable")

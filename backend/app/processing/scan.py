@@ -11,6 +11,8 @@ from app.domain import buses
 
 Report = Callable[[float | None], None]
 
+# At once in `large_parts`. Frames of Ethernet or CAN FD are long, so their bytes count too.
+MOST_ROWS, MOST_BYTES = 500_000, 32_000_000
 KEEP = 100  # findings of one kind that are listed: the longest, or those with most frames
 BASE = ["t_ns", "channel", "can_id", "extended", "error", "remote"]
 
@@ -22,6 +24,25 @@ def batches(
         if n % 10 == 0:
             report(None)  # stops here when the file was deleted
         yield file.read_row_group(i, columns=columns)
+
+
+def large_parts(file: pq.ParquetFile, columns: list[str], report: Report) -> Iterator[pa.Table]:
+    """The same frames as `batches`, but several row groups together. Work that is done for each
+    message on its own is much faster then: NumPy needs as long for few frames as for many."""
+    data = file.schema_arrow.get_field_index("data")
+    parts: list[list[int]] = []
+    count = size = 0
+    for i in range(file.metadata.num_row_groups):
+        group = file.metadata.row_group(i)
+        more = group.column(data).total_uncompressed_size
+        if not parts or count + group.num_rows > MOST_ROWS or size + more > MOST_BYTES:
+            parts.append([])
+            count = size = 0
+        parts[-1].append(i)
+        count, size = count + group.num_rows, size + more
+    for part in parts:
+        report(None)  # stops here when the file was deleted
+        yield file.read_row_groups(part, columns=columns).combine_chunks()
 
 
 def keys(table: pa.Table) -> np.ndarray:

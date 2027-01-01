@@ -3,16 +3,23 @@
 import random
 import struct
 import zlib
+from collections import Counter, OrderedDict
 from pathlib import Path
 
 import can
+import numpy as np
 import pyarrow as pa
 import pytest
+from cantools.database.can import Message, Signal
+from cantools.database.conversion import BaseConversion
 from test_changes import START, rows_of
+from test_checks import log
 from test_parsers import FRAME, blf_object, error_ext, write_blf
 
+from app.decoders.dbc import Match
 from app.parsers import can_log, can_writer
 from app.parsers.bus_frames import BLF_OBJECTS
+from app.processing import checks, native_values, scan
 
 pytest.importorskip("meadas_native", reason="Built with: pip install ./native")
 
@@ -442,3 +449,122 @@ def test_a_full_disk():
     writer = can_writer.meadas_native.Writer("/dev/full", False, [(0, 0, b"text")])
     with pytest.raises(OSError, match="No space left"):
         writer.finish()
+
+
+def any_signal(rng: random.Random, name: str, size: int, **multiplexer) -> Signal:
+    """Of every kind that is possible. Some do not fit into the message."""
+    is_float = rng.random() < 0.2
+    length = rng.choice([16, 32, 64]) if is_float else rng.choice([1, 2, 7, 8, 12, 16, 33, 63, 64])
+    is_signed = is_float or rng.random() < 0.3
+    lowest = -(1 << (length - 1)) if is_signed else 0
+    highest = lowest + (1 << length) - 1
+    scale = rng.choice([1, 1, 2, -3, 0.1, 0.5, 1e-3, 1 << 31])
+    offset = rng.choice([0, 0, -40, 7, 0.25])
+    minimum = maximum = choices = None
+    if rng.random() < 0.6:
+        ends = [x * scale + offset for x in sorted(rng.uniform(lowest, highest) for _ in range(2))]
+        minimum, maximum = sorted(ends)
+    if rng.random() < 0.5 and not is_float:
+        texts = ["Off", "Invalid", "No error", "Error", "Not available"]
+        numbers = [lowest, 0, 1, 2, highest - 1, highest, rng.randint(lowest, highest)]
+        choices = OrderedDict((x, rng.choice(texts)) for x in rng.sample(numbers, 3))
+    little = rng.random() < 0.5
+    return Signal(
+        name,
+        rng.randrange(8 * size),
+        length,
+        "little_endian" if little else "big_endian",
+        is_signed,
+        conversion=BaseConversion.factory(scale, offset, choices, is_float),
+        minimum=minimum,
+        maximum=maximum,
+        **multiplexer,
+    )
+
+
+def any_message(rng: random.Random) -> Message:
+    size = rng.choice([1, 3, 8, 8, 20])
+    signals = [any_signal(rng, f"S{i}", size) for i in range(6)]
+    # A multiplexer, and another one in some of its pages
+    signals.append(Signal("M0", rng.randrange(8), 2, is_signed=rng.random() < 0.3))
+    signals.append(
+        Signal("M1", rng.randrange(8), 1, multiplexer_ids=[1, 2], multiplexer_signal="M0")
+    )
+    for i in range(4):
+        pages = {"multiplexer_ids": rng.choice([[0], [1], [0, 1]])}
+        signals.append(
+            any_signal(rng, f"P{i}", size, **pages, multiplexer_signal=rng.choice(["M0", "M1"]))
+        )
+    return Message(0x100, "M", size, signals, strict=False)
+
+
+def any_payloads(rng: random.Random, size: int, count: int) -> list[bytes]:
+    """Many bits are the same, so that reserved values, infinity and a long time range occur."""
+    result = []
+    while len(result) < count:
+        kind = rng.randrange(5)
+        data = [rng.randbytes(size), bytes(size), b"\xff" * size][min(kind, 2)]
+        if kind > 2:
+            data = bytes(rng.choice([0, 0x7F, 0x80, 0xF0, 0xFE, 0xFF]) for _ in range(size))
+        data = data[: rng.choice([size, size, size, rng.randint(0, size)])]
+        data += bytes(rng.choice([0, 0, 0, 3]))  # longer than the message
+        result += [data] * rng.choice([1, 1, 2, 9])
+    return result[:count]
+
+
+def invalid_of(path, message: Message, j1939: bool, native: bool) -> tuple[list[dict], int]:
+    """And how many signals were checked by Rust"""
+    done = []
+
+    class Check(native_values.Check):
+        def found(self):
+            done.append(len(self.signals))
+            return super().found()
+
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(scan, "MOST_ROWS", 200)
+        m.setattr(native_values, "Check", Check)
+        if not native:
+            m.setattr(native_values, "meadas_native", None)
+        match = Match("a", message, 1 if j1939 else None)
+        result = checks.analyze(path, {}, lambda *_: match)
+    return result.messages[0]["invalid"], sum(done)
+
+
+def test_invalid_values(tmp_path):
+    """Random messages and frames"""
+    reasons, by_rust, signals, longest = Counter(), 0, 0, 0
+    for seed in range(100):
+        rng = random.Random(seed)
+        message, j1939 = any_message(rng), rng.random() < 0.5
+        payloads = any_payloads(rng, message.length, 2500)
+        # Some at the same time
+        times = np.cumsum([rng.choice([0, 1, 1000, 1000, 7777]) for _ in payloads])
+        path = log(tmp_path / "f", (0x100, times, payloads))
+        found, n = invalid_of(path, message, j1939, True)
+        expected, none = invalid_of(path, message, j1939, False)
+        assert none == 0
+        assert found == expected, seed
+        by_rust, signals = by_rust + n, signals + len(message.signals)
+        reasons.update(r["reason"] for x in found for r in x["list"])
+        longest = max([longest, *(x["count"] for x in found)])
+    assert set(reasons) == set(checks.REASONS[1:])
+    assert longest > scan.KEEP  # so some were left out
+    assert by_rust > signals / 3
+
+
+def test_a_signal_that_does_not_fit_is_refused():
+    bits = native_values.Bits(8, 0, False, 8, "unsigned", 8)
+    signal = native_values.Values(bits, None, None, None, None, None, [])
+    with pytest.raises(ValueError, match="fit"):
+        native_values.meadas_native.InvalidValues(8, [], [signal])
+    one = signal._replace(bits=bits._replace(byte=0, last=0))
+    with pytest.raises(ValueError, match="fit"):
+        native_values.meadas_native.InvalidValues(8, [], [one._replace(page=0)])
+    check = native_values.meadas_native.InvalidValues(8, [], [one])
+    eight = np.array([8]).tobytes()
+    for start, content in ((1, bytes(8)), (-1, bytes(8)), (0, bytes(7))):
+        with pytest.raises(ValueError, match="fit"):
+            check.add(eight, np.array([start]).tobytes(), eight, content)
+    with pytest.raises(ValueError, match="fit"):
+        check.add(eight * 2, eight, eight, bytes(99))

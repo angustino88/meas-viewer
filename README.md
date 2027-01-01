@@ -480,7 +480,7 @@ cd backend
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.lock -e '.[dev]'
 python install_models.py        # local multilingual search, also run by the Docker build
-pip install ./native            # optional, needs Rust 1.88 or newer: BLF and ASC files are read and written much faster
+pip install ./native            # optional, needs Rust 1.88 or newer: BLF and ASC files are read and written, and invalid values are found, much faster
 mkdir -p data && alembic upgrade head
 python -m tests.fake_entra &    # stands in for Microsoft, so no app registration is needed
 export AAD_AUTHORITY=http://localhost:8765 AAD_CLIENT_ID=dev-client COOKIE_SECURE=false
@@ -3043,7 +3043,7 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | Folder | Content |
 |---|---|
 | `backend/app/parsers` | MF4/MDF, ByteSoup and BLF/ASC reading. `bus_frames.py` reads the buses other than CAN |
-| `backend/native` | reading and writing of BLF and ASC files in [Rust](backend/native/README.md) |
+| `backend/native` | reading and writing of BLF and ASC files, and finding invalid values, in [Rust](backend/native/README.md) |
 | `backend/app/decoders` | DBC, ARXML, KCD and SYM files, matching and comparing them, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, tables of samples, trace and export from Parquet |
@@ -3089,6 +3089,13 @@ Rules worth knowing before changing code:
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - **BLF and ASC files are read and written by Rust** (`backend/native`). Where that is not installed, `parsers/can_log.py` and `parsers/can_writer.py` do the same
   with python-can. Change both together. `test_native.py` compares them, also with damaged files.
+- **Invalid values are found by Rust too** (`backend/native/src/invalid.rs`). `_Signal` in `processing/checks.py` does the same with NumPy, for the rare signals that Rust leaves out, and where it
+  is not installed. Change both together. `processing/native_values.py` decides who checks a signal, and `test_native.py` compares them with random messages.
+- **One read for many messages:** most of the time to decode a message is spent on finding its frames in the recording. So a worker that decodes one takes the other
+  messages of the recording that wait along (`conversion.take_along`), up to 5 million frames together, and reads their frames at once. Each keeps its own job, so one that fails does not stop the
+  others. After a lost worker, each one is read alone.
+- **DuckDB does not always keep the order of a file.** `list_contains` with five or more values of `buses.KEY` becomes a join, which mixes the rows. Sort by `frame` or `t_ns` where the order matters.
+- `scan.batches` returns the row groups of the frames one by one, and `scan.large_parts` several together, which is faster for work on each message.
 - What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.
 - Skills are in `knowledge/skills.py`: those that come with Meadas (`app/skills`), those of a workspace (entries of the knowledge with the kind `skill`), which of them a question can use, and their files. The [design](docs/design/ai-assistant.md#skills) says why they work like this.
 - The assistant is in `app/agent`: `runs.py` (questions), `loop.py` (one step after the other), `prompts.py` and `told.py` (what the AI is told), `report.py` (the answer), `asking.py` (when it may ask back, and what it does with the answer), `runner.py` (doing the steps without a browser) and `tools` (what a step can find, one definition for each). Nothing in `services` may import it, which `tests/test_borders.py` checks. `query/contrast.py` compares the time of events with the rest and says what begins first, `query/cause.py` tests a cause, `processing/sensor_check.py` compares the sensors with each other and with physics, `services/evidence.py` keeps what proves a case, `agent/case_draft.py` proposes a case, rules and terms, `agent/skill_draft.py` proposes a skill from wrong answers, `knowledge/domains.py` has the domains of a workspace, and `knowledge/sorting.py` lets the AI choose one. The [design](docs/design/ai-assistant.md) shows how they fit together. A new tool returns text for the AI, and must

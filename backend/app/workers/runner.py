@@ -17,12 +17,13 @@ from app.domain.models import (
 )
 from app.processing.compute import compute_group
 from app.processing.ingest import ingest
-from app.processing.series import convert_group, decode_group
+from app.processing.series import FrameReader, convert_group, decode_group
 from app.services import (
     archives,
     auto_checks,
     bus_health,
     changes,
+    conversion,
     databases,
     diagnostics,
     examples,
@@ -50,11 +51,20 @@ def run_job(job_id: str) -> None:
         job = jobs.claim(s, job_id)
         if job is None:
             return  # finished, canceled, or taken by another worker
-        measurement_id, kind, payload = job.measurement_id, job.kind, job.payload
+        claimed = [job, *(conversion.take_along(s, job) if job.kind == "decode" else [])]
+        todo = [(x.id, x.measurement_id, x.kind, x.payload) for x in claimed]
 
+    reader = FrameReader([payload.get("group_id") for *_, payload in todo])
+    with jobs.heartbeat(*(x[0] for x in todo)):
+        for x in todo:
+            _attempt(*x, reader)
+
+
+def _attempt(
+    job_id: str, measurement_id: str, kind: str, payload: dict, reader: FrameReader
+) -> None:
     try:
-        with jobs.heartbeat(job_id):
-            _run(job_id, measurement_id, kind, payload)
+        _run(job_id, measurement_id, kind, payload, reader)
     except jobs.JobBusy:
         with session_scope() as s:
             if job := s.get(Job, job_id):
@@ -90,7 +100,7 @@ def mark_failed(s: Session, job: Job, error: str) -> None:
         group.state, group.error = GroupState.FAILED, error[:2000]
 
 
-def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
+def _run(job_id: str, measurement_id: str, kind: str, payload: dict, reader: FrameReader) -> None:
     storage, started = get_storage(), utcnow()
     if kind == "delete":
         _delete(job_id, measurement_id)
@@ -125,7 +135,7 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
     elif kind == "convert":
         convert_group(measurement_id, fmt, payload["group_id"], payload["signals"], storage, report)
     elif kind == "decode":
-        decode_group(measurement_id, payload["group_id"], storage, report)
+        decode_group(measurement_id, payload["group_id"], storage, report, reader)
     elif kind == "compute":
         compute_group(measurement_id, payload["group_id"], storage, report)
     elif kind == "bus":
