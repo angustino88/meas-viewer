@@ -6,7 +6,7 @@ COPY backend/native /native
 RUN pip wheel --no-cache-dir --wheel-dir /wheels /native
 
 # trixie: the internal wheels need glibc 2.38
-FROM python:3.14-slim-trixie
+FROM python:3.15-slim-trixie
 
 # git reads repositories with source code. With HTTPS, as pip below: some proxies let nothing else through
 RUN sed -i 's|http://|https://|' /etc/apt/sources.list.d/debian.sources \

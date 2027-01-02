@@ -1,6 +1,6 @@
 # Asks GitHub Copilot for people who have signed in with GitHub, see backend/app/llm/copilot_service.py.
 # It is a container of its own, because the program of Copilot is not ours: it gets no data and no settings.
-FROM python:3.14-slim-trixie
+FROM python:3.15-slim-trixie
 RUN useradd --uid 10001 --create-home app
 WORKDIR /srv
 COPY infra/copilot.lock .
