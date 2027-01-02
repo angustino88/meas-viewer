@@ -135,6 +135,7 @@ def test_a_key_sees_no_other_workspace(ann, samples):
         assert c.post(f"{API}/measurements/uploads", json={**body, **more}).status_code == 404
     video = {"filename": "a.mp4", "size_bytes": 9, "video_of": in_other.rsplit("/", 1)[-1]}
     assert c.post(f"{API}/measurements/uploads", json=video).status_code == 404
+    bob.patch(of_bob, json={"shared": False})  # or the next tests see it in their lists
 
 
 def test_the_key_of_an_administrator_is_not_one(root, samples):  # noqa: F811
