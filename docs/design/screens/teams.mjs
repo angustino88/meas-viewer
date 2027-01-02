@@ -1,5 +1,5 @@
 /**
- * Draws the pictures of docs/design/teams.md: screens that do not exist yet, with the styles, the fonts and the icons of the tool.
+ * Draws the pictures of docs/design/teams.md: two diagrams, and screens as they were designed, with the styles, the fonts and the icons of the tool.
  * Everything in them is invented.
  *
  *   node teams.mjs            all pictures
@@ -50,7 +50,6 @@ const PEOPLE = [['Ann Example', 'Manager', 98.2, '22 Jan 2027'], ['Bob Example',
 const USES = [['AI Assistant', 281.1], ['Search in the signal list', 22.3], ['Signals of the vehicle view', 9]]
 /** The price list: a subscription for each person, with storage in it. More storage, the AI with the token of Meadas, and services come on top. */
 const PRICE = { seat: 25, gb: 100, perGb: 0.1 }
-const TOKEN = { meadas: 'Token of Meadas, on the bill', team: 'Token of the team', own: 'Own tokens of the members' }
 const TEAMS = [
   { name: 'Brake systems', center: 4711, managers: ['Ann Example', 'David Example'], people: 6, token: 'meadas', ai: 312.4, gb: 640, mostGb: 1000, service: 200, budget: 900 },
   { name: 'Driver assistance', center: 4720, managers: ['Grace Example'], people: 14, token: 'team', ai: 0, gb: 1700, mostGb: 2000, service: 0, budget: 500 },
@@ -72,24 +71,50 @@ const all = (key) => sum(TEAMS.map((t) => t[key]))
 const INCOME = [['Subscriptions', all('seats')], ['AI', all('ai')], ['Storage', all('space')], ['Services', all('service')]]
 same(sum(INCOME.map((x) => x[1])), all('total'))
 const whole = (x) => `€${x.toLocaleString('en-GB')}`
-const bytes = (gb) => (gb >= 1000 ? `${gb / 1000} TB` : `${gb} GB`)
 
 const tabs = (on) => `<div class="segmented">${['Server', 'Costs', 'Prices', 'People', 'Activity'].map((x) => `<button${x === on ? ' aria-pressed="true"' : ''}>${x}</button>`).join('')}</div>`
 const row = (name, about, size, on = false) => `<li><button${on ? ' aria-current="true"' : ''}><span class="tick">${on ? icon('check', 14) : ''}</span><span class="name">${name}</span><span class="muted small about">${about}</span><span class="muted small">${size}</span></button></li>`
 
-const SCREENS = {
-  overview: [1240, () => `<div class="company">
-    <div class="top"><div class="card role">${icon('star', 20)}<div><b>Development team</b><span>Runs Meadas. Makes the price list, confirms new teams, and sends each team a bill every month</span></div></div></div>
-    <div class="teams">${TEAMS.slice(0, 3).map((t, i) => `
-      <section class="card team"><h3>${icon('share', 18)} ${t.name}</h3>
-        <dl><dt>People</dt><dd>${t.people}, with a manager who answers requests</dd>
-        <dt>Workspaces</dt><dd>${[['Brake tests', 'Supplier ABS'], ['ACC', 'Camera 2027', 'Truck fleet'], ['Cold starts', 'Gearbox']][i].map((x) => `<span class="tag">${x}</span>`).join(' ')}</dd>
-        <dt>Storage</dt><dd>${meter(t.gb / t.mostGb)} ${bytes(t.gb)} of ${bytes(t.mostGb)}</dd>
-        <dt>AI</dt><dd>${TOKEN[t.token]}</dd>
-        <dt>Month</dt><dd>${meter(t.total / t.budget)} ${euro(t.total)} of ${whole(t.budget)}</dd></dl>
-        <p>One bill each month, to cost center ${t.center}</p></section>`).join('')}</div>
-    <div class="top"><div class="card role">${icon('plus', 20)}<div><b>Free</b><span>Everyone in the company who signs in. Can join one team, or create one with a cost center</span></div></div></div></div>`, '.company'],
+// ------------------------------------------------------------------ the two diagrams
 
+const chips = (...list) => list.map((x) => `<span class="chip">${x}</span>`).join('')
+const lines = (height, d) => `<svg class="lines" width="1160" height="${height}"><path d="${d}"/></svg>`
+const person = (letters, kind, name, about) => `<div class="seat"><span class="circle ${kind}">${letters}</span><div><b>${name}</b><span class="muted">${about}</span></div></div>`
+const facts = (list) => `<dl>${list.map(([name, x]) => `<dt>${name}</dt><dd>${x}</dd>`).join('')}</dl>`
+const USED = { meadas: 'Meadas token, billed', team: 'Team token, not billed', own: 'Personal tokens, not billed' }
+/** With a second manager, with a proxy, and without one */
+function teamBox(x, i) {
+  const second = [['DE', '', 'Manager', 'A team can have several'], ['BK', 'proxy', 'Proxy', 'Decides on requests while the manager is away'], ['–', 'proxy', 'Proxy', 'Optional']][i]
+  const others = x.people - (i === 2 ? 1 : 2)
+  return `<div class="box"><h3 class="of">${icon('share', 20)}${x.name}</h3>${person(initials(x.managers[0]), '', 'Manager', 'Decides on requests, costs and limits')}${person(...second)}${person(`+${others}`, 'member', 'Members', 'Work in the workspaces, ask the AI')}
+    ${facts([['Workspaces', chips(...[['Brake tests', 'Supplier ABS'], ['ACC', 'Camera 2027'], ['Cold starts', 'Gearbox']][i])], ['AI token', USED[x.token]], ['Cost center', `<b>${x.center}</b>, one bill per month`]])}</div>`
+}
+const way = (name, about) => `<div><svg class="up" width="22" height="66"><path d="M11 66V3M3 12 11 3l8 9"/></svg><div><b>${name}</b><span class="muted">${about}</span></div></div>`
+const cost = (sign, name, how, example, amount) => `<div class="box"><h3>${icon(sign, 20)}${name}</h3><p>${how}</p><span class="muted">${example}</span><b class="amount">${euro(amount)}</b></div>`
+const token = (name, from, paid, billed = false) => `<div class="box${billed ? ' on' : ''}"><h3>${icon('lock', 20)}${name}<span class="chip">${billed ? 'Billed' : 'Not billed'}</span></h3>${facts([['Provided by', from], ['Paid by', paid]])}</div>`
+
+const SCREENS = {
+  overview: [1240, () => `<div class="drawing"><h1>Team organization</h1><p class="sub">Each person is in one team at a time, or in no team. All names are examples.</p>
+    <div class="box wide">${icon('star', 28)}<div><h3>Administrators: the development team</h3>${chips('Confirm new teams', 'Set the prices', 'Set the storage of each team', 'Charge the bills')}</div></div>
+    ${lines(44, 'M580 0V44M190 44V22H970V44')}
+    <div class="three">${TEAMS.slice(0, 3).map(teamBox).join('')}</div>
+    <div class="ways">${way('Join a team', 'A manager or proxy approves')}${way('Create a team with a name and cost center', 'An administrator confirms, and you become its manager')}</div>
+    <div class="box wide">${icon('home', 28)}<div><h3>Free: everyone without a team</h3>${chips('My workspace, 5 GB', 'Workspaces shared by others', 'No AI', 'No costs')}</div></div></div>`, '.drawing'],
+  costs: [1240, () => `<div class="drawing"><h1>What a team pays</h1><p class="sub">Nothing is billed until an administrator sets the prices. All amounts are examples.</p>
+    <h2>1. Costs of a month</h2>
+    <div class="sum">${[
+      cost('share', 'Subscriptions', 'People in the team × price&nbsp;per&nbsp;person', `${BRAKES.people} people × ${euro(PRICE.seat)}`, BRAKES.seats),
+      cost('spark', 'AI', 'Tokens used × price of the model, only with the Meadas token', 'All questions of the month', BRAKES.ai),
+      cost('stack', 'Storage', `Only what exceeds the included ${PRICE.gb}&nbsp;GB per person, on the peak day`, `${BRAKES.gb} − ${BRAKES.people * PRICE.gb} = ${BRAKES.gb - BRAKES.people * PRICE.gb} GB × ${euro(PRICE.perGb)}`, BRAKES.space),
+      cost('code', 'Services', 'Extra work of the development team, only after approval', 'Decoder for a supplier', BRAKES.service),
+    ].join('<i>+</i>')}</div>
+    ${lines(34, 'M130 0V14H1030V0M428 0V14M732 0V14M580 14V32M573 25l7 7 7-7')}
+    <div class="box total">${icon('ticket', 26)}<div><h3>One bill per month</h3><span class="muted">Charged to the cost center of the team</span></div><b class="amount">${euro(BRAKES.total)}</b></div>
+    <p class="sub note">A manager can set a monthly limit for the team and an AI limit for each person. Managers are notified at 80% and 100% of the team limit.</p>
+    <h2>2. Which AI token is billed</h2>
+    <div class="three">${token('Personal token', 'The member', 'Account of the member')}${token('Team token', 'A manager', 'AI contract of the team')}${token('Meadas token', 'Development team', 'The team, on the bill', true)}</div>
+    <h2>3. From usage to the cost center</h2>
+    <ol>${[['During the month', 'The team page shows<br>the costs and a forecast'], ['1st of the next month', 'The managers<br>receive the bill'], ['5 working days', 'A manager can object.<br>An administrator responds'], ['Charge', 'An administrator<br>charges the month'], ['Finance department', 'CSV file with cost centers<br>and amounts']].map(([name, about]) => `<li><b>${name}</b><span class="muted">${about}</span></li>`).join('')}</ol></div>`, '.drawing'],
   plans: [780, () => `<div class="dialog wide"><header><h2>Your subscription</h2><button class="icon-button">${icon('close')}</button></header><div class="body team-window">
     <div class="ways">${[['Free', '€0', 'You have this now', ['5 GB of storage', '10 signals at once', 'Open what others share'], ['AI and assistant', 'Share and keep recordings'], ''],
       ['Team', '€0 for you', `Your team pays ${whole(PRICE.seat)} a month for you`, ['Workspaces of the team', `${PRICE.gb} GB more for the team`, 'AI and assistant', 'Share and keep recordings'], [], '<button class="primary">Join a team</button><button>Create a team</button>']]
@@ -212,18 +237,50 @@ const MORE = `
   .of-team a { margin-left: auto; font-weight: 500; color: var(--on-text); }
   .usage { display: grid; gap: 4px; }
   .usage .meter { width: 190px; }
-  .company { display: grid; gap: 18px; width: 1200px; padding: 20px; }
-  .company .top { display: flex; justify-content: center; gap: 18px; }
-  .company .role { display: flex; align-items: center; gap: 14px; width: 660px; }
-  .company .role > svg { flex: none; color: var(--on-text); }
-  .company .role div { display: grid; }
-  .company .role b { font-size: 17px; }
-  .company .teams { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; padding: 18px; border: 2px dashed var(--edge); border-radius: 10px; }
-  .company h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 18px; color: var(--on-text); }
-  .company dl { display: grid; grid-template-columns: 82px 1fr; gap: 9px 8px; margin: 0; }
-  .company section p { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--grid); color: var(--text-2); }
-  .company dt { color: var(--text-2); }
-  .company dd { margin: 0; }
+  .drawing { width: 1240px; padding: 36px 40px 40px; font-size: 16px; line-height: 1.4; background: var(--chrome); }
+  .drawing :is(h1, h2, h3, p, ol, dl, dd) { margin: 0; padding: 0; }
+  .drawing h1 { font: 600 28px/1.2 var(--font); letter-spacing: 0; text-transform: none; }
+  .drawing h2 { margin: 34px 0 14px; font-size: 19px; }
+  .drawing h3 { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+  .drawing h3.of { margin-bottom: 10px; color: var(--on-text); }
+  .drawing b { font-weight: 600; }
+  .drawing .sub { margin-top: 4px; font-size: 17px; color: var(--text-2); }
+  .drawing .note { margin-top: 16px; font-size: 15px; text-align: center; }
+  .drawing .box { padding: 18px 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--plot); }
+  .drawing .box svg { flex: none; color: var(--on-text); }
+  .drawing .box.wide, .drawing .box.total { display: flex; align-items: center; gap: 16px; width: 780px; margin: 0 auto; }
+  .drawing .sub + .wide { margin-top: 26px; }
+  .drawing .box.total { width: 640px; }
+  .drawing .box.on, .drawing .box.total { border: 2px solid var(--on); }
+  .drawing .chip { display: inline-block; margin: 3px 4px 0 0; padding: 2px 9px; border: 0; border-radius: 5px; font-size: 15px; font-weight: 500; background: var(--raised); color: var(--text); }
+  .drawing h3 .chip { margin: 0 0 0 auto; }
+  .drawing .on .chip { background: var(--on-soft); color: var(--on-text); }
+  .drawing .lines { display: block; }
+  .drawing :is(.lines, .up) path { fill: none; stroke: var(--edge); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .drawing .up path { stroke: var(--on-text); stroke-width: 2.4; }
+  .drawing .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .drawing .ways { display: grid; grid-template-columns: 1fr 1fr; padding: 14px 60px; }
+  .drawing .ways > div { display: flex; align-items: center; justify-content: center; gap: 14px; }
+  .drawing .ways .muted, .drawing .seat .muted, .drawing li .muted { display: block; }
+  .drawing .seat { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--grid); line-height: 1.25; }
+  .drawing .seat .muted, .drawing li .muted { font-size: 15px; }
+  .drawing .circle { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 2px solid var(--on-text); border-radius: 50%; font-size: 13px; font-weight: 600; background: var(--on-text); color: var(--on-on); }
+  .drawing .circle.proxy { background: none; color: var(--on-text); }
+  .drawing .circle.member { border-color: var(--text-2); background: var(--text-2); }
+  .drawing dl { display: grid; grid-template-columns: 96px 1fr; gap: 5px 8px; margin-top: 8px; }
+  .drawing .seat + dl { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .drawing dt { color: var(--text-2); }
+  .drawing .sum { display: grid; grid-template-columns: 1fr 16px 1fr 16px 1fr 16px 1fr; gap: 8px; }
+  .drawing .sum .box { display: flex; flex-direction: column; }
+  .drawing .sum p { flex: 1; margin: 8px 0 14px; }
+  .drawing .sum i { align-self: center; font-size: 30px; font-style: normal; text-align: center; color: var(--edge); }
+  .drawing .amount { font-size: 24px; }
+  .drawing .total .amount { margin-left: auto; font-size: 30px; }
+  .drawing ol { display: grid; grid-template-columns: repeat(5, 1fr); list-style: none; }
+  .drawing li { position: relative; padding-top: 30px; }
+  .drawing li::before { position: absolute; top: 9px; left: 0; right: 0; height: 2px; background: var(--edge); content: ''; }
+  .drawing li:last-child::before { display: none; }
+  .drawing li::after { position: absolute; top: -3px; left: -4px; box-sizing: content-box; width: 18px; height: 18px; border: 4px solid var(--chrome); border-radius: 50%; background: var(--on-text); content: ''; }
 `
 const url = (...path) => pathToFileURL(join(FRONTEND, ...path)).href
 const fonts = ['barlow-semi-condensed/400', 'barlow-semi-condensed/500', 'barlow-semi-condensed/600', 'michroma/latin-400'].map((x) => `<link rel="stylesheet" href="${url('node_modules', '@fontsource', `${x}.css`)}">`).join('')

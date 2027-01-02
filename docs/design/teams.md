@@ -8,12 +8,12 @@ Contents: [In short](#in-short) · [Why](#why) · [Who can do what](#who-can-do-
 
 ## In short
 
-![The development team, three teams, and people without a team](pictures/teams-overview.png)
+![The administrators, three teams with their managers, proxies and members, and everyone without a team](pictures/teams-overview.png)
 
 - **Everybody is free or in a team.** There is nothing else. Who works alone can create a team of one person.
 - **A person is in one team at a time.**
 - **A team has a name and a cost center.** Its managers can change both. A manager who is away has a **proxy** who answers requests.
-- **A team has its own token for the AI, or its members use their own ones.** Who has none can use the token of Meadas, and pays for it.
+- **A team uses personal tokens, a Team token or the Meadas token for the AI.** Only the Meadas token is billed.
 - **Each team gets one bill a month**, to its cost center.
 - **A team owns what people work on together:** workspaces with their recordings, DBC files, checks and knowledge. They stay when a person leaves.
 
@@ -140,6 +140,8 @@ flowchart TD
 A question that runs is finished, so a team can get a bit over its limit. The assistant keeps what it has found, and goes on when there is more.
 
 ## What a month costs
+
+![The four parts of the costs, the three tokens, and the way of a bill](pictures/teams-costs.png)
 
 | Part | How it is calculated | In the example of Brake systems |
 |---|---|---|
