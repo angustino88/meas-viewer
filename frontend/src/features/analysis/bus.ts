@@ -118,11 +118,11 @@ function unlikeDbc(m: BusMessage, awake_ns: number): (TimeRange & { text: string
   const { cycle_ns: cycle, fixed, length } = m.expected
   const whole = { start_ns: m.first_ns, end_ns: m.last_ns }
   const result: (TimeRange & { text: string })[] = []
-  if (hasOtherCycle(m)) result.push({ ...whole, text: `Sent every ${formatLength(m.cycle_ns!)}, the database says ${formatLength(cycle!)}` })
-  if (cycle && fixed && !m.cycle_ns && awake_ns >= LEAST_CYCLES * cycle) result.push({ ...whole, text: `Not sent in a fixed cycle, the database says every ${formatLength(cycle)}` })
+  if (hasOtherCycle(m)) result.push({ ...whole, text: `Sent every ${formatLength(m.cycle_ns!)}, the database specifies ${formatLength(cycle!)}` })
+  if (cycle && fixed && !m.cycle_ns && awake_ns >= LEAST_CYCLES * cycle) result.push({ ...whole, text: `Not sent in a fixed cycle, the database specifies every ${formatLength(cycle)}` })
   if (length !== null) {
     for (const { bytes, count, first_ns } of m.lengths) {
-      if (bytes !== sentLength(length)) result.push({ start_ns: first_ns, end_ns: first_ns, text: `${formatCount(bytes)} byte${bytes === 1 ? '' : 's'} in ${frames(count)}, the database says ${length}` })
+      if (bytes !== sentLength(length)) result.push({ start_ns: first_ns, end_ns: first_ns, text: `${formatCount(bytes)} byte${bytes === 1 ? '' : 's'} in ${frames(count)}, the database specifies ${length}` })
     }
   }
   return result
@@ -153,14 +153,14 @@ function contentFindings(all: About, m: BusMessage | BusPdu): Finding[] {
     const about = { ...all, kind: 'counter' as const, signal: c.signal }
     for (const { count, ...range } of c.stuck.list) result.push({ ...about, ...range, text: `${c.signal} stands still in ${frames(count)}` })
     for (const { count, ...range } of c.lost.list) result.push({ ...about, ...range, text: `${c.signal} skips ${count > 1 ? `values ${formatCount(count)} times` : 'a value'}: ${all.pdu ? 'PDUs' : 'frames'} were lost` })
-    for (const { count, ...range } of c.gaps.list) result.push({ ...about, ...range, text: `${c.signal} goes on at another value after a gap in time${count > 1 ? `, ${formatCount(count)} times` : ''}` })
+    for (const { count, ...range } of c.gaps.list) result.push({ ...about, ...range, text: `${c.signal} continues with another value after a gap in time${count > 1 ? `, ${formatCount(count)} times` : ''}` })
     for (const { count, ...range } of c.jumps.list) result.push({ ...about, ...range, text: `${c.signal} jumps${count > 1 ? ` ${formatCount(count)} times` : ''}` })
   }
   for (const name of m.dead_counters) result.push({ ...all, ...whole, kind: 'counter', signal: name, text: `${name} never changes` })
   for (const c of m.checksums) {
     for (const { count, ...range } of c.wrong.list) result.push({ ...all, ...range, kind: 'checksum', signal: c.signal, text: `${c.signal} is wrong in ${frames(count)}` })
   }
-  for (const x of m.misfits) result.push({ ...all, ...whole, kind: 'dbc', signal: x.signal, text: `${x.signal} is not calculated as the ARXML file says: ${settingText(x)}` })
+  for (const x of m.misfits) result.push({ ...all, ...whole, kind: 'dbc', signal: x.signal, text: `${x.signal} is not calculated as specified in the ARXML file: ${settingText(x)}` })
   for (const s of m.invalid) for (const { value, reason, text, ...range } of s.list) result.push({ ...all, ...range, kind: 'invalid', signal: s.signal, text: `${s.signal} ${describe(s, value, reason, text)}` })
   const never = m.invalid.filter((s) => s.always).map((s) => s.signal)
   if (never.length) result.push({ ...all, ...whole, kind: 'invalid', text: `Never valid: ${never.join(', ')}` })
@@ -208,7 +208,7 @@ export const UNKNOWN_COUNTER: Record<BusMessage['unknown_counters'][number]['rea
   short: 'the frames are too short for it',
   few: 'there are too few frames with it',
 }
-export const UNKNOWN_CHECKSUM = 'no known kind of checksum fits at the place that the database gives, or the data changes too little to tell. You can choose or write its algorithm'
+export const UNKNOWN_CHECKSUM = 'no known checksum matches at the position defined in the database, or the data changes too little for a detection. You can select or define the algorithm'
 
 export interface Check {
   channel: number
@@ -252,7 +252,7 @@ export function checksOf(bus: BusHealth): Check[] {
     for (const c of m.checksums) {
       const row = { ...about, ...checksum(c.signal, c.given, c), signal: c.signal, kind: 'checksum' as const, how: `${c.name}${each(c.per)}${c.from_file ? ' (ARXML)' : ''}`, ...judged(c.wrong.frames, c.wrong.list, c) }
       const other = m.misfits.find((x) => x.signal === c.signal)
-      if (other) row.result += `. The ARXML file says ${settingText(other)}, which does not fit`
+      if (other) row.result += `. The ARXML file specifies ${settingText(other)}, which does not fit`
       result.push(c.wrong.frames > 1 && c.wrong.frames === c.checked ? { ...row, result: `Wrong in all ${frames(c.checked)}: ${c.from_file ? 'the protection in the ARXML file does not fit' : 'check the algorithm and its Data ID'}` } : row)
     }
     for (const signal of m.unknown_checksums) result.push({ ...about, ...checksum(signal), signal, kind: 'checksum', ...unknown(UNKNOWN_CHECKSUM) })

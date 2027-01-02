@@ -151,7 +151,7 @@ def test_nobody_sees_what_was_deleted_or_moved(client, blf, talk):  # noqa: F811
     with session_scope() as s:  # to another workspace, and nothing has read it since
         m = s.get_one(Measurement, blf["id"])
         here = m.workspace_id
-        other = Workspace(name="Other", owner_id=s.get_one(Workspace, here).owner_id)
+        other = Workspace(name="Other", tenant_id="t", owner_id=s.get_one(Workspace, here).owner_id)
         s.add(other)
         s.flush()
         m.workspace_id, there = other.id, other.id

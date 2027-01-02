@@ -168,10 +168,10 @@ def provider(s: Session, cookie: str, name: str) -> Endpoint:
     else:
         found = (x and _at(x.address)) or next(iter(for_own() or endpoints()), None)
     if found is None:
-        raise ServiceError(404, "This server does not know this AI.")
+        raise ServiceError(404, "This AI is not available on this server.")
     if not found.takes_own:
         raise ServiceError(
-            403, "Own tokens need an AI with HTTPS, so that nobody can read them on the way."
+            403, "Own tokens need an AI with HTTPS, to protect them during transmission."
         )
     return found
 
@@ -202,7 +202,7 @@ def begin_sign_in(cookie: str, origin: str, model: str) -> str:
     """The page of GitHub. What is needed afterwards goes along, and only this browser opens it: so
     nobody can make others sign in with a foreign account."""
     if not any(x.sign_in for x in endpoints()):
-        raise ServiceError(404, "This server does not know this AI.")
+        raise ServiceError(404, "This AI is not available on this server.")
     back, verifier = f"{origin}{copilot.BACK}", secrets.token_urlsafe(48)
     state = cipher(cookie, _SIGN_IN).encrypt(json.dumps([back, verifier, model]).encode())
     return copilot.page(back, state.decode(), verifier)
@@ -216,7 +216,7 @@ def finish_sign_in(cookie: str, code: str, state: str) -> tuple[str, str]:
         raise ServiceError(
             409,
             "This sign-in with GitHub did not begin in this browser, or it took too long. "
-            "Begin again under your name.",
+            "Start again under your name.",
         ) from e
     back, verifier, model = json.loads(opened)
     return copilot.finish(code, back, verifier).text(), model
@@ -283,19 +283,19 @@ def _read(s: Session, x: AiToken, cookie: str) -> str:
     if (at := _at(x.address)) is None:
         raise ServiceError(
             409,
-            "The AI for your own token is not in the settings of this server any more, so the "
-            f"token was not sent there. Enter another one under your name{also}.",
+            "This server no longer offers the AI of your own token, so the token was not "
+            f"sent. Enter another one under your name{also}.",
         )
     if not at.takes_own:
         raise ServiceError(
-            403, "Own tokens need an AI with HTTPS, so that nobody can read them on the way."
+            403, "Own tokens need an AI with HTTPS, to protect them during transmission."
         )
     try:
         kept = cipher(cookie).decrypt(x.token.encode()).decode()
         return _renewed(s, x, cookie) if at.sign_in and _ends(kept) else kept
     except InvalidToken as e:
         raise ServiceError(
-            409, f"Your own token cannot be read any more. Enter it again under your name{also}."
+            409, f"Your own token can no longer be read. Enter it again under your name{also}."
         ) from e
 
 

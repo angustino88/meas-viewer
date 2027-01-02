@@ -25,7 +25,7 @@ export function GithubReturn({ answer }: { answer: NonNullable<ReturnType<typeof
     <div className="center">
       <h1>{result.error ? 'The sign-in with GitHub did not work' : 'You are signed in with GitHub'}</h1>
       {result.error && <Notice tone="error">{result.error}</Notice>}
-      <p>{result.error ? 'Close this window, and try it again in Meadas.' : 'Close this window, and go on in Meadas.'}</p>
+      <p>{result.error ? 'Close this window, and try it again in Meadas.' : 'Close this window and return to Meadas.'}</p>
       <button type="button" className="primary" onClick={() => location.assign('/')}>Open Meadas here</button>
     </div>
   )

@@ -96,4 +96,4 @@ export const signalOf = ({ name, count }: AiInput) => (count > 1 ? `${name}, ${c
 
 /** Of a recording with very many signals, the AI is only shown those that fit best. */
 export const missedOf = ({ listed, of }: { listed: number; of: number }) =>
-  (!of ? 'The AI was not asked, because there is no signal that it may see. Check “Look only in”.' : listed < of ? `Meadas has compared all ${of.toLocaleString('en')} signals with what is looked for, and has shown the AI the ${listed.toLocaleString('en')} that fit best. If one is missing, write its message into “Look only in” and ask again.` : null)
+  (!of ? 'The AI was not asked, because there is no signal that it may see. Check “Look only in”.' : listed < of ? `Meadas compared all ${of.toLocaleString('en')} signals with the requested ones and sent the best ${listed.toLocaleString('en')} matches to the AI. If one is missing, enter its message in “Look only in” and try again.` : null)

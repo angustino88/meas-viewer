@@ -26,7 +26,7 @@ it('has the test of a cause in the report, and the steps that nobody has asked f
     result: { summary: 'S', advice: [], offers: [], open: [], unproved: ['1.7 bar'], causes: [{ title: 'Pump', why: '', likelihood: 'high', evidence: ['E2'], test: 'E2', tested: 'fits', order: 'together' }, { title: 'Door', why: '', likelihood: 'low', evidence: [], tested: '' }] },
   } as unknown as Analysis
   const page = reportPage(x, { id: 'm', filename: 'a.blf', format: 'blf', start_time_ns: null, duration_ns: 1e9 }, [])
-  for (const text of ['Tested: Fits, same time', 'Tested: Does not fit', 'No step of the assistant has “1.7 bar”', 'Meadas always looks here first', '&lt;the door&gt;']) expect(page).toContain(text)
+  for (const text of ['Tested: Fits, same time', 'Tested: Does not fit', 'No step of the assistant has “1.7 bar”', 'Always checked first', '&lt;the door&gt;']) expect(page).toContain(text)
   expect(page).not.toContain('RAW')
   expect(page.split('Tested: ')).toHaveLength(3)
   expect(sourceOf(x.steps[1]!)).toBe('recording')

@@ -1,4 +1,4 @@
-"""What people give with one click: a case, rules and terms, and the answer to “What was it?”"""
+"""What people give with one click: a case, rules and terms, and the answer to “Actual cause”"""
 
 from datetime import timedelta
 
@@ -130,7 +130,7 @@ def test_what_somebody_has_changed_is_not_written_over(client, blf, talk, endpoi
 
 def test_something_else_in_a_few_words(client, blf, talk, endpoint, bare):  # noqa: F811
     _, last = talk
-    assert "Say what" in confirm(client, last, 400)["detail"]
+    assert "Enter the actual cause" in confirm(client, last, 400)["detail"]
     assert "does not exist" in confirm(client, last, 404, cause_number=7)["detail"]
     x = read(client, confirm(client, last, said="The tire was worn. A new one is fine."))
     assert x["title"] == "The tire was worn"

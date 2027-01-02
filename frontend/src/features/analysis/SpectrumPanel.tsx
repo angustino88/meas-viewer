@@ -45,7 +45,7 @@ export function SpectrumPanel({ measurementId, groups }: { measurementId: string
         <SignalPicker groups={groups} value={signal} onPick={(s) => useSpectrum.setState({ signal: s.id, during: active })} />
         <RangeChoice between={between} set={(range) => useSpectrum.setState({ range })} />
         <div className="segmented" role="group" aria-label="Detail">
-          <button type="button" aria-pressed={!smooth} title="The whole time at once: frequencies are as exact as possible" onClick={() => useSpectrum.setState({ smooth: false })}>Fine</button>
+          <button type="button" aria-pressed={!smooth} title="The entire time range, with the highest frequency resolution" onClick={() => useSpectrum.setState({ smooth: false })}>Fine</button>
           <button type="button" aria-pressed={smooth} title="Mean of several shorter parts: less noise, but frequencies are less exact" onClick={() => useSpectrum.setState({ smooth: true })}>Averaged</button>
         </div>
         <label className="check" title="Shows small amplitudes next to large ones"><input type="checkbox" checked={log} onChange={(e) => useSpectrum.setState({ log: e.target.checked })} />Logarithmic</label>
@@ -166,7 +166,7 @@ function Plot({ data, signal, log, band, setBand }: { data: SpectrumData; signal
           <ol>
             {data.peaks.map((p) => (
               <li key={p.hz}>
-                <button type="button" title={`Period ${formatLength(1e9 / p.hz)}. Click to look closer`} onClick={() => { const half = Math.max(data.resolution_hz * 30, p.hz * 0.02); setBand([Math.max(p.hz - half, 0), Math.min(p.hz + half, data.highest_hz)]) }}>
+                <button type="button" title={`Period ${formatLength(1e9 / p.hz)}. Click to zoom in`} onClick={() => { const half = Math.max(data.resolution_hz * 30, p.hz * 0.02); setBand([Math.max(p.hz - half, 0), Math.min(p.hz + half, data.highest_hz)]) }}>
                   <b>{formatHz(p.hz)}</b><span>{formatValue(p.amplitude, 4)}{unit}</span>
                   <i style={{ width: `${(p.amplitude / data.peaks[0]!.amplitude) * 100}%`, background: color }} />
                 </button>

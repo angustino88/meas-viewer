@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 import uvicorn
-from conftest import API, upload
+from conftest import API, give_team, upload
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from test_admin import root  # noqa: F401
@@ -23,6 +23,7 @@ from app.domain.models import (
     AccessKey,
     Measurement,
     SystemRole,
+    TeamMember,
     User,
     Workspace,
     utcnow,
@@ -65,9 +66,12 @@ def titles(b):
     return [x["title"] for x in b.get(f"{API}/notifications").json()["items"]]
 
 
-def set_role(b, role):
+def set_team(b, there):
     with session_scope() as s:
-        s.get_one(User, me(b)).role = role
+        if there:
+            give_team(s, s.get_one(User, me(b)))
+        else:
+            s.query(TeamMember).filter_by(user_id=me(b)).update({"until": utcnow()})
 
 
 @pytest.fixture
@@ -195,19 +199,19 @@ def test_a_key_can_do_no_more_than_its_person_now(ann):
     key = make(bob, space)
     refused(key["key"], 201)
     share(ann, space, name, can_edit=False)
-    assert "cannot edit it" in refused(key["key"])
+    assert "can no longer edit it" in refused(key["key"])
     (row,) = ann.get(f"{WS}/{space}/keys").json()
     assert row["works"] is False
 
     share(ann, space, name, can_edit=True)
-    set_role(bob, SystemRole.VISITOR)
-    assert "not a member" in refused(key["key"])
-    set_role(bob, SystemRole.MEMBER)
+    set_team(bob, False)
+    assert "no longer in a team" in refused(key["key"])
+    set_team(bob, True)
     who = me(bob)
     for active in (False, True):
         with session_scope() as s:
             s.get_one(User, who).active = active
-        assert active or "not a member" in refused(key["key"])
+        assert active or "no longer in a team" in refused(key["key"])
 
     assert ann.delete(f"{WS}/{space}").status_code == 202
     assert "deleted" in refused(key["key"])
@@ -243,7 +247,7 @@ def test_what_is_not_possible(ann, monkeypatch):
     make(ann, space)
     assert "1 access keys" in make(ann, space, 409)["detail"]
     visitor = sign_in("Vic", role=SystemRole.VISITOR)
-    assert "Only members" in make(visitor, me(visitor), 403)["detail"]
+    assert "Join a team first" in make(visitor, me(visitor), 403)["detail"]
 
 
 def test_people_hear_once_that_a_key_ends(ann):
@@ -266,12 +270,13 @@ def test_people_hear_once_that_a_key_ends(ann):
     assert later["works"]
 
 
-def test_keys_go_with_what_is_in_a_first_workspace(ann):
+def test_keys_go_with_what_is_in_my_workspace(ann):
     """Else programs would go on with the empty one, and nobody would see their recordings."""
-    bob, name = person("Bob")
+    bob, _ = person("Bob")
     key = make(ann, me(ann))
     with session_scope() as s:
-        w = workspaces.hand_over(s, s.get_one(Workspace, me(ann)), name, s.get_one(User, me(ann)))
+        by, team = s.get_one(User, me(ann)), s.get_one(User, me(bob)).in_team.team
+        w = workspaces.give_to(s, s.get_one(Workspace, me(ann)), team, by)
         new = w.id
     (row,) = bob.get(f"{WS}/{new}/keys").json()
     assert row["id"] == key["id"] and row["works"]

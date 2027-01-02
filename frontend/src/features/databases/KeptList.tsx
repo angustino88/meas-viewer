@@ -14,7 +14,7 @@ export function KeptList({ of, open, label }: { of: KeptComparison[]; open: (x: 
   const ask = (x: KeptComparison) => { if (confirm(`Delete the comparison of “${x.before_name}” and “${x.after_name}”, with what was reviewed and written? The two files stay.`)) remove.mutate(x.id) }
   return (
     <section className="kept-comparisons" aria-label="Comparisons">
-      <h3>Comparisons <span className="muted small">What somebody has reviewed, commented or worked on together stays here for everybody in this workspace</span></h3>
+      <h3>Comparisons <span className="muted small">Reviews, comments and joint sessions are kept here for everyone in this workspace</span></h3>
       {remove.error && <Notice tone="error">{remove.error.message}</Notice>}
       <div className="library-files">
         <table className="file-table">

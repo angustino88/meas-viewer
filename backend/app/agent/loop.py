@@ -175,7 +175,7 @@ def advance(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalS
     except Exception:
         log.exception("A step of analysis %s failed", analysis_id)
         s.rollback()
-        fail(s, analysis_id, "Something went wrong in this step. Try it again.")
+        fail(s, analysis_id, "An error occurred in this step. Try it again.")
         return False
     finally:
         s.rollback()

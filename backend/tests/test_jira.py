@@ -344,7 +344,7 @@ def test_errors_of_jira(signed_in, jira, caplog, status, code, words):
 @pytest.mark.parametrize("said", [b"<html>Sign in</html>", {}, {"fields": 5, "key": "A-1"}])
 def test_answers_that_cannot_be_read(signed_in, jira, said):
     jira.said = said
-    assert "cannot be read" in ticket(signed_in, status=502)["detail"]
+    assert " response." in ticket(signed_in, status=502)["detail"]
 
 
 # ---------------------------------------------------------------- what makes a text clear
@@ -673,7 +673,7 @@ def test_not_where_everybody_could_read_it(signed_in, blf, jira, monkeypatch):
     monkeypatch.setattr("app.agent.runs.EXAMPLES", workspace)
     asked = len(jira.asked)
     detail = ask(signed_in, blf["id"], 403, tickets=["BRAKE-147"])["detail"]
-    assert "Everybody on this server" in detail and len(jira.asked) == asked
+    assert "visible to everyone" in detail and len(jira.asked) == asked
 
 
 def test_the_step_is_not_kept_in_a_case():

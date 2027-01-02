@@ -137,7 +137,7 @@ def test_a_folder_and_a_zip_are_the_same(client, code):
     assert "Aeb/Aeb.c" in paths, "without the folder that was chosen"
     file = client.get(f"{API}/code/{code['id']}/file", params={"path": "Aeb/Aeb.c"}).json()
     assert file["text"].startswith('#include "Aeb.h"\n')
-    assert "is there already" in send(client, [], status=409)["detail"]
+    assert "already exists" in send(client, [], status=409)["detail"]
 
 
 def test_what_is_left_out(client):
@@ -366,7 +366,7 @@ def test_without_source_code_nothing_changes(client, blf, endpoint, code, allowe
 
 def test_the_server_can_forbid_it(client, blf, endpoint, code, monkeypatch):
     r = client.post(url(blf["id"]), json={"question": "Why?", "code": code["id"]})
-    assert r.status_code == 403 and "Ask an administrator" in r.json()["detail"]
+    assert r.status_code == 403 and "Contact an administrator" in r.json()["detail"]
     monkeypatch.setattr(get_settings(), "ai_source_code", "server")
     with monkeypatch.context() as patch:
         patch.setattr(source_code.ai_tokens, "server_pays", lambda _user: False)
@@ -378,7 +378,7 @@ def test_the_server_can_forbid_it(client, blf, endpoint, code, monkeypatch):
         patch.setattr(get_settings(), "ai_providers", [only])
         patch.setattr(source_code.ai_tokens, "of_server", lambda: None)
         r = client.post(url(blf["id"]), json={"question": "Why?", "code": code["id"]})
-        assert r.status_code == 403 and "Ask an administrator" in r.json()["detail"]
+        assert r.status_code == 403 and "Contact an administrator" in r.json()["detail"]
     monkeypatch.setattr(get_settings(), "ai_source_code", "all")
     a = ask(client, blf["id"], code=code["id"])
     # It is checked with each step.
@@ -582,7 +582,7 @@ def test_where_set_and_who_set_say_what_is_wrong(client, drives, code, endpoint,
     assert "`start_s`" in text[7] and "“P9” is none of the places" in text[8]
     assert "More than one place is left" in text[9]
     assert "Only 1 of its 2 conditions in the code were checked" in text[11], text[11]
-    assert [x["title"] for x in a["steps"][-4:-2]] == ["Who has set it"] * 2
+    assert [x["title"] for x in a["steps"][-4:-2]] == ["Origin of the value"] * 2
     client.delete(f"{API}/code/{code['id']}")
     with session_scope() as s:
         x = s.get_one(Analysis, a["id"])
@@ -707,7 +707,7 @@ def test_a_fault_is_found_without_its_time(client, drives, code, endpoint, allow
     values = {v["name"]: v["value"] for v in x["values"]}
     assert values == {"Radar_Fail": "1", "Cam_Fail": "0", "FCW_Status": "5 (Fault)"}
     assert "it was recorded, but the rule says no (Radar_Fail is 1, Cam_Fail is 0" in told
-    assert "Not known for" not in told
+    assert "Unknown for" not in told
     assert a["steps"][3]["detail"] == "FCW_Status == 5, in the whole recording"
     assert a["result"]["rule"] == as_wanted and as_wanted["checks"][0]["code"]
     # Who may not see the code still sees what was recorded.
@@ -1248,7 +1248,8 @@ def test_questions_with_shared_code(client, drives, entra, endpoint, allowed):  
             s.add(WorkspaceMember(workspace_id=target, user_id=bob.id, can_edit=True))
             s.flush()
             assert source_code.hidden(s, bob, kept) == source_code.NOT_SHARED
-            source_code.share(s, s.get_one(Workspace, home).owner, version, target)
+            editor = s.get_one(User, s.get_one(Workspace, home).created_by_id)
+            source_code.share(s, editor, version, target)
             assert source_code.hidden(s, bob, kept) == ""
             # The code goes for good with its workspace, also in the answers of the other one.
             cleanup.remove_all_of(s, s.get_one(Workspace, home))

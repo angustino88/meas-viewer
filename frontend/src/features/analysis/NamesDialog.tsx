@@ -63,7 +63,7 @@ function Files({ measurementId, filename, mine }: Props) {
   const error = used.error ?? files.error ?? use.error ?? stop.error ?? pick.error ?? remove.error ?? start.error
   return (
     <>
-      <p>A file can say what the DIDs and DTCs of your ECUs mean. This can be a description of the ECUs (PDX, ODX-D or CDD), or a CSV file that you write yourself. If several have the same DID or DTC, a CSV file goes first, then PDX and ODX-D, then CDD.</p>
+      <p>A file can describe the DIDs and DTCs of your ECUs: either a description of the ECUs (PDX, ODX-D or CDD) or your own CSV file. If several files contain the same DID or DTC, CSV files take precedence, followed by PDX and ODX-D, and then CDD.</p>
       {!used.data && !used.error && <Spinner label="Loading" />}
       {used.data?.length === 0 && <p className="muted">This recording uses no file yet.</p>}
       {!!used.data?.length && (
@@ -72,7 +72,7 @@ function Files({ measurementId, filename, mine }: Props) {
             <li key={x.id}>
               <b>{x.filename}</b> <span className="muted small">{about.has(x.id) && namesText(about.get(x.id)!)}</span>
               {mine && <IconButton icon="close" label={`Do not use ${x.filename}`} disabled={busy} onClick={() => stop.mutate(x)} />}
-              {x.same_as && <span className="same-as muted small" title="Remove it if it is not the right one: then new recordings do not get it by themselves any more.">Used automatically, as in {x.same_as}</span>}
+              {x.same_as && <span className="same-as muted small" title="If it does not apply, remove it. It is then no longer assigned to new recordings automatically.">Used automatically, as in {x.same_as}</span>}
               {!!about.get(x.id)?.unread && <span className="more muted small">{formatCount(about.get(x.id)!.unread)} parts of this file cannot be read. Their data stay as bytes.</span>}
               {x.layers.length > 0 && ecus.length > 0 && <Layers file={x} ecus={ecus} disabled={!mine || busy} choose={(ecu, layer) => pick.mutate({ file: x.id, ecu, layer })} />}
             </li>

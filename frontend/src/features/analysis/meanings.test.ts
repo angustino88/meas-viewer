@@ -10,7 +10,7 @@ it('says how a number is read when nobody chose a meaning', () => {
   expect(withoutChoice(one({ text: 'Gear_Rear', means: 'reverse' }), used)).toBe('Reverse (text)')
   expect(withoutChoice(one({ alone: 'pressed' }), used)).toBe('Pressed (number)')
   expect(withoutChoice(one({ alone: 'not reverse' }), used)).toBe('Not reverse')
-  expect(withoutChoice(one({ text: 'Stufe_A' }), used)).toBe('Not known')
+  expect(withoutChoice(one({ text: 'Stufe_A' }), used)).toBe('Unknown')
   expect(withoutChoice(one({ text: 'Zone 2' }), all([], { understood: false }))).toBe('As it is written')
   expect(withoutChoice(one({ text: 'Max' }), all([], { state: false }))).toBe('A measured value')
 })

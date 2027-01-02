@@ -27,7 +27,7 @@ it('knows the step that waits for the user', () => {
 })
 
 it('makes a question of the points that somebody has answered', () => {
-  expect(pointsAnswered([{ point: 'Was the hose changed?', answer: ' Yes, in May ' }, { point: 'Other cars?', answer: ' ' }])).toBe('Go on with this:\n- “Was the hose changed?” Yes, in May')
+  expect(pointsAnswered([{ point: 'Was the hose changed?', answer: ' Yes, in May ' }, { point: 'Other cars?', answer: ' ' }])).toBe('Continue with this:\n- “Was the hose changed?” Yes, in May')
   const long = pointsAnswered(Array.from({ length: 9 }, () => ({ point: 'p'.repeat(500), answer: 'a'.repeat(900) })))
   expect(long.length).toBeLessThanOrEqual(2000) // the most that the server takes
 })

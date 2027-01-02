@@ -61,9 +61,9 @@ export function TicketChoice({ workspace, disabled }: { workspace: string | null
     <div className="ask-setting">
       <span className="ask-label"><Icon name="ticket" /> Jira ticket</span>
       <div>
-        {examples ? <span className="muted small">Not in the examples, because everybody can read the questions here.</span>
+        {examples ? <span className="muted small">Not available in the examples, because questions are visible to everyone here.</span>
           : !jira.possible.length ? <span className="muted small">Not possible here: the Jira of this server does not use HTTPS.</span>
-          : !jira.ready ? <button type="button" onClick={() => openTokens(jira.possible[0])}><Icon name="lock" /> Enter your token for Jira, to ask about a ticket</button>
+          : !jira.ready ? <button type="button" onClick={() => openTokens(jira.possible[0])}><Icon name="lock" /> Enter your Jira token to use tickets</button>
           : (
             <>
               {urls.map((url) => {
@@ -78,7 +78,7 @@ export function TicketChoice({ workspace, disabled }: { workspace: string | null
                       <div className="ticket-about">
                         <TicketStatus ticket={x} />
                         <span className="muted small">{countsOf(x)}</span>
-                        <button type="button" className="link small" title="Exactly the text that the AI gets" aria-label={urls.length > 1 ? `What the AI gets of ${key}` : undefined} disabled={texts.isPlaceholderData} onClick={() => setOpen(url)}>What the AI gets</button>
+                        <button type="button" className="link small" title="The exact text sent to the AI" aria-label={urls.length > 1 ? `Content of ${key} sent to the AI` : undefined} disabled={texts.isPlaceholderData} onClick={() => setOpen(url)}>Content sent to the AI</button>
                       </div>
                     )}
                   </div>
@@ -100,8 +100,8 @@ export function TicketChoice({ workspace, disabled }: { workspace: string | null
           )}
         {error && <Notice tone="error">{error.message}{error instanceof ApiError && error.status === 409 && <> <button type="button" className="link" onClick={() => openTokens()}>My tokens</button></>}</Notice>}
       </div>
-      <Dialog title="What the AI gets" className="ticket-dialog" open={!!shown} onClose={() => setOpen('')}>
-        {shown && <><div className="ticket-links"><TicketBadge ticket={shown} link /><span className="ticket-title">{shown.title}</span><TicketStatus ticket={shown} /></div><p className="muted">The AI gets this text, with {countsOf(shown)}. It does not get pictures and other attachments.{urls.length > 1 && ' The tickets share the room that there is, so a long text can be shorter than with one ticket.'}</p><pre>{shown.text}</pre></>}
+      <Dialog title="Content sent to the AI" className="ticket-dialog" open={!!shown} onClose={() => setOpen('')}>
+        {shown && <><div className="ticket-links"><TicketBadge ticket={shown} link /><span className="ticket-title">{shown.title}</span><TicketStatus ticket={shown} /></div><p className="muted">The AI receives this text, with {countsOf(shown)}. Pictures and other attachments are not sent.{urls.length > 1 && ' The tickets share the room that there is, so a long text can be shorter than with one ticket.'}</p><pre>{shown.text}</pre></>}
       </Dialog>
     </div>
   )

@@ -116,7 +116,7 @@ def server(service: Service, address: str) -> Server:
         raise ServiceError(404, "This server does not use tokens for this address.")
     if not x.allowed:
         raise ServiceError(
-            403, "Tokens need a Jira with HTTPS, so that nobody can read them on the way."
+            403, "Tokens need a Jira with HTTPS, to protect them during transmission."
         )
     return x
 

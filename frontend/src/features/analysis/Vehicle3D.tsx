@@ -66,7 +66,7 @@ export default function Vehicle3D({ data, pose, t, scene, sensors, sourcesFor }:
       </div>
       {scene && <FunctionChips functions={scene.functions} />}
       {mouse && objects.length > 0 && <ObjectTip seen={objects} at={mouse} sensors={sensors} sourcesFor={sourcesFor} />}
-      {!pose && <span className="vehicle-hint">The position at P1 is not known.</span>}
+      {!pose && <span className="vehicle-hint">The position at P1 is unknown.</span>}
     </div>
   )
 }

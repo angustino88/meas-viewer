@@ -4,7 +4,7 @@ import { ApiError, api } from '../../api/client'
 import type { AccessRequest } from '../../api/types'
 import { Icon, Notice, Spinner } from '../../shared/ui'
 import { useMe } from '../login/Login'
-import { openMembership, useMay } from '../membership/state'
+import { openTeamWindow, useMay } from '../teams/state'
 import { choose, placeAddress } from './spaces'
 
 /** Whether the workspace of a link can be opened. An administrator can open all of them, but only sees them in the list then. */
@@ -29,11 +29,11 @@ export function NoAccess({ what, of }: { what: string; of: { workspace_id: strin
       <Icon name="share" size={32} />
       <h2>You cannot open {what}</h2>
       {ask.isSuccess
-        ? <p role="status"><b>The owner was asked.</b> This page opens by itself when you get access. You can also come back later.</p>
-        : <p>It does not exist any more, or nobody has shared it with you yet.</p>}
+        ? <p role="status"><b>Your request for access has been sent.</b> This page opens automatically once access is granted. You can also return later.</p>
+        : <p>It no longer exists or has not been shared with you.</p>}
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
       <div>
-        {!ask.isSuccess && <button type="button" className="primary" disabled={ask.isPending} onClick={() => ask.mutate()}>Ask for access</button>}
+        {!ask.isSuccess && <button type="button" className="primary" disabled={ask.isPending} onClick={() => ask.mutate()}>Request access</button>}
         <a className="button" href="#/">All files</a>
       </div>
     </div>
@@ -71,7 +71,7 @@ export function JoinSpace({ id, link }: { id: string; link: string }) {
   return <div className="center"><Notice tone="error">{join.error.message}</Notice><a href="#/">Back to all files</a></div>
 }
 
-/** What others ask the owner of a workspace. */
+/** What others ask me about the workspaces that I can share. */
 export function AccessRequests() {
   const client = useQueryClient()
   const { data } = useQuery({ queryKey: ['access-requests'], queryFn: api.accessRequests, refetchInterval: 15_000 })
@@ -81,15 +81,15 @@ export function AccessRequests() {
   })
   const sharing = useMay('share')
   if (!data?.length) return null
-  const button = (x: AccessRequest, text: ReactNode, give: 'view' | 'edit' | null) => <button type="button" disabled={answer.isPending} title={give && !sharing ? 'Only members can share' : undefined} onClick={() => (give && !sharing ? openMembership('share') : answer.mutate({ x, give }))}>{text}</button>
+  const button = (x: AccessRequest, text: ReactNode, give: 'view' | 'edit' | null) => <button type="button" disabled={answer.isPending} title={give && !sharing ? 'Sharing requires a team' : undefined} onClick={() => (give && !sharing ? openTeamWindow('share') : answer.mutate({ x, give }))}>{text}</button>
   return (
-    <section className="access-requests" aria-label="People who ask for access">
+    <section className="access-requests" aria-label="Access requests">
       {data.map((x) => (
         <div key={`${x.workspace_id} ${x.user_id}`}>
           <Icon name="share" />
-          <span title={x.username}><b>{x.name}</b> asks for access to <b>{x.workspace}</b>{x.filename && <>, to open {x.filename}</>}</span>
+          <span title={x.username}><b>{x.name}</b> requests access to <b>{x.workspace}</b>{x.filename && <>, to open {x.filename}</>}</span>
           <span className="spacer" />
-          {button(x, 'Can view', 'view')}{button(x, 'Can edit', 'edit')}{button(x, 'No', null)}
+          {button(x, 'Can view', 'view')}{button(x, 'Can edit', 'edit')}{button(x, 'Decline', null)}
         </div>
       ))}
       {answer.error && <Notice tone="error">{answer.error.message}</Notice>}

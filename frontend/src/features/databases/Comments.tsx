@@ -32,7 +32,7 @@ export function Comments({ of, review, editable, drafts }: { of: string; review:
       )}
       {editable && (
         <form onSubmit={send}>
-          <input type="text" maxLength={2000} placeholder="Write a comment" aria-label="Comment" title="Everybody who can open this workspace sees it, with your name" value={text} onChange={(e) => write(e.target.value)} />
+          <input type="text" maxLength={2000} placeholder="Write a comment" aria-label="Comment" title="Visible with your name to everyone with access to this workspace" value={text} onChange={(e) => write(e.target.value)} />
           <button type="submit" disabled={!text.trim() || busy || !review.ready}>Comment</button>
         </form>
       )}

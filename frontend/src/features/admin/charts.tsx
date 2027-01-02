@@ -78,7 +78,7 @@ export function DayChart<T>({ points, value, kind, label, about, speed = false }
       )}
       {here && at !== null && (
         <div className="day-tip" role="status" style={x(at) > width / 2 ? { right: width - x(at) + 10 } : { left: x(at) + 10 }}>
-          <b>{values[at] == null ? 'Not known' : format(values[at])}</b>
+          <b>{values[at] == null ? 'Unknown' : format(values[at])}</b>
           <span>{about(here)}</span>
           <span className="muted">{formatDay(here.day)}</span>
         </div>
@@ -95,7 +95,7 @@ function column(x: number, top: number, width: number, bottom: number) {
 
 const Row = ({ w, open, children, end }: { w: WorkspaceRow; open: (w: WorkspaceRow) => void; children: ReactNode; end: string }) => (
   <li>
-    <button type="button" onClick={() => open(w)} title={`${w.name}, owner: ${w.owner}\n${w.recordings} recordings, ${formatBytes(w.size_bytes)}`}>
+    <button type="button" onClick={() => open(w)} title={`${w.name} of ${w.owner}\n${w.recordings} recordings, ${formatBytes(w.size_bytes)}`}>
       <span className="name">{w.name} <span className="muted small">{w.owner}</span></span>
       <span className="track">{children}</span>
       <span className="end">{end}</span>
@@ -116,7 +116,7 @@ export function SizeBars({ rows, others, othersBytes, open }: { rows: WorkspaceR
 }
 
 export function UploadBars({ rows, open }: { rows: WorkspaceRow[]; open: (w: WorkspaceRow) => void }) {
-  if (!rows.length) return <p className="empty">Nothing was uploaded in this time.</p>
+  if (!rows.length) return <p className="empty">No uploads in this period.</p>
   return (
     <ul className="bars">
       {rows.map((w) => <Row key={w.id} w={w} open={open} end={formatCount(w.uploads)}><i className="size" style={{ width: `${(w.uploads / rows[0]!.uploads) * 100}%` }} /></Row>)}
@@ -126,7 +126,7 @@ export function UploadBars({ rows, open }: { rows: WorkspaceRow[]; open: (w: Wor
 
 /** Tokens, or questions if the endpoint does not say the tokens */
 export function AiBars({ rows }: { rows: ({ person: PersonRow } & AiNumbers)[] }) {
-  if (!rows.length) return <p className="empty">Nobody has asked the AI in this time.</p>
+  if (!rows.length) return <p className="empty">No AI requests in this period.</p>
   const tokens = rows.some((x) => tokensOf(x) > 0)
   const of = (x: AiNumbers) => (tokens ? tokensOf(x) : x.questions)
   return (

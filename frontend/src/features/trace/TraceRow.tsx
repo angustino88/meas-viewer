@@ -39,7 +39,7 @@ export function TraceSheet({ groups, bytes, names, ids, fixed = false, sort, onS
     return (
       <span key={key} role="columnheader" className={right && 'right'} title={isSortable(key) ? undefined : about} aria-sort={on ? (sort.down ? 'descending' : 'ascending') : undefined}>
         {isSortable(key) ? (
-          <button type="button" className="sort" title={[about, 'Click to sort. The third click goes back to the usual order'].filter(Boolean).join('.\n')} onClick={() => onSort(key)}>
+          <button type="button" className="sort" title={[about, 'Click to sort. A third click restores the default order'].filter(Boolean).join('.\n')} onClick={() => onSort(key)}>
             {label}{on && <Icon name={sort.down ? 'down' : 'up'} size={11} />}
           </button>
         ) : <span>{label}</span>}

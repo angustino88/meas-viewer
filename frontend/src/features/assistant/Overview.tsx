@@ -31,12 +31,12 @@ export function Overview({ space, edit, recording, go, close }: { space: string;
         <h4>Start here</h4>
         <p className="muted small">What a new colleague reads first.</p>
         {x.start.length > 0 ? <ul className="knowledge-list">{x.start.map((y) => row(y, factsOf(y), y.details.text ?? y.details.cause ?? y.details.when))}</ul>
-          : <p className="empty">{edit ? 'Nothing is chosen yet. Open an entry, change it, and tick “Start here”.' : 'Nothing is chosen yet.'}</p>}
+          : <p className="empty">{edit ? 'No entries selected yet. Edit an entry and select “Start here”.' : 'No entries selected yet.'}</p>}
       </section>
       {x.back.length > 0 && (
         <section>
           <h4>Came back</h4>
-          <p className="muted small">After the fix of these cases, somebody has seen the problem again. Look at them: what has the fix missed?</p>
+          <p className="muted small">The problem reoccurred after the fix of these cases. Review them to identify what the fix did not cover.</p>
           <ul className="knowledge-list">{x.back.map((y) => row(y, `${y.by} · ${date(y.updated_at)}`, y.details.fix))}</ul>
         </section>
       )}
@@ -55,22 +55,22 @@ export function Overview({ space, edit, recording, go, close }: { space: string;
       {x.learned.length > 0 && (
         <section>
           <h4>Proposed by the assistant</h4>
-          <p className="muted small">Rules and terms that it has found in its answers. It only uses them when somebody keeps them.</p>
+          <p className="muted small">Rules and terms identified in its answers. They are used only after they are saved.</p>
           <ul className="lessons">{x.learned.map((y) => <LessonRow key={`${y.analysis_id}/${y.number}`} workspace={space} analysis={y.analysis_id} number={y.number} of={y} about={y.question} edit={edit} open={(id) => go({ show: 'entry', id })} />)}</ul>
           {x.learned_total > x.learned.length && <p className="muted small">The first {x.learned.length} of {formatCount(x.learned_total)}.</p>}
         </section>
       )}
       {x.unread.length > 0 && (
         <section>
-          <h4>Not checked yet</h4>
-          <p className="muted small">Cases that were made with one click. Please read them: is the text right?</p>
+          <h4>Not reviewed yet</h4>
+          <p className="muted small">Cases created with one click. Please review their text.</p>
           <ul className="knowledge-list">{x.unread.map((y) => row({ ...y, unread: false }, `${y.by} · ${date(y.updated_at)}`, y.details.cause))}</ul>
           {x.unread_total > x.unread.length && <p className="muted small">The first {x.unread.length} of {formatCount(x.unread_total)}.</p>}
         </section>
       )}
       <section>
         <h4>Not confirmed yet</h4>
-        <p className="muted small">The assistant has proposed causes, and nobody has said which one it was. It is easiest while the recording is still there.</p>
+        <p className="muted small">The assistant proposed causes, but the actual cause has not been confirmed. Confirm it while the recording is still available.</p>
         {x.waiting.length > 0 ? (
           <ul className="knowledge-list">
             {x.waiting.map((y) => (
@@ -88,7 +88,7 @@ export function Overview({ space, edit, recording, go, close }: { space: string;
       <section>
         <h4>What is saved</h4>
         <p className="small">{formatCount(kinds.reduce((n, k) => n + x.counts[k]!, 0))} of {formatCount(x.most)} entries, with {millions(x.letters)} of {formatCount(x.most_letters / 1e6)} million letters.{!!x.counts.case && ` ${formatCount(x.proved)} of the cases ${x.proved === 1 ? 'has' : 'have'} the steps and signals that prove ${x.proved === 1 ? 'it' : 'them'}.`}</p>
-        <p className="muted small">The conversations with the assistant are saved too: {count(x.answers, 'answer')} with {x.answers === 1 ? 'its recording' : 'their recordings'}, and {formatCount(x.archived)} in the archive. The assistant does not learn from them by itself, because nobody has checked them. It learns from a conversation when somebody says what it was, or keeps a rule or a term, with one click.</p>
+        <p className="muted small">The conversations with the assistant are saved too: {count(x.answers, 'answer')} with {x.answers === 1 ? 'its recording' : 'their recordings'}, and {formatCount(x.archived)} in the archive. The assistant does not use them automatically, because they have not been reviewed. A conversation is used once its cause is confirmed or a rule or term from it is saved.</p>
       </section>
       {x.solved > 0 && <p className="small">People have checked {count(x.solved, 'answer')}. In {formatCount(x.named)} of them, the assistant had named the cause.</p>}
     </div>

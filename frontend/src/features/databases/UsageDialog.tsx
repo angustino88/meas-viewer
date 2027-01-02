@@ -35,7 +35,7 @@ export function UsageDialog({ open, onClose, first, second, pairs, names, editab
   const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
   return (
     <Dialog title="Used in this workspace" open={open} onClose={close} className="usage-dialog">
-      <p>Displays, checks, solved cases and the vehicle view find signals by their names. With {names[1]}, they do not find these any more:</p>
+      <p>Displays, checks, solved cases and the vehicle view find signals by their names. With {names[1]}, these signals can no longer be found:</p>
       {(rename.error ?? lost.error) && <Notice tone="error">{(rename.error ?? lost.error)!.message}</Notice>}
       {rename.data && <p role="status"><b>{count(rename.data.displays, 'display')}, {count(rename.data.checks, 'check')} and {count(rename.data.cases, 'case')} have the new names now.</b></p>}
       {rows.length > 0 && (
@@ -47,7 +47,7 @@ export function UsageDialog({ open, onClose, first, second, pairs, names, editab
                 <tr key={keyOf(x)}>
                   <td><input type="checkbox" aria-label={`New name for ${x.signal}`} disabled={!editable || !canRename(x)} checked={ticked(x)} onChange={(e) => setChanged({ ...changed, [keyOf(x)]: e.target.checked })} /></td>
                   <td>{x.signal}<div className="muted small">{x.message}</div></td>
-                  <td>{x.new_signal === null ? <span className="error-text">It is gone</span> : <>{x.new_signal}<div className="muted small">{x.new_message}{!x.sure && ', probably'}</div></>}</td>
+                  <td>{x.new_signal === null ? <span className="error-text">Removed</span> : <>{x.new_signal}<div className="muted small">{x.new_message}{!x.sure && ', probably'}</div></>}</td>
                   <td>{placesText(x.places)}</td>
                 </tr>
               ))}
@@ -55,8 +55,8 @@ export function UsageDialog({ open, onClose, first, second, pairs, names, editab
           </table>
         </div>
       )}
-      {!rows.length && lost.data && !rename.data && <p className="muted">Nothing is left to change.</p>}
-      <p className="muted small">With the new names, displays, checks and cases fit to recordings with {names[1]}, and no longer to those with {names[0]}. To take it back, swap the two files and do the same.</p>
+      {!rows.length && lost.data && !rename.data && <p className="muted">No changes are required.</p>}
+      <p className="muted small">With the new names, displays, checks and cases fit to recordings with {names[1]}, and no longer to those with {names[0]}. To undo this, swap the two files and repeat the step.</p>
       <footer>
         <span className="muted">{!editable && 'You can only view this workspace.'}</span>
         <button type="button" className="primary" disabled={!editable || !chosen.length || rename.isPending} onClick={() => rename.mutate()}>Use the new names{chosen.length ? ` (${chosen.length})` : ''}</button>

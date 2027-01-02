@@ -7,7 +7,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { requests } from './requests.mjs'
-import { manyPeople, membershipRequests, notifications, ownUsage, report, serverState } from './report.mjs'
+import { fullTeam, manyPeople, newTeams, notifications, ownUsage, report, serverState } from './report.mjs'
 import { BUILD, WEB, WORK } from './app.mjs'
 import { PLACE_QUESTION, QUESTION, signIn, SOFTWARE, TEST_QUESTION } from './setup.mjs'
 
@@ -51,7 +51,7 @@ async function accessKeys({ page, files, button }) {
   const made = { ...key, id: '1', name: 'Engine bench 1', created_at: at(0), expires_at: at(90), key: 'meadas_an-example-and-not-a-real-key-x7Qe' }
   await page.route('**/workspaces/*/keys', (route) => route.fulfill(route.request().method() === 'POST' ? { status: 201, json: made } : { json: keys }))
   await files('drives')
-  await button('Shared with 1').click()
+  await button(/^Share( Whole team)?$/).click()
   await page.getByRole('button', { name: 'Access keys' }).click()
 }
 
@@ -108,7 +108,7 @@ async function withTicket(t, height = 840, panel = 360, key = 'BRAKE-147') {
   await withoutCode(t.page)
   await t.page.getByRole('textbox', { name: 'Jira ticket' }).fill(key)
   await t.button('Read the ticket').click()
-  await t.button('What the AI gets').waitFor()
+  await t.button('Content sent to the AI').waitFor()
 }
 
 /** Shows the answer of the assistant, which is there since setup.mjs. */
@@ -138,7 +138,7 @@ async function twoFiles(t, options) {
 async function knowledge({ page, files, button, size }, height, space = 'drives') {
   await size(1240, height)
   await files(space)
-  await button('Shared with 1').click()
+  await button(/^Share( Whole team)?$/).click()
   await button('Knowledge').click()
   await page.waitForSelector('.knowledge-dialog[open] li')
 }
@@ -206,6 +206,13 @@ async function reviewed({ page }, marks, comments = []) {
       comments: comments.map(([name, by, at, text], i) => ({ id: String(i), key: key(name), by, at, text, can_delete: true })),
     } })
   })
+}
+
+/** The page of the team of Ann, with more people than there are. */
+async function ownTeam(page, more = {}) {
+  await page.route(/\/api\/v1\/teams\/[0-9a-f]{32}$/, async (route) => route.fulfill({ json: { ...fullTeam(await (await route.fetch()).json()), ...more } }))
+  await page.goto(`${WEB}/#/team`)
+  await page.waitForSelector('.team-people tbody tr')
 }
 
 /** Bob, on a PC of his own. The picture is what he sees. */
@@ -344,9 +351,9 @@ export const SCENES = {
   },
   share: async ({ files, page, dialog, button }) => {
     await files('drives')
-    await button('Shared with 1').click()
+    await button(/^Share( Whole team)?$/).click()
     await page.waitForSelector('dialog[open] li')
-    await page.route('**/people?*', (route) => route.fulfill({ json: [{ name: 'Carla Example', username: 'carla@example.com' }] }))
+    await page.route('**/people?*', (route) => route.fulfill({ json: [{ name: 'Carla Weber', username: 'carla@example.com' }] }))
     await page.fill('dialog[open] [aria-label="Name of the person"]', 'carla')
     await page.waitForSelector('dialog[open] .people li')
     return dialog()
@@ -359,7 +366,7 @@ export const SCENES = {
   'new-access-key': async (t) => {
     await accessKeys(t)
     await t.page.getByLabel('Name of the key').fill('Engine bench 1')
-    await t.page.getByRole('button', { name: 'Make key' }).click()
+    await t.page.getByRole('button', { name: 'Create key' }).click()
     await t.page.getByRole('button', { name: 'Windows' }).click()
     await t.page.locator('.key-command code').last().evaluate((x) => { x.textContent = x.textContent.replace(location.origin, 'https://meadas.example.com') })
     return t.around('.keys-dialog', 0)
@@ -1212,7 +1219,7 @@ export const SCENES = {
   'assistant-tickets': async (t) => {
     await withTicket(t, 900, 330)
     await choose(t.page, 'Add a linked ticket', /BRAKE-98/)
-    await t.button('What the AI gets of BRAKE-98').waitFor()
+    await t.button('Content of BRAKE-98 sent to the AI').waitFor()
     return t.around('.bottom', 0)
   },
   // The answer is that of the other pictures, as if it had begun with the tickets of tests/fake_jira.py.
@@ -1239,7 +1246,7 @@ export const SCENES = {
   },
   'ticket-text': async (t) => {
     await withTicket(t, 900)
-    await t.button('What the AI gets').click()
+    await t.button('Content sent to the AI').click()
     return t.around('.ticket-dialog[open]', 0)
   },
   'my-tokens': async (t) => {
@@ -1253,13 +1260,13 @@ export const SCENES = {
     await myTokens(t, 'jira.example.com/server01', 1150)
     await t.page.getByLabel('For all my browsers, until I delete it').check()
     await t.page.getByLabel('Token', { exact: true }).fill('made-up-token-for-the-picture')
-    await t.page.getByLabel('I know that this token can also change tickets').check()
+    await t.page.getByLabel('I understand that this token can also change tickets').check()
     return t.around('.my-tokens-dialog', 0)
   },
   'knowledge-center': async ({ files, page, around, button, size }) => {
     await size(1240, 920)
     await files('drives')
-    await button('Shared with 1').click()
+    await button(/^Share( Whole team)?$/).click()
     await button('Knowledge Center').click()
     await page.waitForSelector('.hub-stats')
     return around('.knowledge-dialog', 0)
@@ -1293,7 +1300,7 @@ export const SCENES = {
       issue('The gateway sends the wheel speeds too late after the wake-up.', [one('e', 'ESP lamp for two seconds after the start', false, 3, 1, 0, 1, 'Gateway software 4.2.'), one('f', 'Timeout of the wheel speeds in the first second', true, 1, 0, 0, 0, '')], { teams: 2, recordings: 1 }),
     ] } }))
     await files('drives')
-    await button('Shared with 1').click()
+    await button(/^Share( Whole team)?$/).click()
     await button('Knowledge Center').click()
     await button('Recurring problems').click()
     await page.waitForSelector('.hub-issue')
@@ -1315,7 +1322,7 @@ export const SCENES = {
       ] }],
     }] } }))
     await files('drives')
-    await button('Shared with 1').click()
+    await button(/^Share( Whole team)?$/).click()
     await button('Knowledge Center').click()
     await button('Recurring problems').click()
     await page.waitForSelector('.experience')
@@ -1332,7 +1339,7 @@ export const SCENES = {
       languages: [{ name: 'English and others', ...some(47, 29, 17, 25, 5, 20, 5) }, { name: 'German', ...some(17, 9, 4, 6, 4, 7, 6) }],
     } }))
     await files('drives')
-    await button('Shared with 1').click()
+    await button(/^Share( Whole team)?$/).click()
     await button('Knowledge Center').click()
     await button('Numbers').click()
     await page.waitForSelector('.hub-numbers')
@@ -1341,7 +1348,7 @@ export const SCENES = {
   'knowledge-check': async ({ files, page, around, button, size }) => {
     await size(1240, 700)
     await files('drives')
-    await button('Shared with 1').click()
+    await button(/^Share( Whole team)?$/).click()
     await button('Knowledge Center').click()
     await button('Awaiting review').click()
     await page.locator('.hub-items button', { hasText: 'Wake-up of the gateway' }).click()
@@ -1351,7 +1358,7 @@ export const SCENES = {
   'knowledge-words': async ({ files, page, around, button, size }) => {
     await size(1240, 1130)
     await files('drives')
-    await button('Shared with 1').click()
+    await button(/^Share( Whole team)?$/).click()
     await button('Knowledge Center').click()
     await page.getByText('Organization policy').click()
     for (const [n, word, mode] of [[1, 'Example Trucks', 'local'], [2, 'PRJ-*', 'review']]) {
@@ -1366,7 +1373,7 @@ export const SCENES = {
   knowledge: async ({ files, page, around, button, size }) => {
     await size(1240, 800)
     await files('drives')
-    await button('Shared with 1').click()
+    await button(/^Share( Whole team)?$/).click()
     await button('Knowledge').click()
     await page.waitForSelector('.knowledge-dialog[open] li')
     return around('.knowledge-dialog', 0)
@@ -1404,7 +1411,7 @@ export const SCENES = {
     await t.page.waitForLoadState('networkidle')
     await t.page.locator('.assistant-list li button', { hasText: 'Which place' }).first().click()
     await t.page.waitForSelector('.setters .setter')
-    await t.page.locator('.answer-report section', { hasText: 'Who has set it' }).evaluate((x) => x.scrollIntoView())
+    await t.page.locator('.answer-report section', { hasText: 'Origin of the value' }).evaluate((x) => x.scrollIntoView())
   },
   'assistant-rule': async (t) => {
     await t.size(1440, 1120)
@@ -1485,6 +1492,7 @@ export const SCENES = {
       { name: 'front-radar #212', path: '', text: 'Heat when the temperature is not known\n\nThe heater of the radome was off.' },
       { name: 'front-radar #212', path: 'src/Radome.c', text: code },
     ] }))
+    await t.page.route(/\/attempts\?/, (route) => route.fulfill({ json: { seen: '2026-04-01T00:00:00Z', back: false, shared: false, attempts: [] } }))
     await t.page.route(/\/api\/v1\/knowledge\/[0-9a-f]{32}$/, async (route) => {
       const x = await (await route.fetch()).json()
       const from_tickets = { keys: ['VEH-2041', 'VEH-2077'], count: 2, links: [{ url, key: 'VEH-2041', code: true }], document: x.id, files: 1 }
@@ -1759,7 +1767,7 @@ export const SCENES = {
   'case-form': async (t) => {
     await SCENES['case-click'](t)
     await t.size(1280, 1180)
-    await t.button('Correct it').click()
+    await t.button('Edit text').click()
     await t.page.waitForSelector('.proof-step')
     await t.button('Write it with AI').click()
     await t.page.waitForSelector('.proposals li')
@@ -1808,7 +1816,7 @@ export const SCENES = {
     await t.open('motorway', { lanes: ['LongAccel', 'BrakePressure'], bottom: 'assistant', list: false })
     await t.button('New question').click()
     await choose(t.page, /^Skill/, /^Find out who brakes the car/)
-    await t.button('What it says').click()
+    await t.button('Content').click()
     await t.page.waitForSelector('.skill-state')
     return t.around('.knowledge-dialog[open]', 0)
   },
@@ -1822,7 +1830,7 @@ export const SCENES = {
     ] }))
     await knowledge(t, 700)
     await t.button('Skills').click()
-    await t.button('Learn from wrong answers').click()
+    await t.button('Learn from incorrect answers').click()
     for (const i of [0, 1]) await t.page.locator('.questions input[type=checkbox]').nth(i).check()
     await t.page.mouse.move(2, 2)
     return t.around('.knowledge-dialog', 0)
@@ -1899,7 +1907,7 @@ export const SCENES = {
   'open-questions': async ({ files, page, around, button, size }) => {
     await size(1240, 800)
     await files('drives')
-    await button('Shared with 1').click()
+    await button(/^Share( Whole team)?$/).click()
     await button('Knowledge').click()
     await page.getByRole('button', { name: /^Open questions/ }).click()
     await page.waitForSelector('.questions li')
@@ -1908,7 +1916,7 @@ export const SCENES = {
   'standard-questions': async ({ files, page, around, button, size }) => {
     await size(1240, 860)
     await files('drives')
-    await button('Shared with 1').click()
+    await button(/^Share( Whole team)?$/).click()
     await button('Knowledge').click()
     await button('Standard questions').click()
     await page.waitForSelector('.standard-tests')
@@ -1917,7 +1925,7 @@ export const SCENES = {
   'standard-test': async ({ files, page, around, button, size }) => {
     await size(1240, 960)
     await files('drives')
-    await button('Shared with 1').click()
+    await button(/^Share( Whole team)?$/).click()
     await button('Knowledge').click()
     await button('Standard questions').click()
     await page.locator('.standard-tests .link').first().click()
@@ -1927,7 +1935,7 @@ export const SCENES = {
   'knowledge-add': async ({ files, page, around, button, size }) => {
     await size(1240, 800)
     await files('drives')
-    await button('Shared with 1').click()
+    await button(/^Share( Whole team)?$/).click()
     await button('Knowledge').click()
     const folder = join(BUILD, 'Specifications')
     for (const [i, name] of ['Brakes', 'Steering', 'Battery', 'Charging', 'Doors', 'Lights'].entries()) {
@@ -1944,7 +1952,7 @@ export const SCENES = {
   'learned-signals': async ({ files, page, around, button, size }) => {
     await size(1240, 800)
     await files('drives')
-    await button('Shared with 1').click()
+    await button(/^Share( Whole team)?$/).click()
     await button('Learned signals').click()
     await page.waitForSelector('.learned-dialog[open] tbody tr')
     return around('.learned-dialog', 0)
@@ -1985,19 +1993,62 @@ export const SCENES = {
     return dialog()
   },
 
-  // ------------------------------------------------------------------ membership
-  // Carla has never signed in before, so Carla is a visitor. Nothing is sent, else its number would be in other pictures.
-  membership: async (t) => {
-    const page = await as(t, 'Carla Example', 700)
-    await page.getByRole('button', { name: 'Become a member' }).first().click()
-    await page.getByLabel('What do you need it for?').fill('Brake tests of the new prototype, about 20 GB in two weeks.\nI want to share them with my team.')
+  // ------------------------------------------------------------------ teams
+  // Carla has never signed in before, so Carla is in no team. Nothing is sent, else its number would be in other pictures.
+  team: async (t) => {
+    const page = await as(t, 'Carla Example', 780)
+    await page.getByRole('button', { name: 'Join a team' }).first().click()
+    await page.waitForSelector('.plans')
     return { page }
   },
-  // Ann as a visitor, with a graph from before that has more signals than a visitor can see.
+  'join-team': async (t) => {
+    const page = await as(t, 'Carla Example', 780)
+    await page.route('**/api/v1/teams', (route) => route.fulfill({ json: report().teams }))
+    await page.getByRole('button', { name: 'Join a team' }).first().click()
+    await page.locator('.plans').getByRole('button', { name: 'Join a team' }).click()
+    await page.getByRole('radio', { name: 'Vehicle dynamics' }).check()
+    await page.getByLabel('Reason for joining').fill('Brake tests of the new prototype. I need the winter drives.')
+    return { page, ...(await t.aroundIn(page, ['.team-dialog[open]'], 0)) }
+  },
+  'create-team': async (t) => {
+    const page = await as(t, 'Carla Example', 780)
+    await page.getByRole('button', { name: 'Join a team' }).first().click()
+    await page.getByRole('button', { name: 'Create a team' }).click()
+    await page.getByLabel('Name', { exact: true }).fill('Prototypes')
+    await page.getByLabel('Cost center').fill('4830')
+    await page.getByLabel('Description').fill('Brake tests of the new prototype, and its first drives')
+    return { page, ...(await t.aroundIn(page, ['.team-dialog[open]'], 0)) }
+  },
+  'team-request': async (t) => {
+    const page = await as(t, 'Carla Example', 780)
+    const request = { team: 'Vehicle dynamics', new: false, cost_center: '', reason: 'Brake tests of the new prototype. I need the winter drives.', state: 'waiting', answer: '', unseen: false, created_at: new Date().toISOString(), decided_at: null, decided_by: null }
+    await page.route('**/teams/mine', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), request } }))
+    await page.reload()
+    await page.goto(`${WEB}/#/team`)
+    await page.waitForSelector('.request-state')
+    return { page, ...(await t.aroundIn(page, ['.team-dialog[open]'], 0)) }
+  },
+  'team-page': async ({ page, size }) => {
+    await size(1240, 960)
+    await ownTeam(page)
+  },
+  'team-settings': async ({ page, size, around, button }) => {
+    await size(1240, 800)
+    await ownTeam(page, { changes: [{ what: 'cost_center', before: '4700', after: '4711', by: 'Lena Fischer', at: '2026-03-12T10:20:00' }] })
+    await button('Settings').click()
+    return around('.team-dialog[open]', 0)
+  },
+  'team-proxy': async ({ page, size, around }) => {
+    await size(1240, 800)
+    await ownTeam(page)
+    await page.getByRole('button', { name: /^Proxy for Ann Example/ }).click()
+    return around('.team-dialog[open]', 0)
+  },
+  // Ann without a team, with a graph from before that has more signals than Ann can see.
   'signal-limit': async ({ page, size, open, inside, around }) => {
     await size(1240, 760)
     await open('vehicle', { lanes: [['VehicleSpeed'], ['LongAccel', 'LatAccel', 'YawRate'], ['WheelSpeedFL', 'WheelSpeedFR', 'WheelSpeedRL', 'WheelSpeedRR'], ['BrakePressure', 'BrakePedalPressure', 'SteeringWheelAngle', 'EngineSpeed']], p1: 64.9 })
-    await page.route('**/api/v1/membership', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), role: 'visitor', request: null } }))
+    await page.route('**/teams/mine', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), role: 'visitor', team: null, request: null } }))
     await inside('features/workspace/store', ({ useWorkspace }, most) => useWorkspace.setState({ most }), 10)
     await page.waitForSelector('.locked')
     return around(['.explorer', '.graph'], 0)
@@ -2066,13 +2117,13 @@ export const SCENES = {
     await page.waitForSelector('.ai-usage .day-chart svg')
     return around('.ai-usage-dialog', 0)
   },
-  'membership-requests': async ({ page, size, around }) => {
+  'new-teams': async ({ page, size, around }) => {
     await size(1240, 620)
     await page.route('**/admin/report?*', (route) => route.fulfill({ json: report() }))
-    await page.route('**/admin/membership', (route) => route.fulfill({ json: membershipRequests() }))
+    await page.route('**/admin/team-requests', (route) => route.fulfill({ json: newTeams() }))
     await page.goto(`${WEB}/#/admin`)
     await page.getByRole('button', { name: 'Decline the request of Jonas Brandt' }).click()
-    await page.getByLabel('Why, for Jonas Brandt').fill('Your team has a workspace already. Ask Carla Weber to share it.')
+    await page.getByLabel('Reason, for Jonas Brandt').fill('There is a team for this already. Ask Grace Lee to join Battery.')
     return around(['.appbar', '.asking'], 0)
   },
 
@@ -2100,7 +2151,7 @@ export const SCENES = {
   },
   'others-workspaces': async ({ page, size, files, button }) => {
     await size(1240, 560)
-    const others = report().workspaces.filter((w) => !w.mine && w.databases)
+    const others = report().workspaces.filter((w) => w.as_admin && w.databases)
     await page.route('**/admin/workspaces?*', (route) => {
       const text = new URL(route.request().url()).searchParams.get('q')
       return route.fulfill({ json: { workspaces: others.filter((w) => `${w.name} ${w.owner}`.toLowerCase().includes(text)), more: false } })
@@ -2108,7 +2159,7 @@ export const SCENES = {
     await files('drives')
     await button('Databases').click()
     await page.click('.library-button')
-    await page.getByLabel('Search workspaces').fill('drives')
+    await page.getByLabel('Search workspaces').fill('battery')
     await page.waitForSelector('.others li:only-child')
   },
   'report-times': async ({ page, size, around, settle }) => {
@@ -2120,21 +2171,20 @@ export const SCENES = {
     return around('.times', 16)
   },
   people: async ({ page, size, around, settle }) => {
-    await size(1240, 4200)
+    await size(1240, 5200)
     await page.route('**/admin/report?*', (route) => route.fulfill({ json: manyPeople() }))
     await page.goto(`${WEB}/#/admin`)
     await page.waitForSelector('.people-list')
     await page.getByLabel('Search people').fill('keller')
-    for (const row of [0, 1, 2]) await page.locator('.people-list tbody input:enabled').nth(row).check()
     await settle()
     return around('.people-list', 16)
   },
   'report-lists': async ({ page, size, around, settle }) => {
-    await size(1240, 3600)
+    await size(1240, 5200)
     await page.route('**/admin/report?*', (route) => route.fulfill({ json: report() }))
     await page.goto(`${WEB}/#/admin`)
     await page.waitForSelector('.tiles')
     await settle()
-    return around([page.locator('h3', { hasText: /^Workspaces/ }).last(), page.locator('p', { hasText: 'People are in this list' })], 16)
+    return around([page.locator('h3', { hasText: /^Teams$/ }), page.locator('p', { hasText: 'People are in this list' })], 16)
   },
 }

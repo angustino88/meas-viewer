@@ -3,10 +3,10 @@ import type { IconName } from '../../shared/ui'
 
 /** `ask` is above the text field, so that administrators do not have to ask for the most important things. */
 export const KINDS: Record<FeedbackKind, { label: string; icon: IconName; about: string; ask: string }> = {
-  bug: { label: 'Bug', icon: 'bug', about: 'Something is wrong, or does not work', ask: 'What have you done, what has happened, and what did you expect?' },
-  feature: { label: 'New feature', icon: 'star', about: 'Something that Meadas cannot do yet', ask: 'What do you want to do, and what do you need it for?' },
-  improvement: { label: 'Improvement', icon: 'edit', about: 'Something that Meadas could do better', ask: 'What could be better, and how?' },
-  support: { label: 'Support', icon: 'question', about: 'You have a question, or need help', ask: 'What do you need help with, and what have you tried?' },
+  bug: { label: 'Bug', icon: 'bug', about: 'Something does not work as expected', ask: 'Describe the steps, the result and what you expected' },
+  feature: { label: 'New feature', icon: 'star', about: 'A new function for Meadas', ask: 'Describe what you want to do and why' },
+  improvement: { label: 'Improvement', icon: 'edit', about: 'An improvement to an existing function', ask: 'Describe what could be improved and how' },
+  support: { label: 'Support', icon: 'question', about: 'You have a question, or need help', ask: 'Describe what you need help with and what you have tried' },
 }
 /** The columns of the board, in this order. */
 export const STATES: Record<FeedbackState, string> = { new: 'New', planned: 'Planned', active: 'In progress', done: 'Done', declined: 'Declined' }
@@ -51,7 +51,7 @@ export const whereFrom = (hash: string, built: string, browser: string) => ({
 
 /** "2 of your requests updated, 3 to look at on the board", or nothing. */
 export const newsText = ({ answers, board }: FeedbackNews) =>
-  [answers && `${answers} of your requests updated`, board && `${board} to look at on the board`].filter(Boolean).join(', ')
+  [answers && `${answers} of your requests updated`, board && `${board} to review on the board`].filter(Boolean).join(', ')
 
 // The same limits as in services/feedback.py.
 export const PICTURES = ['image/png', 'image/jpeg', 'image/webp']

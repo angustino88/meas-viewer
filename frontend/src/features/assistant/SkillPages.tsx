@@ -52,25 +52,25 @@ export function SkillList({ space, edit, looks, setLooks, go }: { space: string;
           <>
             <button type="button" title="A Markdown file with all parts of a skill and what to write into each, to write one in an editor. Then import it" onClick={() => download(new Blob([template], { type: 'text/markdown' }), 'Meadas skill template.md')}><Icon name="download" /> Download template</button>
             <button type="button" title="Markdown files (.md) of another workspace, or in the format SKILL.md of other tools. Each becomes a draft" disabled={add.isPending} onClick={choose}><Icon name="upload" /> Import files</button>
-            {ai && <button type="button" title="The AI compares answers that were wrong with what it really was, and proposes a skill that helps the next time" onClick={() => go({ show: 'wrong' })}><Icon name="spark" /> Learn from wrong answers</button>}
+            {ai && <button type="button" title="The AI compares incorrect answers with the actual causes and proposes a skill for similar problems" onClick={() => go({ show: 'wrong' })}><Icon name="spark" /> Learn from incorrect answers</button>}
             <button type="button" className="primary" onClick={() => go({ show: 'form', fill: { kind: 'skill', title: '', area: 'recording', draft: true } })}><Icon name="plus" /> New skill</button>
           </>
         )}
       </header>
-      <p className="muted small">A skill says how to find the reason for one kind of problem: what to look at, in which order, and how to decide. The assistant chooses the ones that fit to a question, and works as they say. Write down how your team does it, so that everybody gets better answers.</p>
+      <p className="muted small">A skill describes how to determine the cause of one type of problem: what to check, in which order, and how to decide. The assistant selects the skills that match a question and follows them. Document the method of your team to improve the answers for everyone.</p>
       {error && <Notice tone="error">{error.message}</Notice>}
-      {add.data && add.data.added.length > 0 && <p className="small" role="status">{count(add.data.added.length, 'skill was added as a draft. Read it', 'skills were added as drafts. Read them')} before everybody uses {add.data.added.length === 1 ? 'it' : 'them'}.</p>}
+      {add.data && add.data.added.length > 0 && <p className="small" role="status">{count(add.data.added.length, 'skill was added as a draft. Read it', 'skills were added as drafts. Read them')} before releasing {add.data.added.length === 1 ? 'it' : 'them'}.</p>}
       {!!add.data?.failed.length && <Notice tone="error"><span className="lines">{add.data.failed.join('\n')}</span></Notice>}
       {!x && !error && <Spinner label="Loading" />}
       {x && (
         <div className="skill-tools">
           <label className="search"><Icon name="search" /><input type="search" placeholder="Search in the skills" aria-label="Search in the skills" value={looks.text} onChange={(e) => setLooks({ ...looks, text: e.target.value })} /></label>
-          <div className="segmented" role="group" aria-label="Who has written them">
+          <div className="segmented" role="group" aria-label="Author">
             {(Object.keys(FROM) as From[]).map((from) => <button key={from} type="button" aria-pressed={looks.from === from} onClick={() => setLooks({ ...looks, from })}>{FROM[from]} <span className="muted">{formatCount(skillsWith(all, looks.text, from).length)}</span></button>)}
           </div>
         </div>
       )}
-      {x && !found.length && <p className="empty" role="status">{looks.text.trim() ? `Nothing matches “${looks.text.trim()}”.` : 'Your team has not written a skill yet.'}</p>}
+      {x && !found.length && <p className="empty" role="status">{looks.text.trim() ? `No results for “${looks.text.trim()}”.` : 'Your team has not written a skill yet.'}</p>}
       {AREA_NAMES.map((area) => ({ area, some: found.filter((s) => s.area === area) })).filter((g) => g.some.length).map(({ area, some }) => (
         <section key={area}>
           <h4>{AREAS[area].title}</h4>
@@ -111,11 +111,11 @@ export function WrongAnswers({ space, go }: { space: string; go: Go }) {
   const turn = (id: string, on: boolean) => setChosen(on ? [...chosen, id] : chosen.filter((x) => x !== id))
   return (
     <>
-      <h3>Learn from wrong answers</h3>
-      <p className="muted small">The assistant did not name the cause of these problems, or named a wrong one too, and somebody has written down what it really was. Choose answers about the same kind of problem. The AI compares them with the real cause and proposes a skill, so that the assistant looks at the right place the next time. Nothing is saved before you have read it.</p>
+      <h3>Learn from incorrect answers</h3>
+      <p className="muted small">The assistant did not identify the cause of these problems, or also named an incorrect one, and the actual cause was documented. Select answers about the same type of problem. The AI compares them with the actual causes and proposes a skill for similar problems. Nothing is saved before you have read it.</p>
       {failed && <Notice tone="error">{failed.message}</Notice>}
       {!data && !error && <Spinner label="Loading" />}
-      {data?.length === 0 && <p className="empty">There is no such answer. An answer comes here when its causes were wrong and somebody has said what it was.</p>}
+      {data?.length === 0 && <p className="empty">No such answers. An answer is listed here if its causes were ruled out and the actual cause was confirmed.</p>}
       {!!data?.length && (
         <>
           <ul className="knowledge-list questions">
@@ -123,8 +123,8 @@ export function WrongAnswers({ space, go }: { space: string; go: Go }) {
               <li key={x.id}>
                 <label className="check"><input type="checkbox" checked={chosen.includes(x.id)} disabled={write.isPending || (!chosen.includes(x.id) && chosen.length >= MOST_AT_ONCE)} onChange={(e) => turn(x.id, e.target.checked)} /> <b className="lines">{x.question}</b></label>
                 <span className="muted small">{x.filename} · {x.by} · {formatWhen(x.created_at)}</span>
-                <span className="small">{x.said.length ? <>The assistant said{x.named && ' too'}: {x.said.join('; ')}</> : 'The assistant named no cause'}</span>
-                <span className="small">What it was: <button type="button" className="link small" onClick={() => go({ show: 'entry', id: x.case.id })}>{x.case.title}</button></span>
+                <span className="small">{x.said.length ? <>Answer of the assistant{x.named && ' too'}: {x.said.join('; ')}</> : 'The assistant named no cause'}</span>
+                <span className="small">Actual cause: <button type="button" className="link small" onClick={() => go({ show: 'entry', id: x.case.id })}>{x.case.title}</button></span>
                 {x.skills.length > 0 && <span className="small">Skill from it: {x.skills.map((s, i) => <Fragment key={s.id}>{i > 0 && ', '}<button type="button" className="link small" onClick={() => go({ show: 'entry', id: s.id, skill: true })}>{s.title}</button></Fragment>)}</span>}
               </li>
             ))}
@@ -133,7 +133,7 @@ export function WrongAnswers({ space, go }: { space: string; go: Go }) {
             <button type="button" className="primary" disabled={!chosen.length || write.isPending} onClick={() => write.mutate()}><Icon name="spark" /> Propose a skill</button>
             <span className="muted small">{chosen.length ? `${count(chosen.length, 'answer')} chosen, at most ${MOST_AT_ONCE}` : `Choose 1 to ${MOST_AT_ONCE} answers`}</span>
           </p>
-          {write.isPending && <Spinner label="The AI reads these conversations. This can take a minute or two" />}
+          {write.isPending && <Spinner label="The AI is evaluating these conversations. This can take one or two minutes" />}
         </>
       )}
     </>
@@ -171,7 +171,7 @@ function SaveFile({ space, id }: { space: string; id: string }) {
   )
 }
 
-const TryButton = ({ id, test }: { id: string; test: (id: string) => void }) => <button type="button" title="Asks the next question in this recording with this skill" onClick={() => test(id)}><Icon name="play" /> Try it in this recording</button>
+const TryButton = ({ id, test }: { id: string; test: (id: string) => void }) => <button type="button" title="Uses this skill for the next question in this recording" onClick={() => test(id)}><Icon name="play" /> Try it in this recording</button>
 
 const CHOSEN = 'The assistant chooses it when it fits to a question.'
 
@@ -191,13 +191,13 @@ export function BuiltIn({ space, id, edit, go, test }: { space: string; id: stri
     <article className="knowledge-entry">
       <header><h3>{x.title}</h3></header>
       <p className="muted small">Comes with Meadas · {AREAS[x.area].title} · {usageOf(x)}</p>
-      <InUse of={x.state} action={edit && x.state !== 'replaced' && <button type="button" title={x.state === 'off' ? 'The assistant uses it again in this workspace' : 'The assistant does not use it in this workspace any more'} disabled={turn.isPending} onClick={() => turn.mutate(x.state === 'off')}>{x.state === 'off' ? 'Switch on' : 'Switch off'}</button>}>
+      <InUse of={x.state} action={edit && x.state !== 'replaced' && <button type="button" title={x.state === 'off' ? 'The assistant uses it again in this workspace' : 'The assistant no longer uses it in this workspace'} disabled={turn.isPending} onClick={() => turn.mutate(x.state === 'off')}>{x.state === 'off' ? 'Switch on' : 'Switch off'}</button>}>
         {x.state === 'on' ? CHOSEN : x.state === 'replaced' && instead ? <>The assistant uses the version of this workspace instead: {own(instead)}</> : `${STATES[x.state].why}.`}
         {instead && x.state !== 'replaced' && <> There is a version of this workspace, which is not in use: {own(instead)}</>}
       </InUse>
       <p className="question-actions skill-actions">
         {test && x.state === 'on' && <TryButton id={id} test={test} />}
-        {edit && !instead && <button type="button" title="A copy that you can change, with your signals and limits. When it is no draft any more, the assistant uses it instead of this one" onClick={() => go({ show: 'form', fill: copy() })}><Icon name="edit" /> Make an own version</button>}
+        {edit && !instead && <button type="button" title="A copy that you can change, with your signals and limits. Once it is released, the assistant uses it instead of this one" onClick={() => go({ show: 'form', fill: copy() })}><Icon name="edit" /> Create your own version</button>}
         <SaveFile space={space} id={id} />
       </p>
       {turn.error && <Notice tone="error">{turn.error.message}</Notice>}
@@ -216,10 +216,10 @@ export function OwnSkill({ space, id, edit, go, test }: { space: string; id: str
   const from = data!.skills.find((s) => s.builtin && s.id === x.replaces)
   return (
     <>
-      <p className="muted small skill-facts">{AREAS[x.area].title} · {usageOf(x)}{from && <> Made from <button type="button" className="link small" onClick={() => go({ show: 'skill', id: from.id })}>{from.title}</button>.</>}</p>
-      <InUse of={x.state} action={edit && (x.state === 'draft' ? <button type="button" className="primary" title="From now on, the assistant chooses it when it fits to a question" disabled={mark.isPending} onClick={() => mark.mutate(false)}><Icon name="check" /> Use it for everybody</button>
-        : x.state === 'on' && <button type="button" title="The assistant does not choose it by itself any more, for example while you change it" disabled={mark.isPending} onClick={() => mark.mutate(true)}>Back to draft</button>)}>
-        {x.state === 'on' ? CHOSEN : `${STATES[x.state].why}.`}{edit && x.state === 'draft' && ' Try it with a recording whose cause you know, and then let everybody use it.'}
+      <p className="muted small skill-facts">{AREAS[x.area].title} · {usageOf(x)}{from && <> Based on <button type="button" className="link small" onClick={() => go({ show: 'skill', id: from.id })}>{from.title}</button>.</>}</p>
+      <InUse of={x.state} action={edit && (x.state === 'draft' ? <button type="button" className="primary" title="From now on, the assistant chooses it when it fits to a question" disabled={mark.isPending} onClick={() => mark.mutate(false)}><Icon name="check" /> Release for everyone</button>
+        : x.state === 'on' && <button type="button" title="The assistant no longer selects it automatically, for example while you edit it" disabled={mark.isPending} onClick={() => mark.mutate(true)}>Back to draft</button>)}>
+        {x.state === 'on' ? CHOSEN : `${STATES[x.state].why}.`}{edit && x.state === 'draft' && ' Test it with a recording whose cause is known, and then release it for everyone.'}
       </InUse>
       <p className="question-actions skill-actions">
         {test && (x.state === 'on' || x.state === 'draft') && <TryButton id={id} test={test} />}
@@ -256,14 +256,14 @@ const About = ({ of }: { of?: Skill }) => (of ? (
   <>
     <h4>{of.title}</h4>
     <p className="muted small">{authorOf(of)}</p>
-    {of.state === 'draft' && <p className="small"><State of="draft" /> Only used when somebody chooses it</p>}
+    {of.state === 'draft' && <p className="small"><State of="draft" /> Used only if selected</p>}
     <SkillText of={of.texts} />
   </>
 ) : (
   <>
     <h4>{BY_ITSELF.title}</h4>
-    <p>The assistant reads the title and “When to use it” of each skill, and works with those that fit to your question. This is right for most questions.</p>
-    <p>Choose a skill yourself when you know which method is right, or to try a new one. The assistant then only uses this one.</p>
+    <p>The assistant reads the title and “When to use it” of each skill, and uses those that match your question. Recommended for most questions.</p>
+    <p>Select a skill if you know the appropriate method or want to test a new one. The assistant then uses only this skill.</p>
   </>
 ))
 /** Which skill the next question uses. Most people leave it to the assistant. `code`: the question has source code */
@@ -284,7 +284,7 @@ export function SkillChoice({ space, code, know, disabled }: { space: string; co
             options={[BY_ITSELF, ...skillsWith(all, '', 'own').map(option(FROM.own)), ...there.flatMap((g) => skillsWith(g.some, '', 'builtin').map(option(AREAS[g.area].title)))]}
             details={(id) => <About of={all.find((s) => s.id === id)} />}
             actions={[{ label: 'All skills', icon: 'book', onClick: () => know({ show: 'skills' }) }]} onPick={(id) => useAssistant.setState({ skill: id || null })} />
-          {x && <button type="button" onClick={() => know(viewOf(x))}>What it says</button>}
+          {x && <button type="button" onClick={() => know(viewOf(x))}>Content</button>}
           {x && <IconButton icon="close" label="Let the assistant choose" disabled={disabled} onClick={() => useAssistant.setState({ skill: null })} />}
         </div>
         {gone?.area === 'code' && !code && <span className="small">“{gone.title}” needs source code. Choose it too.</span>}

@@ -1,6 +1,7 @@
-import type { AiNumbers, AiReport, AiUse, By, FileTimes, FileTimesReport, PeopleDay, PeopleReport, PersonRow, Report, ReportDay, UserRole, WorkspaceRow } from '../../api/types'
+import type { AiNumbers, AiReport, AiUse, By, FileTimes, FileTimesReport, PeopleDay, PeopleReport, PersonRow, Report, ReportDay, TeamRow, WorkspaceRow } from '../../api/types'
 import { formatBytes } from '../../shared/format'
-import { ROLES } from '../membership/membership'
+import { openTo } from '../spaces/spaces'
+import { ROLES } from '../teams/teams'
 
 const DAY = 86_400_000
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -8,7 +9,7 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 export const inUse = (report: Report) => report.workspaces.filter((w) => !w.trashed_at)
 export const diskPercent = (r: Report) => 100 * (1 - r.disk_free / r.disk_total)
 
-export interface Hint { tone: 'error' | 'warning'; text: string; workspace?: WorkspaceRow }
+export interface Hint { tone: 'error' | 'warning'; text: string; workspace?: WorkspaceRow; team?: string }
 export const UNUSED_DAYS = 60
 export const AWAY_DAYS = 90
 export const NEARLY_FULL = 0.8
@@ -21,19 +22,23 @@ export function hints(report: Report, now = Date.now()): Hint[] {
     const blocked = used > report.disk_block_percent
     result.push({ tone: blocked ? 'error' : 'warning', text: `The disk is ${Math.round(used)}% full${blocked ? ', so new uploads are blocked' : ''}.` })
   }
-  for (const p of report.people) {
-    const part = p.used_bytes / p.quota_bytes
-    if (part >= NEARLY_FULL) result.push({ tone: part >= 1 ? 'error' : 'warning', text: `${p.name} uses ${formatBytes(p.used_bytes)} of ${formatBytes(p.quota_bytes)}${part >= 1 ? ' and cannot upload any more' : ''}.` })
+  for (const p of [...report.teams, ...report.people]) {
+    const part = p.quota_bytes ? p.used_bytes / p.quota_bytes : 0
+    if (part >= NEARLY_FULL) result.push({ tone: part >= 1 ? 'error' : 'warning', text: `${p.name} uses ${formatBytes(p.used_bytes)} of ${formatBytes(p.quota_bytes)}${part >= 1 ? ' and can no longer upload' : ''}.` })
   }
-  const lastLogin = new Map(report.people.map((p) => [p.id, Date.parse(p.last_login_at)]))
-  const ago = (time: number) => Math.floor((now - time) / DAY)
+  const ago = (time: string) => Math.floor((now - Date.parse(time)) / DAY)
+  for (const team of report.teams) {
+    const managers = report.people.filter((p) => p.team_id === team.id && p.manager)
+    const away = Math.min(...managers.map((p) => (p.active ? ago(p.last_login_at) : Infinity)))
+    if (away >= AWAY_DAYS) result.push({ tone: 'warning', team: team.id, text: `No manager of ${team.name} ${away === Infinity ? 'can sign in' : `has signed in for ${away} days`}. Consider assigning another manager.` })
+  }
   for (const w of inUse(report)) {
-    const away = ago(lastLogin.get(w.owner_id) ?? now)
-    // An empty first workspace is there for everybody, and cannot be deleted.
-    if (away >= AWAY_DAYS && (w.recordings > 0 || w.members > 0)) result.push({ tone: 'warning', workspace: w, text: `${w.owner}, who owns “${w.name}”, has not signed in for ${away} days. You can make somebody else the owner.` })
-    else if (!w.first && ago(Date.parse(w.last_used_at)) >= UNUSED_DAYS) result.push({ tone: 'warning', workspace: w, text: `“${w.name}” of ${w.owner} was not used for ${ago(Date.parse(w.last_used_at))} days.` })
+    const person = w.team_id ? undefined : report.people.find((p) => p.username === w.owner_username)
+    const away = person ? ago(person.last_login_at) : 0
+    if (away >= AWAY_DAYS && w.recordings > 0) result.push({ tone: 'warning', workspace: w, text: `${w.owner} has not signed in for ${away} days. You can give the recordings in “${w.name}” to a team.` })
+    else if (w.team_id && ago(w.last_used_at) >= UNUSED_DAYS) result.push({ tone: 'warning', workspace: w, text: `“${w.name}” of ${w.owner} was not used for ${ago(w.last_used_at)} days.` })
   }
-  if (report.nobody_recordings) result.push({ tone: 'warning', text: `${count(report.nobody_recordings, 'recording')} (${formatBytes(report.nobody_bytes)}) from the time without login ${report.nobody_recordings === 1 ? 'belongs' : 'belong'} to nobody. Nobody can open them. They expire like others, except when they are pinned.` })
+  if (report.nobody_recordings) result.push({ tone: 'warning', text: `${count(report.nobody_recordings, 'recording')} (${formatBytes(report.nobody_bytes)}) from before sign-in was enabled ${report.nobody_recordings === 1 ? 'has' : 'have'} no owner and cannot be opened. They expire like other recordings unless they are kept.` })
   return result
 }
 
@@ -91,7 +96,7 @@ export function ticks(max: number, whole = false, n = 4): number[] {
   return result
 }
 
-export type SortBy = 'name' | 'owner' | 'members' | 'recordings' | 'databases' | 'size_bytes' | 'uploads' | 'last_used_at'
+export type SortBy = 'name' | 'owner' | 'recordings' | 'databases' | 'size_bytes' | 'uploads' | 'last_used_at'
 const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 
 /** Deleted ones are always at the end. */
@@ -105,30 +110,36 @@ export function sortSpaces(rows: WorkspaceRow[], by: SortBy, down: boolean): Wor
 }
 
 export type PeopleState = 'all' | 'full' | 'away' | 'disabled'
-export type PeopleBy = 'name' | 'role' | 'workspaces' | 'used_bytes' | 'last_login_at'
-export interface PeopleFilter { search: string; role: UserRole | 'all'; state: PeopleState }
+export type PeopleKind = 'all' | 'team' | 'none' | 'admin'
+export type PeopleBy = 'name' | 'team' | 'used_bytes' | 'last_login_at'
+export interface PeopleFilter { search: string; kind: PeopleKind; state: PeopleState }
 
 const isAway = (p: PersonRow, now: number) => now - Date.parse(p.last_login_at) >= AWAY_DAYS * DAY
-/** All words have to be in the name or the user name. */
-export function findPeople(people: PersonRow[], { search, role, state }: PeopleFilter, now = Date.now()): PersonRow[] {
+/** All words have to be in the name, the user name or the team. */
+export function findPeople(people: PersonRow[], { search, kind, state }: PeopleFilter, now = Date.now()): PersonRow[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean)
   return people.filter((p) => {
-    const text = `${p.name} ${p.username}`.toLowerCase()
-    return (role === 'all' || p.role === role) && words.every((x) => text.includes(x))
+    const text = `${p.name} ${p.username} ${p.team ?? ''}`.toLowerCase()
+    return (kind === 'all' || (kind === 'admin' ? p.role === 'admin' : (kind === 'team') === (p.team_id !== null))) && words.every((x) => text.includes(x))
       && (state === 'all' || (state === 'full' ? p.used_bytes >= NEARLY_FULL * p.quota_bytes : state === 'away' ? isAway(p, now) : !p.active))
   })
 }
 
-const RANK: Record<UserRole, number> = { visitor: 0, member: 1, admin: 2 }
 export function sortPeople(people: PersonRow[], by: PeopleBy, down: boolean): PersonRow[] {
   return [...people].sort((a, b) => {
-    const order = by === 'name' ? names.compare(a.name, b.name) : by === 'role' ? RANK[a.role] - RANK[b.role] : by === 'last_login_at' ? Date.parse(a.last_login_at) - Date.parse(b.last_login_at) : a[by] - b[by]
+    const order = by === 'name' ? names.compare(a.name, b.name) : by === 'team' ? names.compare(a.team ?? '', b.team ?? '') : by === 'last_login_at' ? Date.parse(a.last_login_at) - Date.parse(b.last_login_at) : a[by] - b[by]
     return (down ? -order : order) || names.compare(a.name, b.name) || names.compare(a.username, b.username)
   })
 }
 
-/** Everybody has a first workspace, also those who never use it. */
-export const isEmptyFirst = (w: WorkspaceRow) => w.first && !w.recordings && !w.members
+/** Everybody has My workspace, also those who never use it. */
+export const isEmptyOwn = (w: WorkspaceRow) => !w.team_id && !w.recordings
+
+/** All words have to be in the name, the cost center, what the team does, or the name of a manager. */
+export function findTeamRows(teams: TeamRow[], search: string): TeamRow[] {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+  return teams.filter((x) => { const text = `${x.name} ${x.cost_center} ${x.about} ${x.managers.join(' ')}`.toLowerCase(); return words.every((w) => text.includes(w)) })
+}
 
 export const tokensOf = (x: AiNumbers) => x.prompt_tokens + x.answer_tokens
 export const USES: Record<AiUse['kind'], string> = { search: 'Search in other recordings', vehicle: 'Signals of the vehicle view', find: 'Search in the signal list', assistant: 'AI Assistant' }
@@ -182,13 +193,18 @@ export const aiTable = (ai: AiReport): Cell[][] => [
 ]
 
 export const spacesTable = (report: Report): Cell[][] => safe([
-  ['Workspace', 'Owner', 'User name of the owner', 'People', 'Recordings', 'Databases', 'Size (bytes)', `Uploads in ${report.days} days`, 'Created', 'Last used', 'Deleted'],
-  ...sortSpaces(report.workspaces, 'size_bytes', true).map((w) => [w.name, w.owner, w.owner_username, w.members + 1, w.recordings, w.databases, w.size_bytes, w.uploads, w.created_at, w.last_used_at, w.trashed_at]),
+  ['Workspace', 'Team or person', 'User name', 'Open to', 'Recordings', 'Databases', 'Size (bytes)', `Uploads in ${report.days} days`, 'Created', 'Last used', 'Deleted'],
+  ...sortSpaces(report.workspaces, 'size_bytes', true).map((w) => [w.name, w.owner, w.owner_username, openTo(w), w.recordings, w.databases, w.size_bytes, w.uploads, w.created_at, w.last_used_at, w.trashed_at]),
 ])
 
 export const peopleTable = (report: Report, people = report.people): Cell[][] => safe([
-  ['Name', 'User name', 'Role', 'Own workspaces', 'Used (bytes)', 'Limit (bytes)', 'Last sign-in', ...(report.ai ? AI_HEAD.map((x) => `AI in ${report.days} days: ${x}`) : [])],
-  ...people.map((p) => [p.name, p.username, ROLES[p.role], p.workspaces, p.used_bytes, p.quota_bytes, p.last_login_at, ...(report.ai ? aiCells(report.ai.people[p.id] ?? totalOf([])) : [])]),
+  ['Name', 'User name', 'Role', 'Team', 'Manager', 'Used in My workspace (bytes)', 'Limit (bytes)', 'Last sign-in', ...(report.ai ? AI_HEAD.map((x) => `AI in ${report.days} days: ${x}`) : [])],
+  ...people.map((p) => [p.name, p.username, ROLES[p.role], p.team, p.manager ? 'Yes' : '', p.used_bytes, p.quota_bytes, p.last_login_at, ...(report.ai ? aiCells(report.ai.people[p.id] ?? totalOf([])) : [])]),
+])
+
+export const teamsTable = (teams: TeamRow[]): Cell[][] => safe([
+  ['Team', 'Cost center', 'What it does', 'Managers', 'People', 'Workspaces', 'Used (bytes)', 'Limit (bytes)', 'Created'],
+  ...teams.map((x) => [x.name, x.cost_center, x.about, x.managers.join(', '), x.people, x.workspaces, x.used_bytes, x.quota_bytes, x.created_at]),
 ])
 
 /** The files that are on the page, each once */

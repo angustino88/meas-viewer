@@ -55,7 +55,7 @@ npm install
 npm run dev                                        # http://localhost:5173
 ```
 
-Then open http://localhost:5173 and sign in as Ann, who is an administrator. Bob and Carla begin as visitors. The workspace **Examples** fills itself with recordings in about a minute.
+Then open http://localhost:5173 and sign in as Ann, who is an administrator. Bob and Carla begin without a team. The workspace **Examples** fills itself with recordings in about a minute.
 
 | | On your PC | On a server |
 |---|---|---|
@@ -186,7 +186,7 @@ PostgreSQL never has samples or frames. The tables are in `backend/app/domain/mo
 
 | Group | Tables |
 |---|---|
-| People and rights | `users`, `user_sessions`, `workspaces`, `workspace_members`, `access_requests`, `membership_requests`, `role_changes` |
+| People and rights | `users`, `user_sessions`, `workspaces`, `workspace_members`, `access_requests`, `teams`, `team_members`, `team_proxies`, `team_requests`, `team_changes`, `role_changes` |
 | Recordings | `measurements`, `folders`, `videos`, `upload_chunks`, `bookmarks`, `displays`, `recording_views` |
 | Signals and frames | `channel_groups`, `signals`, `frame_id_summary` |
 | Work | `jobs`, `checks`, `check_results`, `saved_searches` |
@@ -449,14 +449,13 @@ Leave all three empty when your server reaches the internet by itself. See [Prox
 
 ### People and their storage
 
-Everybody begins as a visitor. An administrator makes somebody a member, see [Membership](../../README.md#membership).
+Everybody has **My workspace**, and teams have all others, see [Teams](../../README.md#teams).
 
 | Setting | What it is | If not set | How to choose |
 |---|---|---|---|
-| `VISITOR_QUOTA_BYTES` | Storage of a visitor | `5000000000` | 5 GB: enough to try it. At least as much as one usual recording |
-| `MEMBER_QUOTA_BYTES` | Storage of a member | `50000000000` | 50 GB. Members × this number can be more than the disk has, because few people use all of it. **Administration** shows what they really use |
-| `ADMIN_QUOTA_BYTES` | Storage of an administrator | `100000000000` | 100 GB. More when administrators upload for a whole team |
-| `VISITOR_SIGNALS` | Signals that a visitor sees at once in the graph | `10` | Members can see 500. Less makes more visitors ask for the membership |
+| `PERSON_QUOTA_BYTES` | Storage of each person in **My workspace** | `5000000000` | 5 GB: enough to try it. At least as much as one usual recording |
+| `TEAM_QUOTA_BYTES` | Storage of a new team, for all its workspaces together | `200000000000` | 200 GB. Teams × this number can be more than the disk has, because few use all of it. **Administration** shows what they really use, and changes it for one team |
+| `VISITOR_SIGNALS` | Signals that somebody without a team sees at once in the graph | `10` | In a team, it is 500. Less makes more people join one |
 
 ### Files and cleanup
 

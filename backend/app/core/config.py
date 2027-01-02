@@ -65,13 +65,13 @@ class Settings(BaseSettings):
     admins: list[str] = []
     session_hours: int = 12
     cookie_secure: bool = True
-    # Originals and converted data in all workspaces of one person, by the role, see
-    # services/roles.py.
-    visitor_quota_bytes: int = Field(default=5 * GB, ge=0)
-    member_quota_bytes: int = Field(default=50 * GB, ge=0)
-    admin_quota_bytes: int = Field(default=100 * GB, ge=0)
+    # Originals and converted data in My workspace of each person, and in all workspaces of a new
+    # team together. Administrators can give each team another limit.
+    person_quota_bytes: int = Field(default=5 * GB, ge=0)
+    team_quota_bytes: int = Field(default=200 * GB, ge=0)
 
-    # Signals that a visitor can show at once in the graph, and read or export in one request.
+    # Signals that somebody without a team can show at once in the graph, and read or export in
+    # one request.
     visitor_signals: int = Field(default=10, ge=1)
 
     # E-mails go through the mail server, see “Notifications and e-mail” in

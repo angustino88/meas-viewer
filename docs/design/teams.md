@@ -1,7 +1,7 @@
 # Design: teams inside one company
 
 How the teams of a company can use one Meadas: each with its own people, workspaces and cost center. And how the development team, which runs Meadas, sends them a bill every month. For who decides about it, and for developers.
-**A proposal of January 2027. Nothing of it is built yet.** All names, numbers and **prices** in the pictures are invented.
+**A proposal of January 2027. [Step 1](#steps-to-build-it) is built:** teams, joining, proxies, workspaces and storage. Nothing has a price yet. All names, numbers and **prices** in the pictures are invented.
 
 Contents: [In short](#in-short) · [Why](#why) · [Who can do what](#who-can-do-what) · [Free or in a team](#free-or-in-a-team) · [Create a team](#create-a-team) · [Join a team](#join-a-team) · [Proxy](#a-proxy-for-a-manager) · [Workspaces](#workspaces) · [Token of the AI](#which-token-the-ai-uses) ·
 [What it costs](#what-a-month-costs) · [Monthly bill](#the-monthly-bill) · [Storage](#storage) · [Administrators](#what-administrators-see) · [Leaving](#when-somebody-leaves) · [Steps](#steps-to-build-it) · [Data](#the-data) · [Not chosen](#what-was-not-chosen) · [To decide](#to-decide)
@@ -213,7 +213,12 @@ Meadas does not know by itself who has left the company. It could ask Microsoft 
 
 ## Steps to build it
 
-Each step can be used alone, and has its manual, pictures and tests.
+Each step can be used alone, and has its manual, pictures and tests. **Step 1 is built**, see [Teams](../../README.md#teams) in the README. A few things in it are simpler than in the text above:
+
+- **A team can only be closed when it has no workspaces.** An administrator can give them to another team first. So nobody has to wait 30 days, and nothing can be lost by mistake.
+- **How long recordings stay** is still the same for everybody. A setting for each team can come with step 2, when storage has a price.
+- **A notification at 80% of the storage** is not there yet. The page of the team shows a bar, and administrators see it in their report.
+- **A proxy** answers who wants to join. There is nothing else to answer yet.
 
 | Step | What | Good for |
 |---|---|---|

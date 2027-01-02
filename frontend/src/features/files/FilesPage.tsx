@@ -20,13 +20,13 @@ import { Guide } from '../guide/Guide'
 import { liveAddress } from '../live/state'
 import { useMe } from '../login/Login'
 import { UserMenu } from '../account/UserMenu'
-import { MembershipNotice } from '../membership/Membership'
-import { openMembership, useMay, useRequests } from '../membership/state'
+import { openTeamWindow, teamAddress, useMay, useMyTeam, useNewTeams } from '../teams/state'
+import { TeamNotice } from '../teams/TeamWindow'
 import { AccessRequests, NoAccess, useLinkedSpace } from '../spaces/Access'
 import { Brand } from '../spaces/Brand'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { AsAdmin, SpaceMenu } from '../spaces/SpaceMenu'
-import { canEdit, choose as chooseSpace, currentOf, EVERYONE, examplesOf, inSpace, linkTo, type Place, placeAddress, titleOfSpace, useChosen, useSpaces } from '../spaces/spaces'
+import { canEdit, choose as chooseSpace, currentOf, EVERYONE, examplesOf, inSpace, linkTo, openTo, type Place, placeAddress, titleOfSpace, useChosen, useSpaces } from '../spaces/spaces'
 import { closeDeleted, nameFile, openFile } from '../workspace/openFiles'
 import { useLayout } from '../workspace/shortcuts'
 import { nameOnly, origin } from './archive'
@@ -57,7 +57,8 @@ export function FilesPage({ at }: { at: Place | null }) {
   const usage = useQuery({ queryKey: ['usage'], queryFn: api.usage, refetchInterval: 15_000 })
   const spaces = useSpaces()
   const admin = useMe().data?.user.role === 'admin'
-  const asking = useRequests(admin).data?.length ?? 0
+  const asking = useNewTeams(admin).data?.length ?? 0
+  const team = useMyTeam().data?.team
   const chosen = useChosen((s) => s.id)
   // The link of somebody else can be for a workspace that is not in the list, or for one that this person cannot open.
   const foreign = at && at.space !== EVERYONE && spaces.data && !spaces.data.some((w) => w.id === at.space) ? at.space : null
@@ -125,7 +126,7 @@ export function FilesPage({ at }: { at: Place | null }) {
       // Only a recording that is ready can be moved, kept or restored.
       const files = action === 'delete' || action === 'folder' ? chosen : chosen.filter((m) => m.status === 'READY')
       const { done, problems } = await api.bulk(files.map((m) => m.id), action, to)
-      if (problems.length) setRefused(problems.map((x) => `${x.filename ?? 'a file that is gone'}: ${x.detail}`).join(' '))
+      if (problems.length) setRefused(problems.map((x) => `${x.filename ?? 'a deleted file'}: ${x.detail}`).join(' '))
       if (action === 'delete') { offerRestore(files.filter((m) => done.includes(m.id))); closeDeleted(...done) }
       if (action === 'delete' || action === 'move' || action === 'folder') setChosenIds(new Set())
     },
@@ -138,8 +139,9 @@ export function FilesPage({ at }: { at: Place | null }) {
     bulk.mutate({ action, to })
   }
 
-  // In the workspace of somebody else, the storage of that person counts.
-  const limit = formatBytes(Math.min(usage.data?.max_upload_bytes ?? 10e9, space?.mine ? usage.data?.quota_bytes ?? Infinity : Infinity))
+  const shownTo = !space || space.mine ? 'Only for me' : space.as_admin ? `Workspace of ${space.owner}` : space.team_id === team?.id ? openTo({ ...space, members: 0 }) : `Shared by ${space.owner}`
+  // In the workspace of another team, the storage of that team counts.
+  const limit = formatBytes(Math.min(usage.data?.max_upload_bytes ?? 10e9, storageOf(usage.data, space)?.total ?? Infinity))
   const days = usage.data?.expire_days ?? 14
   const nothing = !!folders.data && found?.length === 0 && !shown?.folders.length && !search && !tag && !filtered && !uploads.some((u) => u.workspace === space?.id)
   const head = (by: Sorting['by'], label: string, right = false, before: ReactNode = null) => <SortHead by={by} right={right} sorting={sorting} set={sortBy} before={before}>{label}</SortHead>
@@ -153,9 +155,10 @@ export function FilesPage({ at }: { at: Place | null }) {
       <header className="appbar">
         <Brand />
         <span className="spacer" />
-        {admin && <button type="button" title="The report about all workspaces and people, and their roles" onClick={() => { location.hash = '#/admin' }}><Icon name="chart" /> Administration{asking > 0 && <span className="news-count" title={`${asking} ${asking === 1 ? 'person asks' : 'people ask'} for the membership`}>{asking}<span className="sr-only"> to answer</span></span>}</button>}
+        {admin && <button type="button" title="The report about all workspaces, teams and people" onClick={() => { location.hash = '#/admin' }}><Icon name="chart" /> Administration{asking > 0 && <span className="news-count" title={`${asking} pending ${asking === 1 ? 'request' : 'requests'} for a new team`}>{asking}<span className="sr-only"> pending</span></span>}</button>}
+        {team && <a className="button" href={teamAddress(team.id)} title="Members, storage and settings of your team"><Icon name="share" /> {team.name}{team.waiting > 0 && <span className="news-count" title={`${team.waiting} pending ${team.waiting === 1 ? 'request' : 'requests'} to join`}>{team.waiting}<span className="sr-only"> pending</span></span>}</a>}
         <button type="button" onClick={() => useLayout.setState({ guide: 'start' })}><Icon name="guide" /> Guide</button>
-        <a className="button" href="#/manual" target="_blank" title="Everything step by step, in a new tab"><Icon name="book" /> Manual</a>
+        <a className="button" href="#/manual" target="_blank" title="Step-by-step instructions, in a new tab"><Icon name="book" /> Manual</a>
         <FeedbackButton />
         <ThemeButton />
         <UserMenu />
@@ -164,29 +167,29 @@ export function FilesPage({ at }: { at: Place | null }) {
       <main>
         <div className="files-head">
           {spaces.data && current ? <SpaceMenu spaces={spaces.data} current={current} openTrash={() => setDialog('trash')} shared={files.data?.filter((m) => inSpace(m, EVERYONE, spaces.data!)).length ?? 0} /> : <h2>Recordings</h2>}
-          {space && space !== examples && <button type="button" onClick={() => setSettings(true)}><Icon name="share" /> {!space.mine ? (space.as_admin ? `Workspace of ${space.owner}` : `Shared by ${space.owner}`) : space.members ? `Shared with ${space.members}` : 'Share'}</button>}
+          {space && space !== examples && <button type="button" title={`Access, knowledge and access keys. Current access: ${shownTo}`} onClick={() => setSettings(true)}><Icon name="share" /> Share <span className="muted share-state">{shownTo}</span></button>}
           {space && <button type="button" title="What is checked in every new recording" onClick={() => setDialog('checks')}><Icon name="checks" /> Checks</button>}
           {space && <button type="button" title="Open and compare DBC, ARXML, KCD and SYM files" onClick={() => { location.hash = '#/databases' }}><Icon name="table" /> Databases</button>}
-          {space && (editable || space === examples) && <button type="button" title="The software of the control units. The assistant reads it to find out why something has happened" onClick={() => showCode({ show: 'last' })}><Icon name="code" /> Source code</button>}
+          {space && (editable || space === examples) && <button type="button" title="The software of the control units. The assistant uses it to determine causes" onClick={() => showCode({ show: 'last' })}><Icon name="code" /> Source code</button>}
           <label className="search">
             <Icon name="search" />
             <input type="search" placeholder={folders.data?.length ? 'Search all files' : 'Search files'} aria-label="Search files" value={search} onChange={(e) => setSearch(e.target.value)} />
           </label>
           <span className="spacer" />
           {usage.data && <Capacity usage={usage.data} space={space} />}
-          {editable && !folder && <button type="button" title="Folders have a color and tags. Everybody in this workspace sees them" onClick={() => setMaking({ of: 'new', ids: [] })}><Icon name="folder" /> New folder</button>}
+          {editable && !folder && <button type="button" title="Folders have a color and tags, and are visible to everyone in this workspace" onClick={() => setMaking({ of: 'new', ids: [] })}><Icon name="folder" /> New folder</button>}
           <button type="button" className="primary" disabled={!editable} title={editable ? undefined : 'You can only view these recordings'} onClick={choose}><Icon name="upload" /> Upload</button>
           <input ref={input} type="file" multiple hidden accept={ACCEPT}
             onChange={(e) => { void start(sorted([...(e.target.files ?? [])])); e.target.value = '' }} />
         </div>
 
-        <MembershipNotice />
+        <TeamNotice />
         <AccessRequests />
         <AskBackCard />
         {space && space === examples && (
           <div className="open-folder">
             <button type="button" onClick={() => { location.hash = placeAddress(spaces.data![0]!.id) }}><Icon name="back" /> My recordings</button>
-            <span className="muted">Invented drives, and software that fits to them, to try everything. Everyone can open them, and nobody can change or delete them. Download one and upload it to your workspace to change it.</span>
+            <span className="muted">Simulated drives with matching software, for evaluation. They are available to everyone and cannot be changed or deleted. To edit a recording, download it and upload it to your workspace.</span>
           </div>
         )}
         {space && <AsAdmin space={space} mine={placeAddress(spaces.data![0]!.id)}>My recordings</AsAdmin>}
@@ -223,7 +226,7 @@ export function FilesPage({ at }: { at: Place | null }) {
           <button type="button" className="first-file" onClick={choose}>
             <Icon name="upload" size={28} />
             <strong>{folder ? 'This folder is empty. Drop a recording here, or click to choose one' : 'Drop a recording here, or click to choose one'}</strong>
-            <span>MF4, MDF, BLF, ASC or ByteSoup (BS), up to {limit}, also in ZIP files and whole folders. A video with the same name as a recording goes to it. DBC, ARXML, KCD and SYM files go to the library of this workspace. The folder or ZIP file with the software of a control unit is imported as source code.</span>
+            <span>MF4, MDF, BLF, ASC or ByteSoup (BS), up to {limit}, also in ZIP files and whole folders. A video with the same name as a recording is assigned to it. DBC, ARXML, KCD and SYM files are added to the library of this workspace. The folder or ZIP file with the software of a control unit is imported as source code.</span>
           </button>
         ) : found && !(found.length === 0 && shown!.folders.length > 0) && (
           <table className="file-table">
@@ -241,7 +244,7 @@ export function FilesPage({ at }: { at: Place | null }) {
           </table>
         )}
         {space !== examples && <p className="muted hint">
-          Drop files or folders anywhere on this page to upload them, also a folder with source code. A ZIP uploads faster and can hold several recordings. You can work with other recordings meanwhile. They are deleted {days} days after they were last opened, so keep your originals. What you delete yourself can be restored for {usage.data?.trash_days ?? 7} days.
+          Drop files or folders anywhere on this page to upload them, including folders with source code. ZIP files upload faster and can contain several recordings. Recordings are deleted {days} days after they were last opened, so keep your original files. Deleted recordings can be restored for {usage.data?.trash_days ?? 7} days.
         </p>}
       </main>
       <Guide />
@@ -268,7 +271,7 @@ function CopyLink({ hash }: { hash: string }) {
   return <><IconButton icon="copy" label="Copy a link to this folder" onClick={() => void copy()} />{copied && <span className="muted" role="status">Link copied</span>}</>
 }
 
-const working = ({ by, step, paused, asks }: Measurement['working'][number]) => asks ? `AI Assistant asks ${by}` : `AI Assistant: ${paused ? 'paused' : `step ${step}`}, ${by}`
+const working = ({ by, step, paused, asks }: Measurement['working'][number]) => asks ? `AI Assistant: question for ${by}` : `AI Assistant: ${paused ? 'paused' : `step ${step}`}, ${by}`
 const unconfirmed = (n: number) => `${formatCount(n)} answer${n === 1 ? '' : 's'} not confirmed`
 
 function offerRestore(files: Measurement[]) {
@@ -323,13 +326,19 @@ function SortHead({ by, right, sorting, set, before, children }: { by: Sorting['
   )
 }
 
-/** The limit of the user, for all own workspaces together. That of somebody else is not known here. */
+/** What an upload counts for: the team, or the person for My workspace. That of another team is not known here. */
+const storageOf = (usage: StorageUsage | undefined, space: Workspace | null) =>
+  space?.mine && usage ? { name: 'My workspace', about: 'Only My workspace', used: usage.own_bytes, total: usage.quota_bytes }
+    : space?.team_id && space.team_id === usage?.team?.id ? { name: 'Team', about: `All workspaces of ${usage.team.name} together`, used: usage.team.used, total: usage.team.quota } : null
+
 function Capacity({ usage, space }: { usage: StorageUsage; space: Workspace | null }) {
-  const { own_bytes: used, quota_bytes: total } = usage
+  const counted = storageOf(usage, space)
+  if (!counted) return null
+  const { used, total } = counted
   const tone = usage.blocked ? 'critical' : usage.warning ? 'warning' : ''
   return (
-    <div className="capacity" title={`${space?.examples ? 'The examples do not count for you.\n' : space && !space.mine ? `Files in this workspace count for ${space.owner}, not for you.\n` : 'All your workspaces together\n'}Server disk: ${formatBytes(usage.free_bytes)} free of ${formatBytes(usage.total_bytes)}`}>
-      <span>Your files <b>{formatBytes(used)}</b> of {formatBytes(total)}</span>
+    <div className="capacity" title={`${counted.about}\nServer disk: ${formatBytes(usage.free_bytes)} free of ${formatBytes(usage.total_bytes)}`}>
+      <span>{counted.name} <b>{formatBytes(used)}</b> of {formatBytes(total)}</span>
       <span className={`meter ${tone}`}><i style={{ width: `${Math.min(100, (used / total) * 100)}%` }} /></span>
     </div>
   )
@@ -369,7 +378,7 @@ function FileRow({ m, partner, space, home, open: openHome, folders, targets, ch
           {renaming ? <Rename m={m} done={() => setRenaming(false)} /> : m.status === 'READY'
             ? <a className="link" href={`#/m/${m.id}`} draggable={false} title="Open it in a tab. With Ctrl, in a new tab of the browser" onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); openFile(m) }}>{m.filename}</a>
             : <span>{m.filename}</span>}
-          {m.changed && <span className="tag" title={`Nobody has recorded this. It was made from ${m.changed.source_name} with ${m.changed.count} change${m.changed.count === 1 ? '' : 's'}`}><Icon name="edit" size={13} /> Changed</span>}
+          {m.changed && <span className="tag" title={`This is not an original recording. It was created from ${m.changed.source_name} with ${m.changed.count} change${m.changed.count === 1 ? '' : 's'}`}><Icon name="edit" size={13} /> Changed</span>}
           {m.video && <span className="tag" title={`${m.video.filename}. It is in the Video tab of the recording`}><Icon name="video" size={13} /> Video</span>}
           {partner && <button type="button" className="tag partner" title={`Open it together with ${partner.filename}, in one window with one time axis`} onClick={() => openInOneWindow([m, partner])}><Icon name="compare" size={13} /> Open with {partner.filename}</button>}
           {home && openHome && <FolderTag of={home} open={openHome} />}
@@ -385,8 +394,8 @@ function FileRow({ m, partner, space, home, open: openHome, folders, targets, ch
       </td>
       {!space && <td>{m.owner}</td>}
       <td className="muted">{m.start_time_ns ? formatStart(m.start_time_ns, !canLog) : '–'}</td>
-      <td className="muted">{new Date(m.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}{space && (space.members > 0 || !space.mine) && m.uploaded_by && <div className="small" title="Who has uploaded it">{m.uploaded_by}</div>}</td>
-      <td className="right" title={m.status === 'READY' && m.duration_ns === null ? 'Known after the first signal is read' : undefined}>{m.duration_ns !== null ? `${formatSeconds(m.duration_ns, 1)} s` : '–'}</td>
+      <td className="muted">{new Date(m.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}{space && !space.mine && m.uploaded_by && <div className="small" title="Uploaded by">{m.uploaded_by}</div>}</td>
+      <td className="right" title={m.status === 'READY' && m.duration_ns === null ? 'Available after the first signal is read' : undefined}>{m.duration_ns !== null ? `${formatSeconds(m.duration_ns, 1)} s` : '–'}</td>
       <td className="right">{formatBytes(m.size_bytes)}</td>
       <td><StatusCell m={m} refresh={refreshFiles} /></td>
       <td>{m.keep ? 'Kept' : m.expires_at ? new Date(m.expires_at).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : '–'}</td>
@@ -416,12 +425,12 @@ function FileRow({ m, partner, space, home, open: openHome, folders, targets, ch
               <IconButton icon="move" label="Move to a folder or another workspace" onClick={() => setMoving(true)} />}
             {space?.role === 'owner' && m.status === 'READY' &&
               <IconButton icon="share" className={m.shared ? 'on' : ''} aria-pressed={m.shared}
-                label={m.shared ? 'Stop sharing' : `Share with everyone who can sign in (view only)${sharing ? '' : '. Only for members'}`}
-                onClick={() => !m.shared && !sharing ? openMembership('share') : act.mutate(() => api.change(m.id, { shared: !m.shared }))} />}
+                label={m.shared ? 'Stop sharing' : `Share with everyone who can sign in (view only)${sharing ? '' : '. Requires a team'}`}
+                onClick={() => !m.shared && !sharing ? openTeamWindow('share') : act.mutate(() => api.change(m.id, { shared: !m.shared }))} />}
             {m.status === 'READY' &&
               <IconButton icon="pin" className={m.keep ? 'on' : ''} aria-pressed={m.keep}
-                label={m.keep ? 'Allow automatic deletion' : `Keep this file${keeping ? '' : '. Only for members'}`}
-                onClick={() => !m.keep && !keeping ? openMembership('keep') : act.mutate(() => api.change(m.id, { keep: !m.keep }))} />}
+                label={m.keep ? 'Allow automatic deletion' : `Keep this file${keeping ? '' : '. Requires a team'}`}
+                onClick={() => !m.keep && !keeping ? openTeamWindow('keep') : act.mutate(() => api.change(m.id, { keep: !m.keep }))} />}
             <IconButton icon="trash" label={`Delete ${m.filename}`} disabled={act.isPending}
               onClick={() => (m.status === 'READY' ? act.mutate(() => api.remove(m.id).then(() => { closeDeleted(m.id); offerRestore([m]) })) : setConfirming(true))} />
           </>
@@ -440,8 +449,8 @@ function StatusCell({ m, refresh }: { m: Measurement; refresh: () => void }) {
         <>
           {notes > 0 ? <span className="status notes" title={m.warnings.join('\n')}><Icon name="warning" size={14} /> Ready, {notes} note{notes > 1 ? 's' : ''}</span> : <span className="status good"><Icon name="check" size={14} /> Ready</span>}
           {m.checks && <CheckCell m={m} result={m.checks} refresh={refresh} />}
-          {m.working.map((x) => <button key={x.id} type="button" className="check-result" title={`${x.by} has asked: ${x.question}\n${x.asks ? `The assistant waits for an answer of ${x.by}.` : x.paused ? `It goes on when ${x.by} opens the recording.` : `After ${x.most_steps} steps at most, the assistant writes the answer.`} Click to open it`} onClick={() => openAnswer(m.id, x.id, '')}>{working(x)}</button>)}
-          {m.unconfirmed > 0 && <button type="button" className="check-result" title="The assistant has proposed causes, and nobody has said yet which one it was. Click to open the answers" onClick={() => openAnswer(m.id, null, '')}>{unconfirmed(m.unconfirmed)}</button>}
+          {m.working.map((x) => <button key={x.id} type="button" className="check-result" title={`Question from ${x.by}: ${x.question}\n${x.asks ? `The assistant is waiting for a reply from ${x.by}.` : x.paused ? `It continues when ${x.by} opens the recording.` : `After ${x.most_steps} steps at most, the assistant writes the answer.`} Click to open it`} onClick={() => openAnswer(m.id, x.id, '')}>{working(x)}</button>)}
+          {m.unconfirmed > 0 && <button type="button" className="check-result" title="The assistant has proposed causes. The actual cause has not been confirmed yet. Click to open the answers" onClick={() => openAnswer(m.id, null, '')}>{unconfirmed(m.unconfirmed)}</button>}
         </>
       )
     case 'INDEXING':
@@ -451,7 +460,7 @@ function StatusCell({ m, refresh }: { m: Measurement; refresh: () => void }) {
           <span className="percent">{Math.floor(m.progress * 100)}%</span>
         </span>
       )
-    case 'WAITING': return <span className="muted" title="It goes to a recording with this name as soon as there is one. Or open a recording and choose it in the Video tab">Waiting for the recording {nameOnly(m.filename)}</span>
+    case 'WAITING': return <span className="muted" title="It is assigned automatically to a recording with this name. Alternatively, open a recording and select it in the Video tab">Waiting for the recording {nameOnly(m.filename)}</span>
     case 'QUEUED': return <span>Waiting</span>
     case 'UPLOADING': return <span className="muted">{Math.floor(m.progress * 100)}% uploaded</span>
     case 'CANCELED': return <span className="muted">Stopped</span>

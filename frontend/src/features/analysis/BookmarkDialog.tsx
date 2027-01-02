@@ -45,7 +45,7 @@ function Form({ old, measurementId, done }: { old: Bookmark | null; measurementI
   const Choice = ({ value, children }: { value: Place; children: string }) => <button type="button" aria-pressed={place === value} onClick={() => setPlace(value)}>{children}</button>
   return (
     <form onSubmit={submit}>
-      <textarea aria-label="Comment" rows={3} maxLength={2000} placeholder="What happens here?" value={text} onChange={(e) => setText(e.target.value)}
+      <textarea aria-label="Comment" rows={3} maxLength={2000} placeholder="Description" value={text} onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
       <div className="form-row"><span>Time</span>
         <div>

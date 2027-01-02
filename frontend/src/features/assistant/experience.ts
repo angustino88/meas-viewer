@@ -6,7 +6,7 @@ export type Experience = { id: string; title: string; checked: boolean; again: b
 export const ABOUT: Record<About, string> = {
   common: 'What the cases have in common',
   where: 'Where it holds',
-  how: 'How to look for it',
+  how: 'How to detect it',
   helps: 'What has helped, and what has not',
   differs: 'What is different',
 }

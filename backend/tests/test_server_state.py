@@ -185,7 +185,7 @@ def test_administrators_are_told_once_a_day(root):  # noqa: F811
     for _ in range(3):
         pass_time(minutes=5)
         server_state.watch()
-    assert unread(root) == ["The backup does not work"] and unread(ann) == []
+    assert unread(root) == ["The backup is not working"] and unread(ann) == []
     item = bell(root)["items"][0]
     assert (
         item["topic"] == "server" and item["link"] == "#/admin" and "not complete" in item["text"]
@@ -197,7 +197,7 @@ def test_administrators_are_told_once_a_day(root):  # noqa: F811
     assert unread(root) == [], "somebody has read it"
     pass_time(hours=20)
     server_state.watch()
-    assert unread(root) == ["The backup does not work"], "but it still does not work"
+    assert unread(root) == ["The backup is not working"], "but it still does not work"
 
     signed(Part.BACKUP)
     pass_time(minutes=1)

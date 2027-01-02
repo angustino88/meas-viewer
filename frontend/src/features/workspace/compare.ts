@@ -172,7 +172,7 @@ async function settle(open: Measurement, id: string, offset: number) {
   const found = start || mine.canLog !== other.canLog ? await findPlace(open.id, id).catch(() => null) : null
   if (!untouched()) return
   shift(id, found ? found.offset_ns : start)
-  if (found) useLayout.setState({ notice: `${other.filename} was moved by ${formatSeconds(found.offset_ns, 3)} s to fit ${namesOf(found)}, because the clocks do not say where it belongs.` })
+  if (found) useLayout.setState({ notice: `${other.filename} was moved by ${formatSeconds(found.offset_ns, 3)} s to fit ${namesOf(found)}, because the clocks do not define its position.` })
 }
 
 /** Draws the signals of the open recording from another one too, each in the same lane. Returns how many. */
@@ -215,7 +215,7 @@ function withZone(open: Clocked, other: Clocked, apart: number): number | string
   const all = Array.from({ length: 2 * ZONES + 1 }, (_, i) => i - ZONES).filter(fits)
   const hours = all.filter((x) => x % 4 === 0)
   const found = all.includes(here) ? here : hours.length === 1 ? hours[0] : all.length === 1 ? all[0] : undefined
-  if (found === undefined) return 'A bus log does not say its time zone, and the start times do not show how both files belong together.'
+  if (found === undefined) return 'A bus log does not contain its time zone, and the start times do not show how the files are aligned.'
   return apart + sign * found * QUARTER
 }
 
@@ -225,7 +225,7 @@ const zeroOf = (x: Clocked) => (startsAt(x) > DATED ? 0n : x.start_time_ns ? Big
 /** The offset that puts both recordings where they were in real time, or why there is none. */
 export function realOffset(open: Clocked, other: Clocked): number | string {
   const [here, there] = [zeroOf(open), zeroOf(other)]
-  if (here === null || there === null) return 'One of the files does not say when it was recorded.'
+  if (here === null || there === null) return 'One of the files does not contain its recording time.'
   const offset = Number(there - here)
   if (open.canLog !== other.canLog) return withZone(open, other, offset)
   return Math.abs(offset - sameStart(open, other)) > DAY ? 'There is more than a day between the two recordings.' : offset

@@ -106,7 +106,7 @@ def login(s: Session, id_token: str, nonce_secret: str) -> tuple[User, str]:
         s.flush()
     except IntegrityError as exc:
         s.rollback()
-        raise LoginRefused("This login was already used. Sign in again.") from exc
+        raise LoginRefused("This sign-in has already been used. Sign in again.") from exc
 
     identity = {"tenant_id": str(UUID(claims["tid"])), "object_id": claims["oid"]}
     user = s.scalar(select(User).filter_by(**identity))

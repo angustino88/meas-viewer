@@ -107,7 +107,7 @@ export function ChangeForm({ m, groups, known, start, old, repair, onCancel, onD
               </optgroup>
             ))}
           </select>
-          {ofSignal && usable.length < known.length && <p className="muted small">Messages without a DBC or ARXML file are not in this list, because their signals are not known.</p>}
+          {ofSignal && usable.length < known.length && <p className="muted small">Messages without a DBC or ARXML file are not in this list, because their signals are unknown.</p>}
         </div>
       </div>
       {form.isNew && (
@@ -129,7 +129,7 @@ export function ChangeForm({ m, groups, known, start, old, repair, onCancel, onD
               </select>
               {message.error && <p className="error-text small">{message.error.message}</p>}
               {signal && kind !== 'invert' && signal.min !== null && <p className="muted small">{formatValue(signal.min)} to {formatValue(signal.max)}{unit}</p>}
-              {repair && kind !== 'invert' && unknown.length > 0 && <p className="small warned">The algorithm of {unknown.join(', ')} is not known, so it will be wrong after this change. Choose the algorithm in the bus health first.</p>}
+              {repair && kind !== 'invert' && unknown.length > 0 && <p className="small warned">The algorithm of {unknown.join(', ')} is unknown, so it will be incorrect after this change. Select the algorithm in the bus health first.</p>}
               {signal?.role === 'counter' && kind === 'freeze' && <p className="muted small">So the live counter stands still, as when an ECU hangs.</p>}
             </div>
           )}

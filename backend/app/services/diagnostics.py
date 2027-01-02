@@ -289,7 +289,7 @@ def read_one(
     """Both messages of a row, with the meaning of their bytes."""
     path = storage.processed_dir(measurement_id) / f"{_name(links)}.parquet"
     if not path.exists():
-        raise ServiceError(404, "This list is not there any more. Open the recording again.")
+        raise ServiceError(404, "This list is no longer available. Open the recording again.")
     with duck.cursor() as c:
         found = c.execute(
             "SELECT request, response, ecu FROM read_parquet(?, file_row_number = true)"

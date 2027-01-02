@@ -52,9 +52,9 @@ function Content({ measurementId, groups, mine }: { measurementId: string; group
         <ul>
           {displays.data.map((d) => (
             <li key={d.id}>
-              <button type="button" className="display-name" disabled={open.isPending} onClick={() => open.mutate(d)}><span className="name">{d.name}</span>{d.standard && !owner && <span className="tag" title="Opens by itself with every recording that is new for you">Standard</span>}<span className="muted small">{new Date(d.updated_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}</span></button>
+              <button type="button" className="display-name" disabled={open.isPending} onClick={() => open.mutate(d)}><span className="name">{d.name}</span>{d.standard && !owner && <span className="tag" title="Opens automatically with every recording that is new to you">Standard</span>}<span className="muted small">{new Date(d.updated_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}</span></button>
               {owner && <IconButton icon="star" className={d.standard ? 'on starred' : ''} aria-pressed={d.standard} disabled={star.isPending} onClick={() => star.mutate(d)}
-                label={d.standard ? 'Standard display. Click so that new recordings open empty again' : 'Make this the standard display: it opens by itself with new recordings, for everyone in this workspace'} />}
+                label={d.standard ? 'Standard display. Click so that new recordings open empty again' : 'Make this the standard display: it opens automatically with new recordings, for everyone in this workspace'} />}
               {editable && <IconButton icon="trash" label={`Delete the display ${d.name}`} disabled={remove.isPending} onClick={() => { if (confirm(`Delete the display “${d.name}”?`)) remove.mutate(d) }} />}
             </li>
           ))}

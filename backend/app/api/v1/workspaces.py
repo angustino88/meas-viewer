@@ -14,7 +14,9 @@ from app.api.schemas import (
     MemberIn,
     MemberOut,
     PersonOut,
+    TeamAccessIn,
     WorkspaceIn,
+    WorkspaceName,
     WorkspaceOut,
 )
 from app.domain.models import User, Workspace, WorkspaceMember
@@ -39,12 +41,16 @@ def _out(s: Db, user: User, ids: set[str]) -> list[WorkspaceOut]:
         .all()
     )
     rows = s.scalars(
-        select(Workspace).where(Workspace.id.in_(ids)).options(joinedload(Workspace.owner))
+        select(Workspace)
+        .where(Workspace.id.in_(ids))
+        .options(joinedload(Workspace.owner), joinedload(Workspace.team))
     ).all()
+    own_team = user.in_team and user.in_team.team_id
 
     def order(w: Workspace) -> tuple:
-        """The first one of the user, the other own ones, those of other people, the examples"""
-        return w.id != user.id, w.id == EXAMPLES, w.owner_id != user.id, w.name.casefold()
+        """My workspace, those of the own team, those of others, the examples"""
+        other = w.team_id is None or w.team_id != own_team
+        return w.id != user.id, w.id == EXAMPLES, other, w.name.casefold()
 
     rows = sorted(rows, key=order)
     result, new = [], workspaces.new_ones(s, user)
@@ -57,8 +63,9 @@ def _out(s: Db, user: User, ids: set[str]) -> list[WorkspaceOut]:
                 name=w.name,
                 role=access.role(w.id),
                 mine=w.owner_id == user.id,
-                owner=w.owner.display_name,
-                first=w.id == w.owner_id,
+                owner=w.owner_name,
+                team_id=w.team_id,
+                team_access=w.team_access,
                 examples=w.id == EXAMPLES,
                 recordings=recordings,
                 size_bytes=size,
@@ -92,17 +99,17 @@ def list_workspaces(s: Db, user: CurrentUser, listed: Listed) -> list[WorkspaceO
 
 @router.post("/workspaces", status_code=201)
 def create_workspace(body: WorkspaceIn, s: Db, user: CurrentUser) -> WorkspaceOut:
-    w = workspaces.create(s, user, body.name)
+    w = workspaces.create(s, user, body.name, body.team_access)
     s.commit()
     return _out(s, user, {w.id})[0]
 
 
 @router.patch("/workspaces/{workspace_id}")
 def rename_workspace(
-    workspace_id: str, body: WorkspaceIn, s: Db, user: CurrentUser
+    workspace_id: str, body: WorkspaceName, s: Db, user: CurrentUser
 ) -> WorkspaceOut:
     w = workspaces.find(s, user, workspace_id, Role.OWNER)
-    w.name = workspaces.clean_name(s, w.owner, body.name, other_than=w.id)
+    w.name = workspaces.clean_name(s, w.team, body.name, other_than=w.id)
     s.commit()
     return _out(s, user, {w.id})[0]
 
@@ -130,9 +137,20 @@ def share_workspace(workspace_id: str, body: MemberIn, s: Db, user: CurrentUser)
     return _members(s, w)
 
 
+@router.put("/workspaces/{workspace_id}/team-access")
+def set_team_access(
+    workspace_id: str, body: TeamAccessIn, s: Db, user: CurrentUser
+) -> WorkspaceOut:
+    """What everybody in the team can do in it"""
+    w = workspaces.find(s, user, workspace_id, Role.OWNER)
+    workspaces.set_team_access(w, body.access)
+    s.commit()
+    return _out(s, user, {w.id})[0]
+
+
 @router.delete("/workspaces/{workspace_id}/members/{user_id}", status_code=204)
 def remove_member(workspace_id: str, user_id: str, s: Db, user: CurrentUser) -> None:
-    """The owner can remove everyone, and others can leave."""
+    """Its owners can remove everyone, and others can leave."""
     needs = Role.VIEW if user_id == user.id else Role.OWNER
     w = workspaces.find(s, user, workspace_id, needs)
     member = s.get(WorkspaceMember, (w.id, user_id))

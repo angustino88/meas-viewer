@@ -12,7 +12,7 @@ The source code of the control unit that sends the signal, in the version of the
 1. **Changes of states** or **Search events** for the exact moment. Write down the state before and after it.
 2. **Search the code** for the name of the signal and of its message. The name on the bus is often only the last copy. Follow it back to the variable that the function itself sets.
 3. **Where it is set** for this variable, with the value that it got. This lists all places, each with its conditions.
-4. **Who has set it** at this moment, with the conditions of all places. One place that looks right is not enough: the others have to be ruled out.
+4. **Origin of the value** at this moment, with the conditions of all places. One place that looks right is not enough: the others have to be ruled out.
 5. **Read the code** of the place that is left, and of the functions that calculate its inputs.
 6. **Check the logic** with one check for each part of the condition, at the moment of the change. This says which part has decided.
 7. Go one step back: take the part that has decided, and ask the same for it, until you reach an input from the bus, a sensor or a constant.

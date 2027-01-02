@@ -27,7 +27,7 @@ export function Values({ first, second, numbers, names, space, recording, setRec
         {found && found.frames > 0 && <span className="muted">{formatCount(found.frames)} frames{found.used < found.frames && `, ${formatCount(found.used)} of them are read`}</span>}
       </div>
       {read.error && <Notice tone="error">{read.error.message}</Notice>}
-      {!recording.id && <p className="muted">Choose a recording to see what both files make of the same frames.</p>}
+      {!recording.id && <p className="muted">Select a recording to see how both files decode the same frames.</p>}
       {found && !found.frames && <p className="empty">Neither of the files finds this message in the recording.</p>}
       {found && found.frames > 0 && (
         <>

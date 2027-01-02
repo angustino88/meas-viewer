@@ -8,7 +8,7 @@ from sqlalchemy import event
 from test_auth import entra, sign_in  # noqa: F401
 
 from app.core.db import get_engine, session_scope
-from app.domain.models import Measurement, Status, Workspace, utcnow
+from app.domain.models import Measurement, Status, Team, Workspace, utcnow
 from app.storage.local import get_storage
 
 pytestmark = pytest.mark.usefixtures("entra")
@@ -66,11 +66,11 @@ def listed(b):
     return {w["name"]: w for w in b.get(WS).json()}
 
 
-def test_every_user_has_a_first_one_and_can_add_others(entra):  # noqa: F811
+def test_every_user_has_my_workspace_and_the_team_has_others(entra):  # noqa: F811
     ann, _ = person("Ann")
     (first,) = ann.get(WS).json()
     assert first["id"] == me(ann) and first["name"] == "My workspace"
-    assert first["role"] == "owner" and first["first"] and first["owner"] == "Ann"
+    assert first["role"] == "owner" and first["mine"] and first["owner"] == "Ann"
 
     b = create(ann, "  Brake   tests ")
     a = create(ann, "Axle")
@@ -104,9 +104,14 @@ def test_each_has_its_own_things_and_size(samples):
     spaces = listed(ann)
     assert spaces["My workspace"]["recordings"] == spaces["My workspace"]["size_bytes"] == 0
     assert spaces["Project"]["recordings"] == 1
-    # The limit is for all workspaces of a user together.
-    own = ann.get(f"{API}/storage/usage").json()["own_bytes"]
-    assert own == spaces["Project"]["size_bytes"] > (samples / "sample.asc").stat().st_size
+    # The limit is for all workspaces of a team together.
+    usage = ann.get(f"{API}/storage/usage").json()
+    assert usage["own_bytes"] == 0
+    assert (
+        usage["team"]["used"]
+        == spaces["Project"]["size_bytes"]
+        > (samples / "sample.asc").stat().st_size
+    )
 
 
 def test_the_same_file_can_be_in_two_workspaces(samples):
@@ -225,7 +230,7 @@ def test_what_each_role_can_do(samples):
             assert vic.request(method, url, **options).status_code == 403, (method, url)
         assert ed.request(method, url, **options).status_code == 403, (method, url)
     assert (listed(vic)["Project"]["role"], listed(ed)["Project"]["role"]) == ("view", "edit")
-    assert listed(ed)["Project"]["owner"] == "Ann" and listed(ann)["Project"]["members"] == 2
+    assert listed(ed)["Project"]["owner"] == "Team Ann" and listed(ann)["Project"]["members"] == 2
     assert not vic.get(m).json()["mine"] and ed.get(m).json()["mine"]
 
     for method, url, options in changes:
@@ -264,29 +269,38 @@ def test_a_recording_for_everyone_does_not_open_its_workspace(samples):
     m = add(ann, samples, project)
     ann.patch(m, json={"shared": True})
     seen = bob.get(m).json()
-    assert seen["workspace_id"] is None and seen["owner"] == "Ann" and not seen["mine"]
+    assert seen["workspace_id"] is None and seen["owner"] == "Team Ann" and not seen["mine"]
     assert bob.get(f"{m}/original").content == (samples / "sample.asc").read_bytes()
     assert bob.get(f"{API}/displays", params={"workspace": project}).status_code == 404
 
 
-def test_uploads_count_for_the_owner(entra, monkeypatch, samples):  # noqa: F811
+def test_uploads_count_for_the_team(entra, monkeypatch, samples):  # noqa: F811
     (ann, _), (ed, ed_name) = person("Ann"), person("Ed")
     project = create(ann)
     share(ann, project, ed_name, True)
     m = add(ed, samples, project)
-    assert ed.get(f"{API}/storage/usage").json()["own_bytes"] == 0
-    used = ann.get(f"{API}/storage/usage").json()["own_bytes"]
-    assert used > 0
-    monkeypatch.setattr(entra, "member_quota_bytes", used + 5)
+    usage = ed.get(f"{API}/storage/usage").json()
+    assert usage["own_bytes"] == usage["team"]["used"] == 0
+    usage = ann.get(f"{API}/storage/usage").json()["team"]
+    assert usage["used"] > 0
+
+    def limit(bytes):
+        with session_scope() as s:
+            s.query(Team).filter_by(id=listed(ann)["Project"]["team_id"]).one().quota_bytes = bytes
+
+    limit(usage["used"] + 5)
     body = {"filename": "b.asc", "size_bytes": 10, "workspace_id": project}
     r = ed.post(f"{API}/measurements/uploads", json=body)
-    assert r.status_code == 413 and "for Ann, who owns this workspace" in r.json()["detail"]
-    # Moving it to another workspace of Ann needs no room, but one of Ed does.
-    assert ann.patch(m, json={"workspace_id": me(ann)}).status_code == 200
-    ann.patch(m, json={"workspace_id": project})
-    monkeypatch.setattr(entra, "member_quota_bytes", used - 1)
-    r = ed.patch(m, json={"workspace_id": me(ed)})
-    assert r.status_code == 413 and "your limit" in r.json()["detail"]
+    assert r.status_code == 413 and "for Team Ann" in r.json()["detail"]
+    # Moving it to another workspace of the team needs no room, but My workspace does.
+    limit(usage["used"] - 1)
+    other = create(ann, "Other")
+    for where in (other, project):
+        assert ann.patch(m, json={"workspace_id": where}).status_code == 200
+    monkeypatch.setattr(entra, "person_quota_bytes", usage["used"] - 1)
+    for b in (ann, ed):
+        r = b.patch(m, json={"workspace_id": me(b)})
+        assert r.status_code == 413 and "your limit" in r.json()["detail"]
     assert ann.get(m).json()["workspace_id"] == project
 
 

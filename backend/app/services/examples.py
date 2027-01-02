@@ -142,7 +142,7 @@ def _workspace(s: Session) -> None:
         about = {"tenant_id": "", "object_id": "examples", "username": "examples"}
         s.add(User(id=EXAMPLES, display_name="Meadas", active=False, **about))
         s.flush()
-        s.add(Workspace(id=EXAMPLES, owner_id=EXAMPLES, name=NAME))
+        s.add(Workspace(id=EXAMPLES, tenant_id="", owner_id=EXAMPLES, name=NAME))
         s.flush()
     # Another process waits here until this one is done. An UPDATE as in uploads.py
     s.execute(update(Workspace).where(Workspace.id == EXAMPLES).values(name=NAME))

@@ -11,7 +11,7 @@ const check = (more: Partial<RequirementCheck> = {}): RequirementCheck => ({
 it('says what a check means, and nothing more', () => {
   expect(requirementSays(check())).toBe('It was not met once, for 3.0 s in total.')
   expect(requirementSays(check({ different_ns: 9e7 }))).toBe('It was not met once, for 0.090 s in total.')
-  expect(requirementSays(check({ total: 3, unknown_ns: 2e9 }))).toBe('It was not met 3 times, for 3.0 s in total. Not known for 2.0 s, because something was not recorded then.')
+  expect(requirementSays(check({ total: 3, unknown_ns: 2e9 }))).toBe('It was not met 3 times, for 3.0 s in total. Unknown for 2.0 s, because required data was not recorded.')
   expect(requirementSays(check({ state: 'met', total: 0 }))).toBe('It applied 4 times, and was always met.')
   expect(requirementSays(check({ state: 'met', when: '' }))).toBe('It was always met in this recording.')
   expect(requirementSays(check({ state: 'untested' }))).toBe('The situation for it was never in this recording.')
@@ -40,9 +40,9 @@ it('has the requirements in the report, in the answer and in the step', () => {
 
 it('says when nobody knows what a status means', () => {
   const problem = (status: Partial<StatusColumn> | undefined, outdated = false) => statusProblem({ details: { status: status && { column: null, columns: ['Phase'], chosen: false, unknown: 0, ...status } }, outdated })
-  expect(problem({ column: 'Phase', unknown: 1 })).toBe('Meadas does not know what one value of “Phase” means. The assistant uses these requirements like approved ones.')
-  expect(problem({ column: 'Phase', unknown: 3 })).toContain('what 3 values of “Phase” mean.')
-  expect(problem({ proposed: 'Phase' })).toContain('“Phase” could be the status')
+  expect(problem({ column: 'Phase', unknown: 1 })).toBe('The meaning of one value of “Phase” is not defined. The assistant treats these requirements as approved.')
+  expect(problem({ column: 'Phase', unknown: 3 })).toContain('The meaning of 3 values of “Phase” is not defined.')
+  expect(problem({ proposed: 'Phase' })).toContain('“Phase” may contain the status')
   for (const fine of [undefined, {}, { chosen: true }, { columns: [] }, { column: 'Phase' }]) expect(problem(fine)).toBeNull()
   expect(problem({ proposed: 'Phase' }, true)).toBeNull()
 })

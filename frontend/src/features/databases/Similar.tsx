@@ -28,7 +28,7 @@ export function Similar({ first, second, names, pairs, side, message, join, sepa
         <span className="muted">What {other} has that is like <b>{message.name}</b>.</span>
         <label className="search"><Icon name="search" /><input type="search" placeholder="Another message or ID" aria-label={`Search a message of ${other}`} value={text} onChange={(e) => setText(e.target.value)} /></label>
       </div>
-      {found.error ? <Notice tone="error">{found.error.message}</Notice> : !found.data ? <Spinner label="Looking for similar messages" />
+      {found.error ? <Notice tone="error">{found.error.message}</Notice> : !found.data ? <Spinner label="Searching for similar messages" />
         : !found.data.length ? <p className="muted">{text.trim() ? 'No message matches.' : 'No message is like this one. Search for one by its name or ID.'}</p> : (
           <div className="table-scroll">
             <table className="data-table similar">

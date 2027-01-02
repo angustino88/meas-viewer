@@ -6,18 +6,19 @@ export function report(days = 30) {
   const now = Date.now()
   const ago = (n) => new Date(now - n * DAY).toISOString()
   const date = (n) => ago(n).slice(0, 10)
-  const LIMITS = { admin: 100, member: 50, visitor: 5 }
-  // Name, role, used GB, last sign-in in days
+  // Name, what it does, cost center, limit in GB, managers
+  const teams = [['Vehicle dynamics', 'Brakes, steering and driver assistance', '4711', 200, [0]], ['Powertrain', 'Engines and gearboxes', '4802', 200, [2]], ['Battery', 'Ageing and charging of high-voltage batteries', '5120', 50, [6]]]
+  // Name, team, used GB in My workspace, last sign-in in days
   const people = [
-    ['Ann Example', 'admin', 6.2, 0], ['Bob Example', 'member', 0.4, 1], ['Carla Weber', 'member', 34, 2], ['David Kim', 'member', 44, 0], ['Elena Rossi', 'member', 32, 5],
-    ['Farid Haddad', 'member', 9.1, 3], ['Grace Lee', 'member', 9, 130], ['Henrik Olsen', 'member', 15, 9], ['Ines Costa', 'visitor', 1.2, 0], ['Jonas Brandt', 'visitor', 4.3, 1],
-  ].map(([name, role, gb, seen], i) => ({ id: `p${i}`, name, username: `${name.split(' ')[0].toLowerCase()}@example.com`, role, fixed: i === 0, active: true, workspaces: role === 'visitor' ? 1 : 1 + (i % 3), used_bytes: gb * GB, quota_bytes: LIMITS[role] * GB, last_login_at: ago(seen) }))
-  // Name, owner, recordings, GB, uploads, members, last used in days, databases
+    ['Ann Example', 0, 0.8, 0], ['Bob Example', 0, 0.4, 1], ['Carla Weber', 1, 2.1, 2], ['David Kim', 0, 1.6, 0], ['Elena Rossi', 2, 0, 5],
+    ['Farid Haddad', 1, 0.9, 3], ['Grace Lee', 2, 0, 130], ['Henrik Olsen', 1, 0, 9], ['Ines Costa', null, 1.2, 0], ['Jonas Brandt', null, 4.3, 1],
+  ].map(([name, team, gb, seen], i) => ({ id: `p${i}`, name, username: `${name.split(' ')[0].toLowerCase()}@example.com`, role: i === 0 ? 'admin' : team === null ? 'visitor' : 'member', fixed: i === 0, active: true, team_id: team === null ? null : `t${team}`, team: teams[team]?.[0] ?? null, manager: teams.some((x) => x[4].includes(i)), used_bytes: gb * GB, quota_bytes: 5 * GB, last_login_at: ago(seen) }))
+  // Name, team, recordings, GB, uploads, chosen people, last used in days, databases, what the whole team can do
   const workspaces = [
-    ['Steering ECU', 3, 124, 44, 74, 4, 0, 6], ['Powertrain', 2, 58, 34, 58, 3, 1, 4], ['Battery ageing', 4, 41, 21, 41, 2, 2, 2], ['Winter tests', 7, 27, 15, 3, 0, 9, 1], ['ADAS drives', 4, 22, 11, 10, 5, 0, 8],
-    ['Noise and vibration', 6, 19, 9, 0, 1, 40, 0], ['Test drives', 0, 12, 6.2, 12, 1, 0, 3], ['HIL regression', 5, 33, 5, 99, 2, 1, 5], ['Old prototypes', 5, 4, 4.1, 0, 0, 71, 0], ['Snow days', 1, 1, 0.4, 1, 1, 3, 2],
-  ].map(([name, owner, recordings, gb, uploads, members, used, databases], i) => ({
-    id: `w${i}`, name, role: 'owner', mine: owner === 0, owner: people[owner].name, first: false, recordings, databases, size_bytes: gb * GB, members, as_admin: false, owner_id: people[owner].id, owner_username: people[owner].username,
+    ['Steering ECU', 0, 124, 44, 74, 2, 0, 6, 'edit'], ['Gearbox', 1, 58, 34, 58, 0, 1, 4, 'edit'], ['Battery ageing', 2, 41, 42, 41, 2, 2, 2, 'view'], ['Winter tests', 1, 27, 15, 3, 0, 9, 1, 'edit'], ['ADAS drives', 0, 22, 11, 10, 5, 0, 8, 'none'],
+    ['Noise and vibration', 1, 19, 9, 0, 1, 40, 0, 'none'], ['Test drives', 0, 12, 6.2, 12, 0, 0, 3, 'edit'], ['HIL regression', 1, 33, 5, 99, 2, 1, 5, 'edit'], ['Old prototypes', 1, 4, 4.1, 0, 0, 71, 0, 'view'], ['Snow days', 0, 1, 0.4, 1, 1, 3, 2, 'none'],
+  ].map(([name, team, recordings, gb, uploads, members, used, databases, team_access], i) => ({
+    id: `w${i}`, name, role: 'owner', mine: false, owner: teams[team][0], team_id: `t${team}`, team_access, recordings, databases, size_bytes: gb * GB, members, as_admin: team !== 0, owner_username: '',
     uploads, created_at: ago(200 - i), last_used_at: ago(used), trashed_at: null, gone_at: null,
   }))
   const total = workspaces.reduce((n, w) => n + w.size_bytes, 0)
@@ -42,6 +43,10 @@ export function report(days = 30) {
   return {
     days, ai, times: times(days), since: date(90), history, together, disk_total: 500 * GB, disk_free: 292 * GB, disk_warn_percent: 80, disk_block_percent: 90, trash_bytes: 1.3 * GB,
     nobody_recordings: 0, nobody_bytes: 0, workspaces, people,
+    teams: teams.map(([name, about, cost_center, gb, managers], i) => {
+      const own = workspaces.filter((w) => w.team_id === `t${i}`)
+      return { id: `t${i}`, name, about, cost_center, managers: managers.map((x) => people[x].name), people: people.filter((p) => p.team_id === `t${i}`).length, workspaces: own.length, used_bytes: own.reduce((n, w) => n + w.size_bytes, 0), quota_bytes: gb * GB, created_at: ago(200 - i) }
+    }),
   }
 }
 
@@ -81,14 +86,16 @@ export function manyPeople(count = 1248) {
   const result = report()
   const more = Array.from({ length: count - result.people.length }, (_, i) => {
     const [a, b] = [first[i % first.length], last[(i * 7) % last.length]]
-    const role = i % 97 === 5 ? 'admin' : i % 3 ? 'member' : 'visitor'
-    const quota = { admin: 100, member: 50, visitor: 5 }[role] * GB
+    const team = i % 3 ? result.teams[i % 7 % 3] : null
+    const role = i % 97 === 5 ? 'admin' : team ? 'member' : 'visitor'
+    const quota = 5 * GB
     return {
-      id: `m${i}`, name: `${a} ${b}`, username: `${a}.${b}${i}@example.com`.toLowerCase(), role, fixed: false, active: i % 211 !== 7, workspaces: role === 'visitor' ? 1 : 1 + (i % 3),
+      id: `m${i}`, name: `${a} ${b}`, username: `${a}.${b}${i}@example.com`.toLowerCase(), role, fixed: false, active: i % 211 !== 7, team_id: team?.id ?? null, team: team?.name ?? null, manager: false,
       used_bytes: quota * (((i * 37) % 100) / 108), quota_bytes: quota, last_login_at: new Date(Date.now() - ((i * 13) % 120) * DAY).toISOString(),
     }
   })
-  return { ...result, people: [...result.people, ...more] }
+  const people = [...result.people, ...more]
+  return { ...result, people, teams: result.teams.map((x) => ({ ...x, people: people.filter((p) => p.team_id === x.id).length })) }
 }
 
 /** What somebody has used with an own token. Work days only, and always the same numbers. */
@@ -112,22 +119,40 @@ export function notifications() {
   return {
     unread: 2,
     items: [
-      one('1', 'membership', 'Ines Costa wants to become a member', 'Brake tests of the new prototype, about 20 GB in two weeks.', 4, false),
-      one('2', 'workspaces', 'Grace Lee asks for access to “Test drives”', 'To open city.blf.', 95, false),
+      one('1', 'teams', 'Ines Costa requests to join Vehicle dynamics', 'Brake tests of the new prototype, about 20 GB in two weeks.', 4, false),
+      one('2', 'workspaces', 'Grace Lee requests access to “Test drives”', 'To open city.blf.', 95, false),
       one('3', 'workspaces', 'Bob Example shares “Winter drives” with you', 'You can view everything in this workspace.', 1500, true),
       one('4', 'feedback', 'There is an answer to your request #12: The export of two signals stops', '', 4500, true),
     ],
-    mail: { address: 'ann@example.com', topics: { membership: true, workspaces: true, feedback: true } },
+    mail: { address: 'ann@example.com', topics: { teams: true, workspaces: true, feedback: true } },
   }
 }
 
-/** Two visitors who ask for the membership. */
-export function membershipRequests() {
-  const ago = (n) => new Date(Date.now() - n * DAY).toISOString()
-  return [
-    { id: '1', user_id: 'p9', name: 'Jonas Brandt', username: 'jonas@example.com', created_at: ago(2), reason: 'I need the recordings of the battery team.', before: null },
-    { id: '2', user_id: 'p8', name: 'Ines Costa', username: 'ines@example.com', created_at: ago(1), reason: 'Brake tests of the new prototype, about 20 GB in two weeks.\nI want to share them with my team.', before: { state: 'declined', answer: 'Please say how much storage you need.', at: ago(4), by: 'Ann Example' } },
-  ]
+const day = (n) => new Date(Date.now() - n * DAY).toISOString()
+
+/** Two people who want to create a team. */
+export const newTeams = () => [
+  { id: '1', name: 'Jonas Brandt', username: 'jonas@example.com', created_at: day(2), reason: '', from_team: null, team: { name: 'Battery tests', about: 'We test the cells of the new battery.', cost_center: '5120' } },
+  { id: '2', name: 'Ines Costa', username: 'ines@example.com', created_at: day(1), reason: '', from_team: null, team: { name: 'Prototypes', about: 'Brake tests of the new prototype, and its first drives', cost_center: '4830' } },
+]
+
+/** More people for the team of Ann, and two who want to join it. */
+export function fullTeam(team) {
+  const person = (id, name, last, more) => ({ user_id: id, name, username: `${name.split(' ')[0].toLowerCase()}@example.com`, role: 'member', since: day(90 - last), last_login_at: day(last), proxy: null, ...more })
+  const ask = (id, name, days, reason, from_team = null) => ({ id, name, username: `${name.split(' ')[0].toLowerCase()}@example.com`, created_at: day(days), reason, from_team, team: null })
+  const [ann, ...others] = team.people
+  return {
+    ...team, used_bytes: 61.6e9, recordings: 159, workspaces: 7,
+    people: [
+      { ...ann, since: day(120), proxy: { user_id: 'p3', name: 'David Kim', first_day: day(1).slice(0, 10), last_day: day(-10).slice(0, 10) } },
+      person('p10', 'Lena Fischer', 1, { role: 'manager' }), ...others, person('p3', 'David Kim', 0), person('p11', 'Omar Haas', 6),
+    ],
+    waiting: [
+      ask('r1', 'Jonas Brandt', 2, 'I work on the brakes of the new prototype, and need the winter drives.'),
+      ask('r2', 'Farid Haddad', 1, 'I move to the steering group next month.', 'Powertrain'),
+    ],
+    answered: [{ id: 'a1', name: 'Omar Haas', state: 'approved', answer: '', by: 'David Kim', for_: 'Ann Example', at: day(3) }],
+  }
 }
 
 /** A server on which the backup has failed, and the disk is nearly full. */
@@ -138,7 +163,7 @@ export function serverState() {
     parts: [
       part('heavy', 'good', 'Jobs: 1 running, 0 waiting.'), part('light', 'good', 'Jobs: 0 running, 0 waiting.'),
       part('clock', 'good', 'Cleanup and e-mails start in time.', ago(0)), part('redis', 'good', 'Answers.'), part('database', 'good', '46 of 200 connections are used.'),
-      part('disk', 'warning', '84% used. Deleted recordings go at once.'),
+      part('disk', 'warning', '84% used. Deleted recordings are removed immediately.'),
       part('backup', 'bad', 'The bucket for the backups cannot be read. See: docker compose logs backup', ago(1_900), ago(460)),
       part('assistant', 'good', 'Works on questions.', ago(0)), part('models', 'good', 'Answers.'),
     ],

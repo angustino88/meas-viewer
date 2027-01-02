@@ -9,8 +9,8 @@ import { Icon, Meter } from '../../shared/ui'
 import { forgetFeedback } from '../feedback/state'
 import { forgetUploads } from '../files/uploads'
 import { useMe } from '../login/Login'
-import { gains, ROLES, space } from '../membership/membership'
-import { MEMBERSHIP, openMembership, useMembership } from '../membership/state'
+import { openTeamWindow, teamAddress, useMyTeam } from '../teams/state'
+import { gains, ROLES, space, TEAM_ROLES } from '../teams/teams'
 import { flushSession } from '../workspace/session'
 import { AboutButton } from './About'
 import { AiAccess } from './AiToken'
@@ -26,13 +26,12 @@ function Bell() {
   const { data, refetch } = useNotifications()
   const read = useMutation({ mutationFn: api.readNotifications, onSettled: useRefreshBell() })
   const unread = data?.unread ?? 0
-  const what = unread ? `${unread} ${unread === 1 ? 'new notification' : 'new notifications'}` : 'Nothing new'
+  const what = unread ? `${unread} ${unread === 1 ? 'new notification' : 'new notifications'}` : 'No new notifications'
   function show(x: Notification) {
     setOpen(false)
     if (!x.read) read.mutate([x.id])
     for (const key of ABOUT[x.topic]) void client.invalidateQueries({ queryKey: [key] })
-    if (x.link === MEMBERSHIP) openMembership()
-    else location.hash = x.link
+    location.hash = x.link
   }
   return (
     <Popup open={open} onClose={() => setOpen(false)} width={380} button={
@@ -47,13 +46,13 @@ function Bell() {
             {data.items.map((x) => (
               <li key={x.id}>
                 <button type="button" className={x.read ? '' : 'unread'} onClick={() => show(x)}>
-                  <Icon name={x.topic === 'membership' ? 'star' : x.topic === 'feedback' ? 'feedback' : 'share'} />
+                  <Icon name={x.topic === 'teams' ? 'star' : x.topic === 'feedback' ? 'feedback' : 'share'} />
                   <span><b>{!x.read && <span className="sr-only">New: </span>}{x.title}</b>{x.text && <span className="text">{x.text}</span>}<time dateTime={x.at}>{ago(x.at)}</time></span>
                 </button>
               </li>
             ))}
           </ul>
-        ) : <p className="empty">You hear here when somebody shares something with you, asks you for something, or answers you.</p>}
+        ) : <p className="empty">You will be notified here about shared content, requests and replies.</p>}
       </section>
     </Popup>
   )
@@ -72,7 +71,7 @@ function Account() {
       <section className="account" aria-label="Your account">
         <header><Avatar name={user.name} large /><div><b className="name">{user.name}</b><span className="muted small name" title={user.username}>{user.username}</span></div><span className="tag">{ROLES[user.role]}</span></header>
         <Used />
-        <MembershipOffer onOpen={() => setOpen(false)} />
+        <Team onOpen={() => setOpen(false)} />
         <AiAccess onOpen={() => setOpen(false)} />
         <TokensInAccount onOpen={() => setOpen(false)} />
         <Mails />
@@ -87,27 +86,30 @@ export const Avatar = ({ name, large = false }: { name: string; large?: boolean 
 function Used() {
   const { data } = useQuery({ queryKey: ['usage'], queryFn: api.usage })
   if (!data) return null
-  const part = data.quota_bytes ? data.own_bytes / data.quota_bytes : 1
-  return (
-    <div className="account-used">
-      <span>Storage</span><span><b>{formatBytes(data.own_bytes)}</b> of {space(data.quota_bytes)}</span>
-      <Meter part={part} />
-    </div>
+  const row = (name: string, used: number, total: number) => (
+    <><span className="name">{name}</span><span><b>{formatBytes(used)}</b> of {space(total)}</span><Meter part={total ? used / total : 1} /></>
   )
+  return <div className="account-used">{data.team && row(data.team.name, data.team.used, data.team.quota)}{row('My workspace', data.own_bytes, data.quota_bytes)}</div>
 }
 
-/** Only for visitors, who may not know that there is more. */
-function MembershipOffer({ onOpen }: { onOpen: () => void }) {
-  const { data } = useMembership()
-  if (data?.role !== 'visitor') return null
-  const waiting = data.request?.state === 'waiting'
-  const show = () => { onOpen(); openMembership() }
+/** The own team, or what there is for who has none. */
+function Team({ onOpen }: { onOpen: () => void }) {
+  const { data } = useMyTeam()
+  if (!data) return null
+  const waiting = data.request?.state === 'waiting' ? data.request : null
+  const show = () => { onOpen(); openTeamWindow() }
+  if (data.team && !waiting) return (
+    <div className="account-team">
+      <span className="name"><b>{data.team.name}</b> <span className="muted">{TEAM_ROLES[data.team.role]}</span></span>
+      <a className="button" href={teamAddress(data.team.id)} onClick={onOpen}>Open team</a>
+    </div>
+  )
   return (
     <div className="account-offer">
       {waiting
-        ? <><b>Your request is sent</b><span>An administrator will answer it.</span></>
-        : <><b>Members can do more</b><span>{gains(data).slice(0, 3).join(', ')}.</span></>}
-      <button type="button" className={waiting ? '' : 'primary'} onClick={show}>{waiting ? 'Show the request' : 'Become a member'}</button>
+        ? <><b>Request pending</b><span>{waiting.new ? 'The administrators' : `The managers of ${waiting.team}`} will review it.</span></>
+        : <><b>No team</b><span>Benefits of a team: {gains(data).slice(0, 3).join(', ')}.</span></>}
+      <button type="button" className={waiting ? '' : 'primary'} onClick={show}>{waiting ? 'View request' : 'Join a team'}</button>
     </div>
   )
 }
@@ -126,7 +128,7 @@ function Mails() {
           <input type="checkbox" disabled={choose.isPending} checked={choose.isPending && choose.variables.topic === topic ? choose.variables.wanted : mail.topics[topic]} onChange={(e) => choose.mutate({ topic, wanted: e.target.checked })} />{TOPICS[topic]}
         </label>
       ))}
-      <span className="muted small">You only get one when you have not read it here within a minute.</span>
+      <span className="muted small">An e-mail is sent only if you do not read the notification here within one minute.</span>
     </fieldset>
   )
 }

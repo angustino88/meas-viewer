@@ -172,9 +172,9 @@ export function SignalPicker({ groups, value, onPick, pattern = null, onPattern 
               })}
             </div>
           )}
-          {asked && ai.isPending ? <AiWaiting>The AI looks for signals</AiWaiting>
+          {asked && ai.isPending ? <AiWaiting>The AI is searching for signals</AiWaiting>
             : asked && ai.error ? <p className="error-text">{ai.error.message}</p>
-            : answer ? <p className="muted">{missedOf(ai.data!) ?? (shown.length ? 'Suggested by the AI, which can be wrong.' : 'The AI has found nothing that fits.')}</p>
+            : answer ? <p className="muted">{missedOf(ai.data!) ?? (shown.length ? 'Suggested by the AI. Suggestions can be incorrect.' : 'The AI found no matching signals.')}</p>
             : !shown.length && !busy && <p className="muted">No signal matches.</p>}
         </div>
       )}

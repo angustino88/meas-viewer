@@ -124,7 +124,7 @@ it('says how far the path can be trusted', () => {
   expect(trustOf(data({ offset: null, stops: 0 }))).toContain('is not removed')
   expect(trustOf(data({ from_wheels: true }))).toContain('From the wheels and yaw rate')
   expect(trustOf(data({ method: 'all', from_wheels: true, scale: 1 / 1.012 }))).toBe('GPS and the sensors of the car together, with the speed from the wheels. GPS shows that this speed is 1.2 % too high, which is corrected.')
-  expect(trustOf(data({ method: 'all', scale: 1, from_wheels: true, helped: 2.04 }))).toContain('For 2.0 s, the speed is from the acceleration, because the wheels could not say it.')
+  expect(trustOf(data({ method: 'all', scale: 1, from_wheels: true, helped: 2.04 }))).toContain('For 2.0 s, the speed is derived from the acceleration, because the wheels provided no valid value.')
   expect(trustOf(data({ method: 'lateral', helped: 0.02 }))).toMatch(/^From speed and the acceleration to the side.*time\.$/)
   expect(trustOf(data({ method: 'all', scale: 1 }))).toBe('GPS and the sensors of the car together, with the speed from the speed signal.')
   expect(trustOf(data({ method: 'gps' }))).not.toContain('error grows')

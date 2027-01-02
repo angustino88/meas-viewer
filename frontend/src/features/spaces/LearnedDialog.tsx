@@ -45,33 +45,33 @@ function List({ space }: { space: Workspace }) {
   const rows = known.data && filterLearned(known.data, text)
   const remove = (x: Learned) => {
     const others = x.right + x.wrong - (x.mine ? 1 : 0)
-    if (!others || confirm(`Delete “${meaningOf(x)}” is “${x.name}” for everyone? ${others === 1 ? 'Another person has' : `${others} other people have`} said something about it.`)) forget.mutate({ key: x.key, mine: false })
+    if (!others || confirm(`Delete “${meaningOf(x)}” is “${x.name}” for everyone? ${others === 1 ? 'Another person has' : `${others} other people have`} confirmed or rejected it.`)) forget.mutate({ key: x.key, mine: false })
   }
   return (
     <>
-      <p className="muted small">When somebody clicks <b>Keep these signals</b> in the vehicle view, or answers which signals are the same in a search, it is learned here. It is suggested to everybody in this workspace, and the AI gets fitting ones as examples. {'{n}'} stands for a number.</p>
+      <p className="muted small">Confirmations with <b>Keep these signals</b> in the vehicle view, and matches confirmed in a search, are stored here. They are suggested to everyone in this workspace, and relevant ones are provided to the AI as examples. {'{n}'} stands for a number.</p>
       <div className="learned-tools">
         <input type="search" aria-label="Search the learned signals" placeholder={known.data ? `Search ${formatCount(known.data.length)}` : 'Search'} value={text} onChange={(e) => setText(e.target.value)} />
         <button type="button" disabled={!known.data?.length} onClick={() => download(new Blob([learnedCsv(known.data!)], { type: 'text/csv' }), 'learned_signals.csv')}>Save as CSV</button>
-        {edit && <button type="button" title="Adds the signals of a CSV file. It counts as said by you" disabled={load.isPending} onClick={choose}>Load CSV</button>}
+        {edit && <button type="button" title="Adds the signals of a CSV file as your confirmations" disabled={load.isPending} onClick={choose}>Load CSV</button>}
       </div>
       {error && <Notice tone="error">{error.message}</Notice>}
       {load.isSuccess && <p className="muted small" role="status">{formatCount(load.data)} loaded.</p>}
       {!known.data && !known.error && <Spinner label="Loading" />}
-      {known.data?.length === 0 && <p className="empty">Nothing was learned yet.</p>}
-      {!!known.data?.length && !rows?.length && <p className="empty">Nothing matches.</p>}
+      {known.data?.length === 0 && <p className="empty">No learned signals yet.</p>}
+      {!!known.data?.length && !rows?.length && <p className="empty">No results.</p>}
       {!!rows?.length && (
         <div className="learned-list">
           <table>
-            <thead><tr><th>Meaning</th><th>Signal</th><th>Said by</th>{edit && <th aria-label="Change" />}</tr></thead>
+            <thead><tr><th>Meaning</th><th>Signal</th><th>Confirmed by</th>{edit && <th aria-label="Change" />}</tr></thead>
             <tbody>{rows.slice(0, MOST_SHOWN).map((x) => (
               <tr key={x.key} className={x.right <= x.wrong ? 'off' : ''}>
                 <td title={x.meaning}>{meaningOf(x)} {x.kind === 'same' && <span className="muted small">{x.meaning_group}</span>}</td>
                 <td><span className="signal">{x.name}</span> <span className="muted small">{[x.group, x.unit].filter(Boolean).join(', ')}</span></td>
-                <td className="small" title={x.right === x.wrong ? 'People do not agree, so it is not suggested' : undefined}>{saidBy(x)}</td>
+                <td className="small" title={x.right === x.wrong ? 'Conflicting confirmations, therefore not suggested' : undefined}>{saidBy(x)}</td>
                 {edit && (
                   <td className="buttons">
-                    {x.mine && x.right + x.wrong > 1 && <button type="button" className="link small" title="Only what you have said. That of the others stays" disabled={forget.isPending} onClick={() => forget.mutate({ key: x.key, mine: true })}>Take back mine</button>}
+                    {x.mine && x.right + x.wrong > 1 && <button type="button" className="link small" title="Removes only your confirmation. Those of other people remain" disabled={forget.isPending} onClick={() => forget.mutate({ key: x.key, mine: true })}>Withdraw mine</button>}
                     <IconButton icon="trash" label={`Delete that ${meaningOf(x)} is ${x.name}`} disabled={forget.isPending} onClick={() => remove(x)} />
                   </td>
                 )}

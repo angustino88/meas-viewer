@@ -128,12 +128,12 @@ def _allowed(s: Session, a: Analysis) -> tuple[User, Measurement]:
     """Checked again with each step, as for a request: it can have changed since the question."""
     user, m = s.get_one(User, a.user_id), s.get_one(Measurement, a.measurement_id)
     if not user.active:
-        raise ServiceError(403, "The person who asked cannot sign in any more.")
+        raise ServiceError(403, "The person who asked can no longer sign in.")
     roles.need(user, roles.Feature.AI)
     if m.status != Status.READY:
         raise ServiceError(409, "The recording was deleted, or is being read again.")
     if not Access(s, user).can_open(m):
-        raise ServiceError(403, "The person who asked cannot open this recording any more.")
+        raise ServiceError(403, "The person who asked no longer has access to this recording.")
     return user, m
 
 

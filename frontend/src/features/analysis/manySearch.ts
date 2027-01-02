@@ -118,7 +118,7 @@ export function translate(q: Question, matches: (Match | null)[]): EventQuery | 
     if (!signal) return match?.status === 'none' ? match.reason : `No signal was chosen for ${q.signals[at]!.name}.`
     const text = textOf(q, { ...c, signal: at })
     const value = text === undefined ? (c.value - signal.offset) / signal.factor : signal.states[text]?.value
-    if (value == null) return `${signal.name} has nothing that means “${text}”.`
+    if (value == null) return `${signal.name} has no value with the meaning “${text}”.`
     conditions.push({ signal_id: signal.id, operator: c.operator, value })
   }
   return { conditions, match: q.match, min_duration_ns: q.least_ns }
@@ -200,7 +200,7 @@ async function work() {
     for (let row = next(); row && mine === run; row = next()) {
       await searchOne(row, question, signal).catch((error: unknown) => {
         if (mine !== run) return
-        change(row!.id, { state: 'problem', problem: error instanceof ApiError ? error.message : 'Something went wrong in this page.' })
+        change(row!.id, { state: 'problem', problem: error instanceof ApiError ? error.message : 'An error occurred on this page.' })
       })
     }
   }))

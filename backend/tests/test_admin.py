@@ -43,8 +43,8 @@ def role(b):
     return b.get(f"{API}/auth/me").json()["user"]["role"]
 
 
-def give(b, user, value):
-    return b.put(f"{ADMIN}/people/{user}/role", json={"role": value})
+def give(b, user, admin):
+    return b.put(f"{ADMIN}/people/{user}/admin", json={"admin": admin})
 
 
 def report(b, **params):
@@ -75,49 +75,31 @@ def test_nothing_here_is_for_users(root):
     assert checked >= 3
 
 
-def test_an_administrator_gives_roles(root, entra, monkeypatch):  # noqa: F811
+def test_an_administrator_makes_others_administrators(root, entra, monkeypatch):  # noqa: F811
     (ann, _), (bob, _) = person("Ann"), person("Bob")
-    assert give(root, me(ann), "admin").status_code == 204
+    assert give(root, me(ann), True).status_code == 204
     assert role(ann) == "admin", "without signing in again"
     assert give(ann, me(bob), "boss").status_code == 422
-    assert give(ann, "nobody", "admin").status_code == 404
-    r = give(ann, me(root), "member")
+    assert give(ann, me(bob), False).status_code == 204, "as it is already"
+    assert give(ann, "nobody", True).status_code == 404
+    r = give(ann, me(root), False)
     assert r.status_code == 409 and "settings of the server" in r.json()["detail"]
     people = {x["id"]: x for x in report(ann)["people"]}
     assert people[me(root)]["fixed"] and not people[me(ann)]["fixed"]
-    assert people[me(bob)]["role"] == "member"
+    assert people[me(bob)]["role"] == "member" and people[me(bob)]["team"] == "Team Bob"
+    log = ann.get(f"{ADMIN}/role-changes").json()[0]
+    assert (log["name"], log["admin"], log["by"]) == ("Ann", True, "Root")
 
     # The last one stays
     monkeypatch.setattr(entra, "admins", [])
     with session_scope() as s:
-        s.query(User).filter(User.id != me(ann)).update({"role": "member"})
+        s.query(User).filter(User.id != me(ann)).update({"admin": False})
     assert role(root) == "member" and root.get(f"{ADMIN}/report").status_code == 403
-    r = give(ann, me(ann), "member")
+    r = give(ann, me(ann), False)
     assert r.status_code == 409 and "at least one" in r.json()["detail"]
-    give(ann, me(bob), "admin")
-    assert give(ann, me(ann), "member").status_code == 204
+    give(ann, me(bob), True)
+    assert give(ann, me(ann), False).status_code == 204
     assert ann.get(f"{ADMIN}/report").status_code == 403
-
-
-def test_several_people_get_a_role(root, entra, monkeypatch):  # noqa: F811
-    (ann, _), (bob, bob_name) = person("Ann"), person("Bob")
-
-    def give_all(value, *who):
-        body = {"ids": [me(x) if x is not None else "nobody" for x in who], "role": value}
-        return root.put(f"{ADMIN}/people/roles", json=body)
-
-    assert give_all("visitor", ann, bob).status_code == 204
-    assert role(ann) == role(bob) == "visitor"
-    for refused, *people in ((404, None), (409, root)):
-        assert give_all("member", ann, *people).status_code == refused
-        assert role(ann) == "visitor", "all or nobody"
-    assert give_all("admin", ann).status_code == 422
-    monkeypatch.setattr(entra, "admins", [*entra.admins, bob_name])
-    r = give_all("member", ann, bob)
-    assert r.status_code == 409 and "Bob" in r.json()["detail"] and role(ann) == "visitor"
-    assert give_all("member", ann).status_code == 204 and role(ann) == "member"
-    changed = root.get(f"{ADMIN}/role-changes").json()
-    assert (changed[0]["name"], changed[0]["after"]) == ("Ann", "member")
 
 
 def test_the_object_id_works_too(entra, monkeypatch):  # noqa: F811
@@ -147,10 +129,9 @@ def test_an_administrator_can_do_everything_in_every_workspace(root, samples):
 
     assert "Project" not in listed(root) and mid not in recordings(root)
     (w,) = [w for w in root.get(WS, params=also).json() if w["id"] == project]
-    assert w["role"] == "owner" and not w["mine"] and w["owner"] == "Ann"
+    assert w["role"] == "owner" and not w["mine"] and w["owner"] == "Team Ann"
     x = recordings(root, **also)[mid]
     assert x["mine"] and x["workspace_id"] == project
-    assert listed(ann)["Project"]["mine"]
     # Nobody else gets more with it.
     assert mid not in recordings(bob, **also)
     assert project not in [w["id"] for w in bob.get(WS, params=also).json()]
@@ -165,7 +146,8 @@ def test_an_administrator_can_do_everything_in_every_workspace(root, samples):
     d = root.put(f"{API}/displays", json=display, params={"workspace": project}).json()["id"]
     r = root.put(f"{API}/displays/{d}/standard", json={"standard": True})
     assert r.status_code < 300, r.text
-    assert root.patch(f"{WS}/{project}", json={"name": "My workspace"}).status_code == 409
+    create(ann, "Other")
+    assert root.patch(f"{WS}/{project}", json={"name": "Other"}).status_code == 409
     assert root.patch(f"{WS}/{project}", json={"name": "Axle"}).status_code == 200
     share(root, project, bob_name)
     assert bob.get(m).status_code == 200
@@ -190,7 +172,7 @@ def found(b, q=""):
 
 
 def test_an_administrator_finds_the_databases_of_others(root, samples):
-    (ann, ann_name), (bob, _) = person("Ann Keller"), person("Bob")
+    (ann, _), (bob, _) = person("Ann Keller 1"), person("Bob")
     project, empty = create(ann, "Brakes 100%"), create(ann, "Empty")
     dbc(ann, samples, project)
     # They are in the library of their workspace, and not in the one of the administrator.
@@ -203,17 +185,17 @@ def test_an_administrator_finds_the_databases_of_others(root, samples):
     assert next(iter(found(root))) == project
     assert empty not in found(root) and me(ann) not in found(root)
     x = found(root)[project]
-    assert (x["name"], x["owner"], x["owner_username"]) == ("Brakes 100%", "Ann Keller", ann_name)
+    assert (x["name"], x["owner"], x["owner_username"]) == ("Brakes 100%", "Team Ann Keller 1", "")
     assert (x["recordings"], x["databases"]) == (0, 1)
-    assert set(found(root, ann_name)) == {project, empty, me(ann)}
-    assert set(found(root, f"100% {ann_name.upper()}")) == {project}
-    assert found(root, f"nothing {ann_name}") == {}
+    assert set(found(root, "ann keller 1")) == {project, empty, me(ann)}
+    assert set(found(root, "100% KELLER 1")) == {project}
+    assert found(root, "nothing keller") == {}
     assert row(root, project)["databases"] == 1 and listed(ann)["Brakes 100%"]["databases"] == 1
 
 
 def test_what_is_shared_with_an_administrator_is_not_of_others(root, samples):
-    ann, ann_name = person("Ann")
-    project = create(ann)
+    ann, _ = person("Ann Shares")
+    ann_name, project = "Ann Shares", create(ann)
 
     def seen():
         rows = root.get(WS, params={"also": project}).json()
@@ -230,42 +212,52 @@ def test_what_is_shared_with_an_administrator_is_not_of_others(root, samples):
 
 def test_only_some_workspaces_of_others_are_listed(root, monkeypatch):
     monkeypatch.setattr(workspaces, "MOST_FOUND", 2)
-    ann, ann_name = person("Ann")
+    ann, _ = person("Ann Lists")
+    ann_name = "Team Ann Lists"
     create(ann, "One")
+    create(ann, "Two")
     url = f"{ADMIN}/workspaces"
     assert root.get(url, params={"q": ann_name}).json()["more"] is False
-    create(ann, "Two")
+    create(ann, "Three")
     r = root.get(url, params={"q": ann_name}).json()
     assert len(r["workspaces"]) == 2 and r["more"] is True
 
 
-def test_the_owner_can_be_changed(root, samples, entra, monkeypatch):  # noqa: F811
-    (ann, ann_name), (bob, bob_name), (cat, cat_name) = map(person, ("Ann", "Bob", "Cat"))
-    project = create(ann)
+def to_team(root, workspace, team):
+    return root.put(f"{ADMIN}/workspaces/{workspace}/team", json={"team_id": team})
+
+
+def team_of(b):
+    return b.get(f"{API}/teams/mine").json()["team"]["id"]
+
+
+def test_a_workspace_goes_to_another_team(root, samples):
+    (ann, _), (bob, _), (cat, cat_name) = map(person, ("Ann", "Bob", "Cat"))
+    project, team = create(ann), team_of(bob)
     create(bob)  # has the same name
     m = add(ann, samples, project)
-    share(ann, project, bob_name)
     share(ann, project, cat_name)
-    url = f"{ADMIN}/workspaces/{project}/owner"
-    assert root.put(url, json={"username": "who@example.com"}).status_code == 404
-    assert root.put(url, json={"username": ann_name}).status_code == 409
-    monkeypatch.setattr(entra, "member_quota_bytes", 1000)
-    r = root.put(url, json={"username": bob_name})
-    assert r.status_code == 413 and "for Bob" in r.json()["detail"]
-    assert row(root, project)["owner"] == "Ann"
-    monkeypatch.setattr(entra, "member_quota_bytes", 10**11)
+    assert to_team(ann, project, team).status_code == 403
+    assert to_team(root, project, "nothing").status_code == 404
+    assert to_team(root, project, team_of(ann)).status_code == 409
+    url = f"{ADMIN}/teams/{team}/quota"
+    root.put(url, json={"quota_bytes": 1000})
+    r = to_team(root, project, team)
+    assert r.status_code == 413 and "for Team Bob" in r.json()["detail"]
+    assert row(root, project)["owner"] == "Team Ann"
+    root.put(url, json={"quota_bytes": 10**11})
 
-    r = root.put(url, json={"username": bob_name})
-    assert r.json() == {"id": project, "name": "Project (2)", "owner": "Bob"}
-    assert listed(bob)["Project (2)"]["mine"] and listed(cat)["Project (2)"]["role"] == "view"
-    assert listed(ann)["Project (2)"]["role"] == "edit"
-    assert ann.get(m).status_code == 200
-    assert bob.get(f"{API}/storage/usage").json()["own_bytes"] > 0
-    assert ann.get(f"{API}/storage/usage").json()["own_bytes"] == 0
+    r = to_team(root, project, team)
+    assert r.json() == {"id": project, "name": "Project (2)", "owner": "Team Bob"}
+    assert listed(bob)["Project (2)"]["role"] == "owner", "a manager"
+    assert listed(cat)["Project (2)"]["role"] == "view"
+    assert ann.get(m).status_code == 404, "also who has created it"
+    assert bob.get(f"{API}/storage/usage").json()["team"]["used"] > 0
+    assert ann.get(f"{API}/storage/usage").json()["team"]["used"] == 0
 
 
-def test_the_first_workspace_is_handed_over_with_its_content(root, samples):
-    (ann, _), (bob, bob_name), (_cat, cat_name) = map(person, ("Ann", "Bob", "Cat"))
+def test_what_is_in_my_workspace_goes_to_a_team(root, samples):
+    (ann, _), (bob, _) = person("Ann"), person("Bob")
     m, first = add(ann, samples), me(ann)
     dbc(ann, samples)
     ann.put(f"{API}/displays", json={"name": "D", "content": {}})
@@ -273,10 +265,8 @@ def test_the_first_workspace_is_handed_over_with_its_content(root, samples):
     ann.put(f"{API}/check-names", json=names)
     rule = {**ann.get(f"{API}/checks").json()["bus"], "limit": 5}
     assert ann.put(f"{API}/checks/bus", json=rule).status_code < 300
-    for name in (bob_name, cat_name):
-        share(ann, first, name)
 
-    r = root.put(f"{ADMIN}/workspaces/{first}/owner", json={"username": bob_name}).json()
+    r = to_team(root, first, team_of(bob)).json()
     assert r["id"] != first and r["name"] == "My workspace of Ann"
     where = {"workspace": r["id"]}
     for path in ("databases", "displays"):
@@ -287,9 +277,9 @@ def test_the_first_workspace_is_handed_over_with_its_content(root, samples):
     assert ann.get(f"{API}/checks").json()["bus"]["limit"] != 5
     assert ann.get(m).json()["workspace_id"] == r["id"]
     spaces = listed(ann)
-    assert spaces["My workspace"]["recordings"] == spaces["My workspace"]["members"] == 0
+    assert spaces["My workspace"]["recordings"] == 0
     assert spaces["My workspace of Ann"]["role"] == "edit"
-    assert {x["name"] for x in bob.get(f"{WS}/{r['id']}/members").json()} == {"Ann", "Cat"}
+    assert {x["name"] for x in bob.get(f"{WS}/{r['id']}/members").json()} == {"Ann"}
 
 
 def test_the_report_counts(root, samples):
@@ -300,10 +290,10 @@ def test_the_report_counts(root, samples):
     wait_for(lambda: finished(m))  # the size is only noted after the checks are shown
     w = row(root, project)
     assert w["recordings"] == w["uploads"] == 1
-    assert w["owner"] == "Ann" and w["owner_id"] == me(ann)
+    assert w["owner"] == "Team Ann" and w["team_id"]
     r = report(root)
-    mine = next(x for x in r["people"] if x["id"] == me(ann))
-    assert mine["workspaces"] == 2 and mine["used_bytes"] == w["size_bytes"] > 0
+    team = next(x for x in r["teams"] if x["id"] == w["team_id"])
+    assert team["workspaces"] == 1 and team["used_bytes"] == w["size_bytes"] > 0
     today = r["history"][-1]
     in_use = [x for x in r["workspaces"] if not x["trashed_at"]]
     assert today["size_bytes"] == sum(x["size_bytes"] for x in in_use)

@@ -131,7 +131,7 @@ def take(s: Session, m: Measurement, video_id: str) -> Job:
     """The user says that a waiting video belongs to this recording."""
     v = s.get(Measurement, video_id)
     if v is None or v.status != Status.WAITING or v.workspace_id != m.workspace_id:
-        raise ServiceError(404, "This video is not waiting for a recording any more.")
+        raise ServiceError(404, "This video is no longer waiting for a recording.")
     v.video_of, v.status = m.id, Status.QUEUED
     return jobs.add_job(s, v.id, "video")
 

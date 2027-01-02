@@ -40,7 +40,7 @@ function Form({ done }: { done: () => void }) {
     done()
     void film(range, speed, can && panel)
   }
-  if (!type) return <p className="error-text">This browser cannot make videos. A current Chrome, Edge, Firefox or Safari can.</p>
+  if (!type) return <p className="error-text">This browser does not support video creation. Use a current version of Chrome, Edge, Firefox or Safari.</p>
   return (
     <form onSubmit={submit}>
       <p>P1 moves through the signals, and everything that follows it is recorded.</p>
@@ -68,7 +68,7 @@ function Form({ done }: { done: () => void }) {
       </div>
       <footer>
         <span className="muted small">Making it takes a bit longer than the video. It waits while another tab is in front.</span>
-        <button type="submit" className="primary" disabled={!speeds.length}>Make the video</button>
+        <button type="submit" className="primary" disabled={!speeds.length}>Create video</button>
       </footer>
     </form>
   )
@@ -85,7 +85,7 @@ function Progress() {
   const share = Math.min(Math.max((at - range.start) / (range.end - range.start), 0), 1)
   const length = lengthOf(range, speed)
   return (
-    <dialog ref={dialog} className="filming" aria-label="The video is being made" onCancel={(e) => { e.preventDefault(); endFilm(false) }}>
+    <dialog ref={dialog} className="filming" aria-label="The video is being created" onCancel={(e) => { e.preventDefault(); endFilm(false) }}>
       <div>
         <progress value={share} />
         <output>{waiting ? 'Reading the signals' : `${lengthText(Math.round(share * length))} of ${lengthText(length)}`}</output>

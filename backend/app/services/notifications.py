@@ -4,7 +4,7 @@
 that was rolled back, and nothing is lost when the mail server is down: `send_waiting` runs every
 minute and tries again later.
 
-`about` says what it is about, such as "membership:<user>". It keeps people from getting the same
+`about` says what it is about, such as "team-request:<user>". It keeps people from getting the same
 thing twice: one that is unread is changed or replaced instead, and when somebody has answered a
 question, it is read for all others too. What was read within the first minute needs no e-mail, and
 what stays unread gets another one when something new happens, but not within an hour.
@@ -28,7 +28,7 @@ log = logging.getLogger(__name__)
 class Topic(StrEnum):
     """People choose for each of them whether they want e-mails."""
 
-    MEMBERSHIP = "membership"
+    TEAMS = "teams"
     WORKSPACES = "workspaces"
     FEEDBACK = "feedback"
     SERVER = "server"  # only for administrators

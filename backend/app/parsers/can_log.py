@@ -420,7 +420,7 @@ class CanLogReader:
             if self._reader.file_size > self.size:
                 # python-can stops silently at the end of the data.
                 self.info.warnings.append(
-                    "The file is cut off: it is smaller than its header says. "
+                    "The file is incomplete: it is smaller than specified in its header. "
                     "Frames up to that point are shown."
                 )
         elif fmt == "asc":

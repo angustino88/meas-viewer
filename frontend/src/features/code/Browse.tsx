@@ -94,13 +94,13 @@ function Hits({ id, wanted, found, words, mark, go, place }: { id: string; wante
       {similar.length > 0 && <p className="muted small">Not found. These names have the same words: {similar.join(', ')}</p>}
       {places.map((p) => (
         <button key={`${p.path}:${p.line}`} type="button" aria-pressed={mark?.path === p.path && mark.line === p.line} onClick={() => go({ path: p.path, line: p.line, end: p.line })}>
-          <b>{p.function || p.path.split('/').at(-1)}</b>{p.writes && <span className="tag" title="Something that you look for gets a value here">writes</span>}
+          <b>{p.function || p.path.split('/').at(-1)}</b>{p.writes && <span className="tag" title="A searched name is assigned here">writes</span>}
           <span className="muted small block">{p.path}:{p.line}</span>
           {p.lines.map((l) => <Line key={l.line} text={l.text} words={words} />)}
         </button>
       ))}
       {!!found.data?.more && <p className="muted small">and {count(found.data.more, 'more place')}</p>}
-      {found.data && !places.length && !shown.length && <p className="empty">Nothing found.</p>}
+      {found.data && !places.length && !shown.length && <p className="empty">No results.</p>}
       {places.length > 0 && shown.length > 0 && <h4>Files</h4>}
       {shown.map((p) => <button key={p} type="button" className="code-path" aria-pressed={mark?.path === p} onClick={() => open(p)}>{p}</button>)}
       {files.length > shown.length && <p className="muted small">and {count(files.length - shown.length, 'more file')}. Enter more of the name, or of its folder.</p>}
@@ -115,7 +115,7 @@ function About({ id, named, mark, words, links, edit, recording, go, close }: { 
   const { data, error } = useQuery(aboutName(id, named))
   const Row = ({ x }: { x: CodeUse }) => (
     <button type="button" aria-pressed={mark?.path === x.path && mark.line === x.line} onClick={() => go(x)}>
-      <span className="small">{x.path}:{x.line}{x.function && !x.kind && <span className="muted"> in {x.function}</span>}</span>{x.writes && !x.kind && <span className="tag" title="It gets a value here, or is sent">writes</span>}
+      <span className="small">{x.path}:{x.line}{x.function && !x.kind && <span className="muted"> in {x.function}</span>}</span>{x.writes && !x.kind && <span className="tag" title="Assigned or sent here">writes</span>}
       <Line text={x.text} words={words} />
     </button>
   )
@@ -128,7 +128,7 @@ function About({ id, named, mark, words, links, edit, recording, go, close }: { 
       {recording && data && <SignalOf key={`${named.name}:${named.path}`} id={id} named={named} within={data.within} canBe={data.definitions[0]?.kind === 'variable'} links={links} edit={edit} recording={recording} />}
       {error ? <Notice tone="error">{error.message}</Notice> : !data ? <Spinner label="Searching" /> : (
         <>
-          {data.definitions.length ? <><h4>Defined here</h4>{data.definitions.map((x) => <Row key={`${x.path}:${x.line}`} x={x} />)}</> : <p className="muted small">Its definition was not found. It can be from a library, or made by a macro.</p>}
+          {data.definitions.length ? <><h4>Defined here</h4>{data.definitions.map((x) => <Row key={`${x.path}:${x.line}`} x={x} />)}</> : <p className="muted small">Its definition was not found. It may come from a library or a macro.</p>}
           <h4>{data.more ? `The first ${count(data.uses.length, 'line')} that use it` : data.uses.length === 1 ? '1 line uses it' : `${count(data.uses.length, 'line')} use it`}</h4>
           {data.uses.map((x) => <Row key={`${x.path}:${x.line}`} x={x} />)}
         </>
@@ -245,7 +245,7 @@ function File({ id, mark, go, name, words, links, recording, pick, jump, scrolle
       </div>
       {find.open && <FindBar {...find.bar} />}
       {error ? <Notice tone="error">{error.message}</Notice> : !data && <Spinner label="Loading" />}
-      <div ref={box} className="code-text" tabIndex={0} role="region" aria-label={`Code of ${mark.path}`} aria-description={comments ? 'The arrow keys go from name to name. Enter shows where it is used, and Ctrl and Enter goes to its definition.' : undefined}
+      <div ref={box} className="code-text" tabIndex={0} role="region" aria-label={`Code of ${mark.path}`} aria-description={comments ? 'Use the arrow keys to move between names. Press Enter to show usages, or Ctrl+Enter to open the definition.' : undefined}
         onClick={click} onMouseDown={() => setCursor(null)} onKeyDown={press} onScroll={(e) => { if (lines.length) scrolled(e.currentTarget.scrollTop) }}>
         <div style={{ height: virtual.getTotalSize(), minWidth: `calc(${longest}ch + 80px)` }}>
           {rows.map(({ line, start, pieces, known }) => (
@@ -253,7 +253,7 @@ function File({ id, mark, go, name, words, links, recording, pick, jump, scrolle
               <span data-aside>{line}</span>
               {pieces.map((p, i) => {
                 const text = p.hit ? <mark className={p.hit}>{p.text}</mark> : p.text
-                return p.name ? <span key={i} data-name={p.name} title="Click to see where it is used. Ctrl and click goes to its definition." className={`${p.kind === 'call' ? 'call' : isConstant(p.name) ? 'constant' : ''} ${p.name === name ? 'same' : ''} ${cursor?.line === line && cursor.name === p.nth ? 'at' : ''}`}>{text}</span>
+                return p.name ? <span key={i} data-name={p.name} title="Click to show usages. Ctrl+click opens the definition." className={`${p.kind === 'call' ? 'call' : isConstant(p.name) ? 'constant' : ''} ${p.name === name ? 'same' : ''} ${cursor?.line === line && cursor.name === p.nth ? 'at' : ''}`}>{text}</span>
                   : <span key={i} className={p.kind}>{text}</span>
               })}
               {p1 !== undefined && known.length > 0 && <span className="code-value">{known.map((x) => `${x.name}: ${valueOf(values.get(x.signal!), units.get(x.signal!)?.signal.unit)}`).join(', ')}</span>}

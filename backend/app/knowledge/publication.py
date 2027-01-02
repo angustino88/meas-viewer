@@ -28,7 +28,6 @@ from app.domain.models import (
     KnowledgeKind,
     KnowledgePart,
     KnowledgeState,
-    User,
     Workspace,
 )
 from app.processing import sensitive
@@ -101,8 +100,7 @@ def fill(seconds: float = 20) -> None:
     deadline = time.monotonic() + seconds
     with session_scope() as s:
         known = {x.tenant: terms_of(x) for x in s.scalars(select(HubPolicy))}
-        shared = select(User.tenant_id).join(Workspace, Workspace.owner_id == User.id).distinct()
-        tenants = list(s.scalars(shared))
+        tenants = list(s.scalars(select(Workspace.tenant_id).distinct()))
     for tenant in tenants:
         while time.monotonic() < deadline and _some(tenant, known.get(tenant, ())):
             pass
@@ -114,10 +112,9 @@ def _some(tenant: str, terms: Terms) -> bool:
         rows = s.execute(
             select(k.id, k.updated_at)
             .join(Workspace, k.workspace_id == Workspace.id)
-            .join(User, Workspace.owner_id == User.id)
             .outerjoin(HubCheck, HubCheck.entry_id == k.id)
             .where(
-                User.tenant_id == tenant,
+                Workspace.tenant_id == tenant,
                 k.sharing != "local",
                 k.kind != KnowledgeKind.SKILL,
                 k.state == KnowledgeState.READY,

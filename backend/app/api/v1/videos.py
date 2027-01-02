@@ -70,6 +70,6 @@ def content(
     path = storage.video_path(m.id, video_id)
     known = m.video is not None and m.video.id == video_id
     if not known or not path.is_file():
-        raise HTTPException(404, "This video does not exist any more.")
+        raise HTTPException(404, "This video no longer exists.")
     headers = {"Cache-Control": "private, no-cache", "X-Accel-Buffering": "no"}
     return FileResponse(path, media_type="video/mp4", headers=headers)

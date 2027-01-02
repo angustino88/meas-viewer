@@ -9,13 +9,25 @@ from pydantic import SecretStr
 from test_admin import ADMIN, give, root  # noqa: F401
 from test_auth import entra, sign_in  # noqa: F401
 from test_feedback import change, say, write
-from test_membership import answer, ask, visitor, waiting
 from test_root_ca import PEM, signed  # noqa: F401
+from test_teams import (
+    answer,
+    answer_new,
+    ask,
+    ask_new,
+    member,
+    new_one,
+    proxy,
+    state,
+    team_of,
+    visitor,
+    waiting,
+)
 from test_workspaces import WS, add, create, me, person, share
 
 from app.core.config import Settings
 from app.core.db import session_scope
-from app.domain.models import MailState, Notification, SystemRole, User, utcnow
+from app.domain.models import MailState, Notification, User, utcnow
 from app.services import mail, notifications
 from app.services.notifications import Topic, send_waiting
 
@@ -28,7 +40,7 @@ def empty(client):
     """Nothing of the tests before is sent, and no administrator of theirs is told anything."""
     with session_scope() as s:
         s.query(Notification).delete()
-        s.query(User).where(User.role == SystemRole.ADMIN).update({"role": SystemRole.MEMBER})
+        s.query(User).update({"admin": False})
 
 
 @pytest.fixture
@@ -74,47 +86,75 @@ def states(b):
 # ---------------------------------------------------------------- who is told what
 
 
-def test_the_membership(root):  # noqa: F811
-    (vic, _), (other, _), (ann, _) = visitor(), person("Otto"), person("Ann")
-    give(root, me(other), "admin")
-    later(hours=2)  # the news about the role
-    ask(vic, "I look at brake tests")
-    title = "Vic wants to become a member"
-    for b in (root, other):
+def test_joining_a_team():
+    (vic, _), (ann, _), (eve, _) = visitor(), person("Ann"), person("Eve")
+    team = team_of(ann)
+    (kim, _), (pia, _) = member("Kim", team, "manager"), member("Pia", team)
+    title = "Vic requests to join Team Ann"
+    ask(vic, team, "I look at brake tests")
+    for b in (ann, kim):
         x = bell(b)["items"][0]
-        assert (x["title"], x["text"], x["link"]) == (title, "I look at brake tests", "#/admin")
-        assert x["topic"] == "membership"
-    assert unread(ann) == unread(vic) == []
+        link = f"#/team/{team}"
+        assert (x["title"], x["text"], x["link"]) == (title, "I look at brake tests", link)
+        assert x["topic"] == "teams"
+    assert unread(eve) == unread(pia) == unread(vic) == []
 
     # One answers, and there is nothing left to do for all.
-    answer(root, waiting(root, vic), False, "Please write more.")
-    assert title not in unread(other) + unread(root)
+    answer(ann, team, waiting(ann, team)[0], False, "Please write more.")
+    assert unread(ann) == unread(kim) == []
     x = bell(vic)["items"][0]
-    assert x["title"] == "Your request for the membership was declined"
-    assert x["text"] == "Please write more." and x["link"] == "#/membership"
+    assert x["title"] == "Your request to join Team Ann was declined"
+    assert x["text"] == "Please write more." and x["link"] == "#/team"
 
     # The question comes back, once, and goes when it is withdrawn.
-    ask(vic)
-    assert unread(root) == [title]
-    vic.delete(f"{API}/membership")
-    assert unread(root) == []
+    ask(vic, team)
+    assert unread(kim) == [title]
+    vic.delete(f"{API}/teams/requests")
+    assert unread(kim) == []
 
-    ask(vic)
-    answer(root, waiting(root, vic), True)
-    assert unread(vic)[0] == "You are a member now"
-    assert "50 GB" in bell(vic)["items"][0]["text"]
-    vic.put(f"{API}/membership/seen")  # closed on the page with all files
+    # A proxy hears about it too, and the manager about the answer.
+    proxy(ann, team, me(ann), me(pia))
+    assert unread(pia) == ["You are the proxy for Ann in Team Ann"]
+    assert unread(kim) == ["Pia is the proxy for Ann in Team Ann"]
+    ask(vic, team)
+    assert unread(pia)[0] == title
+    answer(pia, team, waiting(pia, team)[0], True)
+    assert unread(ann) == ["Pia approved the request of Vic for you"]
+    assert unread(vic) == ["You are now a member of Team Ann"]
+    vic.put(f"{API}/teams/requests/seen")  # closed on the page with all files
     assert unread(vic) == []
-    give(root, me(vic), "visitor")
-    assert unread(vic) == ["You are a visitor again"]
+    ann.delete(f"{API}/teams/{team}/people/{me(ann)}/proxy")
+    assert unread(pia) == []
+
+    vic.delete(f"{API}/teams/{team}/people/{me(vic)}")
+    assert "Vic has left Team Ann" in unread(kim)
+
+
+def test_a_new_team(root):  # noqa: F811
+    (vic, _), (ann, _) = visitor(), person("Ann")
+    ask_new(vic, "Steering", "4711", "All about it")
+    (x,) = bell(root)["items"]
+    assert x["title"] == "Vic requests the new team Steering" and x["link"] == "#/admin"
+    assert x["text"] == "Cost center 4711. All about it" and unread(ann) == []
+    answer_new(root, new_one(root, "Steering"), True)
+    assert unread(root) == [] and unread(vic) == ["You are now a member of Steering"]
+    team = state(vic)["team"]["id"]
+    vic.put(f"{API}/teams/{team}", json={"name": "Steering", "cost_center": "4812"})
+    (x,) = (x for x in bell(root)["items"] if not x["read"])
+    assert x["title"] == "The cost center of Steering has changed"
+    assert x["text"] == "Vic changed it from 4711 to 4812."
 
 
 def test_nobody_is_told_what_they_did_themselves(root):  # noqa: F811
     ann, _ = person("Ann")
-    give(root, me(ann), "admin")
+    give(root, me(ann), True)
+    assert unread(ann) == ["You are now an administrator"]
     ann.put(f"{URL}/read", json={})
-    give(ann, me(ann), "member")
+    give(ann, me(ann), False)
     assert unread(ann) == []
+    give(root, me(ann), True)
+    give(root, me(ann), False)
+    assert unread(ann)[0] == "You are no longer an administrator"
 
 
 def test_sharing(samples):
@@ -138,12 +178,12 @@ def test_sharing(samples):
 
 def test_asking_for_access(samples):
     (ann, _), (bob, bobs) = person("Ann"), person("Bob")
-    m = add(ann, samples).rpartition("/")[2]
-    w = ann.get(f"{API}/measurements/{m}").json()["workspace_id"]
+    w = create(ann, "Brakes")
+    m = add(ann, samples, w).rpartition("/")[2]
     for _ in range(2):
         assert bob.post(f"{API}/access-requests", json={"measurement_id": m}).status_code == 202
     [x] = bell(ann)["items"]
-    assert "Bob asks for access to" in x["title"] and x["text"] == "To open sample.asc."
+    assert "Bob requests access to" in x["title"] and x["text"] == "To open sample.asc."
     share(ann, w, bobs)
     assert unread(ann) == [] and len(unread(bob)) == 1
     bob.post(f"{API}/access-requests", json={"measurement_id": m})
@@ -158,17 +198,26 @@ def test_asking_for_access(samples):
     assert unread(ann) == []
 
 
-def test_a_new_owner(root):  # noqa: F811
-    (ann, _), (bob, bobs) = person("Ann"), person("Bob")
+def test_asking_for_my_workspace():
+    """There is nothing to agree to, so the person hears how to share it."""
+    (ann, _), (bob, _) = person("Ann"), person("Bob")
+    r = bob.post(f"{API}/access-requests", json={"workspace_id": me(ann)})
+    assert r.status_code == 202 and ann.get(f"{API}/access-requests").json() == []
+    (x,) = bell(ann)["items"]
+    assert x["title"] == "Bob requests access to “My workspace”" and "move it" in x["text"]
+
+
+def test_a_workspace_from_another_team(root):  # noqa: F811
+    (ann, _), (bob, _) = person("Ann"), person("Bob")
     w = create(ann, "Brakes")
-    r = root.put(f"{ADMIN}/workspaces/{w}/owner", json={"username": bobs})
+    r = root.put(f"{ADMIN}/workspaces/{w}/team", json={"team_id": team_of(bob)})
     assert r.status_code == 200, r.text
-    assert unread(bob) == ["Root made you the owner of “Brakes”"]
+    assert unread(bob) == ["Root transferred “Brakes” to Team Bob"]
 
 
 def test_feedback(root):  # noqa: F811
     (ann, _), (bob, _) = person("Ann"), person("Bob")
-    give(root, me(bob), "admin")
+    give(root, me(bob), True)
     bob.put(f"{URL}/read", json={})
     f = write(ann, "No curves")
     n = f["number"]
@@ -271,7 +320,7 @@ def test_an_email(smtp):
 def test_what_was_read_or_is_not_wanted_is_not_sent(smtp):
     ann, name = person("Ann")
     assert bell(ann)["mail"] == {
-        "address": name, "topics": {"membership": True, "workspaces": True, "feedback": True},
+        "address": name, "topics": {"teams": True, "workspaces": True, "feedback": True},
     }  # fmt: skip
     tell(ann, "read")
     ann.put(f"{URL}/read", json={})

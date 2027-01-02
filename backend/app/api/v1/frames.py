@@ -147,7 +147,7 @@ def find(
     `page` is that of a row: only frames with the same multiplexer value. `pdu` is the
     name of one in a container: only frames with it."""
     if not bytes and not like:
-        raise HTTPException(422, "Nothing to look for.")
+        raise HTTPException(422, "Enter a search term.")
     try:
         same = frames.read_identifiers(like)[0] if like else None
         inside = trace.pdus().frames_with(*same, pdu) if same and pdu else None

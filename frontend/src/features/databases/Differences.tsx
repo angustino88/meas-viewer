@@ -37,7 +37,7 @@ const base = (name: string) => name.replace(/\.\w+$/, '')
 interface Props { first: BusChoice; second: BusChoice; names: [string, string]; space: string; editable: boolean; node: NodeFilter | null; pairs: PairsByHand; setPairs: (to: PairsByHand) => void }
 const NONE: MessageDifference[] = []
 const ROLE_TEXT = { any: 'sends or receives', sends: 'sends', receives: 'receives' }
-const NOTHING = { any: 'It has no messages in these files.', sends: 'It sends nothing in these files.', receives: 'It receives nothing in these files.' }
+const NOTHING = { any: 'It has no messages in these files.', sends: 'It sends no messages in these files.', receives: 'It receives no messages in these files.' }
 
 /** What is different between two files. The first one counts as the old one. */
 export function Differences({ first, second, names, space, editable, node: asked, pairs, setPairs }: Props) {
@@ -98,7 +98,7 @@ export function Differences({ first, second, names, space, editable, node: asked
       {(step ? byHand > 1 : byHand > 0) && <p className="by-hand">{byHand === 1 ? 'One pair of messages was' : `${formatCount(byHand)} pairs of messages were`} joined or separated by hand. The link of this page has {byHand === 1 ? 'it' : 'them'} too. <button type="button" className="link" onClick={() => setPairs(NO_PAIRS)}>Undo {byHand === 1 ? 'it' : 'all'}</button></p>}
     </>
   )
-  if (!differences.length) return <>{notes}<div className="all-same"><Icon name="check" size={28} /><strong>No differences{node && ` for ${nodeText(found.data.nodes, node.name)}`}</strong><span>{node && !same ? NOTHING[node.role] : `Both files say the same about all ${formatCount(same)} message${same === 1 ? '' : 's'}${node ? ` that it ${ROLE_TEXT[node.role]}` : ''}.`}</span></div></>
+  if (!differences.length) return <>{notes}<div className="all-same"><Icon name="check" size={28} /><strong>No differences{node && ` for ${nodeText(found.data.nodes, node.name)}`}</strong><span>{node && !same ? NOTHING[node.role] : `Both files are identical for all ${formatCount(same)} message${same === 1 ? '' : 's'}${node ? ` that it ${ROLE_TEXT[node.role]}` : ''}.`}</span></div></>
 
   const markOf = (r: ListRow) => review.markOf(reviewKey(r))
   const ownRow = new Set(all.map((r) => r.key))
@@ -142,7 +142,7 @@ export function Differences({ first, second, names, space, editable, node: asked
   const seen = shown && markOf(shown)
   const controls = shown && (
     <>
-      <label className="inline" title={editable ? 'Everybody who can open this workspace sees it, with your name' : 'You can only view this workspace'}><input type="checkbox" checked={!!seen} disabled={!editable || !review.ready} onChange={(e) => tick(shown, e.target.checked)} /> Reviewed</label>
+      <label className="inline" title={editable ? 'Visible with your name to everyone with access to this workspace' : 'You can only view this workspace'}><input type="checkbox" checked={!!seen} disabled={!editable || !review.ready} onChange={(e) => tick(shown, e.target.checked)} /> Reviewed</label>
       {seen && <span className="muted" title={dateOf(seen.at)}>by {seen.by}</span>}
       <IconButton icon="up" label="The one above" disabled={at === 0} onClick={() => go(at - 1)} />
       <IconButton icon="down" label="The one below" disabled={at >= rows.length - 1} onClick={() => go(at + 1)} />
@@ -189,7 +189,7 @@ export function Differences({ first, second, names, space, editable, node: asked
             <RowList label="Differences" count={rows.length} selected={at} pick={go}
               columns={[{ title: 'ID', width: '112px' }, { title: 'Message', width: '1fr' }, { title: 'Difference', width: '1fr' }, { title: '', width: people.length > 1 ? '92px' : '46px', right: true }]}
               cells={(i) => { const r = rows[i]!; return [...(r.group ? groupCells(r.group) : cells(r.d, bus)).map((x, k) => (markOf(r) ? <span key={k} className="reviewed">{x}</span> : x)), <Signs key="signs" mark={markOf(r)} comments={countComments(r)} people={peopleAt(r)} />] }} />
-          ) : <p className="empty">{all.length ? open && done === all.length ? 'Everything is reviewed.' : 'Nothing that is left has a comment.' : 'No difference matches.'}</p>}
+          ) : <p className="empty">{all.length ? open && done === all.length ? 'All differences are reviewed.' : 'No remaining difference has a comment.' : 'No difference matches.'}</p>}
           <footer>
             <div className="progress" role="img" aria-label={`${done} of ${all.length} reviewed`}><i style={{ width: `${all.length ? (100 * done) / all.length : 0}%` }} /></div>
             <span className="muted" role="status" title={perPerson(marks)}>{formatCount(done)} of {formatCount(all.length)} reviewed</span>
@@ -236,10 +236,10 @@ function LastStep({ step: { joined, before, after }, lost, undo }: { step: Step;
 
 /** Does the workspace need the names of the old file? */
 function Usage({ lost, show }: { lost: LostSignal[] | undefined; show: () => void }) {
-  if (!lost?.length) return <div className="fact"><b>{lost ? 0 : '…'}</b><span>Used in this workspace</span><small>{lost ? 'No display or check loses a signal' : 'Looking at displays and checks'}</small></div>
+  if (!lost?.length) return <div className="fact"><b>{lost ? 0 : '…'}</b><span>Used in this workspace</span><small>{lost ? 'No display or check loses a signal' : 'Checking displays and checks'}</small></div>
   return (
     <button type="button" className="affected" onClick={show} title="Show which displays and checks these are">
-      <b>{formatCount(lost.length)}</b><span><Icon name="warning" size={14} /> Used in this workspace</span><small>Renamed or gone signals. <u>Show where</u></small>
+      <b>{formatCount(lost.length)}</b><span><Icon name="warning" size={14} /> Used in this workspace</span><small>Renamed or removed signals. <u>Show where</u></small>
     </button>
   )
 }
@@ -377,7 +377,7 @@ function Members({ of, bus, names, controls, below, commentsOf, open }: { of: Re
       <div className="table-scroll">
         <table className="data-table changes">
           <thead><tr><th>ID</th><th>Message</th>{of.ofSignals && <th>Signal</th>}</tr></thead>
-          <tbody>{of.members.map(({ message, signal }, i) => <tr key={i}><td>{messageId(bus, main(message))}</td><td><button type="button" className="link" title="Show everything that is different in this message" onClick={() => open(message)}>{main(message).name}</button><CommentCount n={commentsOf(message)} /></td>{of.ofSignals && <td>{signal}</td>}</tr>)}</tbody>
+          <tbody>{of.members.map(({ message, signal }, i) => <tr key={i}><td>{messageId(bus, main(message))}</td><td><button type="button" className="link" title="Show all differences in this message" onClick={() => open(message)}>{main(message).name}</button><CommentCount n={commentsOf(message)} /></td>{of.ofSignals && <td>{signal}</td>}</tr>)}</tbody>
         </table>
       </div>
       {below}

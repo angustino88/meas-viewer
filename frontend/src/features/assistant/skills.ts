@@ -12,9 +12,9 @@ export const useSkills = (space: string | null) => useQuery({ queryKey: ['knowle
 export const SKILL: [keyof SkillTexts, string, string][] = [
   ['when', 'When to use it', 'For which questions and symptoms. The assistant chooses the skill only by this and the title, so name what people notice, not the cause'],
   ['needs', 'What it needs', 'Which signals, messages or files, and what to do without them'],
-  ['steps', 'How to do it', 'One step in each line, in the order in which you would do them. Say what to look for, and how to go on after each result'],
+  ['steps', 'How to do it', 'One step per line, in order of execution. Describe what to check and how to continue after each result'],
   ['decide', 'How to decide', 'Which result means which cause, with your limits. Also what rules a cause out'],
-  ['avoid', 'What to watch out for', 'What looks like a fault but is none, and what people often get wrong'],
+  ['avoid', 'What to watch out for', 'Conditions that only appear to be faults, and common mistakes'],
 ]
 export const AREAS: Record<SkillArea, { title: string; about: string }> = {
   recording: { title: 'For recordings', about: 'To find out what went wrong in the vehicle' },
@@ -25,8 +25,8 @@ export const AREA_NAMES = Object.keys(AREAS) as SkillArea[]
 /** Why the assistant does not choose a skill by itself. on: it does */
 export const STATES: Record<Skill['state'], { tag: string; why: string }> = {
   on: { tag: '', why: '' },
-  draft: { tag: 'Draft', why: 'The assistant only uses it when somebody chooses it for a question' },
-  outdated: { tag: 'Outdated', why: 'The assistant does not use it any more' },
+  draft: { tag: 'Draft', why: 'The assistant uses it only if it is selected for a question' },
+  outdated: { tag: 'Outdated', why: 'The assistant no longer uses it' },
   off: { tag: 'Switched off', why: 'The assistant does not use it in this workspace' },
   replaced: { tag: 'Replaced', why: 'This workspace has an own version of it' },
 }
@@ -53,8 +53,8 @@ const times = (n: number, one: string) => `${formatCount(n)} ${n === 1 ? one : `
 export function usageOf({ answers, solved, named }: Pick<Skill, 'answers' | 'solved' | 'named'>): string {
   if (!answers) return 'No answer has used it yet.'
   const used = `${times(answers, 'answer')} ${answers === 1 ? 'has' : 'have'} used it.`
-  if (!solved) return `${used} Nobody has said yet what it was.`
-  return `${used} People have said what it was for ${formatCount(solved)} of them. The assistant had named the cause in ${formatCount(named)}.`
+  if (!solved) return `${used} No cause has been confirmed yet.`
+  return `${used} The cause was confirmed for ${formatCount(solved)} of them. The assistant named it in ${formatCount(named)}.`
 }
 
 export const lettersOf = (texts: SkillTexts) => SKILL.reduce((n, [key]) => n + (texts[key]?.trim().length ?? 0), 0)

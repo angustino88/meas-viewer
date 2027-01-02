@@ -10,8 +10,8 @@ export const THINGS: Record<string, { one: string; many: string }> = {
 }
 export const TRUST: Record<GraphTrust, string> = { confirmed: 'Confirmed', written: 'Written down', proposed: 'Only proposed', ruled_out: 'Ruled out' }
 export const TRUST_WHY: Record<GraphTrust, string> = {
-  confirmed: 'People have said that this was the cause', written: 'An entry of the knowledge says it',
-  proposed: 'Only the assistant has said it, and nobody has confirmed it', ruled_out: 'People have said that it was not this',
+  confirmed: 'Confirmed by a person', written: 'Documented in the knowledge',
+  proposed: 'Stated only by the assistant, not confirmed', ruled_out: 'Ruled out by a person',
 }
 
 /** What is seen in a recording is on the left, and what it means on the right. */

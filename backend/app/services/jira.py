@@ -142,10 +142,10 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_REFUSED = "Jira refused your token. Perhaps it has expired. Enter it again."
+_REFUSED = "Jira refused your token. It may have expired. Enter it again."
 _REASONS = {
     401: _REFUSED,
-    403: "Jira refused this. Perhaps your token has expired or may not read this, or Jira wants "
+    403: "Jira refused this. Your token may have expired or have no permission, or Jira wants "
     "you to sign in there first.",
     404: "There is no such ticket, or your account in Jira may not read it.",
     429: "Jira has too many requests at the moment. Try again in a minute.",
@@ -192,7 +192,7 @@ def _load(request: urllib.request.Request) -> Any:
         return json.loads(said)
     except ValueError as e:  # a page to sign in, or of a proxy
         raise ServiceError(
-            502, "Jira gave an answer that cannot be read. Perhaps your token has expired."
+            502, "Jira returned an invalid response. Your token may have expired."
         ) from e
 
 
@@ -326,7 +326,7 @@ def read(logins: list[Login], texts: list[str]) -> list[Ticket]:
         found = list({(x.login, x.issue["key"]): x for x in found}.values())
         if len({x.issue["key"] for x in found}) < len(found):
             raise ServiceError(400, "Two Jira have a ticket with this key. Ask about them in two "
-                                    "questions, so that nobody mixes them up.")  # fmt: skip
+                                    "questions, to avoid confusion.")  # fmt: skip
         told = set()
         for x in found:  # of a project, it is enough to say it once
             x.project = "" if x.project in told else x.project
@@ -334,8 +334,8 @@ def read(logins: list[Login], texts: list[str]) -> list[Ticket]:
         return _all_written(found, max(get_settings().ai_list_chars // PART, 2000))
     except (LookupError, TypeError, ValueError, AttributeError) as e:
         log.exception("A ticket of Jira cannot be read")
-        raise ServiceError(502, "This ticket cannot be read, because Jira gave an answer that "
-                                "Meadas does not know.") from e  # fmt: skip
+        raise ServiceError(502, "This ticket cannot be read, because Jira returned an "
+                                "unknown response.") from e  # fmt: skip
 
 
 def _all_written(found: list[_Found], room: int) -> list[Ticket]:

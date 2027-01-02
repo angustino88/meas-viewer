@@ -78,7 +78,7 @@ const placeOf = ({ page, heading }: Passage) => [page && `Page ${page}`, heading
 export function KnowledgeDialog({ space, edit, open, onClose, start = LIST, recording = '', groups = NONE }: { space: { id: string; name: string }; edit: boolean; open: boolean; onClose: () => void; start?: KnowledgeView; recording?: string; groups?: Group[] }) {
   const touched = useRef(false) // something was typed that is not saved yet
   const mayClose = () => {
-    if (touched.current && !confirm('Close it without saving? What you have written is lost.')) return false
+    if (touched.current && !confirm('Close without saving? Your changes will be lost.')) return false
     touched.current = false
     return true
   }
@@ -178,35 +178,35 @@ function List({ space, edit, kind = null, domain = null, text, setText, go }: { 
   const toggle = (id: string, on: boolean) => setChosen((now) => { const next = new Set(now); if (on) next.add(id); else next.delete(id); return next })
   return (
     <>
-      <p className="muted small">What people here know about their vehicles: specifications, solved cases, limits and words. Everybody in this workspace can search it. The assistant looks into it too, and names its sources.</p>
+      <p className="muted small">The knowledge of this workspace about its vehicles: specifications, solved cases, limits and terms. It is searchable by everyone in this workspace and used by the assistant, which cites its sources.</p>
       <div className="learned-tools">
         <input type="search" aria-label="Search the knowledge" placeholder="Search, for example: battery voltage at cold start" value={text} onChange={(e) => setText(e.target.value)} />
         {edit && (
           <>
-            <button type="button" title="PDF, Word (.docx), Markdown or text, and requirements or tickets of Jira as Excel (.xlsx) or CSV. Only the text is kept, not the file" disabled={sending} onClick={() => choose(false)}><Icon name="upload" /> Add documents</button>
-            <button type="button" title="All documents in a folder of your computer, also in the folders inside of it" disabled={sending} onClick={() => choose(true)}><Icon name="folder" /> Add a folder</button>
-            <button type="button" title="A problem that was solved: how it was noticed, its cause and the fix" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', tags: filter.tags, domain: filter.domain } })}><Icon name="plus" /> New case</button>
-            <button type="button" title="What must be true, such as a limit" onClick={() => go({ show: 'form', fill: { kind: 'rule', title: '', tags: filter.tags, domain: filter.domain } })}><Icon name="plus" /> New rule</button>
-            <button type="button" title="An abbreviation or a word that a new colleague does not know" onClick={() => go({ show: 'form', fill: { kind: 'term', title: '', tags: filter.tags, domain: filter.domain } })}><Icon name="plus" /> New term</button>
+            <button type="button" title="PDF, Word (.docx), Markdown or text, and requirements or tickets of Jira as Excel (.xlsx) or CSV. Only the text is stored, not the file" disabled={sending} onClick={() => choose(false)}><Icon name="upload" /> Add documents</button>
+            <button type="button" title="All documents in a folder on your computer, including subfolders" disabled={sending} onClick={() => choose(true)}><Icon name="folder" /> Add a folder</button>
+            <button type="button" title="A solved problem: its symptoms, cause and fix" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', tags: filter.tags, domain: filter.domain } })}><Icon name="plus" /> New case</button>
+            <button type="button" title="A condition that must be met, such as a limit" onClick={() => go({ show: 'form', fill: { kind: 'rule', title: '', tags: filter.tags, domain: filter.domain } })}><Icon name="plus" /> New rule</button>
+            <button type="button" title="An abbreviation or a technical term" onClick={() => go({ show: 'form', fill: { kind: 'term', title: '', tags: filter.tags, domain: filter.domain } })}><Icon name="plus" /> New term</button>
           </>
         )}
       </div>
       <p className="knowledge-more">
         <button type="button" className="link" onClick={() => go({ show: 'center' })}>Knowledge Center</button>
-        <button type="button" className="link" title="What to read first, which problems happen often, and what was learned" onClick={() => go({ show: 'overview' })}>Overview</button>
-        <button type="button" className="link" title="Which causes, signals and trouble codes belong together, in all entries and answers" onClick={() => go({ show: 'graph' })}>Connections</button>
-        <button type="button" className="link" title="Entries that do not fit together" onClick={() => go({ show: 'conflicts' })}>Contradictions{undecided > 0 && ` · ${formatCount(undecided)}`}</button>
+        <button type="button" className="link" title="Recommended entries, frequent problems and lessons learned" onClick={() => go({ show: 'overview' })}>Overview</button>
+        <button type="button" className="link" title="Related causes, signals and trouble codes in all entries and answers" onClick={() => go({ show: 'graph' })}>Connections</button>
+        <button type="button" className="link" title="Entries that contradict each other" onClick={() => go({ show: 'conflicts' })}>Contradictions{undecided > 0 && ` · ${formatCount(undecided)}`}</button>
         {!!overview?.archived && <button type="button" className="link" title="Answers of the assistant whose recording was deleted" onClick={() => go({ show: 'archive' })}>Archive · {formatCount(overview.archived)}</button>}
-        <button type="button" className="link" title="How the assistant finds the reason for a kind of problem. You can write your own" onClick={() => go({ show: 'skills' })}>Skills</button>
+        <button type="button" className="link" title="Methods of the assistant to determine the cause of a type of problem. You can add your own" onClick={() => go({ show: 'skills' })}>Skills</button>
         {!!questions?.length && <button type="button" className="link" title="Questions to the assistant that this knowledge could not answer" onClick={() => go({ show: 'questions' })}>Open questions · {formatCount(questions.length)}</button>}
         <button type="button" className="link" title="The parts of the vehicle, such as the brakes or the battery" onClick={() => go({ show: 'domains' })}>Domains</button>
-        <button type="button" className="link" title="Questions with a confirmed answer, to test how good the assistant is" onClick={() => go({ show: 'standard' })}>Standard questions</button>
-        <a href={template} download="Meadas knowledge template.docx" title="A Word file with the fields of cases, rules and terms, to write them down without Meadas">Download template</a>
+        <button type="button" className="link" title="Questions with a confirmed answer, to evaluate the quality of the assistant" onClick={() => go({ show: 'standard' })}>Standard questions</button>
+        <a href={template} download="Meadas knowledge template.docx" title="A Word file with the fields of cases, rules and terms, for use outside Meadas">Download template</a>
       </p>
       <SendingState space={space} />
-      {busy && <p className="muted small" role="status">The server is reading {count(reading, 'document')}. You can close this page meanwhile.</p>}
+      {busy && <p className="muted small" role="status">The server is reading {count(reading, 'document')}. You can close this page in the meantime.</p>}
       {error && <Notice tone="error">{error.message}</Notice>}
-      {edit && ai && forgotten > 0 && !searching && <p className="small">{count(forgotten, 'entry has', 'entries have')} no domain yet. <button type="button" className="link" title="The AI proposes a domain for each of them. Nothing is saved before you do it" onClick={() => go({ show: 'domains', sort: true })}>Sort with AI</button></p>}
+      {edit && ai && forgotten > 0 && !searching && <p className="small">{count(forgotten, 'entry has', 'entries have')} no domain yet. <button type="button" className="link" title="The AI proposes a domain for each of them. Nothing is saved without your confirmation" onClick={() => go({ show: 'domains', sort: true })}>Sort with AI</button></p>}
       {(of.length > 1 || filter.domain) && (
         <div className="folder-tags" role="group" aria-label="Domain">
           <span className="muted small">Domain</span>
@@ -216,15 +216,15 @@ function List({ space, edit, kind = null, domain = null, text, setText, go }: { 
       <div className="folder-tags" role="group" aria-label="Filter">
         {!searching && (kinds.length > 1 || filter.kind) && kinds.map((x) => <button key={x.kind} type="button" className="tag" aria-pressed={filter.kind === x.kind} onClick={() => setFilter((now) => ({ ...now, kind: now.kind === x.kind ? null : x.kind }))}>{MANY[x.kind]} · {formatCount(x.n)}</button>)}
         <TagChips of={entries} chosen={filter.tags} set={(tags) => setFilter((x) => ({ ...x, tags }))} />
-        {!searching && unread > 0 && <button type="button" className="tag" aria-pressed={filter.only === 'unread'} title="Cases that were made with one click, and whose text nobody has read" onClick={() => only('unread')}>Not checked · {formatCount(unread)}</button>}
-        {!searching && unsorted.length > 0 && unsorted.length < entries.length && <button type="button" className="tag" aria-pressed={filter.only === 'unsorted'} title="Entries for which nobody has said which part of the vehicle they are about" onClick={() => only('unsorted')}>No domain · {formatCount(unsorted.length)}</button>}
-        {!searching && outdated > 0 && <button type="button" className="tag" aria-pressed={filter.only === 'outdated'} title="What the assistant does not use any more" onClick={() => only('outdated')}>Outdated · {formatCount(outdated)}</button>}
+        {!searching && unread > 0 && <button type="button" className="tag" aria-pressed={filter.only === 'unread'} title="Cases created with one click whose text has not been reviewed" onClick={() => only('unread')}>Not reviewed · {formatCount(unread)}</button>}
+        {!searching && unsorted.length > 0 && unsorted.length < entries.length && <button type="button" className="tag" aria-pressed={filter.only === 'unsorted'} title="Entries that are not assigned to a part of the vehicle" onClick={() => only('unsorted')}>No domain · {formatCount(unsorted.length)}</button>}
+        {!searching && outdated > 0 && <button type="button" className="tag" aria-pressed={filter.only === 'outdated'} title="Entries that the assistant no longer uses" onClick={() => only('outdated')}>Outdated · {formatCount(outdated)}</button>}
         {!searching && failed > 0 && <button type="button" className="tag failed" aria-pressed={filter.only === 'failed'} title="Documents without a text, or damaged ones" onClick={() => only('failed')}>Not readable · {formatCount(failed)}</button>}
       </div>
       {searching ? (
         <>
           {!found.data && !found.error && <Spinner label="Searching" />}
-          {found.data?.length === 0 && <p className="empty">Nothing has these words.</p>}
+          {found.data?.length === 0 && <p className="empty">No results.</p>}
           {!!found.data?.length && (
             <ul className="knowledge-list">
               {found.data.map((x) => (
@@ -241,8 +241,8 @@ function List({ space, edit, kind = null, domain = null, text, setText, go }: { 
       ) : (
         <>
           {!all.data && !all.error && <Spinner label="Loading" />}
-          {all.data?.length === 0 && <p className="empty">{edit ? 'Nothing is here yet. Add a specification or a test report, or write down the first case.' : 'Nothing is here yet.'}</p>}
-          {entries.length > 0 && !shown.length && <p className="empty">Nothing fits to this filter.</p>}
+          {all.data?.length === 0 && <p className="empty">{edit ? 'No entries yet. Add a specification or a test report, or create the first case.' : 'No entries yet.'}</p>}
+          {entries.length > 0 && !shown.length && <p className="empty">No entries match this filter.</p>}
           {edit && shown.length > 0 && <Chosen space={space} of={marked} all={shown.length} choose={(on) => setChosen(new Set(on ? shown.map((x) => x.id) : []))} />}
           {!!shown.length && (
             <ul className="knowledge-list">
@@ -267,10 +267,10 @@ function List({ space, edit, kind = null, domain = null, text, setText, go }: { 
 export const Marks = ({ of }: { of: KnowledgeEntry }) => (
   <>
     {of.state === 'waiting' && <span className="tag">Not read yet</span>}
-    {of.unread && <span className="tag" title="Somebody has said what the cause was. Nobody has checked the text yet">Not checked</span>}
-    {statusProblem(of) && <span className="tag" title={statusProblem(of)!}>Status not clear</span>}
+    {of.unread && <span className="tag" title="The cause is confirmed, but the text has not been reviewed yet">Not reviewed</span>}
+    {statusProblem(of) && <span className="tag" title={statusProblem(of)!}>Status unclear</span>}
     {of.start_here && <span className="tag">Start here</span>}
-    {of.details.draft && !of.outdated && <span className="tag" title="The assistant only uses it when somebody chooses it for a question">Draft</span>}
+    {of.details.draft && !of.outdated && <span className="tag" title="The assistant uses it only if it is selected for a question">Draft</span>}
     {of.outdated && <span className="tag outdated">Outdated</span>}
     {of.tags.map((x) => <span key={x} className="tag">{x}</span>)}
   </>
@@ -307,9 +307,9 @@ function Chosen({ space, of, all, choose }: { space: string; of: KnowledgeEntry[
             <button type="submit" disabled={busy || !readTags(tag).length}>Add tag</button>
           </form>
           <DomainSelect label="Domain of the selected entries" names={names} value={null} none="Set the domain" disabled={busy} set={(domain) => { if (domain) mark.mutate({ domain }) }} />
-          <button type="button" title={asOutdated ? 'People still find it, but the assistant does not use it any more' : 'The assistant uses it again'} disabled={busy} onClick={() => mark.mutate({ outdated: asOutdated })}>{asOutdated ? 'Mark as outdated' : 'Not outdated'}</button>
+          <button type="button" title={asOutdated ? 'It remains searchable, but the assistant no longer uses it' : 'The assistant uses it again'} disabled={busy} onClick={() => mark.mutate({ outdated: asOutdated })}>{asOutdated ? 'Mark as outdated' : 'Not outdated'}</button>
           <button type="button" disabled={busy} onClick={() => { if (confirm(`Delete ${count(of.length, 'entry', 'entries')} for everyone in this workspace?`)) remove.mutate() }}><Icon name="trash" /> Delete</button>
-          {tagsIn(of).length > 0 && <div className="folder-tags"><span className="muted small">Take a tag away</span>{tagsIn(of).map((x) => <button key={x.tag} type="button" className="tag" title={`Take “${x.tag}” away from ${count(x.count, 'entry', 'entries')}`} disabled={busy} onClick={() => mark.mutate({ remove: [x.tag] })}>{x.tag} ×</button>)}</div>}
+          {tagsIn(of).length > 0 && <div className="folder-tags"><span className="muted small">Remove a tag</span>{tagsIn(of).map((x) => <button key={x.tag} type="button" className="tag" title={`Remove “${x.tag}” from ${count(x.count, 'entry', 'entries')}`} disabled={busy} onClick={() => mark.mutate({ remove: [x.tag] })}>{x.tag} ×</button>)}</div>}
         </>
       )}
       {error && <Notice tone="error">{error.message}</Notice>}
@@ -319,11 +319,11 @@ function Chosen({ space, of, all, choose }: { space: string; of: KnowledgeEntry[
 
 export const useOverview = (space: string) => useQuery({ queryKey: ['knowledge', space, 'overview'], queryFn: () => api.knowledgeOverview(space), staleTime: 0 })
 const useQuestions = (space: string) => useQuery({ queryKey: ['knowledge', space, 'questions'], queryFn: () => api.openQuestions(space), staleTime: 0 })
-const WHY: Record<OpenQuestion['why'], string> = { nothing: 'Nothing in the knowledge has helped.', wrong: 'All causes that the assistant proposed were wrong.' }
+const WHY: Record<OpenQuestion['why'], string> = { nothing: 'The knowledge contained no relevant entry.', wrong: 'All proposed causes were ruled out.' }
 
 function WhatWasIt({ space, id, saved }: { space: string; id: string; saved: (entry: string) => void }) {
   const confirm = useConfirm(space, id)
-  return <>{confirm.error && <Notice tone="error">{confirm.error.message}</Notice>}<SomethingElse label="Do you know what it was?" busy={confirm.isPending} save={(said) => confirm.mutate({ cause: null, said }, { onSuccess: (x) => saved(x.id) })} /></>
+  return <>{confirm.error && <Notice tone="error">{confirm.error.message}</Notice>}<SomethingElse label="Cause known?" busy={confirm.isPending} save={(said) => confirm.mutate({ cause: null, said }, { onSuccess: (x) => saved(x.id) })} /></>
 }
 
 /** What is missing in the knowledge. A question leaves this list when somebody writes an entry for it, or closes it. */
@@ -335,10 +335,10 @@ function Questions({ space, edit, go }: { space: string; edit: boolean; go: (vie
   return (
     <>
       <h3>Open questions</h3>
-      <p className="muted small">The assistant could not answer these with the knowledge of this workspace. Write down what you find out, so that the next answer is better.</p>
+      <p className="muted small">The assistant could not answer these questions with the knowledge of this workspace. Document your findings to improve future answers.</p>
       {failed && <Notice tone="error">{failed.message}</Notice>}
       {!data && !error && <Spinner label="Loading" />}
-      {data?.length === 0 && <p className="empty">No question is open.</p>}
+      {data?.length === 0 && <p className="empty">No open questions.</p>}
       {!!data?.length && (
         <ul className="knowledge-list questions">
           {data.map((x) => (
@@ -350,9 +350,9 @@ function Questions({ space, edit, go }: { space: string; edit: boolean; go: (vie
               {edit && <WhatWasIt space={space} id={x.id} saved={(id) => go({ show: 'entry', id })} />}
               {edit && (
                 <span className="question-actions">
-                  <button type="button" title="With all fields" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, measurement_id: x.measurement_id, analysis_id: x.id, tags: x.tags } })}><Icon name="plus" /> Write a case</button>
-                  <button type="button" onClick={() => go({ show: 'form', fill: { kind: 'rule', title: '', analysis_id: x.id, tags: x.tags } })}><Icon name="plus" /> Write a rule</button>
-                  <button type="button" title="Take it off this list without writing something down" disabled={close.isPending} onClick={() => close.mutate(x.id)}>Close question</button>
+                  <button type="button" title="With all fields" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, measurement_id: x.measurement_id, analysis_id: x.id, tags: x.tags } })}><Icon name="plus" /> Create case</button>
+                  <button type="button" onClick={() => go({ show: 'form', fill: { kind: 'rule', title: '', analysis_id: x.id, tags: x.tags } })}><Icon name="plus" /> Create rule</button>
+                  <button type="button" title="Remove it from this list without documenting a result" disabled={close.isPending} onClick={() => close.mutate(x.id)}>Close question</button>
                 </span>
               )}
             </li>
@@ -368,17 +368,17 @@ function SendingState({ space }: { space: string }) {
   const x = useSending((s) => s.now)
   if (!x || x.space !== space) return x?.running ? <p className="muted small">Documents are being sent to another workspace.</p> : null
   const done = x.sent + x.known + x.failed.length
-  const result = [`${count(x.sent, 'document')} sent`, x.known && `${formatCount(x.known)} already there`, x.failed.length && `${formatCount(x.failed.length)} not possible`].filter(Boolean).join(', ')
+  const result = [`${count(x.sent, 'document')} sent`, x.known && `${formatCount(x.known)} already available`, x.failed.length && `${formatCount(x.failed.length)} failed`].filter(Boolean).join(', ')
   return (
     <div className="knowledge-sending" role="status">
       {x.running ? (
         <>
           <span>Sending {formatCount(done)} of {count(x.files, 'document')}. Keep this page open until then.</span><button type="button" className="link small" onClick={stopSending}>Stop</button>
           <progress max={x.files} value={done} />
-          {x.waiting && <Notice tone="warning">The server cannot be reached. It goes on as soon as there is a connection.</Notice>}
+          {x.waiting && <Notice tone="warning">The server cannot be reached. It continues as soon as the connection is restored.</Notice>}
         </>
       ) : <><span>{result}.</span><button type="button" className="link small" onClick={closeSending}>Close</button></>}
-      {x.stopped && <Notice tone="error">{x.stopped} {count(x.files - done, 'document')} not sent. To go on, choose the same files or folder again: what is there already is skipped.</Notice>}
+      {x.stopped && <Notice tone="error">{x.stopped} {count(x.files - done, 'document')} not sent. To continue, select the same files or folder again. Existing files are skipped.</Notice>}
       {x.failed.length > 0 && <Notice tone="error"><span className="lines">{x.failed.slice(0, MOST_FAILED).map((f) => `${f.name}: ${f.why}`).join('\n')}{x.failed.length > MOST_FAILED && `\nand ${formatCount(x.failed.length - MOST_FAILED)} more`}</span></Notice>}
     </div>
   )
@@ -397,7 +397,7 @@ function Add({ space, files, done }: { space: string; files: File[]; done: () =>
     <form className="knowledge-form" onSubmit={(e: FormEvent) => { e.preventDefault(); void sendDocuments(space, documents, readTags(tags), folders, domain); done() }}>
       <h3>{documents.length === 1 ? documents[0]!.name : `Add ${count(documents.length, 'document')}`}</h3>
       <p className="muted small">{formatBytes(bytes)}{others > 0 && `. ${count(others, 'other file')} cannot be used: only PDF, Word (.docx), Markdown, text, Excel (.xlsx) and CSV files can be read`}.</p>
-      <TagInput value={tags} set={setTags} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="What they are for, such as the project, the vehicle and the version" />
+      <TagInput value={tags} set={setTags} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="Scope, such as the project, the vehicle and the version" />
       <DomainField space={space} value={domain} set={setDomain} />
       {inside.length > 0 && <label className="check"><input type="checkbox" checked={folders} onChange={(e) => setFolders(e.target.checked)} /> <span>Also use the names of the folders as tags: {inside.slice(0, 8).map((x) => x.tag).join(', ')}{inside.length > 8 && ` and ${inside.length - 8} more`}</span></label>}
       <footer><button type="submit" className="primary" disabled={!documents.length}>Add {documents.length === 1 ? 'the document' : 'the documents'}</button></footer>
@@ -411,7 +411,7 @@ export function TagInput({ value, set, known, hint }: { value: string; set: (tex
   const others = known.filter((x) => !now.includes(x.toLowerCase())).slice(0, 30)
   return (
     <div className="knowledge-tags">
-      <label>Tags<input value={value} placeholder="With commas between them, such as Model A, Release 3" title={hint} onChange={(e) => set(e.target.value)} /></label>
+      <label>Tags<input value={value} placeholder="Separated by commas, such as Model A, Release 3" title={hint} onChange={(e) => set(e.target.value)} /></label>
       {others.length > 0 && <div className="folder-tags"><span className="muted small">Used here</span>{others.map((x) => <button key={x} type="button" className="tag" title={`Add the tag “${x}”`} onClick={() => set([...readTags(value), x].join(', '))}>{x}</button>)}</div>}
     </div>
   )
@@ -426,7 +426,7 @@ function Proof({ of, groups, close }: { of: Evidence; groups: Group[]; close: ()
       <ul>
         {of.steps.map((x) => <li key={x.id}><details><summary>{x.title}{x.detail && `: ${x.detail}`}</summary><pre>{x.text}</pre></details></li>)}
       </ul>
-      {of.signals.length > 0 && <p className="small proof-signals"><b>Signals</b> {of.signals.map((x) => <span key={`${x.source}/${x.group}/${x.name}`} className="tag" title={[x.group, x.source].filter(Boolean).join(', ')}>{x.name}{x.unit?.trim() && ` [${x.unit}]`}</span>)}{here.length > 0 && <> <button type="button" className="link" title="Those that this recording has too" onClick={() => { close(); draw(here, groups) }}>Show {here.length === of.signals.length ? 'them' : `${formatCount(here.length)} of them`} in this recording</button></>}</p>}
+      {of.signals.length > 0 && <p className="small proof-signals"><b>Signals</b> {of.signals.map((x) => <span key={`${x.source}/${x.group}/${x.name}`} className="tag" title={[x.group, x.source].filter(Boolean).join(', ')}>{x.name}{x.unit?.trim() && ` [${x.unit}]`}</span>)}{here.length > 0 && <> <button type="button" className="link" title="Signals that are also in this recording" onClick={() => { close(); draw(here, groups) }}>Show {here.length === of.signals.length ? 'them' : `${formatCount(here.length)} of them`} in this recording</button></>}</p>}
       {of.places.length > 0 && <p className="small"><b>Source code</b>{of.code.length > 0 && ` ${of.code.map((x) => `${x.project} ${x.version}`).join(', ')}`}: {of.places.map((x) => `${x.path}:${x.line}${x.function && ` ${x.function}`}`).join(', ')}</p>}
     </section>
   )
@@ -463,15 +463,15 @@ function Entry({ space, id, part, others = 0, edit, go, search, groups, close, t
         <Marks of={x.kind === 'skill' ? { ...x, outdated: false, details: {} } : x} /> {/* a skill says its state below */}
       </div>
       {(remove.error ?? right.error) && <Notice tone="error">{(remove.error ?? right.error)!.message}</Notice>}
-      {x.unread && <Notice tone="warning">Somebody has said that this was the cause. The text is from the answer of the AI, and nobody has checked it yet.{edit && <> <button type="button" className="link" disabled={right.isPending} onClick={() => right.mutate({ read: true })}>The text is right</button> · <button type="button" className="link" onClick={change}>Correct it</button></>}</Notice>}
+      {x.unread && <Notice tone="warning">The cause is confirmed. The text was taken from the answer of the AI and has not been reviewed yet.{edit && <> <button type="button" className="link" disabled={right.isPending} onClick={() => right.mutate({ read: true })}>Confirm text</button> · <button type="button" className="link" onClick={change}>Edit text</button></>}</Notice>}
       {x.error && <Notice tone="error">{x.error}</Notice>}
       <ConflictNotes space={space} entry={id} go={go} />
-      {edit && x.kind === 'case' && recording && x.recording_there && <p><button type="button" className="link small" title="To test whether the assistant finds this cause by itself" onClick={() => go({ show: 'standard-form', fill: { measurement_id: recording.id, question: of.symptom ?? '', expected: of.cause ?? '', tags: x.tags } })}>Use as standard question</button></p>}
-      {!!x.details.tickets && !x.outdated && <p><button type="button" title="The AI reads the tickets about the same problem together, and proposes a solved case. You decide which ones to keep" onClick={() => go({ show: 'tickets', id, title: x.title })}><Icon name="spark" /> Find cases in tickets</button></p>}
+      {edit && x.kind === 'case' && recording && x.recording_there && <p><button type="button" className="link small" title="To test whether the assistant finds this cause independently" onClick={() => go({ show: 'standard-form', fill: { measurement_id: recording.id, question: of.symptom ?? '', expected: of.cause ?? '', tags: x.tags } })}>Use as standard question</button></p>}
+      {!!x.details.tickets && !x.outdated && <p><button type="button" title="The AI evaluates tickets about the same problem together and proposes a solved case. You decide which ones to keep" onClick={() => go({ show: 'tickets', id, title: x.title })}><Icon name="spark" /> Find cases in tickets</button></p>}
       {x.kind === 'skill' && <OwnSkill space={space} id={id} edit={edit} go={go} test={test} />}
       <div className={x.kind === 'skill' ? '' : 'text'}>
         {x.details.replaces && <p className="muted small">Compared with the version before, which is outdated now: {changesOf(x.details.replaces)}.</p>}
-        {others > 0 && <p className="small" role="status">Saved. It also counts for {count(others, 'other file', 'other files')} with the same column.</p>}
+        {others > 0 && <p className="small" role="status">Saved. It also applies to {count(others, 'other file', 'other files')} with the same column.</p>}
         {!!x.details.requirements && <StatusNote of={x} change={edit ? () => go({ show: 'status', id, title: x.title }) : null} />}
         {x.kind === 'document' ? shownParts(x.parts, part).map((p) => (
           <section key={p.number} ref={p.number === part ? wanted : undefined} className={p.number === part ? 'wanted' : ''}>
@@ -490,7 +490,7 @@ function Entry({ space, id, part, others = 0, edit, go, search, groups, close, t
           <section>
             <h4 className="muted small">Pattern in the recording</h4>
             <p className="lines">{describeSearch(x.pattern)}</p>
-            <p className="muted small">{x.outdated ? 'It is not searched any more, because the case is outdated.' : 'New recordings of this workspace are searched for it, and older ones after “Check all recordings again” in “Checks”.'}{search && <> <button type="button" className="link" onClick={() => search(x.pattern!)}>Search in this recording</button></>}</p>
+            <p className="muted small">{x.outdated ? 'It is no longer searched, because the case is outdated.' : 'New recordings of this workspace are searched for it, and older ones after “Check all recordings again” in “Checks”.'}{search && <> <button type="button" className="link" onClick={() => search(x.pattern!)}>Search in this recording</button></>}</p>
           </section>
         )}
         {x.seen_in > 0 && (

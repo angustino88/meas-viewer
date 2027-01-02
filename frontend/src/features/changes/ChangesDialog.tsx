@@ -80,7 +80,7 @@ function Edit({ m, groups, onMade }: Props & { onMade: (m: Measurement) => void 
   const missing = list.filter((c) => !isPossible(c, known)).length
   return (
     <>
-      <p>This makes a new recording with your changes. {m.filename} stays as it is.</p>
+      <p>A new recording with your changes is created. {m.filename} stays as it is.</p>
       {list.length > 0 && (
         <List changes={list} known={known} row={(i) => (
           <>
@@ -117,7 +117,7 @@ function Edit({ m, groups, onMade }: Props & { onMade: (m: Measurement) => void 
           <label className="check" title="Without it, a receiver can reject the frames whose values were changed"><input type="checkbox" checked={repair} onChange={(e) => setRepair(e.target.checked)} /> Correct the checksums of changed frames</label>
           <footer>
             <span className="error-text" role="alert">{make.error?.message}</span>
-            <button type="submit" className="primary" disabled={make.isPending || !name.trim() || missing > 0}>Make the new recording</button>
+            <button type="submit" className="primary" disabled={make.isPending || !name.trim() || missing > 0}>Create recording</button>
           </footer>
         </form>
       )}
@@ -154,7 +154,7 @@ function Making({ m, of, again, close }: { m: Measurement | undefined; of: Measu
   if (!m || !isDone(m)) {
     return (
       <>
-        <p role="status">{m?.filename ?? 'The new recording'} is being written. You can close this window and go on.</p>
+        <p role="status">{m?.filename ?? 'The new recording'} is being written. You can close this window and continue working.</p>
         <progress max={1} value={m?.progress ?? 0} aria-label="Progress" />
       </>
     )
@@ -177,7 +177,7 @@ function Making({ m, of, again, close }: { m: Measurement | undefined; of: Measu
         <button type="button" disabled={compare.isPending || beside} title="Draws the signals of the graph from both recordings" onClick={() => compare.mutate()}><Icon name="compare" /> Compare with this one</button>
         <button type="button" disabled={save.isPending} onClick={() => save.mutate()}><Icon name="download" /> Download</button>
         <span className="spacer" />
-        <button type="button" className="link" onClick={again}>Make another one</button>
+        <button type="button" className="link" onClick={again}>Create another one</button>
       </div>
     </>
   )
@@ -200,14 +200,14 @@ function HowMade({ m, close }: { m: Measurement; close: () => void }) {
   const { source_id, source_name, changes, counts, notes, repair } = how.data
   return (
     <>
-      <p>Nobody has recorded this. It was made from <b>{source_name}</b>{source_id ? '' : ', which was deleted or is not shared with you'}, with {changes.length === 1 ? 'this change' : `these ${changes.length} changes`}:</p>
+      <p>This is not an original recording. It was created from <b>{source_name}</b>{source_id ? '' : ', which was deleted or is not shared with you'}, with {changes.length === 1 ? 'this change' : `these ${changes.length} changes`}:</p>
       <List changes={changes} counts={counts} />
       {!repair && <p className="muted small">The checksums of changed frames were not corrected.</p>}
       {notes.length > 0 && <Notice tone="warning">{notes.join(' ')}</Notice>}
       {again.error && <Notice tone="error">{again.error.message}</Notice>}
       <footer>
         <button type="button" title="Saves the changes as a file, for other recordings" onClick={() => download(new Blob([writeList(changes)], { type: 'application/json' }), listFileName(source_name))}>Save list</button>
-        <button type="button" disabled={!source_id || again.isPending} title={source_id ? `Opens ${source_name} with these changes` : 'The original is not there any more'} onClick={() => again.mutate(source_id!)}>Edit and make again</button>
+        <button type="button" disabled={!source_id || again.isPending} title={source_id ? `Opens ${source_name} with these changes` : 'The original is no longer available'} onClick={() => again.mutate(source_id!)}>Edit and create again</button>
       </footer>
     </>
   )

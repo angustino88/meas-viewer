@@ -30,8 +30,8 @@ export function TicketIssues({ tickets, disabled }: { tickets: Ticket[]; disable
     <div className="ticket-issues">
       <div className="ticket-find">
         <button type="button" disabled={disabled || find.isPending} onClick={() => find.mutate()}>{find.isPending ? 'Finding the issues…' : 'Find the issues'}</button>
-        <span className="muted small" role="status">{find.isPending ? 'The AI reads the text. This can take a minute.'
-          : !issues ? `The AI gets the text of the ${several ? 'tickets' : 'ticket'} now, and lists what is wrong.`
+        <span className="muted small" role="status">{find.isPending ? 'The AI is evaluating the text. This can take a minute.'
+          : !issues ? `The text of the ${several ? 'tickets' : 'ticket'} is sent to the AI, which lists the reported problems.`
           : found.length ? 'Choose what the question is about.' : `The AI has found no issue in the ${several ? 'tickets' : 'ticket'}.`}</span>
       </div>
       {find.error && <Notice tone="error">{find.error.message}</Notice>}
@@ -41,13 +41,13 @@ export function TicketIssues({ tickets, disabled }: { tickets: Ticket[]; disable
             <li key={i}>
               <label>
                 <input type="checkbox" checked={issues!.chosen.includes(x)} disabled={disabled || find.isPending} onChange={(e) => set(found.filter((y) => (y === x ? e.target.checked : issues!.chosen.includes(y))))} />
-                <span>{several && <><TicketBadge ticket={tickets.find((y) => y.key === x.ticket)!} /> </>}{x.title}{x.solved && <> <span className="tag" title="The ticket says that this is solved">Solved</span></>}</span>
+                <span>{several && <><TicketBadge ticket={tickets.find((y) => y.key === x.ticket)!} /> </>}{x.title}{x.solved && <> <span className="tag" title="Solved according to the ticket">Solved</span></>}</span>
               </label>
             </li>
           ))}
         </ul>
       )}
-      {full && <Notice tone="error">{`This does not fit into the question, which can have ${MOST_LETTERS} characters. Make the question shorter, or choose fewer issues.`}</Notice>}
+      {full && <Notice tone="error">{`The question would exceed ${MOST_LETTERS} characters. Shorten the question, or select fewer issues.`}</Notice>}
     </div>
   )
 }

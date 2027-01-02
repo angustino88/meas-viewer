@@ -33,11 +33,11 @@ export function Standard({ space, edit, recording, go }: { space: string; edit: 
         {edit && <button type="button" onClick={() => go({ show: 'standard-form', fill: { measurement_id: recording, question: '', expected: '', tags: [] } })}><Icon name="plus" /> New standard question</button>}
         {edit && available && asked.length > 0 && !starting && <button type="button" className="primary" onClick={() => setStarting(true)}>Test the assistant</button>}
       </div>
-      <p className="muted small">Real questions whose answer you have confirmed. A test asks the assistant all of them and compares the answers, so you see whether new documents or another AI model make it better.</p>
+      <p className="muted small">Real questions with a confirmed answer. A test runs all of them and compares the answers, which shows the effect of new documents or a different AI model.</p>
       {failed && <Notice tone="error">{failed.message}</Notice>}
       {starting && <Start space={space} count={asked.length} cancel={() => setStarting(false)} started={(id) => go({ show: 'test', id })} />}
       {!data && !error && <Spinner label="Loading" />}
-      {data && !asked.length && <p className="empty">{edit ? 'Nothing is here yet. Begin with 5 problems that you have solved: the recording, the question and the real cause.' : 'Nothing is here yet.'}</p>}
+      {data && !asked.length && <p className="empty">{edit ? 'No standard questions yet. Start with 5 solved problems: the recording, the question and the actual cause.' : 'No standard questions yet.'}</p>}
       {asked.length > 0 && (
         <ul className="knowledge-list standard">
           {asked.map((x) => (
@@ -82,9 +82,9 @@ function Start({ space, count, cancel, started }: { space: string; count: number
   })
   return (
     <form className="knowledge-form" onSubmit={(e: FormEvent) => { e.preventDefault(); start.mutate() }}>
-      <label>What is new since the last test?<input autoFocus value={note} maxLength={200} placeholder="200 documents of Release 4 added" onChange={(e) => setNote(e.target.value)} /></label>
+      <label>Changes since the last test<input autoFocus value={note} maxLength={200} placeholder="200 documents of Release 4 added" onChange={(e) => setNote(e.target.value)} /></label>
       <AiWhere disabled={start.isPending} />
-      <p className="muted small">This asks the AI about {formatCount(count * 6)} to {formatCount(count * 20)} times for {questions(count)}, which costs tokens and can take long. Keep this page open until then. You can go on working.</p>
+      <p className="muted small">This test sends {formatCount(count * 6)} to {formatCount(count * 20)} times for {questions(count)}to the AI. It consumes tokens and can take some time. Keep this page open until the test is complete. You can continue working.</p>
       {start.error && <Notice tone="error">{start.error.message}</Notice>}
       <footer><button type="button" onClick={cancel}>Cancel</button><button type="submit" className="primary" disabled={start.isPending}>Start test</button></footer>
     </form>
@@ -115,8 +115,8 @@ export function StandardForm({ space, old, fill, done }: { space: string; old?: 
       {list.error && <Notice tone="error">{list.error.message}</Notice>}
       <label>Question<textarea rows={3} maxLength={2000} placeholder="Why does the engine stall after 12 s?" value={now.question} onChange={(e) => setNow({ ...now, question: e.target.value })} /></label>
       <label>Confirmed answer<textarea rows={3} maxLength={4000} placeholder="The voltage falls below 7 V during the start, because the battery is old" value={now.expected} onChange={(e) => setNow({ ...now, expected: e.target.value })} /></label>
-      <p className="muted small">Ask as somebody who does not know the answer yet. In a test, the assistant does not get cases from this recording, its bookmarks or causes that were ruled out.</p>
-      <TagInput value={tags} set={setTags} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="Then the assistant only uses knowledge that has all of them, and what has no tag at all" />
+      <p className="muted small">Phrase the question without revealing the answer. In a test, the assistant does not receive cases from this recording, its bookmarks or causes that were ruled out.</p>
+      <TagInput value={tags} set={setTags} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="The assistant then uses only knowledge with all of these tags, and knowledge without tags" />
       <footer>
         <span className="error-text" role="alert">{save.error?.message}</span>
         <button type="submit" className="primary" disabled={!filled || save.isPending}>Save</button>

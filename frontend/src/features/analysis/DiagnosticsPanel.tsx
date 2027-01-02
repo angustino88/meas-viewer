@@ -89,7 +89,7 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
       </Notice>
     )
   }
-  if (data?.status !== 'ready') return <p className="empty"><Spinner label="Looking for diagnostics" /></p>
+  if (data?.status !== 'ready') return <p className="empty"><Spinner label="Searching for diagnostics" /></p>
 
   const codes = view === 'dtcs'
   const shown = codes ? dtcs.length : rows.length
@@ -155,7 +155,7 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
       <IdentifiersDialog open={choosing} onClose={() => setChoosing(false)} data={data} own={!!links} />
       {data.until_ns !== null && <Notice tone="warning">This recording has very many diagnostic messages. The list ends at {formatSeconds(data.until_ns, 3)} s.</Notice>}
       {data.encrypted && <Notice tone="warning">Some diagnostics over Ethernet are encrypted (DoIP with TLS). They cannot be read.</Notice>}
-      {!all.length ? <Empty icon="plug" action={<button type="button" onClick={() => setChoosing(true)}>Enter the identifiers</button>}>No diagnostic messages (UDS on CAN or DoIP) were found. If you know which CAN identifiers they have, enter them.</Empty>
+      {!all.length ? <Empty icon="plug" action={<button type="button" onClick={() => setChoosing(true)}>Enter the identifiers</button>}>No diagnostic messages (UDS on CAN or DoIP) were found. If you know their CAN identifiers, enter them.</Empty>
         : codes ? <DtcList measurementId={measurementId} data={data} all={allDtcs} rows={dtcs} exchanges={all} picked={pickedDtc} pick={setPickedDtc} open={open} />
         : !rows.length ? <Empty icon="search">No diagnostic message matches this filter.</Empty>
           : (
@@ -287,8 +287,8 @@ function Identifiers({ data, own, done }: { data: Diagnostics; own: boolean; don
   }
   return (
     <form onSubmit={submit}>
-      <p>{own ? 'These are your own identifiers. Change them if an ECU is missing or wrong.' : known.length ? 'These identifiers were found by what their frames contain. Change them if an ECU is missing or wrong.' : 'No identifiers were found on CAN. Enter them if an ECU is missing.'} An identifier for requests to all ECUs, such as 0x7DF, has a line for each ECU that answers.</p>
-      {data.ids.some((x) => busOf(x.channel) === DOIP) && <p>The ECUs on Ethernet (DoIP) are not in this list. Their messages say from whom they are.</p>}
+      <p>{own ? 'These are your own identifiers. Change them if an ECU is missing or incorrect.' : known.length ? 'These identifiers were found by what their frames contain. Change them if an ECU is missing or incorrect.' : 'No identifiers were found on CAN. Enter them if an ECU is missing.'} An identifier for requests to all ECUs, such as 0x7DF, has a line for each ECU that answers.</p>
+      {data.ids.some((x) => busOf(x.channel) === DOIP) && <p>The ECUs on Ethernet (DoIP) are not in this list. Their messages already contain the sender.</p>}
       <table className="identifiers">
         <thead><tr><th>CAN channel</th><th>Request ID</th><th>Response ID</th><th /></tr></thead>
         <tbody>

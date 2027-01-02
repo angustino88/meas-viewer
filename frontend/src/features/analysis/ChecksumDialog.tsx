@@ -85,7 +85,7 @@ function Form({ of, names, workspace, measurementId, groups, mine, done, onMany 
   const copy = (from = formula) => { setDrafts({ ...drafts, [NEW]: { name: '', formula: from } }); setChosen(NEW); save.reset() }
   const others = own ? names.uses.filter((u) => u.algorithm === own.name && u !== old) : []
   const signals = chosenBy({ message, signal }, groups)
-  const about = found ? (of.from_file ? 'The ARXML file says how this checksum is calculated: its end-to-end protection has the profile, the Data ID and the protected bytes.' : of.formula ? 'The viewer has found this by itself. Its constant stands for the start value, the final XOR and the Data ID together.' : 'The viewer does not know how this checksum is calculated. Choose an algorithm, or add the one of your customer.')
+  const about = found ? (of.from_file ? 'The ARXML file specifies how this checksum is calculated: its end-to-end protection has the profile, the Data ID and the protected bytes.' : of.formula ? 'The algorithm was detected automatically. Its constant combines the start value, the final XOR and the Data ID.' : 'The algorithm of this checksum is unknown. Select an algorithm or add a custom one.')
     : known ? known.about : chosen === NEW ? 'Write down how the checksum is calculated. With a name, you can use it for all messages of this customer.'
       : others.length ? `Also used for ${others.slice(0, 3).map(placeOf).join(', ')}${others.length > 3 ? ` and ${formatCount(others.length - 3)} more` : ''}. A change holds for all of them.` : null
 
@@ -100,7 +100,7 @@ function Form({ of, names, workspace, measurementId, groups, mine, done, onMany 
         {editable && <label>Name<input value={name} maxLength={100} placeholder="Customer A, CRC-8" onChange={(e) => write({ name: e.target.value })} /></label>}
         {mine && !editable && formula && <button type="button" onClick={() => copy()}>Change a copy</button>}
       </div>
-      <p className="muted small">{channelName(channel)}, {of.pdu ? 'in container ' : 'ID '}{idText(of)}. {mine ? about : 'You can only view this recording, so you cannot change how it is checked.'}{restoring && `The viewer looks for the algorithm by itself after saving${old && chosenBy(old, groups).length > 1 ? `, for all signals of ${placeOf(old)}` : ''}.`}</p>
+      <p className="muted small">{channelName(channel)}, {of.pdu ? 'in container ' : 'ID '}{idText(of)}. {mine ? about : 'You can only view this recording, so you cannot change how it is checked.'}{restoring && `The algorithm is detected automatically after saving${old && chosenBy(old, groups).length > 1 ? `, for all signals of ${placeOf(old)}` : ''}.`}</p>
       {editable ? (
         <FormulaField formula={formula} onChange={(formula) => write({ formula })} />
       ) : formula && <pre className="checksum-formula">{formula}</pre>}
@@ -116,7 +116,7 @@ function Form({ of, names, workspace, measurementId, groups, mine, done, onMany 
               <>
                 {data.problem && <p className="error-text small">{data.problem}</p>}
                 {data.frames > 0 && <p>{data.right === data.frames ? <b>All {formatCount(data.frames)} frames fit.</b> : <><b className="error-text">{formatCount(data.right)} of {formatCount(data.frames)} frames fit.</b> These do not:</>}</p>}
-                {data.better && mine && <p className="small">The difference is always the same, so a start value, a final XOR or a Data ID is not right.{' '}<button type="button" className="link" onClick={() => (editable ? write({ formula: data.better! }) : copy(data.better!))}>Add {data.better.slice(data.better.lastIndexOf(' ', data.better.lastIndexOf(' ') - 1) + 1)}</button></p>}
+                {data.better && mine && <p className="small">The difference is always the same, so a start value, a final XOR or a Data ID is incorrect.{' '}<button type="button" className="link" onClick={() => (editable ? write({ formula: data.better! }) : copy(data.better!))}>Add {data.better.slice(data.better.lastIndexOf(' ', data.better.lastIndexOf(' ') - 1) + 1)}</button></p>}
                 {data.rows.length > 0 && (
                   <table className="data-table">
                     <thead><tr><th className="right">Time (s)</th><th>Data</th><th className="right">In the frame</th><th className="right">Calculated</th></tr></thead>

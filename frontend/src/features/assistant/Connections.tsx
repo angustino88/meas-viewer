@@ -42,7 +42,7 @@ function Choose({ space, choose }: { space: string; choose: (x: At) => void }) {
   const { data, error } = useQuery({ queryKey: ['knowledge', space, 'graph', wanted, kind], queryFn: () => api.graph(space, wanted, kind), staleTime: 0, placeholderData: keepPreviousData })
   return (
     <>
-      <p className="muted small">Meadas reads every entry and every finished answer of the assistant by itself, and connects those that are about the same thing. Choose one to see what belongs to it.</p>
+      <p className="muted small">Meadas automatically evaluates every entry and every completed answer of the assistant and connects related topics. Select a topic to see its connections.</p>
       <input type="search" aria-label="Search the connections" placeholder="A cause, a signal or a trouble code" value={text} onChange={(e) => setText(e.target.value)} />
       <div className="folder-tags" role="group" aria-label="Kind">
         {Object.entries(THINGS).map(([k, { many }]) => <button key={k} type="button" className="tag" aria-pressed={kind === k} onClick={() => setKind(kind === k ? null : k)}>{many}</button>)}
@@ -57,7 +57,7 @@ function Choose({ space, choose }: { space: string; choose: (x: At) => void }) {
             </li>
           ))}
         </ul>
-      ) : <p className="empty">{wanted || kind ? 'Nothing fits to this.' : 'Nothing is connected yet. Ask the assistant something, or write down a case.'}</p>)}
+      ) : <p className="empty">{wanted || kind ? 'No results.' : 'No connections yet. Ask the assistant a question or create a case.'}</p>)}
       {data && <p className="muted small">Read so far: {count(data.entries, 'entry', 'entries')} and {count(data.sessions, 'answer')} of this workspace. New ones follow within a few minutes.</p>}
     </>
   )
@@ -67,16 +67,16 @@ function Point({ space, at, recording, choose, go, close }: { space: string; at:
   const { data: x, error } = useQuery({ queryKey: ['knowledge', space, 'graph-point', at.kind, at.key], queryFn: () => api.graphPoint(space, at.kind, at.key), staleTime: 0, retry: false })
   return (
     <>
-      <p><button type="button" className="link small" onClick={() => choose(null)}>Choose something else</button></p>
+      <p><button type="button" className="link small" onClick={() => choose(null)}>Select another topic</button></p>
       {error && <Notice tone="error">{error.message}</Notice>}
       {!x && !error && <Spinner label="Loading" />}
       {x && (
         <>
           <Picture of={x} choose={choose} />
           {x.similar.length > 0 && <p className="small">Similar causes in other words: {x.similar.map((y, i) => <span key={y.key}>{i > 0 && ', '}<button type="button" className="link" onClick={() => choose(y)}>{y.name}</button> ({formatCount(y.count)})</span>)}</p>}
-          <h4>Who says it</h4>
+          <h4>Source</h4>
           <ul className="knowledge-list">
-            {x.sources.map((y) => <li key={y.id}><button type="button" className="entry" onClick={opened(y, go, close, recording)}><b>{y.title}</b> <span className="muted small">{factsOf(y)}</span><TrustTag of={y.trust} />{y.contradicted && <span className="tag trust ruled_out" title="Another entry says something else, and nobody has settled it. See Contradictions">Contradicted</span>}</button></li>)}
+            {x.sources.map((y) => <li key={y.id}><button type="button" className="entry" onClick={opened(y, go, close, recording)}><b>{y.title}</b> <span className="muted small">{factsOf(y)}</span><TrustTag of={y.trust} />{y.contradicted && <span className="tag trust ruled_out" title="Contradicts another entry and is unresolved. See Contradictions">Contradicted</span>}</button></li>)}
           </ul>
           {x.total > x.sources.length && <p className="muted small">The first {x.sources.length} of {formatCount(x.total)}.</p>}
         </>
@@ -89,7 +89,7 @@ const WIDE = 800, SIDE = 250, MIDDLE = 180
 /** The point in the middle with its lines. A click on another one puts that in the middle. */
 function Picture({ of, choose }: { of: GraphPoint; choose: (x: At) => void }) {
   const { points, height, hidden } = placed(of.links)
-  if (!points.length) return <p className="empty"><b>{of.name}</b> is not connected with anything else yet.</p>
+  if (!points.length) return <p className="empty"><b>{of.name}</b> has no connections yet.</p>
   const left = (WIDE - MIDDLE) / 2, right = left + MIDDLE, centre = height / 2
   const trusts = (Object.keys(TRUST) as GraphTrust[]).filter((t) => points.some((x) => x.trust === t))
   return (

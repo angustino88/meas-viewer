@@ -16,7 +16,7 @@ export const KINDS: Record<string, Partial<Record<ChangeKind, string>>> = {
     delay: 'Delay the message',
     insert: 'Add a message',
   },
-  'A fault on purpose': { invert: 'Make the checksum wrong' },
+  'A fault on purpose': { invert: 'Make the checksum incorrect' },
 }
 const EVERY = Object.values(KINDS).flatMap((x) => Object.keys(x)) as ChangeKind[]
 export const isOfSignal = (kind: ChangeKind) => !['remove', 'delay', 'insert'].includes(kind)
@@ -36,7 +36,7 @@ export function describe(c: Change): string {
     case 'add': return `${signal} ${(c.value ?? 0) < 0 ? '−' : '+'} ${value(Math.abs(c.value ?? 0))}`
     case 'multiply': return `${signal} × ${value(c.value)}`
     case 'freeze': return `${signal} holds its last value`
-    case 'invert': return `${signal} is wrong`
+    case 'invert': return `${signal} is incorrect`
     case 'remove': return `${messageName(c)} is removed`
     case 'delay': return `${messageName(c)} comes ${formatDelta(c.delay_ns ?? 0)} later`
     case 'insert': return `${messageName(c)} is added${c.cycle_ns ? ` every ${formatDelta(c.cycle_ns)}` : ' once'}`
@@ -130,7 +130,7 @@ export function read(form: Form, identifiers: Identifier[], signals: ChangeableS
     change.data = data.replace(/(..)(?=.)/g, '$1 ')
     if (!once) {
       const cycle = ms(form.cycle)
-      if (!cycle) return 'Enter the time between two frames in ms, or nothing for one frame.'
+      if (!cycle) return 'Enter the time between two frames in ms, or leave the field empty for one frame.'
       change.cycle_ns = cycle
     }
   }

@@ -40,7 +40,7 @@ export default function CarPicture({ measurementId, rows, there, onCar }: Props)
   }, [theme])
   useEffect(() => { view?.show({ chosen, far: apart, through }) }, [view, chosen.join(), apart, through])
 
-  if (problem === 'webgl') return <Notice tone="error">This browser cannot show 3D, because WebGL is switched off or missing. The list of the signals still says which part each one belongs to.</Notice>
+  if (problem === 'webgl') return <Notice tone="error">This browser cannot show 3D, because WebGL is switched off or missing. The list of signals still shows the part to which each signal belongs.</Notice>
   const place = (e: PointerEvent) => { const area = box.current!.getBoundingClientRect(); return [e.clientX - area.left, e.clientY - area.top] as const }
   const inPicture = (e: PointerEvent) => (e.target as Element).tagName === 'CANVAS'
   return (
@@ -61,8 +61,8 @@ export default function CarPicture({ measurementId, rows, there, onCar }: Props)
       {problem === 'file' && <Notice tone="warning">The car on the server could not be loaded, so a simple one is shown. An administrator can check the file.</Notice>}
       <div className="car-bar">
         <label>Take apart <input type="range" min={0} max={100} value={Math.round(apart * 100)} onChange={(e) => useVehicle.setState({ apart: Number(e.target.value) / 100 })} /></label>
-        <label title="While something is chosen, all other parts are pale"><input type="checkbox" checked={through} onChange={(e) => useVehicle.setState({ through: e.target.checked })} /> See through the rest</label>
-        <button type="button" title="Put the car together, and choose nothing" onClick={() => { useVehicle.setState({ part: null, apart: 0 }); view?.look() }}>Whole car</button>
+        <label title="While a part is selected, all other parts are shown pale"><input type="checkbox" checked={through} onChange={(e) => useVehicle.setState({ through: e.target.checked })} /> See through the rest</label>
+        <button type="button" title="Assemble the car and clear the selection" onClick={() => { useVehicle.setState({ part: null, apart: 0 }); view?.look() }}>Whole car</button>
       </div>
     </>
   )

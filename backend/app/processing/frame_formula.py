@@ -266,7 +266,7 @@ class FrameFormula:
 
     def _name(self, name: str) -> None:
         if name in RESERVED:
-            raise FormulaError(f"{name} has a meaning already. Choose another name.")
+            raise FormulaError(f"{name} is already defined. Choose another name.")
         self._set.add(name)
 
     def _check(self, node: ast.AST) -> None:

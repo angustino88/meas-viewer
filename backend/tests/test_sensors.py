@@ -258,7 +258,7 @@ def test_one_radar(client, tmp_path):
     assert len(r["notes"]) == 3 and all(
         x in " ".join(r["notes"])
         for x in (
-            "radar: Say what the numbers of Tgt_Ref mean",
+            "radar: Define the meaning of the numbers of Tgt_Ref",
             "Tgt_State",
             "Tgt_Wrong has the unit bar",
         )

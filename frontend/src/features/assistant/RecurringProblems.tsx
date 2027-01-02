@@ -44,7 +44,7 @@ export function RecurringProblems({ space, open }: { space: string; open: (id: s
           {x.cases.map((y) => <li key={y.id}>
             <button type="button" className="link" onClick={() => open(y.id)}>{y.title}</button>
             <span className="muted small"> {[y.local ? 'this workspace' : 'another team', levelOf(y.level, y.recordings), triedOf(y)].filter(Boolean).join(' · ')}</span>
-            {data.judge && x.cases.length > 1 && <button type="button" className="link small" disabled={say.isPending} aria-label={`${y.title} is another problem`} onClick={() => { if (confirm(`Is “${y.title}” about another problem than the other cases here?`)) say.mutate({ entries: ids, same: false, one: y.id }) }}>Another problem</button>}
+            {data.judge && x.cases.length > 1 && <button type="button" className="link small" disabled={say.isPending} aria-label={`${y.title} is another problem`} onClick={() => { if (confirm(`Remove “${y.title}” from this group because it describes a different problem?`)) say.mutate({ entries: ids, same: false, one: y.id }) }}>Another problem</button>}
             {y.fix && <div className="small">Fix: {y.fix}</div>}
           </li>)}
         </ul>
@@ -55,7 +55,7 @@ export function RecurringProblems({ space, open }: { space: string; open: (id: s
         </>}
         {x.experiences?.map((y) => <Experience key={y.id} of={y} titles={new Map(x.cases.map((z) => [z.id, z.title]))} busy={about.isPending}
           confirm={data.judge ? (title: string, points: Point[]) => about.mutate({ method: 'PUT', id: y.id, body: { title, points } }) : null}
-          remove={data.judge ? () => { if (confirm(`Delete the experience “${y.title}” for everybody? The cases stay.`)) about.mutate({ method: 'DELETE', id: y.id }) } : null} />)}
+          remove={data.judge ? () => { if (confirm(`Delete the experience “${y.title}” for everyone? The cases are kept.`)) about.mutate({ method: 'DELETE', id: y.id }) } : null} />)}
         {data.ai && x.enough && (about.isPending && about.variables.of === x.id ? <AiWaiting>The AI reads the cases</AiWaiting>
           : <button type="button" disabled={about.isPending} title="The AI writes down what these cases have in common. You check it before others see it" onClick={() => about.mutate({ method: 'POST', of: x.id, body: { entries: ids } })}><Icon name="spark" /> {x.experiences?.length ? 'Propose the experience again' : 'Propose an experience'}</button>)}
         {data.judge && !x.confirmed && <button type="button" disabled={say.isPending} onClick={() => say.mutate({ entries: ids, same: true })}>All of these are the same problem</button>}

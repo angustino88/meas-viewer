@@ -114,7 +114,9 @@ def test_restoring_needs_room(entra, monkeypatch, samples):  # noqa: F811
     m, other = add(ann, samples), add(ann, samples, project)
     ann.delete(m)
     ann.delete(f"{WS}/{project}")
-    monkeypatch.setattr(entra, "member_quota_bytes", 10)
+    monkeypatch.setattr(entra, "person_quota_bytes", 10)
+    with session_scope() as s:
+        s.get_one(Workspace, project).team.quota_bytes = 10
     assert "your limit" in bulk(ann, "restore", m)["problems"][0]["detail"]
     r = ann.post(f"{TRASH}/workspaces/{project}/restore")
     assert r.status_code == 413 and ann.get(other).status_code == 404

@@ -6,7 +6,7 @@ import pytest
 from conftest import API
 from sqlalchemy import select
 from test_auth import entra  # noqa: F401
-from test_workspaces import me, person, share
+from test_workspaces import create, me, person, share
 
 from app.agent.context import Context
 from app.agent.tools.knowledge import knows_nothing, read_case, search_knowledge
@@ -28,7 +28,7 @@ H = f"{API}/hub"
 K = f"{API}/knowledge"
 
 
-def save(b, **values):
+def save(b, workspace=None, **values):
     body = dict(
         kind="rule",
         title="Routing",
@@ -36,7 +36,7 @@ def save(b, **values):
         tags=["component=Gateway"],
         sharing="auto",
     )
-    r = b.post(K, json=body | values)
+    r = b.post(K, json=body | values, params={"workspace": workspace} if workspace else None)
     assert r.status_code == 201, r.text
     return r.json()["id"]
 
@@ -412,17 +412,20 @@ def test_policy_and_revisions():
     admin, _ = person("Admin", role=SystemRole.ADMIN)
     a, _ = person("Engineer")
     b, name = person("Colleague")
-    entry = save(a)
-    share(a, me(a), name)
+    space = create(a)
+    entry = save(a, space)
+    share(a, space, name)
     assert (
         b.put(
-            H + "/context", params={"workspace": me(a)}, json={"mode": "auto", "labels": []}
+            H + "/context", params={"workspace": space}, json={"mode": "auto", "labels": []}
         ).status_code
         == 403
     )
     assert (
         a.put(
-            H + "/context", json={"mode": "auto", "labels": ["product=Commercial/Truck"]}
+            H + "/context",
+            params={"workspace": space},
+            json={"mode": "auto", "labels": ["product=Commercial/Truck"]},
         ).status_code
         == 204
     )
@@ -518,7 +521,7 @@ def test_withdrawn_trash_and_tenant():
     with session_scope() as s:
         w = s.get_one(Workspace, s.get_one(Knowledge, one).workspace_id)
         w.trashed_at = None
-        w.owner.tenant_id = "other"
+        w.tenant_id = "other"
     assert b.get(f"{H}/{one}").status_code == 404
 
 

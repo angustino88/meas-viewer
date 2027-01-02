@@ -8,7 +8,7 @@ export const SOURCES: Record<Source, { label: string; icon: IconName; about: str
   team: { label: 'Knowledge', icon: 'book', about: 'What the team has written down: documents, solved cases, rules, skills and tickets' },
   others: { label: 'Other recordings', icon: 'stack', about: 'Found in other recordings of the workspace' },
   code: { label: 'Source code', icon: 'code', about: 'Read in the software of the control units, or its conditions calculated on this recording' },
-  person: { label: 'Said by a person', icon: 'comment', about: 'What the assistant has asked back. It says where to look, and proves nothing' },
+  person: { label: 'Provided by a person', icon: 'comment', about: 'An answer to a clarifying question. It indicates where to search, but is not evidence' },
 }
 export const ALL_SOURCES = Object.keys(SOURCES) as Source[]
 
@@ -34,4 +34,4 @@ export const reliedOn = (causes: Pick<Cause, 'evidence'>[], advice: { evidence: 
 export const sourceTitle = (x: { title: string; requirement?: string }) => (x.requirement ? `${x.requirement}, ${x.title}` : x.title)
 
 /** Why there is a step that the AI has not chosen */
-export const GIVEN = 'Meadas always looks here first'
+export const GIVEN = 'Always checked first'

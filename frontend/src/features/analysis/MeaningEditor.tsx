@@ -36,7 +36,7 @@ export function MeaningEditor({ measurementId, input, label, groups, current, on
   const noReverse = input === 'gear' && data.reverse === null && !data.numbers.some((x) => (x.own || x.means || x.alone) === 'reverse')
   return (
     <div className="meanings" role="group" aria-label={`Meaning of ${label}`}>
-      {data.many && <p className="muted small">This signal has too many different numbers for a list of states. Is it the right one?</p>}
+      {data.many && <p className="muted small">This signal has too many different values for a list of states. Make sure that you selected the correct signal.</p>}
       {data.numbers.map((x) => <OneNumber key={x.number} x={x} data={data} own={adjust.values[x.number] ?? ''} onChange={(text) => say(x.number, text)} />)}
       {data.reverse !== null && (
         <p className="meaning-hint small">
@@ -44,7 +44,7 @@ export function MeaningEditor({ measurementId, input, label, groups, current, on
         </p>
       )}
       {noReverse && <p className="muted small">No number is the reverse gear. If the car drives backwards, choose it here.</p>}
-      {unknown > 0 && <p className="muted small">{unknown === 1 ? 'One number is' : `${unknown} numbers are`} not known. Choose what {unknown === 1 ? 'it means' : 'they mean'}.</p>}
+      {unknown > 0 && <p className="muted small">{unknown === 1 ? 'One number is' : `${unknown} numbers are`} unknown. Select what {unknown === 1 ? 'it means' : 'they mean'}.</p>}
       <NewNumber state={data.state} taken={data.numbers.map((x) => x.number)} onAdd={(number) => say(number, data.state ? data.choices[0]! : 'invalid')} />
       {data.scaled && (
         <>
@@ -89,7 +89,7 @@ function NewNumber({ state, taken, onAdd }: { state: boolean; taken: string[]; o
   const n = numberIn(text)
   const good = n !== null && !taken.includes(String(n))
   return (
-    <form className="vehicle-role" title={state ? 'A number that is not in this recording' : 'A number that does not say a measured value, such as 4095'} onSubmit={(e) => { e.preventDefault(); if (good) { onAdd(String(n)); setText('') } }}>
+    <form className="vehicle-role" title={state ? 'A number that is not in this recording' : 'A number that does not represent a measured value, such as 4095'} onSubmit={(e) => { e.preventDefault(); if (good) { onAdd(String(n)); setText('') } }}>
       <span>{state ? 'Another number' : 'Invalid number'}</span>
       <input inputMode="decimal" value={text} aria-label={state ? 'Another number' : 'Invalid number'} aria-invalid={!!text && !good} onChange={(e) => setText(e.target.value)} />
       <button type="submit" disabled={!good}>Add</button>

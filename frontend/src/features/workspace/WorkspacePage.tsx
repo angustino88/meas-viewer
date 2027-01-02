@@ -193,7 +193,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
         <FormatBadge format={m.format} />
         <h1 title={[m.archive_path ?? m.filename, ...factsOf(m, length ?? m.duration_ns).map(([name, value]) => `${name}: ${value}`)].join('\n')}>{m.filename}</h1>
         {quiet && notes.length > 0 && <IconButton icon="warning" className="notes" label={`Show the ${notes.length > 1 ? `${notes.length} notes` : 'note'} about this recording`} onClick={() => setQuiet(false)} />}
-        {m.changed && <button type="button" className="tag changed" title={`Nobody has recorded this. It was made from ${m.changed.source_name}. Click to see the changes`} onClick={() => useLayout.setState({ changing: 'made' })}>Changed</button>}
+        {m.changed && <button type="button" className="tag changed" title={`This is not an original recording. It was created from ${m.changed.source_name}. Click to see the changes`} onClick={() => useLayout.setState({ changing: 'made' })}>Changed</button>}
         <Facts m={m} duration={length ?? m.duration_ns} />
         <span className="spacer" />
         <button type="button" className="find" title={hint('palette')} onClick={() => run('palette')}><Icon name="search" /> Find <kbd>Ctrl K</kbd></button>

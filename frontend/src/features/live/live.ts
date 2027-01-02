@@ -43,7 +43,7 @@ function recording(id: string): Shared<Look> {
     parse: parseLook,
     show: async (look, last, stopped) => {
       const { all } = await showLook(look, last, groups, stopped)
-      return all ? null : `${nameOf(useLive.getState().leader) ?? 'Somebody'} compares with a recording that you cannot open. Its signals are missing here.`
+      return all ? null : `${nameOf(useLive.getState().leader) ?? 'A participant'} compares with a recording to which you have no access. Its signals are not shown.`
     },
     begin: () => { stopPlay(); void flushSession() },
     own: (from) => { if (from) keepSession(); else void flushSession() },

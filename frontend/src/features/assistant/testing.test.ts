@@ -15,7 +15,7 @@ beforeEach(() => { vi.useFakeTimers(); next.mockReset(); stopTest() })
 afterEach(() => { vi.useRealTimers() })
 
 it('counts only questions with an answer', () => {
-  expect(scoreOf(test(['right', 'named', 'wrong', 'none', null]))).toBe('1 of 3 right (33 %)')
+  expect(scoreOf(test(['right', 'named', 'wrong', 'none', null]))).toBe('1 of 3 correct (33 %)')
   expect(answered(test(['right', 'none', null]))).toBe(2)
   expect(scoreOf(test(['none', null]))).toBe('No answer yet')
 })

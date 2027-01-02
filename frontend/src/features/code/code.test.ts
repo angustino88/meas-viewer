@@ -80,9 +80,9 @@ const setters = (states: SetterState[], more = 0): Setters => ({ name: 'Fcw_Stat
 it('says how many places are left', () => {
   expect(left(setters(['can', 'out', 'other']))).toBe('2 places can set it. Only one can have done it.')
   expect(left(setters(['unknown', 'out']))).toContain('Only one is left, but not all of its conditions')
-  expect(left(setters(['can', 'unknown', 'unchecked']))).toContain('3 are left')
-  expect(left(setters(['out']))).toMatch(/^1 place can set it. None of them fits/)
-  expect(left(setters(['can'], 9))).toBe('10 places can set it. 9 of them were not looked at, so this is not complete.')
+  expect(left(setters(['can', 'unknown', 'unchecked']))).toContain('3 remain')
+  expect(left(setters(['out']))).toMatch(/^1 place can set it. None of them matches/)
+  expect(left(setters(['can'], 9))).toBe('10 places can set it. 9 of them were not checked, so this list is incomplete.')
 })
 
 it('shows all places in a saved report, without the code', () => {
@@ -92,16 +92,16 @@ it('shows all places in a saved report, without the code', () => {
   } as unknown as Analysis
   const page = reportPage(x, { id: 'm', filename: 'a.blf', format: 'blf', start_time_ns: null, duration_ns: 1e9 }, [])
   expect(page).not.toContain('SECRET')
-  for (const text of ['Who has set it', 'Fcw_State = ACTIVE', 'Can have set it', 'Ruled out', 'Another value', 'Fcw/Fcw.c:11', 'Fcw_&lt;Side&gt;', 'False: AES_Status != 2. AES_Status: 2 (Active)']) expect(page).toContain(text)
+  for (const text of ['Origin of the value', 'Fcw_State = ACTIVE', 'Can have set it', 'Ruled out', 'Another value', 'Fcw/Fcw.c:11', 'Fcw_&lt;Side&gt;', 'False: AES_Status != 2. AES_Status: 2 (Active)']) expect(page).toContain(text)
 })
 
 const rule = (more: Partial<Rule>): Rule => ({ state: 'differs', origin: 'requirement', seen: 'FCW_Status == 5', match: 'all', checks: [{ path: 'Fcw/Fcw.c', line: 10, end: 10, function: '', code: 'SECRET', formula: 'Radar_Fail == 1', why: '', signals: ['r'] }, { path: 'Fcw/Fcw.c', line: 11, end: 11, function: '', code: 'SECRET', formula: '', why: 'Inhibit_b', signals: [] }], delay_ns: 1e8, same_ns: 114e9, different_ns: 6e9, unknown_ns: 4e6, expected: 0, recorded: 1, short: 0, total: 1, differences: [{ start_ns: 60e9, end_ns: 66e9, kind: 'more', values: [{ signal: 'r', name: 'Radar_Fail', value: '1' }] }], ...more })
 
 it('says what the comparison with the whole recording means', () => {
   expect(ruleSays(rule({}))).toBe('The recording does not follow the rule once, for 6.0 s in total.')
-  expect(ruleSays(rule({ total: 3, same_ns: 1e9, unknown_ns: 2e9 }))).toBe('The recording does not follow the rule 3 times, for 6.0 s in total. That is most of the time, so a condition is probably missing. Not known for 2.0 s, because something was not recorded then.')
+  expect(ruleSays(rule({ total: 3, same_ns: 1e9, unknown_ns: 2e9 }))).toBe('The recording does not follow the rule 3 times, for 6.0 s in total. That is most of the time, so a condition is probably missing. Unknown for 2.0 s, because required data was not recorded.')
   expect(ruleSays(rule({ state: 'fits' }))).toBe('The recording always follows the rule.')
-  expect(ruleSays(rule({ state: 'untested' }))).toContain('does not say whether the software is right')
+  expect(ruleSays(rule({ state: 'untested' }))).toContain('does not allow a conclusion about the software')
   expect(ruleSays(rule({ state: 'unknown' }))).toContain('cannot be compared')
 })
 
@@ -123,7 +123,7 @@ it('knows which signal a variable is at a place', () => {
   expect(linkOf(all, 'ttc', 'Fcw.c', 'F')).toBeUndefined()
   // What people say counts more, also when it is about more of the code.
   expect(linkOf([...all, link({ how: 'people', signal_name: 'D' })], 'Ttc', 'Fcw.c', 'F')?.signal_name).toBe('D')
-  expect(['people', 'code', 'name'].map((how) => howKnown(link({ how: how as CodeLink['how'], by: 'Ann' })))).toEqual(['Confirmed by Ann', 'The code says it, at Com.c:3', 'The recording has a signal with this name'])
+  expect(['people', 'code', 'name'].map((how) => howKnown(link({ how: how as CodeLink['how'], by: 'Ann' })))).toEqual(['Confirmed by Ann', 'Defined in the code, at Com.c:3', 'The recording has a signal with this name'])
 })
 
 it('puts the version right before first', () => {

@@ -9,6 +9,7 @@ from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import (
     JSON,
     BigInteger,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
@@ -46,11 +47,26 @@ class SystemRole(StrEnum):
 
 
 class RequestState(StrEnum):
-    """Of a visitor who wants to be a member, see services/membership.py"""
+    """Of somebody who wants to join or to create a team, see services/teams.py"""
 
     WAITING = "waiting"
     APPROVED = "approved"
     DECLINED = "declined"
+
+
+class TeamRole(StrEnum):
+    """What somebody can do in the own team, see services/teams.py"""
+
+    MANAGER = "manager"
+    MEMBER = "member"
+
+
+class TeamAccess(StrEnum):
+    """What everybody in the team can do in one of its workspaces"""
+
+    NONE = "none"  # only the people who are chosen, and the managers
+    VIEW = "view"
+    EDIT = "edit"
 
 
 class MailState(StrEnum):
@@ -194,8 +210,8 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(255))
     display_name: Mapped[str] = mapped_column(String(255))
     active: Mapped[bool] = mapped_column(default=True)
-    # As chosen in the tool. Ask services/roles.py, which also knows ADMINS.
-    role: Mapped[str] = mapped_column(String(8), default=SystemRole.VISITOR)
+    # As chosen in the tool. Ask services/roles.py, which also knows ADMINS and the teams.
+    admin: Mapped[bool] = mapped_column(default=False)
     # Only when Microsoft says it. Ask services/notifications.py, which also knows the user name.
     email: Mapped[str | None] = mapped_column(String(255))
     no_mail: Mapped[list[str] | None] = mapped_column(JSON)  # topics about which it is not wanted
@@ -209,14 +225,68 @@ class User(Base):
     # No column: with an access key, the only workspace that this request can use
     only_in: ClassVar[str | None] = None
 
+    # The team of now. Always loaded too, because nearly every request asks for it.
+    in_team: Mapped[TeamMember | None] = relationship(
+        primaryjoin="and_(User.id == TeamMember.user_id, TeamMember.until.is_(None))",
+        uselist=False,
+        viewonly=True,
+        lazy="joined",
+    )
 
-class MembershipRequest(Base):
-    """A visitor asks to be a member. Answered ones stay."""
 
-    __tablename__ = "membership_requests"
+class Team(Base):
+    """People who work together, with their own workspaces, storage and cost center. See
+    services/teams.py"""
+
+    __tablename__ = "teams"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(String(36))
+    name: Mapped[str] = mapped_column(String(80))
+    about: Mapped[str] = mapped_column(String(200), default="")  # what it does
+    cost_center: Mapped[str] = mapped_column(String(40))
+    quota_bytes: Mapped[int] = mapped_column(BigInteger)  # in all its workspaces together
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    closed_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # its row stays
+
+
+class TeamMember(Base):
+    """Somebody in a team. The rows of the past stay: they say who was in which team, and when."""
+
+    __tablename__ = "team_members"
     __table_args__ = (
         Index(
-            "uq_membership_waiting",
+            "uq_team_member_now",
+            "user_id",
+            unique=True,
+            sqlite_where=text("until IS NULL"),
+            postgresql_where=text("until IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    team_id: Mapped[str] = mapped_column(
+        ForeignKey("teams.id", name="fk_team_member_team"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", name="fk_team_member_user"), index=True
+    )
+    role: Mapped[str] = mapped_column(String(8), default=TeamRole.MEMBER)
+    since: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    until: Mapped[datetime | None] = mapped_column(UtcDateTime)  # None: is there now
+
+    team: Mapped[Team] = relationship()
+    user: Mapped[User] = relationship()
+
+
+class TeamRequest(Base):
+    """Somebody wants to join a team, and its managers answer. Or to create one, and administrators
+    do. Answered ones stay."""
+
+    __tablename__ = "team_requests"
+    __table_args__ = (
+        Index(
+            "uq_team_request_waiting",
             "user_id",
             unique=True,
             sqlite_where=text("state = 'waiting'"),
@@ -226,32 +296,83 @@ class MembershipRequest(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE", name="fk_membership_user"), index=True
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_team_request_user"), index=True
     )
-    reason: Mapped[str] = mapped_column(Text)
+    # None: a new team, with what is in the next three columns
+    team_id: Mapped[str | None] = mapped_column(
+        ForeignKey("teams.id", name="fk_team_request_team"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(80), default="")
+    about: Mapped[str] = mapped_column(String(200), default="")
+    cost_center: Mapped[str] = mapped_column(String(40), default="")
+    reason: Mapped[str] = mapped_column(Text, default="")
     state: Mapped[str] = mapped_column(String(8), default=RequestState.WAITING, index=True)
-    answer: Mapped[str] = mapped_column(Text, default="")  # of the administrator, can be empty
+    answer: Mapped[str] = mapped_column(Text, default="")  # can be empty
     unseen: Mapped[bool] = mapped_column(default=False)  # the person has not read the answer yet
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     decided_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     decided_by_id: Mapped[str | None] = mapped_column(
-        ForeignKey("users.id", name="fk_membership_decided_by")
+        ForeignKey("users.id", name="fk_team_request_decided_by")
+    )
+    # The manager for whom a proxy has answered
+    decided_for_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", name="fk_team_request_decided_for")
     )
 
     user: Mapped[User] = relationship(foreign_keys=[user_id])
+    team: Mapped[Team | None] = relationship()
     decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id])
+    decided_for: Mapped[User | None] = relationship(foreign_keys=[decided_for_id])
+
+
+class TeamProxy(Base):
+    """Somebody in the team who answers the requests for a manager who is away"""
+
+    __tablename__ = "team_proxies"
+
+    manager_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_team_proxy_manager"), primary_key=True
+    )
+    proxy_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_team_proxy_proxy"), index=True
+    )
+    team_id: Mapped[str] = mapped_column(
+        ForeignKey("teams.id", name="fk_team_proxy_team"), index=True
+    )
+    first_day: Mapped[date] = mapped_column(Date)
+    last_day: Mapped[date | None] = mapped_column(Date)  # None: until the manager ends it
+
+    manager: Mapped[User] = relationship(foreign_keys=[manager_id])
+    proxy: Mapped[User] = relationship(foreign_keys=[proxy_id])
+
+
+class TeamChange(Base):
+    """Who has changed the name or the cost center of a team. Rows are only added."""
+
+    __tablename__ = "team_changes"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    team_id: Mapped[str] = mapped_column(
+        ForeignKey("teams.id", name="fk_team_change_team"), index=True
+    )
+    by_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_team_change_by"))
+    what: Mapped[str] = mapped_column(String(12))  # the column of the team
+    before: Mapped[str] = mapped_column(String(80))
+    after: Mapped[str] = mapped_column(String(80))
+    at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    by: Mapped[User] = relationship()
 
 
 class RoleChange(Base):
-    """Who has given which role to whom. Rows are only added."""
+    """Who has made whom an administrator, or has taken it away. Rows are only added."""
 
     __tablename__ = "role_changes"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_role_change_user"))
     by_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_role_change_by"))
-    before: Mapped[str] = mapped_column(String(8))
-    after: Mapped[str] = mapped_column(String(8))
+    admin: Mapped[bool] = mapped_column()  # afterwards
     at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, index=True)
 
     user: Mapped[User] = relationship(foreign_keys=[user_id])
@@ -284,20 +405,33 @@ class Notification(Base):
 
 
 class Workspace(Base):
-    """A place for recordings with their DBC files, displays and names of counters. A user can
-    have several, and share each of them with chosen people.
+    """A place for recordings with their DBC files, displays and names of counters. It belongs to
+    a team, which can have many, or to one person, who has exactly one.
 
     Everything else refers to its workspace, and not to a user. Without a reference it belongs
     to nobody and is hidden, as a recording whose workspace was just deleted.
     """
 
     __tablename__ = "workspaces"
+    __table_args__ = (
+        CheckConstraint("(owner_id IS NULL) <> (team_id IS NULL)", name="ck_workspace_one_owner"),
+    )
+
     hub_context: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
 
-    # The first workspace of a user has the ID of the user, so it always exists exactly once.
+    # That of a person has the ID of the person, so it always exists exactly once.
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    owner_id: Mapped[str] = mapped_column(
+    tenant_id: Mapped[str] = mapped_column(String(36))  # of the team or the person
+    owner_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", name="fk_workspace_owner"), index=True
+    )
+    team_id: Mapped[str | None] = mapped_column(
+        ForeignKey("teams.id", name="fk_workspace_team"), index=True
+    )
+    team_access: Mapped[str] = mapped_column(String(4), default=TeamAccess.NONE)
+    # In a team, this person can do everything in it, as the managers
+    created_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", name="fk_workspace_created_by")
     )
     name: Mapped[str] = mapped_column(String(80))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
@@ -314,7 +448,17 @@ class Workspace(Base):
     link_key: Mapped[str | None] = mapped_column(String(32))
     link_edit: Mapped[bool] = mapped_column(default=False)
 
-    owner: Mapped[User] = relationship()
+    owner: Mapped[User | None] = relationship(foreign_keys=[owner_id])
+    team: Mapped[Team | None] = relationship()
+
+    @property
+    def holder(self) -> Team | User:
+        """To whom it belongs, and for whom its recordings count"""
+        return self.team or self.owner
+
+    @property
+    def owner_name(self) -> str:
+        return self.team.name if self.team else self.owner.display_name
 
 
 class WorkspaceMember(Base):

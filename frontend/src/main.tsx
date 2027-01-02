@@ -20,7 +20,9 @@ import { AiTokenDialog } from './features/account/AiToken'
 import { readGithub } from './features/account/github'
 import { GithubReturn } from './features/account/GithubReturn'
 import { MyTokensDialog } from './features/account/MyTokens'
-import { MembershipDialog } from './features/membership/Membership'
+import { readTeam } from './features/teams/state'
+import { TeamPage } from './features/teams/TeamPage'
+import { TeamWindow } from './features/teams/TeamWindow'
 import { FileTabs } from './features/workspace/FileTabs'
 import { ForAdmins, JoinSpace } from './features/spaces/Access'
 import { readPlace } from './features/spaces/spaces'
@@ -47,11 +49,11 @@ function App() {
   const hash = useHash()
   const { id, live } = readAddress(hash) ?? { live: false }
   const admin = hash === '#/admin', databases = /^#\/databases(?:\?(.*))?$/.exec(hash)
-  const place = readPlace(hash), feedback = readFeedback(hash), files = !id && !admin && !databases && !feedback
+  const place = readPlace(hash), feedback = readFeedback(hash), team = readTeam(hash), files = !id && !admin && !databases && !feedback && !team
   const [, text, section] = /^#\/(manual|developer)(?:\/([\w-]+))?$/.exec(hash) ?? []
   if (text) return <ErrorBoundary key={text} report={reportCrash}><Suspense fallback={<div className="center"><Spinner label="Loading" /></div>}>{text === 'manual' ? <ManualPage section={section} /> : <ForAdmins><DeveloperPage section={section} /></ForAdmins>}</Suspense></ErrorBoundary>
   if (place?.join) return <ErrorBoundary key="join" report={reportCrash}><JoinSpace id={place.space} link={place.join} /></ErrorBoundary>
-  const page = <ErrorBoundary key={id ?? (admin ? 'admin' : databases ? 'databases' : feedback ? 'feedback' : 'files')} report={reportCrash}>{id ? <WorkspacePage id={id} live={live} /> : admin ? <AdminPage /> : databases ? <DatabasesPage query={databases[1] ?? ''} /> : feedback ? <FeedbackPage {...feedback} /> : <FilesPage at={place} />}</ErrorBoundary>
+  const page = <ErrorBoundary key={id ?? (admin ? 'admin' : databases ? 'databases' : feedback ? 'feedback' : team ? 'team' : 'files')} report={reportCrash}>{id ? <WorkspacePage id={id} live={live} /> : admin ? <AdminPage /> : databases ? <DatabasesPage query={databases[1] ?? ''} /> : feedback ? <FeedbackPage {...feedback} /> : team ? <TeamPage id={team} /> : <FilesPage at={place} />}</ErrorBoundary>
   return id || files ? <div className="with-files"><FileTabs shown={id ?? null} /><div>{page}</div></div> : page
 }
 
@@ -63,7 +65,7 @@ const github = readGithub(location)
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      {github ? <GithubReturn answer={github} /> : <LoginGate><App /><FeedbackDialog /><MembershipDialog /><AiTokenDialog /><MyTokensDialog /><AboutDialog /></LoginGate>}
+      {github ? <GithubReturn answer={github} /> : <LoginGate><App /><FeedbackDialog /><TeamWindow /><AiTokenDialog /><MyTokensDialog /><AboutDialog /></LoginGate>}
     </QueryClientProvider>
   </StrictMode>,
 )

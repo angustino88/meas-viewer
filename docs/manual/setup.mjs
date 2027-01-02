@@ -122,16 +122,21 @@ export async function setup(folder, ann, bob, page) {
   const written = run(PYTHON, ['-m', 'app.samples', samples], { cwd: join(ROOT, 'backend'), stdio: 'ignore' })
   written.catch(() => {}) // reported below
   const ids = {}
-  const space = async (context, name) => (await ask(context, 'POST', '/workspaces', { name })).id
+  const space = async (context, name) => (await ask(context, 'POST', '/workspaces', { name, team_access: 'edit' })).id
 
-  const { user } = await ask(bob, 'GET', '/auth/me')
-  await ask(ann, 'PUT', `/admin/people/${user.id}/role`, { role: 'member' })
+  // Ann is an administrator, so the team is there at once. Bob has another one, which Ann confirms.
+  await ask(ann, 'POST', '/teams/requests/new', { name: 'Vehicle dynamics', about: 'Brakes, steering and driver assistance', cost_center: '4711' })
+  await ask(bob, 'POST', '/teams/requests/new', { name: 'Powertrain', about: 'Engines and gearboxes', cost_center: '4802' })
+  const [asked] = await ask(ann, 'GET', '/admin/team-requests')
+  await ask(ann, 'PUT', `/admin/team-requests/${asked.id}`, { approve: true })
+  await ask(bob, 'PUT', '/teams/requests/seen', {})
+  const withBob = (id) => ask(ann, 'PUT', `/workspaces/${id}/members`, { username: 'bob@example.com', can_edit: true })
   const drives = await space(ann, 'Test drives')
   const engine = await space(ann, 'Engine tests')
   const network = await space(ann, 'Networks')
   const other = await space(ann, 'Other car')
   const fresh = await space(ann, 'New logs') // no file here can be attached by itself
-  await ask(ann, 'PUT', `/workspaces/${drives}/members`, { username: 'bob@example.com', can_edit: true })
+  await withBob(drives)
   await ask(ann, 'PUT', `/checks?workspace=${drives}`, {
     name: 'Hard braking', match: 'all', min_duration_ns: 200_000_000, computed: [],
     conditions: [{ signal: { name: 'LongAccel', group: 'VehicleDynamics', source: 'CAN 1' }, operator: '<', value: -4 }],
@@ -156,7 +161,7 @@ export async function setup(folder, ann, bob, page) {
   }
   // For the session about a comparison alone, so that nobody is seen working in the other pictures.
   const supplier = await space(ann, 'Supplier files')
-  await ask(ann, 'PUT', `/workspaces/${supplier}/members`, { username: 'bob@example.com', can_edit: true })
+  await withBob(supplier)
   await addDatabase(ann, supplier, 'vehicle.dbc', readFileSync(join(EXAMPLE, 'vehicle.dbc')))
   await addDatabase(ann, supplier, 'vehicle_v2.dbc', nextVersion())
   ids.other = await upload(ann, other, join(EXAMPLE, 'motorway.blf'), 'other_car.blf')
@@ -248,7 +253,7 @@ export const CODE_QUESTION = 'The camera works. Why does the FCW report a fault 
 export const UNCLEAR_QUESTION = 'Why did the driver assistance not work?'
 export const RULE_QUESTION = 'Does the FCW ever report a fault when it should still work?'
 export const PLACE_QUESTION = 'The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it?'
-export const FILES_QUESTION = 'Do both files say the same, and what is the reason for a difference?'
+export const FILES_QUESTION = 'Do both files match, and what explains any difference?'
 export const REQUIRED_QUESTION = 'Does this drive meet BRK-12, BRK-14, BRK-17 and BRK-21?'
 export const SOFTWARE = join(EXAMPLE, 'software', 'driver-assistance')
 /** What the assistant can look up, see ai.mjs. */

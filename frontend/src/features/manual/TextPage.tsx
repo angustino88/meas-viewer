@@ -72,7 +72,7 @@ export function TextPage({ name, title, tab = title, search: hint, below, sectio
             </label>
             <nav aria-label={search.trim() ? 'Search results' : 'Contents'}>
               {search.trim()
-                ? found.length ? found.map(link) : <p className="muted">Nothing found. Try fewer words.</p>
+                ? found.length ? found.map(link) : <p className="muted">No results. Try fewer words.</p>
                 : sections.filter((s) => s.id === s.chapter || s.chapter === reading.chapter).map(link)}
             </nav>
           </aside>

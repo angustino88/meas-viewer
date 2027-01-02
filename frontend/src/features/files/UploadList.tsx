@@ -80,7 +80,7 @@ function Status({ u, m, zip, added }: Row) {
     case 'queued': return <>Waiting for its turn, {formatBytes(u.file.size)}</>
     case 'checking': return <>Checking the file</>
     case 'uploading': return <>{formatBytes(u.sent)} of {formatBytes(u.file.size)}{u.speed ? `, ${formatBytes(u.speed)}/s, ${formatWait((u.file.size - u.sent) / u.speed)} left` : ''}</>
-    case 'waiting': return <><Icon name="offline" size={13} /> No connection. The upload continues by itself</>
+    case 'waiting': return <><Icon name="offline" size={13} /> No connection. The upload will resume automatically</>
     case 'paused': return <>Paused at {formatBytes(u.sent)} of {formatBytes(u.file.size)}</>
     case 'duplicate': return <>You have this file already{u.duplicate!.archive_path ? ', unpacked' : u.duplicate!.filename !== u.file.name && `, as ${u.duplicate!.filename}`}</>
     case 'failed': return <>{u.error}</>

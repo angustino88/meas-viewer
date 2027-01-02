@@ -112,7 +112,7 @@ def _unit_problem(role: str, signals: list[Signal], own: str) -> str:
                 can = f"Possible: {', '.join(fits)}."
                 if own.strip():
                     return f"“{unit}” does not fit, so this signal cannot be used. {can}"
-                return f"“{unit}” in the file does not fit. Enter the right unit. {can}"
+                return f"“{unit}” in the file does not match. Enter the correct unit. {can}"
         return ""
     # Without the right one, these are only read in another way. In files it can be any word.
     if not own.strip() or not (unit := _unit(role, signals[0], adjust)):
@@ -533,8 +533,8 @@ class _Reader:
             if not table and (kind, name) in vocabulary.NEEDS_TEXTS:
                 about = f"{sensor}: " if sensor else ""
                 self.notes[
-                    f"{about}Say what the numbers of {x.name} mean: click the pencil next to it"
-                    " under Signals. It is not used."
+                    f"{about}Define the meaning of the numbers of {x.name}: click the pencil "
+                    "next to it under Signals. It is not used."
                 ] = None
                 return {}
             if name == "value" and f"{key.rpartition('.')[0]}.unit" in self.signals:

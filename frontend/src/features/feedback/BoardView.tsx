@@ -33,7 +33,7 @@ export function BoardView({ open }: { open: (number: number) => void }) {
           <select value={filter.kind} onChange={(e) => set({ kind: e.target.value as FeedbackKind | '' })}><option value="">All</option>{entries(KINDS).map(([kind, x]) => <option key={kind} value={kind}>{x.label}</option>)}</select>
         </label>
         <label className="inline">Assigned to
-          <select value={filter.who} onChange={(e) => set({ who: e.target.value })}><option value="">Everyone</option><option value="nobody">Nobody yet</option>{data.administrators.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+          <select value={filter.who} onChange={(e) => set({ who: e.target.value })}><option value="">Everyone</option><option value="nobody">Not assigned</option>{data.administrators.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
         </label>
         <span className="spacer" />
         <span className="muted small">Drag a card to change its state, or click it to answer.</span>
@@ -50,7 +50,7 @@ export function BoardView({ open }: { open: (number: number) => void }) {
               onDrop={(e) => drop(e, state)}>
               <h3><StateTag state={state} /> <span className="muted">{rows.length}</span></h3>
               <ul>{shown.map((x) => <li key={x.id}><Card x={x} open={open} /></li>)}</ul>
-              {!rows.length && <p className="empty small">Nothing here</p>}
+              {!rows.length && <p className="empty small">No requests</p>}
               {shown.length < rows.length && <button type="button" className="link small" onClick={() => setAll(true)}>Show {rows.length - shown.length} more</button>}
             </section>
           )

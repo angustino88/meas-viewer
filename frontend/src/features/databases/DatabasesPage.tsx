@@ -131,7 +131,7 @@ export function DatabasesPage({ query }: { query: string }) {
       let right = slot === 'first' && second ? files.find((d) => d.id === second.id) && partner(files.find((d) => d.id === second.id)!, left) : null
       if (file && left) {
         right = partner(file, left)
-        if (!right) throw new Error(`${file.filename} has nothing that can be compared with this file.`)
+        if (!right) throw new Error(`${file.filename} has no content that can be compared with this file.`)
       }
       return { added, left, right: right ?? null }
     },
@@ -198,8 +198,8 @@ export function DatabasesPage({ query }: { query: string }) {
           {first && second && !overview ? <ComparedNodes first={first} second={second} pairs={pairs} value={asked.node} set={(node) => show({ first, second, node })} />
             : first && !second && <NodesOfFile of={first} value={asked.node} set={(node) => show({ first, node })} />}
           {second && !together && <button type="button" title="It opens the same comparison, with the pairs that were joined by hand" onClick={() => void copyLink()}><Icon name="copy" /> Copy link</button>}
-          {second && !together && <CollaborateMenu names={now ? now.live : []} alone={!!space?.mine && !space.members} open={asking} setOpen={(to) => { begin.reset(); setAsking(to); if (to) void refreshKept() }} start={() => begin.mutate()} busy={begin.isPending} error={begin.error}
-            about="Go through the differences together: everybody sees the same message, filters and node, and what the others review or write. One person has control, and the others can ask for it." />}
+          {second && !together && <CollaborateMenu names={now ? now.live : []} alone={!!space?.mine} open={asking} setOpen={(to) => { begin.reset(); setAsking(to); if (to) void refreshKept() }} start={() => begin.mutate()} busy={begin.isPending} error={begin.error}
+            about="Review the differences together: all participants see the same message, filters and node, and the reviews and comments of the others. One person has control, and the others can request it." />}
         </div>
         {space && <AsAdmin space={space} mine={libraryAddress(spaces.data![0]!.id)}>My databases</AsAdmin>}
         {first && (
@@ -230,7 +230,7 @@ export function DatabasesPage({ query }: { query: string }) {
             <OpenButton {...input} slot="first" className="first-file">
               <Icon name="upload" size={28} />
               <strong>Drop a file here, or click to choose one</strong>
-              <span>DBC, ARXML, KCD or SYM. Two files at once are compared. They go to the library of this workspace, where recordings can use them too.</span>
+              <span>DBC, ARXML, KCD or SYM. If you add two files, they are compared. Files are added to the library of this workspace, where recordings can use them too.</span>
             </OpenButton>
           ) : <p className="empty">There are no DBC, ARXML, KCD or SYM files here.</p>}
       </main>

@@ -75,8 +75,8 @@ export function LessonRow({ workspace, analysis, number, of, edit, open, about }
       {answer === 'kept' ? <span className="lesson-said"><Icon name="check" size={14} /> Kept {entry && open && <button type="button" className="link" onClick={() => open(entry)}>Read it</button>}</span>
         : !edit ? null : answer === 'no' ? <span className="lesson-said muted">Not kept <button type="button" className="link" disabled={say.isPending} onClick={() => say.mutate(null)}>Undo</button></span> : (
           <span className="lesson-said">
-            <button type="button" title="Saves it in the knowledge, so that the assistant uses it from now on" disabled={say.isPending} onClick={() => say.mutate(true)}><Icon name="check" size={14} /> Keep</button>
-            <button type="button" title="It is wrong, or it does not help with other recordings" disabled={say.isPending} onClick={() => say.mutate(false)}><Icon name="close" size={14} /> No</button>
+            <button type="button" title="Saves it in the knowledge for use by the assistant" disabled={say.isPending} onClick={() => say.mutate(true)}><Icon name="check" size={14} /> Keep</button>
+            <button type="button" title="Incorrect, or not relevant to other recordings" disabled={say.isPending} onClick={() => say.mutate(false)}><Icon name="close" size={14} /> No</button>
           </span>
         )}
     </li>
@@ -106,22 +106,22 @@ function Asked({ x, openNow, answered, close }: { x: AskBack; openNow: string; a
   const { measurement_id: there } = x
   const day = new Date(x.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })
   return (
-    <section className="ask-back" aria-label="What was it?">
+    <section className="ask-back" aria-label="Actual cause">
       {saved ? (
         <p role="status"><Icon name="check" size={14} /> <b>Thank you.</b> The assistant can use it from now on. <ConfirmedCase entry={saved} open={() => setReading(saved.id)} undone={close} /></p>
       ) : (
         <>
           <header>
             <Icon name="question" />
-            <p><b>What was it?</b> <span className="muted">You have asked about {x.filename} on {day}. Do you know the cause now? One click is enough.</span></p>
-            <IconButton icon="close" label="Ask me later" onClick={close} />
+            <p><b>Actual cause</b> <span className="muted">You have asked about {x.filename} on {day}. If the cause is known, please confirm it.</span></p>
+            <IconButton icon="close" label="Remind me later" onClick={close} />
           </header>
           <p className="lines">{there ? <button type="button" className="link" title="Open the recording with this answer" onClick={() => openAnswer(there, x.id, openNow)}>{x.question}</button> : <b>{x.question}</b>}</p>
           <div className="ask-back-causes">{x.causes.map((c) => <button key={c.number} type="button" disabled={busy} onClick={() => say(c.number, x.said)}>{c.title}</button>)}</div>
-          <SomethingElse label={x.causes.length ? 'It was something else' : 'It was'} said={x.said} busy={busy} save={(text) => say(null, text)} />
+          <SomethingElse label={x.causes.length ? 'Other cause' : 'It was'} said={x.said} busy={busy} save={(text) => say(null, text)} />
           <p className="ask-back-later">
-            <button type="button" className="link" title="Meadas asks again in a week" disabled={busy} onClick={() => later.mutate(false)}>Not known yet</button>
-            <button type="button" className="link" title="For a question that was not about a problem. Meadas does not ask about it again" disabled={busy} onClick={() => later.mutate(true)}>There is nothing to say</button>
+            <button type="button" className="link" title="You will be reminded again in one week" disabled={busy} onClick={() => later.mutate(false)}>Still unknown</button>
+            <button type="button" className="link" title="For questions that were not about a problem. You will not be asked again" disabled={busy} onClick={() => later.mutate(true)}>Not applicable</button>
           </p>
           {failed && <Notice tone="error">{failed.message}</Notice>}
         </>

@@ -142,8 +142,8 @@ def start(
 def may_have_ticket(m: Measurement) -> None:
     if m.workspace_id == EXAMPLES:
         raise ServiceError(
-            403, "Everybody on this server can read the questions in the examples, so they cannot "
-                 "have a ticket. Upload the recording to a workspace of your own.",
+            403, "Questions in the examples are visible to everyone on this server, so tickets "
+                 "cannot be used. Upload the recording to your own workspace.",
         )  # fmt: skip
 
 
@@ -320,7 +320,7 @@ def resume(s: Session, user: User, m: Measurement, a: Analysis, background: bool
     """Only the last question of a conversation: the ones after it do not know of more steps.
     `background`: as for `start`, because the person can use another token now."""
     if a.test_id is None and talk_of(s, user, m, thread_of(a))[-1].id != a.id:
-        raise ServiceError(409, "The conversation has gone on. Ask again at its end.")
+        raise ServiceError(409, "The conversation has continued. Ask your question at its end.")
     ai_tokens.need_one(s, user)
     a.context = {**a.context, "background": background, "lost": 0}
     go_on(s, a)

@@ -110,8 +110,8 @@ def listed(s: Session, x: Knowledge, reader: str) -> list[Attempt]:
 
 
 def _terms(s: Session, x: Knowledge) -> Sequence[tuple[str, str]]:
-    of = select(User.tenant_id).join(Workspace, Workspace.owner_id == User.id)
-    tenant = of.where(Workspace.id == x.workspace_id).scalar_subquery()
+    of = select(Workspace.tenant_id).where(Workspace.id == x.workspace_id)
+    tenant = of.scalar_subquery()
     return terms_of(s.scalar(select(HubPolicy).where(HubPolicy.tenant == tenant)))
 
 
@@ -121,8 +121,8 @@ def add(
     a = FixAttempt
     count = select(func.count()).where(a.entry_id == x.id, a.workspace_id == space)
     if (s.scalar(count) or 0) >= MOST:
-        raise ServiceError(400, f"Your workspace has said it {MOST} times for this case already. "
-                                "Take back what does not help others.")  # fmt: skip
+        raise ServiceError(400, f"Your workspace has already added {MOST} results to this case. "
+                                "Withdraw those that are not useful.")  # fmt: skip
     s.add(
         a(entry_id=x.id, workspace_id=space, user_id=user.id, seen=x.updated_at, result=result,
           where=" ".join(where.split()), done=" ".join(done.split()), at=utcnow())

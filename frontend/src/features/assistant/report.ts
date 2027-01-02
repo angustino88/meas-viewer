@@ -22,10 +22,10 @@ function outcomeOf({ outcome, result, cause, case: known }: Analysis): string {
   if (!outcome || !result?.causes.length) return ''
   const it = cause === null ? null : result.causes[cause]
   const told = {
-    confirmed: `${it ? `The cause was: ${e(it.title)}.` : 'It was something else than the causes below.'}${known ? ` See the case “${e(known.title)}” in the knowledge.` : ''}`,
-    open: 'Nobody has said yet which of the causes below it was.',
-    wrong: 'People have checked the causes below, and none of them was it.',
-    settled: 'Somebody has said that this answer does not need one. No cause was confirmed.',
+    confirmed: `${it ? `The cause was: ${e(it.title)}.` : 'The actual cause differs from the causes below.'}${known ? ` See the case “${e(known.title)}” in the knowledge.` : ''}`,
+    open: 'The actual cause has not been confirmed yet.',
+    wrong: 'The causes below were reviewed and ruled out.',
+    settled: 'Marked as not requiring a cause. No cause was confirmed.',
   }[outcome]
   return `<p class="outcome">${tag(outcome, OUTCOMES[outcome], outcome === 'confirmed' ? 'check' : undefined)} ${told}</p>`
 }
@@ -75,7 +75,7 @@ export function reportPage(x: Analysis, about: About, groups: Group[], curves: s
     ['Measured', about.start_time_ns && formatStart(about.start_time_ns, about.format !== 'blf' && about.format !== 'asc')],
     ['Length', about.duration_ns !== null && `${formatSeconds(about.duration_ns, 1)} s`],
     [`Ticket${x.tickets && x.tickets.length > 1 ? 's' : ''}`, (x.tickets ?? []).map((t) => `${t.key}: ${t.title}`).join('; ')],
-    ['Goes on with', x.begins],
+    ['Continues', x.begins],
     ['Asked by', x.by],
     ['Asked on', day(x.created_at)],
     ['About', kept && kept.start_ns !== null && kept.end_ns !== null && timeOf({ start: kept.start_ns, end: kept.end_ns })],
@@ -86,7 +86,7 @@ export function reportPage(x: Analysis, about: About, groups: Group[], curves: s
   const rank = (i: number) => (i === confirmed ? 0 : x.ruled_out[i] ? 2 : 1)
   const cause = ([c, i]: [Cause, number]) => {
     const was = i === confirmed, out = !was && x.ruled_out[i]
-    return `<li${out ? ' class="out"' : ''}><div class="title">${likelihood(c.likelihood, was, !!out)} <h3>${e(c.title)}</h3>${evidence(c.evidence)}${tested(c)}</div>${out ? lines(ruledOut(out)) : ''}${c.area ? `<p>${tag('', AREAS[c.area])}${c.places?.length ? ` ${c.places.map((p) => e(`${p.path}:${p.line}`)).join(', ')}` : ''}</p>` : ''}${lines(c.why)}${c.evidence.length ? '' : '<p class="muted small">Nothing in this recording shows it.</p>'}</li>`
+    return `<li${out ? ' class="out"' : ''}><div class="title">${likelihood(c.likelihood, was, !!out)} <h3>${e(c.title)}</h3>${evidence(c.evidence)}${tested(c)}</div>${out ? lines(ruledOut(out)) : ''}${c.area ? `<p>${tag('', AREAS[c.area])}${c.places?.length ? ` ${c.places.map((p) => e(`${p.path}:${p.line}`)).join(', ')}` : ''}</p>` : ''}${lines(c.why)}${c.evidence.length ? '' : '<p class="muted small">This recording contains no evidence for it.</p>'}</li>`
   }
   const advice = (kind: 'fix' | 'test') => result!.advice.filter((a) => a.kind === kind).map((a) => `<li><div class="title"><h3>${e(a.text)}</h3>${evidence(a.evidence)}</div>${lines(a.why)}</li>`)
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${e(x.question.slice(0, 80))}</title><style>${STYLE}</style></head><body>
@@ -95,21 +95,21 @@ export function reportPage(x: Analysis, about: About, groups: Group[], curves: s
 <dl>${facts.map(([name, value]) => (value ? `<div><dt>${name}</dt><dd>${e(value)}</dd></div>` : '')).join('')}</dl>
 ${outcomeOf(x)}
 <p class="muted">An AI has written this from the results below. It can be wrong, so please check it.${link && ` <a class="screen" href="${e(link)}" target="_blank" rel="noopener">Open the recording in Meadas</a>`}</p>
-${kept ? `<p class="muted">The recording was deleted on ${e(day(kept.kept_at))}, so there are no curves.${kept.outdated ? ' Somebody has marked this answer as outdated.' : ''}</p>` : ''}
+${kept ? `<p class="muted">The recording was deleted on ${e(day(kept.kept_at))}, so there are no curves.${kept.outdated ? ' This answer was marked as outdated.' : ''}</p>` : ''}
 ${result ? `<p class="answer lines">${e(result.summary)}</p>${unprovedText(result) && `
 <p class="unproved">${e(unprovedText(result))}</p>`}
 ${list('Possible causes', result.causes.map((c, i): [Cause, number] => [c, i]).sort((a, b) => rank(a[1]) - rank(b[1])).map(cause))}
 ${part('Requirements', result.requirements?.length ? [requirementsOf(result.requirements)] : [])}
 ${part('Rule and recording', result.rule ? [ruleOf(result.rule)] : [])}
-${part('Who has set it', result.setters ? [settersOf(result.setters)] : [])}
+${part('Origin of the value', result.setters ? [settersOf(result.setters)] : [])}
 ${part('Logic in the code', result.logic?.length ? [logicOf(result.logic)] : [])}
 ${part('Curves', curves)}
 ${list('Fixes', advice('fix'))}
 ${list('Further tests', advice('test'))}
-${list('What it has assumed', (result.assumed ?? []).map((o) => `<li>${e(o)}</li>`))}
-${list('What is still open', result.open.map((o) => `<li>${e(o)}</li>`))}
-${list('To look at in Meadas', result.offers.map((o) => `<li><h3>${e(o.title)}</h3><p class="muted">${OFFERS[o.kind]}: ${e(offerText(o, groups))}</p></li>`))}` : ''}
-${part('What the assistant did', steps.length ? [sourceCounts(steps), ...steps.map((s) => `<section class="step" id="${e(s.id)}"><h3>${stepChip(s, used.has(s.id))} ${e(s.title)}${s.detail && ` <span>${e(s.detail)}</span>`}</h3>${s.given || s.why ? `<p class="muted small lines">${s.given ? GIVEN : e(s.why)}</p>` : ''}${s.cause ? `<p>${tested({ tested: s.cause.state, order: s.cause.order })}</p>` : ''}${stepResult(s)}${s.sources.length ? `<p class="muted small">Sources: ${s.sources.map((k) => `${e(k.name)} ${e(sourceTitle(k))}${k.page ? `, page ${k.page}` : ''}`).join('; ')}</p>` : ''}</section>`)] : [])}
+${list('Assumptions', (result.assumed ?? []).map((o) => `<li>${e(o)}</li>`))}
+${list('Open points', result.open.map((o) => `<li>${e(o)}</li>`))}
+${list('View in Meadas', result.offers.map((o) => `<li><h3>${e(o.title)}</h3><p class="muted">${OFFERS[o.kind]}: ${e(offerText(o, groups))}</p></li>`))}` : ''}
+${part('Steps of the assistant', steps.length ? [sourceCounts(steps), ...steps.map((s) => `<section class="step" id="${e(s.id)}"><h3>${stepChip(s, used.has(s.id))} ${e(s.title)}${s.detail && ` <span>${e(s.detail)}</span>`}</h3>${s.given || s.why ? `<p class="muted small lines">${s.given ? GIVEN : e(s.why)}</p>` : ''}${s.cause ? `<p>${tested({ tested: s.cause.state, order: s.cause.order })}</p>` : ''}${stepResult(s)}${s.sources.length ? `<p class="muted small">Sources: ${s.sources.map((k) => `${e(k.name)} ${e(sourceTitle(k))}${k.page ? `, page ${k.page}` : ''}`).join('; ')}</p>` : ''}</section>`)] : [])}
 </body></html>`
 }
 

@@ -45,7 +45,7 @@ def _clean_name(s: Session, workspace_id: str, name: str, other_than: str = "") 
         raise ServiceError(400, "Enter a name.")
     others = select(Folder.name).where(Folder.workspace_id == workspace_id, Folder.id != other_than)
     if name.casefold() in {x.casefold() for x in s.scalars(others)}:
-        raise ServiceError(409, f"There is already a folder “{name}”.")
+        raise ServiceError(409, f"A folder with the name “{name}” already exists.")
     return name
 
 
@@ -80,7 +80,7 @@ def remove(s: Session, x: Folder) -> None:
 def in_workspace(s: Session, workspace_id: str | None, folder_id: str) -> Folder:
     x = s.get(Folder, folder_id)
     if x is None or x.workspace_id != workspace_id:
-        raise ServiceError(404, "This folder does not exist any more.")
+        raise ServiceError(404, "This folder no longer exists.")
     return x
 
 

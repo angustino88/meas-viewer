@@ -40,7 +40,7 @@ def _out(s: Db, access: Access, rows: list[KeptComparison]) -> list[KeptComparis
 def find_kept(s: Db, comparison_id: str, user: User, needs: Role = Role.VIEW) -> KeptComparison:
     x = s.get(KeptComparison, comparison_id)
     if x is None:
-        raise HTTPException(404, "This comparison does not exist any more.")
+        raise HTTPException(404, "This comparison no longer exists.")
     both_files(kept_comparisons.files_of(x), s, user, needs)
     return x
 

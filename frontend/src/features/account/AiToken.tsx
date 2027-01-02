@@ -89,9 +89,9 @@ function Github({ signedIn, model }: { signedIn: boolean; model: string }) {
   const open = () => { setWaits(false); begin.mutate(window.open('about:blank', '_blank')) }
   return (
     <div className="github">
-      <span>{signedIn ? 'You are signed in with GitHub. Your questions use your plan of GitHub Copilot.' : 'Your questions use your plan of GitHub Copilot. You need no token.'}</span>
+      <span>{signedIn ? 'You are signed in with GitHub. Your questions use your plan of GitHub Copilot.' : 'Your questions use your plan of GitHub Copilot. No token is required.'}</span>
       <button type="button" className={signedIn ? '' : 'primary'} disabled={begin.isPending} onClick={open}>{signedIn ? 'Sign in with another account' : 'Sign in with GitHub'}</button>
-      {waits && <span className="muted small" role="status">Go on in the window of GitHub. This one closes by itself when you are signed in.</span>}
+      {waits && <span className="muted small" role="status">Continue in the GitHub window. This window closes automatically after you sign in.</span>}
       {begin.error && <Notice tone="error">{begin.error.message}</Notice>}
     </div>
   )
@@ -121,8 +121,8 @@ function Content({ state }: { state: AiState }) {
   }
   return (
     <form className="ai-token" onSubmit={submit}>
-      <p>{server ? 'Choose whose token is used for your questions to the AI.' : 'Your questions to the AI use your own token.'}</p>
-      <div className="choices" role="radiogroup" aria-label="Whose token is used">
+      <p>{server ? 'Select the token used for your questions to the AI.' : 'Your questions to the AI use your own token.'}</p>
+      <div className="choices" role="radiogroup" aria-label="Token in use">
         <div className="choice">
           <label>
             <input type="radio" name="ai-token" checked={mine} disabled={!possible.length} onChange={() => choose(true)} />
@@ -130,11 +130,11 @@ function Content({ state }: { state: AiState }) {
           </label>
           {mine && (
             <div className="more">
-              {own?.outdated && <Notice tone="warning">This server does not use the AI of your token any more. Enter another token.</Notice>}
+              {own?.outdated && <Notice tone="warning">This server no longer supports the AI provider of your token. Enter another token.</Notice>}
               {possible.length > 1 ? (
                 <label>AI<select value={provider} onChange={(e) => change(e.target.value)}>{possible.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}</select></label>
               ) : <span className="model"><span>AI</span><b>{provider}</b></span>}
-              {github ? <Github signedIn={!needed} model={model.trim()} /> : <label>Token<input type="password" autoComplete="new-password" spellCheck={false} required={needed} value={token} placeholder={needed ? `As you have got it for ${provider}` : `You have entered ${ending(own)}. Leave it empty to keep it`} onChange={(e) => setToken(e.target.value)} /></label>}
+              {github ? <Github signedIn={!needed} model={model.trim()} /> : <label>Token<input type="password" autoComplete="new-password" spellCheck={false} required={needed} value={token} placeholder={needed ? `The key issued by ${provider}` : `You have entered ${ending(own)}. Leave it empty to keep it`} onChange={(e) => setToken(e.target.value)} /></label>}
               <label>Model<input autoComplete="off" spellCheck={false} maxLength={180} value={model} placeholder={`${at?.model}, if you enter no other one`} onChange={(e) => setModel(e.target.value)} /></label>
               {own?.used_at && <span className="muted small">Last used: {ago(own.used_at)}</span>}
               <OwnTokens state={state} />
@@ -142,10 +142,10 @@ function Content({ state }: { state: AiState }) {
                 <h3>{github ? 'How your sign-in is protected' : 'How your token is protected'}</h3>
                 <ul>
                   <li><b>Kept until you sign out</b>, at most {state.hours} hours.</li>
-                  <li><b>Encrypted:</b> the key is in the sign-in of your browser. Nobody can read it from the files or a backup of the server.</li>
+                  <li><b>Encrypted:</b> the key is part of your browser session. The token cannot be read from server files or backups.</li>
                   <li><b>Only for your own questions,</b> and only sent to {at?.host}.</li>
                   {github
-                    ? <li><b>What you can do:</b> you can take it back at any time on GitHub, in your settings under <b>Applications</b>.</li>
+                    ? <li><b>What you can do:</b> you can revoke access at any time on GitHub, in your settings under <b>Applications</b>.</li>
                     : <li><b>What you can do:</b> use a separate token for work with a spending limit. You can revoke it at your AI provider at any time.</li>}
                 </ul>
               </div>

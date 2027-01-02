@@ -31,7 +31,7 @@ export const COLUMNS: Record<ColumnKey, Column> = {
   length: { label: 'Len', name: 'Length', about: 'Number of bytes', width: '32px', right: true, usual: true },
   data: { label: 'Data', name: 'Data', width: 'max(190px, var(--chars) * var(--mono-width))', usual: true },
   text: { label: 'Text', name: 'Data as text', about: 'The data as ASCII text. A dot is a byte that is no character', width: 'max(60px, var(--bytes) * var(--mono-width))' },
-  comment: { label: 'Comment', name: 'Comment of the database', about: 'What the DBC or ARXML file says about the message', width: '320px' },
+  comment: { label: 'Comment', name: 'Comment of the database', about: 'Description of the message in the DBC or ARXML file', width: '320px' },
 }
 export const isSortable = (key: ColumnKey): key is Sortable => !['clock', 'sender', 'text', 'comment'].includes(key)
 

@@ -41,7 +41,7 @@ const Check = ({ check: c, place = false, code, read, groups, gone = false }: { 
 /** The conditions of the source code, as the recording says that they were */
 export const Logic = ({ checks, ...shown }: { checks: LogicCheck[] } & Shown) => (
   <div className="logic">
-    <p className="muted small">What the recording says about these conditions at <Moment at={checks[0]!.at_ns} gone={!!shown.gone} /></p>
+    <p className="muted small">State of these conditions in the recording at <Moment at={checks[0]!.at_ns} gone={!!shown.gone} /></p>
     <ul>{checks.map((c, i) => <Check key={i} check={c} place {...shown} />)}</ul>
   </div>
 )
@@ -70,7 +70,7 @@ export function RuleCheck({ rule: x, code, read, groups, gone = false }: { rule:
         ))}
       </ul>}
       {x.total > x.differences.length && <p className="muted small">These are the {x.differences.length} longest ones.</p>}
-      {x.short > 0 && <p className="muted small">{x.short === 1 ? 'One difference' : `${x.short} differences`} of up to {formatSeconds(x.delay_ns, 2)} s left out, because the bus tells of a decision later.</p>}
+      {x.short > 0 && <p className="muted small">{x.short === 1 ? 'One difference' : `${x.short} differences`} of up to {formatSeconds(x.delay_ns, 2)} s ignored, because the bus reports a decision with a delay.</p>}
     </div>
   )
 }

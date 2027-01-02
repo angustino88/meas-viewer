@@ -56,7 +56,7 @@ export const LegendRow = memo(function LegendRow({ signal: s, locked, active, se
       title={`${s.name}\n${s.group}\nClick to select, Ctrl or Shift for several\nDouble-click for its properties, drag to another lane`}
       onDoubleClick={() => { select(s.id); openStyle(s.id) }} onContextMenu={(e) => { e.preventDefault(); openStyle(s.id) }}
       onDragStart={(e) => dragSignals(e, s.id, useWorkspace.getState().selected)}>
-      {locked ? <span className="locked" role="img" aria-label="Locked" title="Only for members. Remove another signal to see this one"><Icon name="lock" size={14} /></span> : <input type="checkbox" checked={s.visible} aria-label={`Show ${s.name}`} title={s.visible ? 'Untick to hide the signal' : 'Tick to show the signal'}
+      {locked ? <span className="locked" role="img" aria-label="Locked" title="Only for people in a team. Remove another signal to see this one"><Icon name="lock" size={14} /></span> : <input type="checkbox" checked={s.visible} aria-label={`Show ${s.name}`} title={s.visible ? 'Untick to hide the signal' : 'Tick to show the signal'}
         onClick={(e) => e.stopPropagation()} onChange={(e) => { setVisible([s.id], e.target.checked); e.target.blur() }} />}
       <button type="button" className="legend-color" aria-label={`Properties of ${s.name}`} title="Color, line, sample points and number format" onClick={(e) => { e.stopPropagation(); openStyle(s.id) }}>
         <Preview signal={s} points={points} />

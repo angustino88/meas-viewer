@@ -30,6 +30,8 @@ from app.domain.models import (
     Outcome,
     RequestState,
     SystemRole,
+    TeamAccess,
+    TeamRole,
     Verdict,
 )
 from app.knowledge.skill_texts import State as SkillState
@@ -223,7 +225,7 @@ class MeasurementOut(BaseModel):
                 "mine": access.can_edit(m.workspace_id),
                 "workspace_id": m.workspace_id if inside else None,
                 "folder_id": m.folder_id if inside else None,
-                "owner": m.workspace.owner.display_name if m.workspace else None,
+                "owner": m.workspace.owner_name if m.workspace else None,
                 "uploaded_by": m.uploaded_by.display_name if inside else None,
                 "checks": CheckResultOut.model_validate(m.check, from_attributes=True)
                 if inside and m.check
@@ -552,22 +554,31 @@ class LiveOut(BaseModel):
     changes: dict[str, str]
 
 
-class WorkspaceIn(BaseModel):
+class WorkspaceName(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+
+
+class WorkspaceIn(WorkspaceName):
+    team_access: TeamAccess = TeamAccess.NONE
+
+
+class TeamAccessIn(BaseModel):
+    access: TeamAccess
 
 
 class WorkspaceOut(BaseModel):
     id: str
     name: str
     role: Role  # what the user can do. An administrator can do everything, as an owner
-    mine: bool  # the user is the owner
-    owner: str
-    first: bool  # cannot be deleted
+    mine: bool  # My workspace of the user, which cannot be shared or deleted
+    owner: str  # the name of the team, or of the person whose My workspace it is
+    team_id: str | None  # None: it is My workspace of somebody
+    team_access: TeamAccess  # what everybody in the team can do
     examples: bool = False  # the sample recordings: everyone can view them, nobody can change them
     recordings: int
     size_bytes: int  # with the converted data
     databases: int = 0  # DBC, ARXML, KCD and SYM files in its library
-    members: int  # besides the owner
+    members: int  # the people who are chosen
     as_admin: bool = False  # not shared with the user, who only sees it as an administrator
     is_new: bool = False  # shared with the user, who has not opened it yet
     link_key: str | None = None  # only for owners. None: there is no link
@@ -579,8 +590,8 @@ class OthersWorkspace(BaseModel):
 
     id: str
     name: str
-    owner: str
-    owner_username: str
+    owner: str  # a team or a person
+    owner_username: str  # empty for a team
     recordings: int
     size_bytes: int
     databases: int
@@ -624,8 +635,7 @@ class AccessRequestOut(BaseModel):
 class WorkspaceRow(WorkspaceOut):
     """In the report for administrators"""
 
-    owner_id: str
-    owner_username: str
+    owner_username: str  # empty for a team
     uploads: int  # in the chosen time
     created_at: datetime
     last_used_at: datetime
@@ -640,10 +650,27 @@ class PersonRow(BaseModel):
     role: SystemRole
     fixed: bool  # an administrator by ADMINS, which cannot be changed in the tool
     active: bool
-    workspaces: int  # own ones
-    used_bytes: int
+    team_id: str | None
+    team: str | None
+    manager: bool  # of this team
+    used_bytes: int  # in My workspace
     quota_bytes: int
     last_login_at: datetime
+
+
+class TeamRow(BaseModel):
+    """In the report"""
+
+    id: str
+    name: str
+    about: str
+    cost_center: str
+    managers: list[str]
+    people: int
+    workspaces: int
+    used_bytes: int
+    quota_bytes: int
+    created_at: datetime
 
 
 class ReportDay(BaseModel):
@@ -764,75 +791,169 @@ class Report(BaseModel):
     nobody_recordings: int
     nobody_bytes: int
     workspaces: list[WorkspaceRow]
+    teams: list[TeamRow]
     people: list[PersonRow]
 
 
-class PersonRowRole(BaseModel):
-    role: SystemRole
-
-
-class PeopleRole(BaseModel):
-    """Administrators are only made one at a time."""
-
-    ids: list[str] = Field(min_length=1, max_length=10_000)
-    role: Literal[SystemRole.VISITOR, SystemRole.MEMBER]
+class AdminIn(BaseModel):
+    admin: bool
 
 
 class RoleChangeRow(BaseModel):
     at: datetime
     name: str
     username: str
-    before: str
-    after: str
+    admin: bool  # afterwards
     by: str
 
 
-class MembershipAsk(BaseModel):
-    reason: str = Field(max_length=1000)
+class TeamQuota(BaseModel):
+    quota_bytes: int = Field(ge=0, le=2**53)
 
 
-class MembershipRequestOut(BaseModel):
+# ---------------------------------------------------------------- teams
+
+
+class TeamListed(BaseModel):
+    """What everybody can see of a team, to choose the right one"""
+
+    id: str
+    name: str
+    about: str
+    managers: list[str]
+    people: int
+
+
+class OwnTeam(BaseModel):
+    id: str
+    name: str
+    role: TeamRole
+    waiting: int  # requests that the user can answer
+
+
+class TeamRequestOut(BaseModel):
     """What the person sees of the own request"""
 
-    state: RequestState
+    team: str  # the name
+    new: bool  # to create it, and not to join it
+    cost_center: str  # of a new one
     reason: str
+    state: RequestState
     answer: str
     unseen: bool
     created_at: datetime
     decided_at: datetime | None
+    decided_by: str | None
 
 
-class MembershipOut(BaseModel):
+class MyTeam(BaseModel):
     role: SystemRole  # so that the browser notices when it has changed
-    visitor_bytes: int
-    member_bytes: int
-    admin_bytes: int
-    visitor_signals: int  # at once in the graph
-    request: MembershipRequestOut | None  # the last one
+    team: OwnTeam | None
+    person_bytes: int  # limit of My workspace
+    team_bytes: int  # of a new team
+    visitor_signals: int  # at once in the graph, without a team
+    request: TeamRequestOut | None  # the last one
 
 
-class MembershipBefore(BaseModel):
+class JoinTeam(BaseModel):
+    team_id: str = Field(max_length=32)
+    reason: str = Field(max_length=1000)
+
+
+class TeamIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    about: str = Field(default="", max_length=200)
+    cost_center: str = Field(min_length=1, max_length=40)
+
+
+class TeamProxyOut(BaseModel):
+    user_id: str
+    name: str
+    first_day: date
+    last_day: date | None
+
+
+class TeamPerson(BaseModel):
+    user_id: str
+    name: str
+    username: str
+    role: TeamRole
+    since: datetime
+    last_login_at: datetime | None  # only for managers
+    proxy: TeamProxyOut | None  # who answers for this manager
+
+
+class TeamWaiting(BaseModel):
+    """Somebody who wants to join a team, or to create one"""
+
+    id: str
+    name: str
+    username: str
+    from_team: str | None  # which this person would leave
+    reason: str
+    team: TeamIn | None  # the new one
+    created_at: datetime
+
+
+class TeamAnswered(BaseModel):
+    id: str
+    name: str
     state: RequestState
     answer: str
     at: datetime
     by: str
+    for_: str | None  # the manager for whom a proxy has answered
 
 
-class MembershipRow(BaseModel):
-    """For the administrators"""
+class TeamChangeOut(BaseModel):
+    what: str  # name or cost_center
+    before: str
+    after: str
+    at: datetime
+    by: str
 
+
+class TeamOut(BaseModel):
     id: str
-    user_id: str
     name: str
-    username: str
-    reason: str
-    created_at: datetime
-    before: MembershipBefore | None
+    about: str
+    manages: bool
+    answers: bool  # as a manager or a proxy
+    proxy_for: list[str]
+    used_bytes: int
+    quota_bytes: int
+    recordings: int
+    workspaces: int
+    people: list[TeamPerson]
+    # Only for those who answer
+    waiting: list[TeamWaiting] = []
+    answered: list[TeamAnswered] = []
+    # Only for the managers
+    cost_center: str | None = None
+    changes: list[TeamChangeOut] = []
 
 
-class MembershipAnswer(BaseModel):
+class TeamPersonIn(BaseModel):
+    username: str = Field(min_length=1, max_length=255)
+
+
+class TeamRoleIn(BaseModel):
+    role: TeamRole
+
+
+class TeamProxyIn(BaseModel):
+    user_id: str = Field(max_length=32)
+    first_day: date
+    last_day: date | None = None
+
+
+class TeamAnswer(BaseModel):
     approve: bool
     answer: str = Field(default="", max_length=1000)
+
+
+class TeamTarget(BaseModel):
+    team_id: str = Field(max_length=32)
 
 
 class NotificationOut(BaseModel):
@@ -894,10 +1015,6 @@ class FailedJob(BaseModel):
 class ServerReport(BaseModel):
     parts: list[ServerPart]
     failed: list[FailedJob]  # of the last 7 days, the last ones first
-
-
-class NewOwner(BaseModel):
-    username: str = Field(min_length=1, max_length=255)
 
 
 class MemberIn(BaseModel):

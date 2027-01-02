@@ -7,7 +7,7 @@ A key belongs to one person and one workspace, and it can do less than this pers
   upload, and the state of a recording.
 - It only sees its own workspace, see `Access` in workspaces.py, and never as its owner or as an
   administrator.
-- It works as long as its person can edit the workspace and is a member. So nobody has to remember
+- It works as long as its person can edit the workspace and is in a team. So nobody has to remember
   the keys of somebody who has lost the access.
 
 The database only has a hash of it, so people see a key only once, when it is made. Who made a key
@@ -81,11 +81,11 @@ def remove(s: Session, user: User, w: Workspace, key_id: str) -> None:
     """It stops at once, also in the middle of an upload."""
     x = next((x for x in of_workspace(s, user, w) if x.id == key_id), None)
     if x is None:
-        raise ServiceError(404, "This access key does not exist any more.")
+        raise ServiceError(404, "This access key no longer exists.")
     notifications.forget(s, _about(x))
     if x.user_id != user.id and x.expires_at > utcnow():
         title = f"{user.display_name} deleted your access key “{x.name}”"
-        text = f"Programs that use it cannot upload to “{w.name}” any more."
+        text = f"Programs that use it can no longer upload to “{w.name}”."
         # Another subject than the end of the key, whose message is gone with the key
         about = f"key-deleted:{x.id}"
         notifications.tell(s, [x.user], Topic.WORKSPACES, about, title, text, f"#/w/{w.id}")
@@ -105,11 +105,11 @@ def _check(s: Session, x: AccessKey) -> None:
     if x.expires_at <= utcnow():
         raise KeyRefused(f"This access key has expired on {x.expires_at:%Y-%m-%d}. Make a new one.")
     if not x.user.active or not roles.may(x.user, roles.Feature.KEYS):
-        raise KeyRefused("The person who made this access key is not a member any more.")
+        raise KeyRefused("The creator of this access key is no longer in a team.")
     if not Access(s, x.user).can_edit(x.workspace_id):
         raise KeyRefused(
-            "The workspace of this access key was deleted, or the person who made the key cannot "
-            "edit it any more."
+            "The workspace of this access key was deleted, or the creator of the key can no "
+            "longer edit it."
         )
 
 
@@ -150,7 +150,7 @@ def look(s: Session) -> None:
         if not works(s, x):
             continue
         title = f"Your access key “{x.name}” ends on {x.expires_at:%Y-%m-%d}"
-        text = f"Then programs that use it cannot upload to “{x.workspace.name}” any more. "
+        text = f"Programs that use it can then no longer upload to “{x.workspace.name}”. "
         text += "Make a new one before, and replace it there."
         link = f"#/w/{x.workspace_id}"
         notifications.tell(s, [x.user], Topic.WORKSPACES, _about(x), title, text, link)

@@ -1,5 +1,5 @@
 """For administrators only: a report about all workspaces and people, and what only they can
-change. In a workspace they use the same endpoints as its owner."""
+change. In a workspace and in a team they use the same endpoints as its managers."""
 
 from datetime import timedelta
 from typing import Annotated
@@ -10,34 +10,37 @@ from sqlalchemy.orm import joinedload
 
 from app.api.deps import Admin, Db, Storage, administrator
 from app.api.schemas import (
+    AdminIn,
     Assignee,
     Board,
     BoardRow,
     FailedJob,
     FeedbackChange,
     MailReport,
-    MembershipAnswer,
-    MembershipBefore,
-    MembershipRow,
-    NewOwner,
     OthersWorkspace,
     OthersWorkspaces,
     PeopleReport,
-    PeopleRole,
     PersonRow,
-    PersonRowRole,
     Report,
     ReportDay,
     RoleChangeRow,
     ServerPart,
     ServerReport,
+    TeamAnswer,
+    TeamQuota,
+    TeamRow,
+    TeamTarget,
+    TeamWaiting,
     WorkspaceRow,
 )
 from app.api.v1.feedback import row as feedback_row
+from app.api.v1.teams import waiting_row
 from app.core.config import get_settings
 from app.domain.models import (
     Measurement,
     Status,
+    Team,
+    TeamRole,
     User,
     Workspace,
     WorkspaceMember,
@@ -50,10 +53,10 @@ from app.services import (
     feedback,
     file_times,
     mail,
-    membership,
     notifications,
     roles,
     server_state,
+    teams,
     usage,
     workspaces,
 )
@@ -71,7 +74,9 @@ def report(
     settings = get_settings()
     # Without the examples: they belong to nobody, and there is nothing to manage.
     spaces = s.scalars(
-        select(Workspace).where(Workspace.id != EXAMPLES).options(joinedload(Workspace.owner))
+        select(Workspace)
+        .where(Workspace.id != EXAMPLES)
+        .options(joinedload(Workspace.owner), joinedload(Workspace.team))
     ).all()
     sizes = workspaces.usage(s, [w.id for w in spaces])
     libraries = workspaces.libraries(s, [w.id for w in spaces])
@@ -91,24 +96,24 @@ def report(
     for w in spaces:
         recordings, size = sizes.get(w.id, (0, 0))
         if w.trashed_at is None:
-            used[w.owner_id] = used.get(w.owner_id, 0) + size
-            owned[w.owner_id] = owned.get(w.owner_id, 0) + 1
+            used[w.holder.id] = used.get(w.holder.id, 0) + size
+            owned[w.holder.id] = owned.get(w.holder.id, 0) + 1
         rows.append(
             WorkspaceRow(
                 id=w.id,
                 name=w.name,
                 role=Role.OWNER,
                 mine=w.owner_id == admin.id,
-                owner=w.owner.display_name,
-                first=w.id == w.owner_id,
+                owner=w.owner_name,
+                team_id=w.team_id,
+                team_access=w.team_access,
                 recordings=recordings,
                 size_bytes=size,
                 databases=libraries.get(w.id, 0),
                 members=members.get(w.id, 0),
                 link_key=w.link_key,
                 link_edit=w.link_edit,
-                owner_id=w.owner_id,
-                owner_username=w.owner.username,
+                owner_username=w.owner.username if w.owner else "",
                 uploads=uploads.get(w.id, 0),
                 created_at=w.created_at,
                 last_used_at=w.last_used_at,
@@ -127,6 +132,12 @@ def report(
     people = s.scalars(
         select(User).where(User.id != EXAMPLES).order_by(func.lower(User.display_name), User.id)
     )
+    groups = s.scalars(
+        select(Team).where(Team.closed_at.is_(None)).order_by(func.lower(Team.name), Team.id)
+    ).all()
+    names, inside = {x.id: x.name for x in groups}, {x.id: [] for x in groups}
+    for x in teams.people(s, *names):
+        inside[x.team_id].append(x)
     return Report(
         days=days,
         ai=asked if asked["since"] or ai.available() else None,
@@ -142,6 +153,21 @@ def report(
         history=[ReportDay(**x) for x in usage.history(s, days, in_use)],
         together=PeopleReport(**active_people.report(s, days)),
         workspaces=rows,
+        teams=[
+            TeamRow(
+                id=x.id,
+                name=x.name,
+                about=x.about,
+                cost_center=x.cost_center,
+                managers=[y.user.display_name for y in inside[x.id] if y.role == TeamRole.MANAGER],
+                people=len(inside[x.id]),
+                workspaces=owned.get(x.id, 0),
+                used_bytes=used.get(x.id, 0),
+                quota_bytes=x.quota_bytes,
+                created_at=x.created_at,
+            )
+            for x in groups
+        ],
         people=[
             PersonRow(
                 id=x.id,
@@ -150,9 +176,11 @@ def report(
                 role=roles.role_of(x),
                 fixed=roles.named_on_server(x),
                 active=x.active,
-                workspaces=owned.get(x.id, 0),
+                team_id=x.in_team and x.in_team.team_id,
+                team=names.get(x.in_team.team_id) if x.in_team else None,
+                manager=x.in_team is not None and x.in_team.role == TeamRole.MANAGER,
                 used_bytes=used.get(x.id, 0),
-                quota_bytes=roles.quota_of(x),
+                quota_bytes=cleanup.quota_of(x),
                 last_login_at=x.last_login_at,
             )
             for x in people
@@ -160,18 +188,12 @@ def report(
     )
 
 
-@router.put("/people/{user_id}/role", status_code=204)
-def give_role(user_id: str, body: PersonRowRole, s: Db, admin: Admin) -> None:
+@router.put("/people/{user_id}/admin", status_code=204)
+def make_admin(user_id: str, body: AdminIn, s: Db, admin: Admin) -> None:
     user = s.get(User, user_id)
     if user is None:
         raise ServiceError(404, "This person does not exist.")
-    roles.give(s, admin, user, body.role)
-    s.commit()
-
-
-@router.put("/people/roles", status_code=204)
-def give_roles(body: PeopleRole, s: Db, admin: Admin) -> None:
-    roles.give_all(s, admin, body.ids, body.role)
+    roles.give(s, admin, user, body.admin)
     s.commit()
 
 
@@ -182,40 +204,28 @@ def role_changes(s: Db) -> list[RoleChangeRow]:
             at=x.at,
             name=x.user.display_name,
             username=x.user.username,
-            before=x.before,
-            after=x.after,
+            admin=x.admin,
             by=x.by.display_name,
         )
         for x in roles.changes(s)
     ]
 
 
-@router.get("/membership")
-def membership_requests(s: Db) -> list[MembershipRow]:
-    """Those that wait for an answer"""
-    return [
-        MembershipRow(
-            id=x.id,
-            user_id=x.user_id,
-            name=x.user.display_name,
-            username=x.user.username,
-            reason=x.reason,
-            created_at=x.created_at,
-            before=before
-            and MembershipBefore(
-                state=before.state,
-                answer=before.answer,
-                at=before.decided_at,
-                by=before.decided_by.display_name,
-            ),
-        )
-        for x, before in membership.waiting(s)
-    ]
+@router.get("/team-requests")
+def new_teams(s: Db) -> list[TeamWaiting]:
+    """People who want to create a team, and wait for an answer"""
+    return [waiting_row(x) for x in teams.waiting(s, None)]
 
 
-@router.put("/membership/{request_id}", status_code=204)
-def answer_membership(request_id: str, body: MembershipAnswer, s: Db, admin: Admin) -> None:
-    membership.answer(s, admin, request_id, body.approve, body.answer)
+@router.put("/team-requests/{request_id}", status_code=204)
+def answer_new_team(request_id: str, body: TeamAnswer, s: Db, admin: Admin) -> None:
+    teams.answer_new(s, admin, request_id, body.approve, body.answer)
+    s.commit()
+
+
+@router.put("/teams/{team_id}/quota", status_code=204)
+def give_storage(team_id: str, body: TeamQuota, s: Db, admin: Admin) -> None:
+    teams.set_quota(s, admin, teams.find(s, admin, team_id), body.quota_bytes)
     s.commit()
 
 
@@ -281,8 +291,8 @@ def find_workspaces(
             OthersWorkspace(
                 id=w.id,
                 name=w.name,
-                owner=w.owner.display_name,
-                owner_username=w.owner.username,
+                owner=w.owner_name,
+                owner_username=w.owner.username if w.owner else "",
                 recordings=recordings,
                 size_bytes=size,
                 databases=libraries.get(w.id, 0),
@@ -291,13 +301,13 @@ def find_workspaces(
     return OthersWorkspaces(workspaces=rows, more=more)
 
 
-@router.put("/workspaces/{workspace_id}/owner")
-def change_owner(workspace_id: str, body: NewOwner, s: Db, admin: Admin) -> dict:
-    """Returns where the recordings are now, see workspaces.hand_over."""
+@router.put("/workspaces/{workspace_id}/team")
+def change_team(workspace_id: str, body: TeamTarget, s: Db, admin: Admin) -> dict:
+    """Returns where the recordings are now, see workspaces.give_to."""
     w = workspaces.find(s, admin, workspace_id, Role.OWNER)
-    w = workspaces.hand_over(s, w, body.username, admin)
+    w = workspaces.give_to(s, w, teams.find(s, admin, body.team_id), admin)
     s.commit()
-    return {"id": w.id, "name": w.name, "owner": w.owner.display_name}
+    return {"id": w.id, "name": w.name, "owner": w.owner_name}
 
 
 @router.get("/feedback")

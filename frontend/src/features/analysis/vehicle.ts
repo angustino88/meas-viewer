@@ -286,7 +286,7 @@ export function readout(value: number | string | null | undefined, table: Record
 
 /** How the path came about, and how far it can be trusted. */
 export function trustOf(data: VehicleData): string {
-  const helped = data.helped && data.helped >= 0.1 ? ` For ${data.helped < 10 ? data.helped.toFixed(1) : Math.round(data.helped)} s, the speed is from the acceleration, because ${data.from_wheels ? 'the wheels' : 'the speed signal'} could not say it.` : ''
+  const helped = data.helped && data.helped >= 0.1 ? ` For ${data.helped < 10 ? data.helped.toFixed(1) : Math.round(data.helped)} s, the speed is derived from the acceleration, because ${data.from_wheels ? 'the wheels' : 'the speed signal'} provided no valid value.` : ''
   return pathFrom(data) + helped
 }
 
@@ -297,11 +297,11 @@ function pathFrom(data: VehicleData): string {
     return `GPS and the sensors of the car together, with the speed from ${speed}.${Math.abs(wrong) < 0.05 ? '' : ` GPS shows that this speed is ${Math.abs(wrong).toFixed(1)} % too ${wrong > 0 ? 'high' : 'low'}, which is corrected.`}`
   }
   if (data.method === 'gps') return 'From GPS. While the car stands or parks, its direction is only rough.'
-  if (data.method === 'straight') return 'Only the distance is known. For the curves, choose a yaw rate or a steering signal.'
+  if (data.method === 'straight') return 'Only the distance is known. To show curves, select a yaw rate or a steering signal.'
   const from = data.from_wheels ? 'the wheels' : 'speed'
   const drift = 'Good for single manoeuvres, not for a whole drive: the error grows with time.'
   if (data.method === 'wheels') return `Only from the wheels: the curves come from the difference between left and right. This is rough. ${drift}`
-  if (data.method === 'lateral') return `From ${from} and the acceleration to the side. This is rougher than a yaw rate, and slow curves are only known with a steering signal. ${drift}`
+  if (data.method === 'lateral') return `From ${from} and the acceleration to the side. This is less accurate than a yaw rate, and slow curves require a steering signal. ${drift}`
   if (data.method === 'steering') return `From ${from} and steering. This is rougher than a yaw rate. ${drift}`
   return data.offset === null
     ? `From ${from} and yaw rate. The car does not stand still in this recording, so the error of the sensor is not removed. ${drift}`

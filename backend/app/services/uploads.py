@@ -40,8 +40,8 @@ from app.domain.models import (
 )
 from app.parsers import bytesoup, video
 from app.query import unpacked
-from app.services import jobs, roles, videos
-from app.services.cleanup import empty_trash, trash_bytes, used_by
+from app.services import cleanup, jobs, videos
+from app.services.cleanup import empty_trash, trash_bytes
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
@@ -173,7 +173,8 @@ def start(
     check_room(s, w, user, size, storage)
     # Files that are dropped together arrive at the same moment, and each of them would fit alone.
     # So they are counted one after the other. An UPDATE for the same reason as in _lock.
-    s.execute(update(User).where(User.id == w.owner_id).values(id=User.id))
+    holder = type(w.holder)
+    s.execute(update(holder).where(holder.id == w.holder.id).values(id=holder.id))
     check_quota(s, w, size, user)
     m = Measurement(
         workspace_id=w.id,
@@ -232,15 +233,15 @@ def name_with(name: str, extension: str) -> str:
 
 
 def check_quota(s: Session, w: Workspace, size: int, user: User, what: str = "This file") -> None:
-    """Files count for the owner of the workspace, and not for `user`, who has added them."""
-    quota = roles.quota_of(w.owner)
-    if used_by(s, w.owner) + size <= quota:
+    """Files count for the team or the person of the workspace, and not for `user`, who has added
+    them."""
+    holder, quota = w.holder, cleanup.quota_of(w.holder)
+    if cleanup.used_by(s, holder) + size <= quota:
         return
-    whose, of, more = "your limit", "", ""
-    if user.id != w.owner_id:
-        whose, of = "the limit", f" for {w.owner.display_name}, who owns this workspace"
-    elif (most := get_settings().member_quota_bytes) > quota:
-        more = f" Members have {most / 1e9:g} GB."
+    whose, of, more = "the limit", f" for {w.owner_name}", ""
+    if user.id == w.owner_id:
+        whose, of = "your limit", " for My workspace"
+        more = " A team has more room." if user.in_team is None else ""
     raise ServiceError(
         413,
         f"{what} would exceed {whose} of {quota / 1e9:g} GB{of}. "
@@ -286,8 +287,8 @@ def check_room(
         empty_trash()
         raise ServiceError(
             507,
-            "There is not enough free disk space. Deleted recordings are now removed for good "
-            "to make room. Try again in a minute.",
+            "There is not enough free disk space. Deleted recordings are now being "
+            "permanently removed to free space. Try again in a minute.",
         )
     raise ServiceError(
         507, "There is not enough free disk space. Delete files you no longer need first."

@@ -24,11 +24,11 @@ export function LiveBar({ pointing = false }: { pointing?: boolean }) {
   const returns = !!before?.room.startsWith('measurements/') // a comparison stays as it is
   const waiting = !!leader && !own && !!me?.asks
   const state = !connected ? 'The connection is lost. Trying again.'
-    : own ? (others.length ? `The others see what you do${pointing ? '. Alt+click in the graph shows them a place' : ''}` : 'Nobody else is here yet. Copy the link and send it to them.')
+    : own ? (others.length ? `The other participants see your view${pointing ? '. Use Alt+click in the graph to point out a position' : ''}` : 'No other participants yet. Copy the link to invite people.')
     : waiting ? (me.may_take ? `${leader.name} does not answer` : `Waiting for ${leader.name} to give you control`)
-    : !following ? 'You are working alone. The others do not see what you do'
+    : !following ? 'You are working independently. The other participants do not see your view'
     : leader ? `You see what ${leader.name} does`
-    : 'Nobody has control'
+    : 'No one has control'
   const copy = async () => {
     if (await copyText(location.href)) useLayout.setState({ toast: 'Link copied' })
     else setLink(location.href)
@@ -43,7 +43,7 @@ export function LiveBar({ pointing = false }: { pointing?: boolean }) {
               {people.map((p) => (
                 <li key={p.client} className={`person ${p.client === live.leader ? 'leads' : p.following ? '' : 'away'}`} style={personStyle(colors.get(p.name))}>
                   <Avatar name={p.name} color={colors.get(p.name)} />{p.name}{p.client === client && ' (you)'}
-                  {p.client === live.leader ? <span className="muted"> has control</span> : p.asks ? <span className="muted"> asks for control</span> : !p.following && <span className="muted"> works alone</span>}
+                  {p.client === live.leader ? <span className="muted"> has control</span> : p.asks ? <span className="muted"> requests control</span> : !p.following && <span className="muted"> works independently</span>}
                 </li>
               ))}
             </ul>
@@ -54,34 +54,34 @@ export function LiveBar({ pointing = false }: { pointing?: boolean }) {
         {link && <input readOnly aria-label="Link to this session" value={link} onFocus={(e) => e.target.select()} />}
         {room !== null && (
           <>
-            {!own && !following && <button type="button" className="primary" title="Show the same as the others again" onClick={follow}>{leader ? `Follow ${leader.name}` : 'Follow again'}</button>}
-            {!own && !leader && <button type="button" title="The others then see what you see and do" onClick={takeControl}>Take control</button>}
-            {!own && leader && !waiting && <button type="button" title={`The others then see what you see and do. ${leader.name} is asked first`} onClick={takeControl}>Ask for control</button>}
+            {!own && !following && <button type="button" className="primary" title="Return to the shared view" onClick={follow}>{leader ? `Follow ${leader.name}` : 'Follow again'}</button>}
+            {!own && !leader && <button type="button" title="The other participants then see your view" onClick={takeControl}>Take control</button>}
+            {!own && leader && !waiting && <button type="button" title={`The other participants then see your view. ${leader.name} must agree first`} onClick={takeControl}>Request control</button>}
             {waiting && me.may_take && <button type="button" className="primary" onClick={takeControl}>Take control</button>}
-            {waiting && <button type="button" onClick={stopAsking}>Do not ask any more</button>}
-            {own && others.some((p) => !p.following) && <button type="button" title="Asks those who work alone to look at what you show" onClick={callAll}>Call everybody</button>}
+            {waiting && <button type="button" onClick={stopAsking}>Cancel request</button>}
+            {own && others.some((p) => !p.following) && <button type="button" title="Invites participants who work independently to your view" onClick={callAll}>Call everyone</button>}
             {own && others.length > 0 && (
-              <Popup open={giving} onClose={() => setGiving(false)} width={240} button={<button type="button" aria-expanded={giving} title="Somebody else shows something" onClick={() => setGiving(!giving)}>Give control</button>}>
+              <Popup open={giving} onClose={() => setGiving(false)} width={240} button={<button type="button" aria-expanded={giving} title="Hand over control to another participant" onClick={() => setGiving(!giving)}>Give control</button>}>
                 <div className="give-control">{others.map((p) => <button key={p.client} type="button" onClick={() => { setGiving(false); answerTo(p.client, true) }}><Avatar name={p.name} color={colors.get(p.name)} />{p.name}</button>)}</div>
               </Popup>
             )}
-            {others.length > 0 && <IconButton icon={shown ? 'eye' : 'eyeOff'} label={shown ? 'Hide where the others are' : 'Show where the others are'} aria-pressed={shown} onClick={() => showPointers(!shown)} />}
+            {others.length > 0 && <IconButton icon={shown ? 'eye' : 'eyeOff'} label={shown ? 'Hide the pointers of the others' : 'Show the pointers of the others'} aria-pressed={shown} onClick={() => showPointers(!shown)} />}
           </>
         )}
-        <button type="button" title="For everyone who can open this" onClick={() => void copy()}><Icon name="copy" /> Copy link</button>
-        {returns && <button type="button" title="Leave the others, and go on with what you see now" onClick={() => leaveLive(true)}>Leave with this view</button>}
-        <button type="button" title={returns ? 'Leave the others. Your own view comes back' : 'Leave the others'} onClick={() => leaveLive()}>Leave</button>
+        <button type="button" title="For everyone with access" onClick={() => void copy()}><Icon name="copy" /> Copy link</button>
+        {returns && <button type="button" title="Leave the session and keep the current view" onClick={() => leaveLive(true)}>Leave with this view</button>}
+        <button type="button" title={returns ? 'Leave the session and restore your own view' : 'Leave the session'} onClick={() => leaveLive()}>Leave</button>
       </section>
       {asking.map((p) => (
-        <Question key={p.client} color={colors.get(p.name)} name={p.name} text="asks for control">
+        <Question key={p.client} color={colors.get(p.name)} name={p.name} text="requests control">
           <button type="button" className="primary" onClick={() => answerTo(p.client, true)}>Give control</button>
           <button type="button" onClick={() => answerTo(p.client, false)}>Not now</button>
         </Question>
       ))}
       {called && leader && (
-        <Question color={colors.get(leader.name)} name={leader.name} text="asks you to look">
+        <Question color={colors.get(leader.name)} name={leader.name} text="invites you to the shared view">
           <button type="button" className="primary" onClick={follow}>Follow</button>
-          <button type="button" onClick={stay}>Go on alone</button>
+          <button type="button" onClick={stay}>Continue independently</button>
         </Question>
       )}
     </>

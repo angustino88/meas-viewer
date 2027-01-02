@@ -81,7 +81,7 @@ OF_DRAFT = 0.5  # how much one counts for the assistant that nobody has approved
 UNREAD = "unread"  # in the details: nobody has read the texts, which are not from a person
 NEEDED = {
     "symptom": "Describe the symptom.", "cause": "Enter the cause.", "text": "Enter a text.",
-    "when": "Say when to use it.", "steps": "Write down how to do it.",
+    "when": "Describe when to use it.", "steps": "Write down how to do it.",
 }  # fmt: skip
 
 
@@ -255,7 +255,7 @@ def add_document(
     _check_size(s, workspace_id, 0)
     total, free = storage.disk_usage()
     if 100 * (1 - free / total) > get_settings().disk_block_percent:
-        raise ServiceError(507, "There is not enough free disk space on the server.")
+        raise ServiceError(507, "The server does not have enough free disk space.")
     x = Knowledge(
         workspace_id=workspace_id,
         kind=KnowledgeKind.DOCUMENT,
@@ -317,7 +317,7 @@ def read_next() -> str | None:
         _fail(entry_id, str(e))
     except Exception:
         log.exception("Document %s could not be read", entry_id)
-        _fail(entry_id, "Something went wrong while reading this file.")
+        _fail(entry_id, "An error occurred while reading this file.")
     path.unlink(missing_ok=True)
     return entry_id
 
@@ -529,7 +529,7 @@ def _domain(s: Session, x: Knowledge, wanted: str | None) -> str | None:
         return x.domain
     if found := contract.known(wanted, domains.listed(s, x.workspace_id)):
         return found
-    raise ServiceError(409, f"There is no domain “{wanted}” any more. Choose another one.")
+    raise ServiceError(409, f"The domain “{wanted}” no longer exists. Select another one.")
 
 
 def _searched(x: Knowledge) -> dict | None:
@@ -612,7 +612,7 @@ def mark(
 def _set_domain(s: Session, workspace_id: str, ids: Collection[str], wanted: str) -> None:
     """The date of the entries stays: nothing that they say has changed."""
     if not (found := contract.known(wanted, domains.listed(s, workspace_id))):
-        raise ServiceError(409, f"There is no domain “{wanted}” any more. Choose another one.")
+        raise ServiceError(409, f"The domain “{wanted}” no longer exists. Select another one.")
     s.execute(
         update(Knowledge)
         .where(Knowledge.workspace_id == workspace_id, Knowledge.id.in_(ids))

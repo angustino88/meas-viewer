@@ -201,7 +201,7 @@ def _reads(tenant: str, one: str | None, manage: bool) -> dict[str, Select]:
     """Everything that decides who can read which entry, and in which order they come"""
     k, w, c, d, v = Knowledge, Workspace, HubCheck, HubDecision, HubVote
     where = [
-        User.tenant_id == tenant,
+        w.tenant_id == tenant,
         w.trashed_at.is_(None),
         k.kind != KnowledgeKind.SKILL,
         k.outdated.is_(False),
@@ -213,8 +213,7 @@ def _reads(tenant: str, one: str | None, manage: bool) -> dict[str, Select]:
         where.append(k.sharing.in_(("auto", "review")))
 
     def of_these(*columns):
-        rows = select(*columns).select_from(k).join(w, k.workspace_id == w.id)
-        return rows.join(User, w.owner_id == User.id).where(*where)
+        return select(*columns).select_from(k).join(w, k.workspace_id == w.id).where(*where)
 
     mine = of_these(k.id)  # and not their IDs: there can be more than a statement can have
     rows = of_these(
@@ -223,7 +222,6 @@ def _reads(tenant: str, one: str | None, manage: bool) -> dict[str, Select]:
         c.seen, c.version, c.found, k.evidence.is_not(None).label("shown"),
     )  # fmt: skip
     p, e = HubPolicy, HubOpinion
-    spaces = select(w.id, w.hub_context).join(User, w.owner_id == User.id)
     here, gone = _confirmations(mine)
     useful = func.sum(case((v.useful, 1), else_=0)).label("useful")
     votes = select(v.entry_id, v.revision, func.count().label("n"), useful)
@@ -231,7 +229,7 @@ def _reads(tenant: str, one: str | None, manage: bool) -> dict[str, Select]:
         "policy": select(p.version, p.rules, p.terms, p.experts).where(p.tenant == tenant),
         "entries": rows.outerjoin(c, c.entry_id == k.id).order_by(k.updated_at.desc(), k.id),
         # After the entries, so that none is there without the limits of its workspace.
-        "spaces": spaces.where(User.tenant_id == tenant),
+        "spaces": select(w.id, w.hub_context).where(w.tenant_id == tenant),
         "decisions": select(d.entry_id, d.revision, d.approved, d.decided_at)
         .where(d.entry_id.in_(mine))
         .order_by(d.decided_at),
@@ -448,7 +446,7 @@ def _belongs(s: Session, user: User | None, space: str | None) -> bool:
     if not user or not space or not member(user):
         return False
     w = s.get(Workspace, space)
-    return bool(w and w.owner.tenant_id == user.tenant_id)
+    return bool(w and w.tenant_id == user.tenant_id)
 
 
 def external(s: Session, user: User | None, space: str | None) -> Catalog:

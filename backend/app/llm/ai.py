@@ -52,7 +52,7 @@ class Unreadable(ServiceError):
     told `why`, which has nothing of what it wrote."""
 
     def __init__(self, why: str):
-        super().__init__(502, "The AI gave an answer that cannot be read. Try again.")
+        super().__init__(502, "The AI returned an invalid response. Try again.")
         self.why = why
 
 
@@ -253,11 +253,11 @@ def _asked(body: dict, access: _Access, seconds: float = 0) -> bytes:
 
 
 _REASONS = {
-    400: "The AI did not accept the question. Perhaps it is too long for this model. "
-    "Tell an administrator.",
-    401: "The AI refused the key of this server. Tell an administrator.",
-    403: "The AI refused the key of this server. Tell an administrator.",
-    404: "The AI does not know this address or model. Tell an administrator.",
+    400: "The AI did not accept the question. It may be too long for this model. "
+    "Contact an administrator.",
+    401: "The AI refused the key of this server. Contact an administrator.",
+    403: "The AI refused the key of this server. Contact an administrator.",
+    404: "The AI does not recognize this address or model. Contact an administrator.",
     429: "The AI has too many questions at the moment. Try again later.",
 }
 
@@ -265,23 +265,23 @@ _REASONS = {
 _CHANGE = "Change it under your name."
 _REASONS_OWN = {
     # Some AIs also say this about a wrong token.
-    400: "The AI did not accept the question. Perhaps your own token or the model is wrong, or the "
-    "question is too long for this model.",
+    400: "The AI did not accept the question. Your own token or the model may be wrong, or the "
+    "question may be too long for this model.",
     401: f"The AI refused your own token. {_CHANGE}",
     402: f"Your own token has no credit left. {_CHANGE}",
     403: f"The AI refused your own token, or it may not use this model. {_CHANGE}",
-    404: f"The AI does not know this model, or your own token may not use it. {_CHANGE}",
+    404: f"The AI does not recognize this model, or your own token may not use it. {_CHANGE}",
     429: "The limit of your own token is reached. Try again later.",
 }
 
 _REASONS_COPILOT = {
-    400: "GitHub Copilot did not accept the question. Perhaps it is too long for this model.",
-    401: "GitHub does not accept your sign-in any more. Sign in again under your name.",
-    402: "You have used up what your plan of GitHub Copilot includes. Take another AI under your "
-    "name, or look at your plan on GitHub.",
+    400: "GitHub Copilot did not accept the question. It may be too long for this model.",
+    401: "GitHub no longer accepts your sign-in. Sign in again under your name.",
+    402: "You have used up what your plan of GitHub Copilot includes. Select another AI under your "
+    "name, or check your plan on GitHub.",
     403: "Your GitHub account may not use GitHub Copilot here. It needs a plan with Copilot "
     "that also allows other tools. Try another account, or ask who manages your plan.",
-    404: f"GitHub Copilot does not know this model, or your plan does not have it. {_CHANGE}",
+    404: f"GitHub Copilot does not recognize this model, or your plan does not have it. {_CHANGE}",
     429: "GitHub Copilot has had too many of your questions. Try again later.",
 }
 
@@ -394,7 +394,8 @@ def _read[T: Answer](said: bytes, answer: type[T]) -> T:
         if reason == "length":
             raise ServiceError(
                 502,
-                "The answer of the AI was cut off, because it was too long. Tell an administrator.",
+                "The answer of the AI was cut off, because it was too long. Contact an "
+                "administrator.",
             ) from e
         raise Unreadable(why) from e
 

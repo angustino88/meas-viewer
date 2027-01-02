@@ -19,7 +19,7 @@ export function FitDialog({ open, onClose, first, second, names, space, recordin
   const found = fit.data
   return (
     <Dialog title="Check with a recording" open={open} onClose={onClose} className="fit-dialog">
-      <p>The frames of a recording say which of the two files the car really had.</p>
+      <p>The frames of a recording show which of the two files was used in the vehicle.</p>
       <div className="database-tools">
         <RecordingChoice space={space} value={recording} set={setRecording} channels={found?.channels} channel={found?.channel} />
         {fit.isFetching && <Spinner label="Comparing with the frames" />}
@@ -52,7 +52,7 @@ export function FitDialog({ open, onClose, first, second, names, space, recordin
               </table>
             </div>
           )}
-          <p className="muted small">Another factor, unit or name cannot be seen in this way. The tab <b>Values</b> of a message shows what each file makes of the frames.</p>
+          <p className="muted small">Another factor, unit or name cannot be seen in this way. The tab <b>Values</b> of a message shows how each file decodes the frames.</p>
         </>
       )}
     </Dialog>

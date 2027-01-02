@@ -38,7 +38,7 @@ export function PictureField({ pictures, change }: { pictures: File[]; change: (
     <div className="picture-field">
       <button type="button" disabled={pictures.length >= MOST_PICTURES} title="PNG, JPEG or WebP, up to 5 MB. You can also paste a picture with Ctrl+V, or drop it here" onClick={() => input.current!.click()}><Icon name="camera" /> Add picture</button>
       <input ref={input} type="file" hidden multiple accept={PICTURES.join()} aria-label="Pictures" onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = '' }} />
-      <span className="muted small">{pictures.length ? 'Check that the pictures show nothing private.' : 'or paste it. Only the sender and the administrators can see this.'}</span>
+      <span className="muted small">{pictures.length ? 'Make sure that the pictures contain no confidential information.' : 'or paste it. Only the sender and the administrators can see this.'}</span>
       {problem && <p className="error-text" role="alert">{problem}</p>}
       {pictures.length > 0 && (
         <ul className="pictures" aria-label="Added pictures">

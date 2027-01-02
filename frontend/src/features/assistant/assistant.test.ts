@@ -26,7 +26,7 @@ it('writes formulas with the names of the signals', () => {
 
 it('tells what an offer does', () => {
   expect(offerText(events, groups)).toBe('Engine State = Running and EngineSpeed ≤ 700 for at least 0.500 s')
-  expect(offerText({ kind: 'signals', title: '', signals: ['a', 'x'], start_ns: 1e9, end_ns: 2e9 }, groups)).toBe('EngineSpeed, a signal that is not there any more, 1.000 to 2.000 s')
+  expect(offerText({ kind: 'signals', title: '', signals: ['a', 'x'], start_ns: 1e9, end_ns: 2e9 }, groups)).toBe('EngineSpeed, a signal that is no longer available, 1.000 to 2.000 s')
   expect(offerText({ kind: 'bookmark', title: '', start_ns: 1e9, end_ns: 1e9 }, groups)).toBe('1.000 s')
 })
 

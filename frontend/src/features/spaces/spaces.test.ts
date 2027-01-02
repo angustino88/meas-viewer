@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Measurement, Workspace } from '../../api/types'
 import { readAddress } from '../databases/address'
-import { canEdit, choose, currentOf, EVERYONE, examplesOf, hasWords, inSpace, joinAddress, libraryAddress, placeAddress, readPlace, titleOfSpace, useChosen } from './spaces'
+import { canEdit, choose, currentOf, EVERYONE, examplesOf, hasWords, inSpace, joinAddress, libraryAddress, openTo, placeAddress, readPlace, titleOfSpace, useChosen } from './spaces'
 
 const space = (id: string, role: Workspace['role'] = 'owner') => ({ id, role, name: id }) as Workspace
 const recording = (workspace_id: string | null) => ({ workspace_id }) as Measurement
@@ -27,8 +27,8 @@ it('knows who can change something', () => {
   expect([space('a'), space('a', 'edit'), space('a', 'view')].map(canEdit)).toEqual([true, true, false])
 })
 
-it('leaves the usual name of my first workspace out of the browser tab, and no other', () => {
-  const mine = { ...space('a'), name: 'My workspace', first: true, mine: true }
+it('leaves the usual name of my own workspace out of the browser tab, and no other', () => {
+  const mine = { ...space('a'), name: 'My workspace', mine: true }
   expect(titleOfSpace(mine)).toBeNull()
   expect(titleOfSpace({ ...mine, name: 'Brake tests' })).toBe('Brake tests')
   expect(titleOfSpace({ ...mine, mine: false })).toBe('My workspace') // of somebody else, to an administrator
@@ -69,4 +69,10 @@ it('finds the examples, but does not begin with them', () => {
   expect(currentOf([...spaces, examples], null)).toBe(spaces[0])
   expect(currentOf([...spaces, examples], 'e')).toBe(examples)
   expect(canEdit(examples)).toBe(false)
+})
+
+it('says who can open a workspace', () => {
+  const to = (team_id: string | null, team_access: Workspace['team_access'], members = 0) => openTo({ team_id, team_access, members })
+  expect([to(null, 'none'), to('a', 'none'), to('a', 'none', 3), to('a', 'edit'), to('a', 'view'), to('a', 'view', 1)])
+    .toEqual(['Only one person', 'Selected people', 'Selected people, 3', 'Whole team', 'Whole team, view only', 'Whole team, view only and 1 more'])
 })

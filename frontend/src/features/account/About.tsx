@@ -36,7 +36,7 @@ export function AboutDialog() {
         <dt>Developed by</dt>{authors.map((name, i) => <dd key={i}><b>{name}</b></dd>)}
         <dt>Version</dt><dd>{formatBuilt(__BUILT__)}</dd>
       </dl>
-      <footer><a className="button" href="#/manual" target="_blank" title="Everything step by step, in a new tab"><Icon name="book" /> Manual</a></footer>
+      <footer><a className="button" href="#/manual" target="_blank" title="Step-by-step instructions, in a new tab"><Icon name="book" /> Manual</a></footer>
     </Dialog>
   )
 }

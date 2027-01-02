@@ -229,7 +229,7 @@ class ByteSoupReader:
             a, b = (f"{x / 1e9:,.1f} s" for x in empty)
             warnings.append(
                 f"Nothing was recorded between {a} and {b}. Draw a signal to go to its data. "
-                "Maybe the interfaces use different clocks."
+                "The interfaces may use different clocks."
             )
         if skipped:
             warnings.append(

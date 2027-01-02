@@ -156,7 +156,7 @@ def test_what_is_refused(group, endpoint):
     boss.put(f"{H}/issues", json={"entries": [*ids, gone], "same": True})
     endpoint.says(lambda: a.delete(f"{K}/{gone}") and said())
     r = boss.post(E, json={"entries": [*ids, gone]})
-    assert r.status_code == 409 and "deleted meanwhile" in r.json()["detail"]
+    assert r.status_code == 409 and "deleted in the meantime" in r.json()["detail"]
     with session_scope() as s:
         tenant = s.get_one(User, me(boss)).tenant_id
         s.merge(HubPolicy(tenant=tenant, rules=[], terms=[{"text": "Quokka", "mode": "review"}]))

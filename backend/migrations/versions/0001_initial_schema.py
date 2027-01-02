@@ -98,7 +98,7 @@ def upgrade() -> None:
         sa.Column("username", sa.String(length=255), nullable=False),
         sa.Column("display_name", sa.String(length=255), nullable=False),
         sa.Column("active", sa.Boolean(), nullable=False),
-        sa.Column("role", sa.String(length=8), nullable=False),
+        sa.Column("admin", sa.Boolean(), nullable=False),
         sa.Column("email", sa.String(length=255), nullable=True),
         sa.Column("no_mail", sa.JSON(), nullable=True),
         sa.Column("ai_server", sa.Boolean(), nullable=False),
@@ -158,37 +158,6 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_live_people_user_id"), "live_people", ["user_id"], unique=False)
     op.create_table(
-        "membership_requests",
-        sa.Column("id", sa.String(length=32), nullable=False),
-        sa.Column("user_id", sa.String(length=32), nullable=False),
-        sa.Column("reason", sa.Text(), nullable=False),
-        sa.Column("state", sa.String(length=8), nullable=False),
-        sa.Column("answer", sa.Text(), nullable=False),
-        sa.Column("unseen", sa.Boolean(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("decided_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("decided_by_id", sa.String(length=32), nullable=True),
-        sa.ForeignKeyConstraint(["decided_by_id"], ["users.id"], name="fk_membership_decided_by"),
-        sa.ForeignKeyConstraint(
-            ["user_id"], ["users.id"], name="fk_membership_user", ondelete="CASCADE"
-        ),
-        sa.PrimaryKeyConstraint("id"),
-    )
-    op.create_index(
-        op.f("ix_membership_requests_state"), "membership_requests", ["state"], unique=False
-    )
-    op.create_index(
-        op.f("ix_membership_requests_user_id"), "membership_requests", ["user_id"], unique=False
-    )
-    op.create_index(
-        "uq_membership_waiting",
-        "membership_requests",
-        ["user_id"],
-        unique=True,
-        sqlite_where=sa.text("state = 'waiting'"),
-        postgresql_where=sa.text("state = 'waiting'"),
-    )
-    op.create_table(
         "notifications",
         sa.Column("id", sa.String(length=32), nullable=False),
         sa.Column("user_id", sa.String(length=32), nullable=False),
@@ -217,8 +186,7 @@ def upgrade() -> None:
         sa.Column("id", sa.String(length=32), nullable=False),
         sa.Column("user_id", sa.String(length=32), nullable=False),
         sa.Column("by_id", sa.String(length=32), nullable=False),
-        sa.Column("before", sa.String(length=8), nullable=False),
-        sa.Column("after", sa.String(length=8), nullable=False),
+        sa.Column("admin", sa.Boolean(), nullable=False),
         sa.Column("at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(["by_id"], ["users.id"], name="fk_role_change_by"),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], name="fk_role_change_user"),
@@ -257,10 +225,118 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("user_id", "key"),
     )
     op.create_table(
+        "teams",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("tenant_id", sa.String(length=36), nullable=False),
+        sa.Column("name", sa.String(length=80), nullable=False),
+        sa.Column("about", sa.String(length=200), nullable=False),
+        sa.Column("cost_center", sa.String(length=40), nullable=False),
+        sa.Column("quota_bytes", sa.BigInteger(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("closed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_table(
+        "team_changes",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("team_id", sa.String(length=32), nullable=False),
+        sa.Column("by_id", sa.String(length=32), nullable=False),
+        sa.Column("what", sa.String(length=12), nullable=False),
+        sa.Column("before", sa.String(length=80), nullable=False),
+        sa.Column("after", sa.String(length=80), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["by_id"], ["users.id"], name="fk_team_change_by"),
+        sa.ForeignKeyConstraint(["team_id"], ["teams.id"], name="fk_team_change_team"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_team_changes_team_id"), "team_changes", ["team_id"], unique=False)
+    op.create_table(
+        "team_members",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("team_id", sa.String(length=32), nullable=False),
+        sa.Column("user_id", sa.String(length=32), nullable=False),
+        sa.Column("role", sa.String(length=8), nullable=False),
+        sa.Column("since", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("until", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(["team_id"], ["teams.id"], name="fk_team_member_team"),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name="fk_team_member_user"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_team_members_team_id"), "team_members", ["team_id"], unique=False)
+    op.create_index(op.f("ix_team_members_user_id"), "team_members", ["user_id"], unique=False)
+    op.create_index(
+        "uq_team_member_now",
+        "team_members",
+        ["user_id"],
+        unique=True,
+        sqlite_where=sa.text("until IS NULL"),
+        postgresql_where=sa.text("until IS NULL"),
+    )
+    op.create_table(
+        "team_proxies",
+        sa.Column("manager_id", sa.String(length=32), nullable=False),
+        sa.Column("proxy_id", sa.String(length=32), nullable=False),
+        sa.Column("team_id", sa.String(length=32), nullable=False),
+        sa.Column("first_day", sa.Date(), nullable=False),
+        sa.Column("last_day", sa.Date(), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["manager_id"], ["users.id"], name="fk_team_proxy_manager", ondelete="CASCADE"
+        ),
+        sa.ForeignKeyConstraint(
+            ["proxy_id"], ["users.id"], name="fk_team_proxy_proxy", ondelete="CASCADE"
+        ),
+        sa.ForeignKeyConstraint(["team_id"], ["teams.id"], name="fk_team_proxy_team"),
+        sa.PrimaryKeyConstraint("manager_id"),
+    )
+    op.create_index(op.f("ix_team_proxies_proxy_id"), "team_proxies", ["proxy_id"], unique=False)
+    op.create_index(op.f("ix_team_proxies_team_id"), "team_proxies", ["team_id"], unique=False)
+    op.create_table(
+        "team_requests",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("user_id", sa.String(length=32), nullable=False),
+        sa.Column("team_id", sa.String(length=32), nullable=True),
+        sa.Column("name", sa.String(length=80), nullable=False),
+        sa.Column("about", sa.String(length=200), nullable=False),
+        sa.Column("cost_center", sa.String(length=40), nullable=False),
+        sa.Column("reason", sa.Text(), nullable=False),
+        sa.Column("state", sa.String(length=8), nullable=False),
+        sa.Column("answer", sa.Text(), nullable=False),
+        sa.Column("unseen", sa.Boolean(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("decided_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("decided_by_id", sa.String(length=32), nullable=True),
+        sa.Column("decided_for_id", sa.String(length=32), nullable=True),
+        sa.ForeignKeyConstraint(["decided_by_id"], ["users.id"], name="fk_team_request_decided_by"),
+        sa.ForeignKeyConstraint(
+            ["decided_for_id"], ["users.id"], name="fk_team_request_decided_for"
+        ),
+        sa.ForeignKeyConstraint(["team_id"], ["teams.id"], name="fk_team_request_team"),
+        sa.ForeignKeyConstraint(
+            ["user_id"], ["users.id"], name="fk_team_request_user", ondelete="CASCADE"
+        ),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_team_requests_state"), "team_requests", ["state"], unique=False)
+    op.create_index(op.f("ix_team_requests_team_id"), "team_requests", ["team_id"], unique=False)
+    op.create_index(op.f("ix_team_requests_user_id"), "team_requests", ["user_id"], unique=False)
+    op.create_index(
+        "uq_team_request_waiting",
+        "team_requests",
+        ["user_id"],
+        unique=True,
+        sqlite_where=sa.text("state = 'waiting'"),
+        postgresql_where=sa.text("state = 'waiting'"),
+    )
+    # ### end Alembic commands ###
+    op.create_table(
         "workspaces",
         sa.Column("hub_context", sa.JSON(none_as_null=True), nullable=True),
         sa.Column("id", sa.String(length=32), nullable=False),
-        sa.Column("owner_id", sa.String(length=32), nullable=False),
+        sa.Column("tenant_id", sa.String(length=36), nullable=False),
+        sa.Column("owner_id", sa.String(length=32), nullable=True),
+        sa.Column("team_id", sa.String(length=32), nullable=True),
+        sa.Column("team_access", sa.String(length=4), nullable=False),
+        sa.Column("created_by_id", sa.String(length=32), nullable=True),
         sa.Column("name", sa.String(length=80), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("trashed_at", sa.DateTime(timezone=True), nullable=True),
@@ -270,10 +346,16 @@ def upgrade() -> None:
         sa.Column("skills_off", sa.JSON(none_as_null=True), nullable=True),
         sa.Column("link_key", sa.String(length=32), nullable=True),
         sa.Column("link_edit", sa.Boolean(), nullable=False),
+        sa.CheckConstraint(
+            "(owner_id IS NULL) <> (team_id IS NULL)", name="ck_workspace_one_owner"
+        ),
+        sa.ForeignKeyConstraint(["created_by_id"], ["users.id"], name="fk_workspace_created_by"),
         sa.ForeignKeyConstraint(["owner_id"], ["users.id"], name="fk_workspace_owner"),
+        sa.ForeignKeyConstraint(["team_id"], ["teams.id"], name="fk_workspace_team"),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(op.f("ix_workspaces_owner_id"), "workspaces", ["owner_id"], unique=False)
+    op.create_index(op.f("ix_workspaces_team_id"), "workspaces", ["team_id"], unique=False)
     op.create_table(
         "access_requests",
         sa.Column("workspace_id", sa.String(length=32), nullable=False),
@@ -1462,8 +1544,35 @@ def downgrade() -> None:
     op.drop_table("access_tokens")
     op.drop_index(op.f("ix_access_requests_user_id"), table_name="access_requests")
     op.drop_table("access_requests")
+    op.drop_index(op.f("ix_workspaces_team_id"), table_name="workspaces")
     op.drop_index(op.f("ix_workspaces_owner_id"), table_name="workspaces")
     op.drop_table("workspaces")
+    op.drop_index(
+        "uq_team_request_waiting",
+        table_name="team_requests",
+        sqlite_where=sa.text("state = 'waiting'"),
+        postgresql_where=sa.text("state = 'waiting'"),
+    )
+    op.drop_index(op.f("ix_team_requests_user_id"), table_name="team_requests")
+    op.drop_index(op.f("ix_team_requests_team_id"), table_name="team_requests")
+    op.drop_index(op.f("ix_team_requests_state"), table_name="team_requests")
+    op.drop_table("team_requests")
+    op.drop_index(op.f("ix_team_proxies_team_id"), table_name="team_proxies")
+    op.drop_index(op.f("ix_team_proxies_proxy_id"), table_name="team_proxies")
+    op.drop_table("team_proxies")
+    op.drop_index(
+        "uq_team_member_now",
+        table_name="team_members",
+        sqlite_where=sa.text("until IS NULL"),
+        postgresql_where=sa.text("until IS NULL"),
+    )
+    op.drop_index(op.f("ix_team_members_user_id"), table_name="team_members")
+    op.drop_index(op.f("ix_team_members_team_id"), table_name="team_members")
+    op.drop_table("team_members")
+    op.drop_index(op.f("ix_team_changes_team_id"), table_name="team_changes")
+    op.drop_table("team_changes")
+    op.drop_table("teams")
+    # ### end Alembic commands ###
     op.drop_table("user_settings")
     op.drop_index(op.f("ix_user_sessions_user_id"), table_name="user_sessions")
     op.drop_table("user_sessions")
@@ -1475,15 +1584,6 @@ def downgrade() -> None:
     op.drop_index("ix_notifications_mail", table_name="notifications")
     op.drop_index(op.f("ix_notifications_about"), table_name="notifications")
     op.drop_table("notifications")
-    op.drop_index(
-        "uq_membership_waiting",
-        table_name="membership_requests",
-        sqlite_where=sa.text("state = 'waiting'"),
-        postgresql_where=sa.text("state = 'waiting'"),
-    )
-    op.drop_index(op.f("ix_membership_requests_user_id"), table_name="membership_requests")
-    op.drop_index(op.f("ix_membership_requests_state"), table_name="membership_requests")
-    op.drop_table("membership_requests")
     op.drop_index(op.f("ix_live_people_user_id"), table_name="live_people")
     op.drop_table("live_people")
     op.drop_index(op.f("ix_feedback_user_id"), table_name="feedback")

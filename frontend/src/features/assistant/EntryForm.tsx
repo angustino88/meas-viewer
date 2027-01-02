@@ -24,12 +24,12 @@ export type Old = KnowledgeEntry & Partial<Pick<KnowledgeText, 'evidence' | 'ans
 
 /** The texts of a case in the order of a story, each with what belongs into it. */
 export const CASE: [keyof CaseTexts, string, string][] = [
-  ['symptom', 'Symptom', 'What somebody notices, and in which signals, messages or trouble codes'],
-  ['cause', 'Cause', 'What was really wrong, and how it led to the symptom'],
+  ['symptom', 'Symptom', 'Observable symptoms, and the affected signals, messages or trouble codes'],
+  ['cause', 'Cause', 'The actual fault and how it led to the symptom'],
   ['proof', 'How it was proved', 'Which measurement or test shows it, with values'],
-  ['not_it', 'What it was not', 'What else was checked, and why it was not the cause'],
+  ['not_it', 'What it was not', 'Other causes that were checked and why they were ruled out'],
   ['fix', 'Fix', 'What has helped'],
-  ['lesson', 'Lesson learned', 'What to look at first the next time, or how to avoid the problem'],
+  ['lesson', 'Lesson learned', 'What to check first next time, or how to prevent the problem'],
 ]
 const PARTS: [string, (keyof CaseTexts)[]][] = [['What happened', ['symptom']], ['What it was', ['cause', 'proof', 'not_it']], ['What to do', ['fix', 'lesson']]]
 const MOST_STEPS = 12 // that a case keeps
@@ -47,7 +47,7 @@ function LongText({ label, hint, value, set, least = 2, needed, most = 10_000, b
   const id = useId()
   return (
     <div className="long-text">
-      <label htmlFor={id}>{label}{needed && <span className="muted"> (needed)</span>}</label>
+      <label htmlFor={id}>{label}{needed && <span className="muted"> (required)</span>}</label>
       {most < 10_000 && <span className="muted small">{formatCount(value.length)} of {formatCount(most)} letters</span>}
       <p id={`${id}h`} className="muted small">{hint}</p>
       <textarea ref={box} id={id} aria-describedby={`${id}h`} rows={linesOf(value, least)} maxLength={most} value={value} onChange={(e) => set(e.target.value)} />
@@ -152,7 +152,7 @@ function SkillFields({ space, now, change }: { space: string; now: Fill; change:
         </div>
       ))}
       <p className="muted small">The AI reads all of it again and again, so short skills work better.</p>
-      <label className="check"><input type="checkbox" checked={now.draft ?? false} onChange={(e) => change({ draft: e.target.checked })} /> <span>Draft: the assistant only uses it when somebody chooses it for a question</span></label>
+      <label className="check"><input type="checkbox" checked={now.draft ?? false} onChange={(e) => change({ draft: e.target.checked })} /> <span>Draft: the assistant uses it only if it is selected for a question</span></label>
     </>
   )
 }
@@ -160,9 +160,9 @@ function SkillFields({ space, now, change }: { space: string; now: Fill; change:
 /** Above a skill that the AI has written from wrong answers */
 const Proposed = ({ of: { missed, improves } }: { of: Pick<SkillDraft, 'missed' | 'improves'> }) => (
   <Notice tone="warning">
-    <span className="lines">The AI has written this skill. Read it, correct it and save it as a draft. Then try it with a recording whose cause you know.</span>
+    <span className="lines">This skill was written by the AI. Review it, correct it and save it as a draft. Then test it with a recording whose cause is known.</span>
     {missed && <span className="lines"><b>What went wrong</b> {missed}</span>}
-    {improves && <span className="lines">It improves “{improves.title}”. {improves.builtin ? 'When it is no draft any more, the assistant uses it instead of that one.' : 'When you use it for everybody, mark the old one as outdated.'}</span>}
+    {improves && <span className="lines">It improves “{improves.title}”. {improves.builtin ? 'Once it is released, the assistant uses it instead of that one.' : 'When you release it for everyone, mark the old one as outdated.'}</span>}
   </Notice>
 )
 
@@ -237,24 +237,24 @@ export function EntryForm({ space, old, fill, proposal, patterns = [], recording
   const keeps = [proves > 0 && count(proves, 'step'), more.some((x) => x.keep) && count(more.filter((x) => x.keep).length, 'more entry', 'more entries')].filter(Boolean).join(' and ')
   const rest = (
     <>
-      {!old && !isSkill && <label>Sharing <SharingSelect value={sharing} set={setSharing} /><span className="muted small"> It stays in this workspace unless you choose something else. Then all members of the organization can read its title, tags and text.</span></label>}
+      {!old && !isSkill && <label>Sharing <SharingSelect value={sharing} set={setSharing} /><span className="muted small"> It remains in this workspace unless you select a different option. All members of the organization can then read its title, tags and text.</span></label>}
       <DomainField space={space} value={now.domain ?? null} had={!!old?.domain} set={(domain) => change({ domain })} />
-      <TagInput value={tags} set={(x) => { touched(true); setTags(x) }} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="What it is for, such as the project, the vehicle and the version. Without a tag, it is for everything" />
+      <TagInput value={tags} set={(x) => { touched(true); setTags(x) }} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="Scope, such as the project, the vehicle and the version. Without tags, it applies to everything" />
       <label className="check"><input type="checkbox" checked={now.start_here ?? false} onChange={(e) => change({ start_here: e.target.checked })} /> <span>Start here: new colleagues read it first, in the overview</span></label>
-      {old && <label className="check"><input type="checkbox" checked={now.outdated ?? false} onChange={(e) => change({ outdated: e.target.checked })} /> <span>Outdated: people still find it, but the assistant does not use it any more</span></label>}
+      {old && <label className="check"><input type="checkbox" checked={now.outdated ?? false} onChange={(e) => change({ outdated: e.target.checked })} /> <span>Outdated: it remains searchable, but the assistant no longer uses it</span></label>}
     </>
   )
   return (
     <form className={`knowledge-form entry-form ${isCase ? 'case-form' : ''}`} onSubmit={(e: FormEvent) => { e.preventDefault(); if (!missing && !over && !busy) save.mutate() }}>
       <header>
         <h3>{old ? `Change this ${now.kind}` : `New ${now.kind}`}</h3>
-        {answer && ai && <button type="button" title="The AI reads the whole conversation with all of its steps, and what you have written here. Nothing is saved before you do it" disabled={busy} onClick={() => draft.mutate()}><Icon name="spark" /> Write it with AI</button>}
+        {answer && ai && <button type="button" title="The AI evaluates the whole conversation with all steps, and your text. Nothing is saved without your confirmation" disabled={busy} onClick={() => draft.mutate()}><Icon name="spark" /> Write it with AI</button>}
       </header>
-      {draft.isPending && <Spinner label="The AI reads the whole conversation. This can take a minute or two" />}
+      {draft.isPending && <Spinner label="The AI is evaluating the whole conversation. This can take one or two minutes" />}
       {draft.error && <Notice tone="error">{draft.error.message}</Notice>}
       {proposal && <Proposed of={proposal} />}
       {before ? <Notice tone="warning">The AI has written this from the whole conversation. Please read and correct it: the next analysis relies on it. <button type="button" className="link" onClick={undo}>Undo</button></Notice>
-        : old?.unread && !draft.isPending && <p className="muted small">Nobody has checked this text yet. Correct what is wrong, or empty a field, and save it: the next analysis relies on it.</p>}
+        : old?.unread && !draft.isPending && <p className="muted small">This text has not been reviewed yet. Correct it or clear a field, and then save it: future analyses rely on it.</p>}
       <fieldset className="plain" disabled={busy}>
         <label className="entry-title">Title<input value={now.title} maxLength={200} placeholder={TITLES[now.kind]} onChange={(e) => change({ title: e.target.value })} /></label>
         {isCase ? (
@@ -277,15 +277,15 @@ export function EntryForm({ space, old, fill, proposal, patterns = [], recording
           <>
             {isSkill ? <SkillFields space={space} now={now} change={change} />
               : now.kind === 'rule' ? text('text', 'Rule', 'What must be true and when, such as: BatteryVoltage stays above 9 V while EngineState is Cranking.', 4)
-              : now.kind === 'term' && text('text', 'What it means', 'In words that a new colleague knows, such as: Battery management system. It watches the cells of the battery.', 3)}
+              : now.kind === 'term' && text('text', 'What it means', 'In generally understandable terms, such as: Battery management system. It monitors the cells of the battery.', 3)}
             {(now.kind === 'rule' || now.kind === 'term') && <Similar workspace={space} title={now.title} text={now.text ?? ''} open={null} without={old?.id} />}
             {rest}
           </>
         )}
         {more.length > 0 && (
           <section>
-            <h4>Also worth keeping</h4>
-            <p className="muted small">The AI has found this in the conversation, and it may help with other recordings too. Tick what is right. It is saved together with the case.</p>
+            <h4>Related knowledge to save</h4>
+            <p className="muted small">The AI found this in the conversation. It may also be relevant to other recordings. Selected entries are saved together with the case.</p>
             <Proposals space={space} list={more} set={setMore} />
           </section>
         )}
@@ -294,7 +294,7 @@ export function EntryForm({ space, old, fill, proposal, patterns = [], recording
         <p className="small">
           {save.error ? <span className="error-text" role="alert">{save.error.message}</span>
             : missing ? <span className="muted">To save it, enter {missing}.</span>
-            : over ? <span className="error-text">To save it, write it shorter, or make two skills of it.</span>
+            : over ? <span className="error-text">To save it, shorten it or split it into two skills.</span>
             : <span className="muted">{[now.measurement_id ? `Linked to ${recording === now.measurement_id ? 'this recording' : 'the recording of the question'}.` : !old && answer && 'Linked to the answer in the archive.', keeps && `Saved with ${keeps}.`].filter(Boolean).join(' ')}</span>}
         </p>
         {told && <span className="letters small"><span className={`meter ${over ? 'critical' : ''}`}><i style={{ width: `${Math.min(share, 1) * 100}%` }} /></span> <span className={over ? 'error-text' : 'muted'}>{told}</span></span>}
@@ -326,18 +326,18 @@ export function Learn({ space, from, tags: atFirst, done, leave, touched, childr
     <form className="knowledge-form entry-form" onSubmit={(e: FormEvent) => { e.preventDefault(); if (kept && complete(list!)) save.mutate() }}>
       <header>
         <h3>Rules and terms from this conversation</h3>
-        {list && !isFetching && <IconButton icon="retry" label="Ask the AI again" onClick={() => { if (!kept || confirm('Ask again? What you have changed here is lost.')) void refetch() }} />}
+        {list && !isFetching && <IconButton icon="retry" label="Generate again" onClick={() => { if (!kept || confirm('Generate again? Your changes will be lost.')) void refetch() }} />}
       </header>
-      <p className="muted small">The AI looks for what may help with other recordings too: limits, normal values, how signals depend on each other, and what names mean. Tick what is right, and correct it. The assistant only uses what you save.</p>
+      <p className="muted small">The AI searches for knowledge that is relevant to other recordings: limits, normal values, dependencies between signals, and the meaning of names. Select and correct the entries. The assistant only uses saved entries.</p>
       {children}
-      {isFetching && <Spinner label="The AI reads the whole conversation. This can take a minute or two" />}
+      {isFetching && <Spinner label="The AI is evaluating the whole conversation. This can take one or two minutes" />}
       {error && !isFetching && <Notice tone="error">{error.message} <button type="button" className="link" onClick={() => void refetch()}>Try again</button></Notice>}
-      {!isFetching && list?.length === 0 && !save.isPending && <p className="empty">The AI has found nothing that is useful for other recordings.</p>}
+      {!isFetching && list?.length === 0 && !save.isPending && <p className="empty">The AI found nothing that is relevant to other recordings.</p>}
       {!isFetching && !!list?.length && <Proposals space={space} list={list} set={(x) => { touched(true); setList(x) }} />}
       {!isFetching && (
         <>
           <p className="question-actions"><button type="button" onClick={() => add('rule')}><Icon name="plus" /> Add a rule</button><button type="button" onClick={() => add('term')}><Icon name="plus" /> Add a term</button></p>
-          <TagInput value={tags} set={setTags} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="What they are for, such as the project, the vehicle and the version. Without a tag, they are for everything" />
+          <TagInput value={tags} set={setTags} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="Scope, such as the project, the vehicle and the version. Without tags, they apply to everything" />
         </>
       )}
       <footer>

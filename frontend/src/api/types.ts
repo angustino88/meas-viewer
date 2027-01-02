@@ -162,15 +162,10 @@ export interface AuthConfig { authority: string; client_id: string; authors: str
 export type UserRole = 'admin' | 'member' | 'visitor'
 /** What not everybody can use, see services/roles.py. The browser asks for these and never for the role. */
 export type Feature = 'workspaces' | 'share' | 'keep' | 'ai' | 'keys'
-export interface User { id: string; name: string; username: string; role: UserRole; features: Feature[]; signals: number | null } // null: as many signals at once as the graph can show
-/** Of a visitor who wants to be a member. `answer` can be empty. */
-export interface MembershipRequest { state: 'waiting' | 'approved' | 'declined'; reason: string; answer: string; unseen: boolean; created_at: string; decided_at: string | null }
-export interface Membership { role: UserRole; visitor_bytes: number; member_bytes: number; admin_bytes: number; visitor_signals: number; request: MembershipRequest | null }
-/** For administrators. `before` is the last answer that this person got. */
-export interface MembershipRow { id: string; user_id: string; name: string; username: string; reason: string; created_at: string; before: { state: 'approved' | 'declined'; answer: string; at: string; by: string } | null }
+export interface User { id: string; name: string; username: string; role: UserRole; features: Feature[]; signals: number | null; team: { id: string; name: string } | null } // null: as many signals at once as the graph can show
 /** Behind the bell. `link` is an address in the tool, such as #/admin. */
 export interface Notification { id: string; topic: Topic; title: string; text: string; link: string; at: string; read: boolean }
-export type Topic = 'membership' | 'workspaces' | 'feedback' | 'server'
+export type Topic = 'teams' | 'workspaces' | 'feedback' | 'server'
 /** `address` is null when this person gets no e-mails from this server. */
 export interface Notifications { unread: number; items: Notification[]; mail: { address: string | null; topics: Partial<Record<Topic, boolean>> } }
 /** For administrators. Without a sender, the server is not set up for e-mails. */
@@ -180,21 +175,47 @@ export type PartState = 'good' | 'warning' | 'bad' | 'off'
 export interface ServerPart { part: string; state: PartState; text: string; at: string | null; since: string | null }
 export interface FailedJob { id: string; kind: string; error: string; at: string; measurement_id: string; filename: string }
 export interface ServerReport { parts: ServerPart[]; failed: FailedJob[] }
-export interface RoleChange { at: string; name: string; username: string; before: string; after: string; by: string }
+export interface RoleChange { at: string; name: string; username: string; admin: boolean; by: string }
+
+/** What everybody in a team can do in one of its workspaces. */
+export type TeamAccess = 'none' | 'view' | 'edit'
+export type TeamRole = 'manager' | 'member'
+/** What everybody can see of a team, to choose the right one. */
+export interface TeamListed { id: string; name: string; about: string; managers: string[]; people: number }
+/** To join a team, or to create a `new` one. `answer` can be empty. */
+export interface TeamRequest { team: string; new: boolean; cost_center: string; reason: string; state: 'waiting' | 'approved' | 'declined'; answer: string; unseen: boolean; created_at: string; decided_at: string | null; decided_by: string | null }
+/** `waiting`: requests that I can answer. */
+export interface MyTeam { role: UserRole; team: { id: string; name: string; role: TeamRole; waiting: number } | null; person_bytes: number; team_bytes: number; visitor_signals: number; request: TeamRequest | null }
+export interface TeamInput { name: string; about: string; cost_center: string }
+/** Answers requests for a manager. Days are those of UTC. Without a last day, until a manager ends it. */
+export interface TeamProxy { user_id: string; name: string; first_day: string; last_day: string | null }
+export interface TeamPerson { user_id: string; name: string; username: string; role: TeamRole; since: string; last_login_at: string | null; proxy: TeamProxy | null }
+/** Somebody who wants to join a team, or to create the `team` that is in it. */
+export interface TeamWaiting { id: string; name: string; username: string; from_team: string | null; reason: string; team: TeamInput | null; created_at: string }
+export interface TeamAnswered { id: string; name: string; state: 'approved' | 'declined'; answer: string; at: string; by: string; for_: string | null }
+export interface TeamChange { what: 'name' | 'cost_center'; before: string; after: string; at: string; by: string }
+/** `waiting` and `answered` are only there for who `answers`, and the cost center and the changes for who `manages`. */
+export interface Team {
+  id: string; name: string; about: string; manages: boolean; answers: boolean; proxy_for: string[]
+  used_bytes: number; quota_bytes: number; recordings: number; workspaces: number; people: TeamPerson[]
+  waiting: TeamWaiting[]; answered: TeamAnswered[]; cost_center: string | null; changes: TeamChange[]
+}
+export interface TeamRow { id: string; name: string; about: string; cost_center: string; managers: string[]; people: number; workspaces: number; used_bytes: number; quota_bytes: number; created_at: string }
 
 /** A place for recordings with their DBC files, displays and names of counters. */
 export interface Workspace {
   id: string
   name: string
   role: 'view' | 'edit' | 'owner' // what I can do. An administrator is like an owner everywhere
-  mine: boolean // I am the owner
-  owner: string
-  first: boolean // cannot be deleted
+  mine: boolean // My workspace, which cannot be shared or deleted
+  owner: string // the name of the team, or of the person whose My workspace it is
+  team_id: string | null // null: it is My workspace of somebody
+  team_access: TeamAccess
   examples: boolean // the sample recordings. Everyone can view them, and nobody can change them
   recordings: number
   size_bytes: number
   databases: number // DBC, ARXML, KCD and SYM files in its library
-  members: number // besides the owner
+  members: number // the people who are chosen
   as_admin: boolean // not shared with me: I only see it as an administrator
   is_new: boolean // shared with me, and I have not opened it yet
   link_key: string | null // only for owners. null: there is no link
@@ -212,15 +233,14 @@ export type FolderColor = 'grey' | 'red' | 'orange' | 'yellow' | 'green' | 'blue
 export interface Folder { id: string; name: string; color: FolderColor; tags: string[] }
 /** Of the report for administrators. Days are those of UTC. */
 export interface WorkspaceRow extends Workspace {
-  owner_id: string
-  owner_username: string
+  owner_username: string // empty for a team
   uploads: number // in the chosen time
   created_at: string
   last_used_at: string
   trashed_at: string | null
   gone_at: string | null
 }
-export interface PersonRow { id: string; name: string; username: string; role: User['role']; fixed: boolean; active: boolean; workspaces: number; used_bytes: number; quota_bytes: number; last_login_at: string }
+export interface PersonRow { id: string; name: string; username: string; role: User['role']; fixed: boolean; active: boolean; team_id: string | null; team: string | null; manager: boolean; used_bytes: number; quota_bytes: number; last_login_at: string }
 export interface ReportDay { day: string; uploads: number; recordings: number | null; size_bytes: number | null }
 /** The most people who were active in the same ten minutes, which began `at`. */
 export interface PeopleDay { day: string; people: number; at: string | null }
@@ -261,6 +281,7 @@ export interface Report {
   nobody_recordings: number
   nobody_bytes: number
   workspaces: WorkspaceRow[]
+  teams: TeamRow[]
   people: PersonRow[]
 }
 export type FeedbackKind = 'bug' | 'feature' | 'improvement' | 'support'
@@ -316,6 +337,7 @@ export interface StorageUsage {
   max_upload_bytes: number
   own_bytes: number
   quota_bytes: number
+  team: { id: string; name: string; used: number; quota: number } | null
 }
 
 export interface SignalInfo {

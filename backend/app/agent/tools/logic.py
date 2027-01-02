@@ -440,7 +440,7 @@ each part of a condition, so that it is clear which part has decided.""",
 
 WHO_SET = Tool(
     "who_set",
-    "Who has set it",
+    "Origin of the value",
     tells="""\
 - who_set: the same `text` and `value` after where_set, `start_s` with the moment when it changed, \
 `signals` with the signal that shows it on the bus, and `checks` for all places that can give this \

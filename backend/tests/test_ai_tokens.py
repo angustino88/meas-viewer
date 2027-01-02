@@ -227,7 +227,7 @@ def test_people_choose_one_of_several_ais(ann, endpoint, more):
     first = now["providers"][0]["name"]
     assert f"Enter your token for {first}" in save(ann, 400, token="", provider=first)["detail"]
     for unknown in ("Third", more.url):
-        assert "does not know this AI" in save(ann, 404, provider=unknown)["detail"]
+        assert "not available on this server" in save(ann, 404, provider=unknown)["detail"]
     assert len(endpoint.asked) == 4
 
 
@@ -236,7 +236,7 @@ def test_an_ai_that_is_taken_away(ann, endpoint, more, monkeypatch):
     save(ann, provider="Other AI")
     monkeypatch.setattr(get_settings(), "ai_providers", [])
     assert state(ann)["own"]["outdated"]
-    with pytest.raises(ServiceError, match="not in the settings of this server any more"):
+    with pytest.raises(ServiceError, match="no longer offers the AI"):
         ask(ann)
     assert len(endpoint.asked) == 1
 
@@ -336,7 +336,7 @@ def test_the_server_alone_cannot_open_it(ann, endpoint):
     # The hash of another sign-in does not help
     with session_scope() as s:
         s.get(AiToken, auth.hash_of(cookie)).token = "gAAAAAB" + "x" * 93
-    with pytest.raises(ServiceError, match="cannot be read any more"):
+    with pytest.raises(ServiceError, match="can no longer be read"):
         ask(ann)
 
 
@@ -362,7 +362,7 @@ def test_it_is_gone_after_the_sign_out(root, endpoint):  # noqa: F811
 def test_a_token_that_does_not_work_is_not_kept(ann, endpoint):
     endpoint.says(400, 401, 402, 404, 429)
     for words in (
-        "Perhaps your own token", "refused your own token", "no credit", "does not know this model",
+        "Your own token", "refused your own token", "no credit", "does not recognize this model",
         "limit of",
     ):  # fmt: skip
         assert words in save(ann, 502)["detail"]
@@ -381,7 +381,7 @@ def test_a_token_only_goes_to_the_address_it_was_entered_for(ann, endpoint, monk
     s = get_settings()
     monkeypatch.setattr(s, "ai_base_url", s.ai_base_url.replace("/v1", "/v2"))
     assert state(ann)["own"]["outdated"]
-    with pytest.raises(ServiceError, match="not sent there"):
+    with pytest.raises(ServiceError, match="was not sent"):
         ask(ann)
     assert "Enter your token for" in save(ann, 400, token="")["detail"]
     assert len(endpoint.asked) == 1

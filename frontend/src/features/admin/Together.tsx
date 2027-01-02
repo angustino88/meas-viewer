@@ -14,12 +14,12 @@ export function Together({ report: { together, days } }: { report: Report }) {
     <section className="card">
       <h3>People at the same time</h3>
       <p className="muted small">
-        The most people who used Meadas in the same 10 minutes of each day.
+        The highest number of people using Meadas within the same 10 minutes of each day.
         {most && ` The highest number is ${formatCount(most.people)}, on ${date(most.at!)} at ${time(most.at!)}.`}
         {since && ` Counted since ${formatDay(since)}.`}
       </p>
       <DayChart points={calendar<PeopleDay>({ days, since, history })} kind="columns" label="Most people at the same time per day" value={(p) => p.row?.people ?? (since && p.day >= since ? 0 : null)}
-        about={(p) => (p.row?.at ? `in the 10 minutes from ${time(p.row.at)}` : since && p.day < since ? 'Counting began later' : 'Nobody was here')} />
+        about={(p) => (p.row?.at ? `in the 10 minutes from ${time(p.row.at)}` : since && p.day < since ? 'Counting began later' : 'No users')} />
     </section>
   )
 }

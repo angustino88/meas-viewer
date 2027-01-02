@@ -162,7 +162,7 @@ Question ─▶ find_signals, what_changed        what happens in the recording
 | **Read the code** | A function, or a file with a line | The lines with their numbers, who calls it, and the constants in it with values: `AEB_TTC_BRAKE = 1.4 (Aeb_Cfg.h:22)` |
 | **Check the logic** | Up to 10 conditions, each with its place and formula, and a time | True, false or unknown for each, and when it changes |
 | **Where it is set** | A variable, and the value that it got | Every place that sets it, with all conditions to get there. The server finds them, so the AI cannot forget one |
-| **Who has set it** | The conditions of these places as formulas, and a time | For each place: can have set it, ruled out, not known or not checked |
+| **Origin of the value** | The conditions of these places as formulas, and a time | For each place: can have set it, ruled out, not known or not checked |
 | **Compare the versions** | Another version, and names if only a part is wanted | What has changed: constants with both values, functions with their lines |
 | **Check a rule** | Conditions, and what is recorded when they are true | Every time in the whole recording when both differ, so that nobody has to know the time of the fault |
 
@@ -262,7 +262,7 @@ Each one is a pull request that is useful by itself.
 1. **Import and search:** scanner, storage, rights, import of a folder or a ZIP, viewer. Works without an AI.
 2. **The assistant reads code:** *Search the code*, *Read the code*, places in causes, `AI_SOURCE_CODE`.
 3. **Check the logic:** the third step and **Logic** in the answer. This is the main benefit, so 2 should not stay without it for long.
-   **Who has set it** was added after this: a state such as "FCW is active" is set by several scenarios, and the first place that fits does not have to be the right one.
+   **Origin of the value** was added after this: a state such as "FCW is active" is set by several scenarios, and the first place that fits does not have to be the right one.
    **Check a rule** compares a rule with the whole recording. It finds a fault without its time, and shows whether an explanation is always true.
 4. **Links:** confirm which signal is which variable, and **Show in code** in the menu of a signal.
 5. **Later, if needed:** compare two versions ("what changed since it worked?"), Git instead of a ZIP, A2L files for internal variables.

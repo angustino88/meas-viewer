@@ -27,7 +27,7 @@ export function howToBegin({ providers, server }: Pick<AiState, 'providers' | 's
   const github = possible.some((x) => x.sign_in)
   const also = server ? ' You can also choose the token of the server.' : ''
   if (github && possible.every((x) => x.sign_in)) return { title: 'Sign in with GitHub first', about: `Your questions use your plan of GitHub Copilot.${also}`, button: 'Sign in with GitHub' }
-  return { title: `Enter your own token for the AI${github ? ', or sign in with GitHub,' : ''} first`, about: `Your questions use it, and nobody else can.${also}`, button: github ? 'Choose my AI' : 'Enter my token' }
+  return { title: `Enter your own token for the AI${github ? ', or sign in with GitHub,' : ''} first`, about: `It is used only for your questions.${also}`, button: github ? 'Choose my AI' : 'Enter my token' }
 }
 
 export const tokenBody = (provider: string, token: string, model: string) => ({ provider, token: token.trim(), model: model.trim() })
@@ -46,7 +46,7 @@ export function usedText(x: AiNumbers) {
 
 /** What there is for a server, in the list of the tokens */
 export function aboutToken({ own, allowed }: Pick<TokenServer, 'own' | 'allowed'>) {
-  if (own && !allowed) return 'Not used any more'
+  if (own && !allowed) return 'No longer used'
   if (!allowed) return 'Not possible without HTTPS'
   if (!own) return 'No token'
   if (!own.works) return 'Enter it again'
@@ -59,7 +59,7 @@ export const alwaysWrites = (x: Pick<TokenServer, 'service' | 'cloud'>) => x.ser
 /** In the account */
 export function howManyTokens(servers: Pick<TokenServer, 'own'>[]) {
   const mine = servers.filter((x) => x.own)
-  if (mine.some((x) => !x.own!.works)) return 'Look at one again'
+  if (mine.some((x) => !x.own!.works)) return 'View an existing ticket'
   return mine.length ? `${mine.length} entered` : 'None yet'
 }
 

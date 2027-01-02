@@ -29,7 +29,7 @@ export function KnownProblems({ measurementId, workspace, groups, mine }: { meas
   if (!found.length) return null
   const count = found.length === 1 ? 'a known problem' : `${found.length} known problems`
   const ask = (title: string) => {
-    useAssistant.setState({ shown: null, question: `Does this recording have the same problem as the case “${title}”, and does its cause fit here too?` })
+    useAssistant.setState({ shown: null, question: `Does this recording show the same problem as the case “${title}”, and does the same cause apply?` })
     useLayout.setState({ bottom: 'assistant' })
   }
   return (
@@ -53,7 +53,7 @@ export function KnownProblems({ measurementId, workspace, groups, mine }: { meas
                 <span className="known-links">
                   <button type="button" title="Search for the pattern in the panel Events" onClick={() => showPattern(entry.pattern!, groups)}>Show</button>
                   <button type="button" onClick={() => setReading(entry.id)}>Read case</button>
-                  {available && <button type="button" title="Writes the question. You can change it before you ask" onClick={() => ask(entry.title)}>Ask the assistant</button>}
+                  {available && <button type="button" title="Prepares the question. You can edit it before sending" onClick={() => ask(entry.title)}>Ask the assistant</button>}
                 </span>
               </li>
             ))}

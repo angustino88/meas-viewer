@@ -130,7 +130,7 @@ function Choose({ shown, done }: { shown: Measurement; done: () => void }) {
   }
   return (
     <form className="compare-list" onSubmit={submit}>
-      <p>Each file gets a tab above, and one is shown at a time. To draw several files in one graph, use Compare.</p>
+      <p>Each file opens in its own tab, and one is shown at a time. To show several files in one graph, use Compare.</p>
       <label className="search"><Icon name="search" /><input type="search" placeholder="Search files" aria-label="Search files" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
       {bar}
       {list.error && <Notice tone="error">{list.error.message}</Notice>}

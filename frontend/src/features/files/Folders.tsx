@@ -25,7 +25,7 @@ export function DropPlace({ className = '', put, children }: { className?: strin
 export const ExamplesCard = ({ space, open }: { space: Workspace; open: () => void }) => (
   <li style={colored({ color: 'grey' })}>
     <div className="folder-card">
-      <button type="button" title="Sample recordings with videos, to try everything. Everyone can open them, and nobody can change or delete them" onClick={open}>
+      <button type="button" title="Sample recordings with videos, for evaluation. They are available to everyone and cannot be changed or deleted" onClick={open}>
         <FolderIcon of={{ color: 'grey' }} size={26} />
         <span><b className="name">{space.name}</b><span className="muted small">{recordings(space.recordings)}, for everyone</span></span>
       </button>
@@ -113,7 +113,7 @@ function Content({ old, workspace, all, close, done }: { old: Folder | null; wor
       </fieldset>
       <label>Tags <input value={tags} placeholder="With commas between them, such as winter, ABS" onChange={(e) => { setTags(e.target.value); save.reset() }} /></label>
       {known.length > 0 && <div className="folder-tags"><span className="muted small">Used here</span>{known.map((x) => <button key={x} type="button" className="tag" title={`Add the tag “${x}”`} onClick={() => setTags([...readTags(tags), x].join(', '))}>{x}</button>)}</div>}
-      <p className="muted small">Everybody who can open this workspace sees the folder.</p>
+      <p className="muted small">The folder is visible to everyone with access to this workspace.</p>
       {error && <Notice tone="error">{error.message}</Notice>}
       <footer>
         {old ? <button type="button" className="danger" disabled={remove.isPending} title="The recordings in it stay in the workspace" onClick={() => { if (confirm(`Delete the folder “${old.name}”? Its recordings stay in the workspace.`)) remove.mutate() }}>Delete folder</button> : <span />}

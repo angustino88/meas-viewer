@@ -126,7 +126,7 @@ def _read(git: Git, x: Place) -> Change:
         git.load([_folder(git, old), _folder(git, new)])
     rows = git.changed(_folder(git, old), _folder(git, new))
     if not rows:
-        raise ServiceError(400, "Nothing is different in this change.")
+        raise ServiceError(400, "This change contains no differences.")
     return Change(x.name, messages, [f"{what} {path}" for what, path, _, _ in rows],
                   _lines(git, rows))  # fmt: skip
 

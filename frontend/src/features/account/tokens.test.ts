@@ -29,9 +29,9 @@ test('a sign-in with GitHub has no letters of a token', () => {
   expect(whichToken(state({ provider: 'GitHub Copilot', ending: '', outdated: true }, 'own', AIS))).toBe('Enter your own token again')
   const server = { host: 'ai.example.com', model: 'm' }
   expect(howToBegin({ providers: [COPILOT], server: null })).toMatchObject({ title: 'Sign in with GitHub first', button: 'Sign in with GitHub' })
-  expect(howToBegin({ providers: [...AIS, COPILOT], server })).toEqual({ title: 'Enter your own token for the AI, or sign in with GitHub, first', about: 'Your questions use it, and nobody else can. You can also choose the token of the server.', button: 'Choose my AI' })
+  expect(howToBegin({ providers: [...AIS, COPILOT], server })).toEqual({ title: 'Enter your own token for the AI, or sign in with GitHub, first', about: 'It is used only for your questions. You can also choose the token of the server.', button: 'Choose my AI' })
   expect(howToBegin({ providers: [{ ...AIS[0]!, takes_own: false }, COPILOT], server }).button).toBe('Sign in with GitHub')
-  expect(howToBegin({ providers: AIS, server: null })).toEqual({ title: 'Enter your own token for the AI first', about: 'Your questions use it, and nobody else can.', button: 'Enter my token' })
+  expect(howToBegin({ providers: AIS, server: null })).toEqual({ title: 'Enter your own token for the AI first', about: 'It is used only for your questions.', button: 'Enter my token' })
 })
 
 test('what is sent and shown of a token', () => {
@@ -66,11 +66,11 @@ test('says what there is for a server', () => {
   expect(aboutToken(server('a', {}))).toBe('…4711, in all your browsers')
   expect(aboutToken(server('a', { kept: false, ending: '' }))).toBe('Entered, until you sign out')
   expect(aboutToken(server('a', { works: false }))).toBe('Enter it again')
-  expect(aboutToken(server('a', { works: false }, { allowed: false }))).toBe('Not used any more')
+  expect(aboutToken(server('a', { works: false }, { allowed: false }))).toBe('No longer used')
   expect(aboutToken(server('a', null, { allowed: false }))).toBe('Not possible without HTTPS')
   expect(howManyTokens([server('a')])).toBe('None yet')
   expect(howManyTokens([server('a'), server('b', {})])).toBe('1 entered')
-  expect(howManyTokens([server('a', {}), server('b', { works: false })])).toBe('Look at one again')
+  expect(howManyTokens([server('a', {}), server('b', { works: false })])).toBe('View an existing ticket')
 })
 
 test('knows which tokens can always write', () => {

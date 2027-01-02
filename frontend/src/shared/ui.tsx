@@ -86,4 +86,9 @@ export const Empty = ({ icon, action, children }: { icon: IconName; action?: Rea
 )
 
 /** How much of a limit is used: 0 to 1, or more when it was exceeded */
+/** A number of a page about all, with what it is made of. */
+export const Tile = ({ label, value, about, children }: { label: string; value: string; about: string; children?: ReactNode }) => (
+  <div className="card tile"><span>{label}</span><b>{value}</b>{children}<span className="muted small">{about}</span></div>
+)
+
 export const Meter = ({ part }: { part: number }) => <span className={`meter ${part >= 1 ? 'critical' : part >= 0.9 ? 'warning' : ''}`}><i style={{ width: `${Math.min(100, part * 100)}%` }} /></span>

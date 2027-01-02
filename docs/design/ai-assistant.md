@@ -391,7 +391,7 @@ A step mostly waits for the AI, so these are threads in the API and not workers:
 | Several files in the window | Compare the files |
 | Bus and diagnostics | Bus health, Trouble codes |
 | Knowledge | **Search the requirements** (the server, before the first step), Search the knowledge, **Read a solved case**, **Use a skill**, **Check a requirement** |
-| Source code | Search the code, Read the code, Check the logic, Where it is set, Who has set it, Check a rule, Compare the versions |
+| Source code | Search the code, Read the code, Check the logic, Where it is set, Origin of the value, Check a rule, Compare the versions |
 | The person who asked | **[Ask back](#asking-back)** |
 
 Bold ones came last. They close these gaps:

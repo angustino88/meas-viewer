@@ -59,9 +59,9 @@ def decide(s: Session, workspace_id: str, conflict_id: str, user: User, note: st
     """`note`: why both are right. None: it is open again"""
     x = s.get(Conflict, conflict_id, with_for_update=True)
     if x is None or x.workspace_id != workspace_id or x.kind == FITS:
-        raise ServiceError(404, "This contradiction does not exist any more.")
+        raise ServiceError(404, "This contradiction no longer exists.")
     if note is not None and not note.strip():
-        raise ServiceError(400, "Say why both are right. The assistant reads it too.")
+        raise ServiceError(400, "Explain why both are correct. The assistant uses the explanation.")
     x.note = None if note is None else note.strip()[:MOST_NOTE]
     x.by_id, x.decided_at = (None, None) if note is None else (user.id, utcnow())
 

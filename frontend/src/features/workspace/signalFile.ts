@@ -89,7 +89,7 @@ export async function importSignals(measurementId: string, file: { name: string;
     missing.length && `Not in this recording: ${some(missing)}.`,
     unclear.length && `In several messages: ${some(unclear)}. Write them as Message.Signal.`,
     after >= MOST_SIGNALS ? `The graph can show ${MOST_SIGNALS} signals. The others were left out.`
-      : after >= most && `Visitors can see ${most} signals at once. ${after > most ? 'The others are locked' : 'If there are more, they were left out'}.`,
+      : after >= most && `Without a team, you can see ${most} signals at once. ${after > most ? 'The others are locked' : 'If there are more, they were left out'}.`,
   ].filter(Boolean)
   const result = added ? `${signalCount(added)} added to the graph.` : missing.length || unclear.length ? 'No signal was added.' : 'All signals of this file are in the graph already.'
   useLayout.setState(notes.length ? { notice: [result, ...notes].join(' '), toast: null } : { notice: null, toast: result })

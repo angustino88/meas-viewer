@@ -73,5 +73,5 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 /** Why another version of an attached file is suggested. */
 export function reasonFor({ more, corrected }: Pick<BetterDatabase, 'more' | 'corrected'>): string {
   const reasons = [more && `knows ${count(more, 'more ID')}`, corrected && `has the right length or cycle time for ${count(corrected, 'more message')}`].filter(Boolean)
-  return reasons.length ? `fits better: it ${reasons.join(', and ')}.` : 'is newer and fits just as well. Compare both first.'
+  return reasons.length ? `fits better: it ${reasons.join(', and ')}.` : 'is newer and matches equally well. Compare both files first.'
 }

@@ -320,7 +320,7 @@ def write(
             counters.append(lambda d=d: d.frames)
         else:
             if not (signal := signal_of(plan.message, c.signal or "")):
-                raise ChangeError(f"The message {name_of(c)} has no signal {c.signal} any more.")
+                raise ChangeError(f"The message {name_of(c)} no longer has the signal {c.signal}.")
             edit = _Edit(c, signal, end_ns)
             own = signal.name in (*plan.learned.checksums, *plan.learned.unknown)
             (plan.on_purpose if own else plan.edits).append(edit)
@@ -480,7 +480,7 @@ def _notes(plans: dict[Key, _Plan], inserts: list[_Insert], others: int) -> list
     for (message, name), n in missed.items():
         if n:
             notes.append(
-                f"{n:,} frames of {message} can have a wrong checksum {name}, because its "
-                "algorithm is not known. You can choose it in the bus health of the original."
+                f"{n:,} frames of {message} may have an incorrect checksum {name}, because "
+                "its algorithm is unknown. You can choose it in the bus health of the original."
             )
     return notes

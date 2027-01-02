@@ -64,7 +64,7 @@ it('writes the conditions in the units and numbers of the other recording', () =
   expect(translate(question, [is(mph), null, none])).toBe('No signal was chosen for Brake.')
   expect(translate(question, [{ status: 'none', reason: 'Speed was not found.' }, is(german), none])).toBe('Speed was not found.')
   const unknown = other('b2', 'Bremse', { states: { Pressed: { value: null, text: null } } })
-  expect(translate(question, [is(mph), is(unknown), none])).toMatch('nothing that means “Pressed”')
+  expect(translate(question, [is(mph), is(unknown), none])).toMatch('no value with the meaning “Pressed”')
 })
 
 it('searches with a name pattern as it is, and names the signals that were found', async () => {

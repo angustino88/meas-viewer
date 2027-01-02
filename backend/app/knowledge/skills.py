@@ -117,7 +117,7 @@ def choose(s: Session, workspace_id: str | None, skill_id: str, code: bool) -> S
     """That a person has chosen for a question"""
     x = next((x for x in listed(s, workspace_id) if x.id == skill_id), None)
     if x is None or x.state in NOT_USED:
-        raise ServiceError(409, "This skill is not used in this workspace any more. Choose another "
+        raise ServiceError(409, "This skill is no longer used in this workspace. Select another "
                                 "one.")  # fmt: skip
     if x.area == CODE and not code:
         raise ServiceError(400, f"The skill “{x.title}” needs source code. Choose it too.")
@@ -156,7 +156,7 @@ def details(
             f"step. This one has {letters:,}. Write it shorter, or make two of it.",
         )
     if len(texts["when"].strip()) > MOST_WHEN:
-        raise ServiceError(400, f"Say in {MOST_WHEN} letters when to use it. The AI chooses by it.")
+        raise ServiceError(400, f"Use up to {MOST_WHEN} characters for when to use it.")
     here = Knowledge.workspace_id == workspace_id, Knowledge.kind == KnowledgeKind.SKILL
     if x is None and s.scalar(select(func.count()).where(*here)) >= MOST:
         raise ServiceError(409, f"A workspace can have {MOST} own skills. Delete one first.")

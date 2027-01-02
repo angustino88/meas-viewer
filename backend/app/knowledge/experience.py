@@ -98,7 +98,7 @@ def propose(s: Session, user: User, space: str, wanted: Sequence[str]) -> Experi
     ids = list(dict.fromkeys(wanted))
     there = issues.visible(s, user, space)
     if any(i not in there for i in ids):
-        raise ServiceError(404, "One of these cases is not available any more.")
+        raise ServiceError(404, "One of these cases is no longer available.")
     if len(ids) < LEAST:
         raise ServiceError(400, f"An experience needs at least {LEAST} cases.")
     if not _all_the_same(s, ids):
@@ -113,11 +113,11 @@ def propose(s: Session, user: User, space: str, wanted: Sequence[str]) -> Experi
     said = ai.ask_twice(_RULES, question, _Experience, ai.asker(user, "assistant"))
     points = _checked(said, names)
     if not any(x["about"] == "common" for x in points):
-        raise ServiceError(409, "The AI has found nothing that these cases have in common. Look "
-                                "whether they are really about the same problem.")  # fmt: skip
+        raise ServiceError(409, "The AI found nothing that these cases have in common. Make "
+                                "sure that they describe the same problem.")  # fmt: skip
     left = select(func.count()).where(among(s, Knowledge.id, list(seen)))
     if s.scalar(left) < len(seen):
-        raise ServiceError(409, "One of these cases was deleted meanwhile.")
+        raise ServiceError(409, "One of these cases was deleted in the meantime.")
     _remove(s, tenant, seen, checked=False)
     x = Experience(
         tenant=tenant, title=" ".join(said.title.split())[:200] or rows[ids[0]].title[:200],
@@ -259,7 +259,7 @@ def _find(s: Session, user: User, space: str, experience: str) -> Experience:
     x = s.get(Experience, experience, with_for_update=True)
     there = issues.visible(s, user, space) if x and x.tenant == user.tenant_id else {}
     if x is None or len(x.cases) < x.total or any(y.case_id not in there for y in x.cases):
-        raise ServiceError(404, "This experience is not there any more.")
+        raise ServiceError(404, "This experience is no longer available.")
     return x
 
 

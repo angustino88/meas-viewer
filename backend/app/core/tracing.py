@@ -72,7 +72,7 @@ class Tracing:
             log.exception("%s %s failed", scope["method"], scope["path"])
             if status:
                 raise  # a part of the answer is on its way, so the connection has to break
-            said = "Something went wrong on the server. If it happens again, tell an administrator "
+            said = "An error occurred on the server. If it occurs again, contact an administrator "
             said += f"the number {number[:SHOWN]}."
             kind, body = (b"content-type", b"application/json"), json.dumps({"detail": said})
             await answer({"type": "http.response.start", "status": 500, "headers": [kind]})

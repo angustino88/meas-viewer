@@ -180,7 +180,7 @@ def test_a_planned_stop_gives_the_step_back(ann, server):
     until(b, mid, a)
 
 
-@pytest.mark.parametrize("what", ["access", "role", "account", "recording"])
+@pytest.mark.parametrize("what", ["access", "team", "account", "recording"])
 def test_what_has_changed_since_the_question(ann, server, monkeypatch, what):
     b, space, mid = ann
     bob, name = person("Bob")
@@ -188,8 +188,8 @@ def test_what_has_changed_since_the_question(ann, server, monkeypatch, what):
     a = lost(bob, mid, monkeypatch)
     with session_scope() as s:
         bobs = s.get_one(User, s.get_one(Analysis, a["id"]).user_id)
-        if what == "role":
-            bobs.role = "visitor"
+        if what == "team":
+            bobs.in_team.until = utcnow()
         if what == "account":
             bobs.active = False
         bobs_id = bobs.id
@@ -204,8 +204,8 @@ def test_what_has_changed_since_the_question(ann, server, monkeypatch, what):
             x = s.get_one(Analysis, a["id"])
             return x.error if x.state == "failed" else None
 
-    words = {"access": "cannot open", "role": "Only members", "account": "cannot sign in",
-             "recording": "was deleted"}  # fmt: skip
+    words = {"access": "no longer has access", "team": "Join a team first",
+             "account": "no longer sign in", "recording": "was deleted"}  # fmt: skip
     assert words[what] in wait_for(ended)
     assert server.asked == [], "nothing was sent"
 

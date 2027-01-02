@@ -44,7 +44,7 @@ function Content() {
   const what = known ? 'Tokens' : 'Requests'
   return (
     <div className="ai-usage">
-      <p>What your questions have used with your own token, in all your browsers. What you ask with the token of the server is not in it.</p>
+      <p>Usage of your own token by your questions, across all browsers. Questions that use the server token are not included.</p>
       <div className="usage-tiles">
         {[1, 7, days].map((n) => {
           const x = inLastDays(data.history, n)
@@ -57,7 +57,7 @@ function Content() {
           )
         })}
       </div>
-      {all.uncounted > 0 && <Notice tone="warning">The AI has not said the tokens of {formatCount(all.uncounted)} requests, so {known ? 'you have used more than these numbers say' : 'only the requests are shown'}.</Notice>}
+      {all.uncounted > 0 && <Notice tone="warning">The AI provider did not report the tokens of {formatCount(all.uncounted)} requests, so {known ? 'the actual usage is higher' : 'only the requests are shown'}.</Notice>}
       <section>
         <header>
           <h3>{what} per day</h3>
@@ -80,7 +80,7 @@ function Content() {
           </table>
         </div>
       )}
-      <p className="muted small">Counted since {formatDay(data.since)}, as the AI says it. Each day begins at 00:00 UTC. The assistant sends several requests for one question. What counts for your bill is what your AI provider says.</p>
+      <p className="muted small">Counted since {formatDay(data.since)}, as reported by the AI provider. Each day begins at 00:00 UTC. The assistant sends several requests per question. The figures of your AI provider are authoritative for billing.</p>
     </div>
   )
 }

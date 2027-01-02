@@ -79,10 +79,10 @@ export function DatabaseBar({ measurementId, mine }: { measurementId: string; mi
           {a.j1939 && <span className="tag">J1939</span>}
           <span className="muted small" title="Messages of this file that are in the recording">{a.matched_messages}/{a.message_count}</span>
           {mine && <IconButton icon="close" label={`Detach ${a.filename}`} onClick={() => detach.mutate(a)} />}
-          {a.same_as && <span className="same-as muted small" title={`${a.filename} was on ${channelName(a.can_channel)} in ${a.same_as} too, and its messages fit. Detach it if it is not the right one: then new recordings do not get it by themselves any more.`}>Attached automatically, as in {a.same_as}</span>}
+          {a.same_as && <span className="same-as muted small" title={`${a.filename} was on ${channelName(a.can_channel)} in ${a.same_as} too, and its messages fit. If it does not apply, detach it. It is then no longer attached to new recordings automatically.`}>Attached automatically, as in {a.same_as}</span>}
           {a.warnings.map((w) => <Notice key={w} tone="warning">{w}</Notice>)}
           {a.matched_messages === 0 && !a.warnings.length && (
-            <Notice tone="warning">No message of this file is on {channelName(a.can_channel)}. Is it the right channel?</Notice>
+            <Notice tone="warning">No message of this file is on {channelName(a.can_channel)}. Make sure that the channel is correct.</Notice>
           )}
           {better.filter((r) => r.old.id === a.id).map((r) => {
             const x = r.places[0]!
@@ -173,7 +173,7 @@ function AttachForm({ measurementId, onChange, onDone }: { measurementId: string
     onSettled: () => Promise.all([client.invalidateQueries({ queryKey: ['databases'] }), onChange()]),
   })
 
-  if (usable && !usable.length) return <p className="muted small">The Ethernet frames of this recording contain no PDUs with a header ID and no SOME/IP messages, so there is nothing that a file could describe.</p>
+  if (usable && !usable.length) return <p className="muted small">The Ethernet frames of this recording contain no PDUs with a header ID and no SOME/IP messages, so a description file cannot be used.</p>
   return (
     <div className="attach-form">
       <label>Channel

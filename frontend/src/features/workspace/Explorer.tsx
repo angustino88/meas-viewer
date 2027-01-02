@@ -18,7 +18,7 @@ import { type Item, listingOf, longest, readItem, toRows } from './rows'
 import { hint, run, useLayout } from './shortcuts'
 import { type Compared, MOST_SIGNALS, useWorkspace } from './store'
 import { colorOf } from './style'
-import { SignalsMeter } from '../membership/Membership'
+import { SignalsMeter } from '../teams/TeamWindow'
 
 const NONE: Group[] = []
 

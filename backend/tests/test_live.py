@@ -130,7 +130,7 @@ def test_control_goes_from_one_to_the_other_in_order(shared):
 
     # Only the one who has it can answer.
     v.lead()
-    assert w.answer(v, True, status=409)["detail"] == "Somebody else has control now."
+    assert w.answer(v, True, status=409)["detail"] == "Another participant now has control."
     v.sync(following=False)
     r = a.answer(v, True)
     assert r["leader"] == v.client and asking(r) == [] and r["people"][1]["following"]

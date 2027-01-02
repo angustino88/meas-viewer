@@ -240,7 +240,7 @@ it('says goodbye to the server and keeps the own view for later', async () => {
   expect(server.syncLive.mock.calls).toHaveLength(asked)
 })
 
-it('asks for control first, and shows its own view when it gets it', async () => {
+it('requests control first, and shows its own view when it gets it', async () => {
   await wait(10)
   server.leadLive.mockImplementation(async (_: string, client: string) => { there.asks = true; return answer(client) })
   takeControl()

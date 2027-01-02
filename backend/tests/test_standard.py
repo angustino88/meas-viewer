@@ -4,7 +4,7 @@ import json
 
 import pytest
 from conftest import API, wait_for
-from test_admin import ADMIN, root  # noqa: F401
+from test_admin import root, team_of, to_team  # noqa: F401
 from test_assistant import CAUSES, FINISH, action, ask, clean, report, url  # noqa: F401
 from test_auth import entra  # noqa: F401
 from test_workspaces import add, create, me, person, share
@@ -131,7 +131,7 @@ def test_problems_wait_for_a_person(client, blf, endpoint):
     test = start(client)
     endpoint.says("?", "?")  # twice nothing that can be read
     now = run(client, test)
-    assert "cannot be read" in now["problem"] and now["answers"][0]["verdict"] is None
+    assert "invalid response" in now["problem"] and now["answers"][0]["verdict"] is None
     asked = len(endpoint.asked)
     run(client, test)
     assert len(endpoint.asked) == asked, "it does not go on by itself"
@@ -139,7 +139,7 @@ def test_problems_wait_for_a_person(client, blf, endpoint):
     assert client.post(f"{path}/again").json()["problem"] is None
     endpoint.says(FINISH, report(), "?", "?")  # now the comparison fails
     now = run(client, test)
-    assert "cannot be read" in now["problem"] and now["answers"][0]["result"]
+    assert "invalid response" in now["problem"] and now["answers"][0]["result"]
     skipped = client.post(f"{path}/skip").json()
     assert skipped["answers"][0]["verdict"] == "none" and skipped["problem"] is None
     endpoint.says(FINISH, report(causes=CAUSES), judged(1))
@@ -193,8 +193,7 @@ def test_who_can_test_and_what_goes_with_the_workspace(root, samples, endpoint):
     mid = add(ann, samples).rsplit("/", 1)[-1]
     question(ann, mid)
     start(ann)
-    share(ann, first, bobs)
-    new = root.put(f"{ADMIN}/workspaces/{first}/owner", json={"username": bobs}).json()["id"]
+    new = to_team(root, first, team_of(bob)).json()["id"]
     assert ann.get(BASE).json() == {"questions": [], "tests": []}
     moved = bob.get(BASE, params={"workspace": new}).json()
     assert len(moved["questions"]) == 1 and moved["tests"][0]["questions"] == 1

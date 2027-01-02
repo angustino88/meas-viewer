@@ -22,7 +22,7 @@ def put(s: Session, m: Measurement, user: User) -> Job | None:
 
 def restore(s: Session, m: Measurement, user: User) -> None:
     if m.workspace is None:
-        raise ServiceError(409, "The workspace of this recording does not exist any more.")
+        raise ServiceError(409, "The workspace of this recording no longer exists.")
     uploads.check_quota(s, m.workspace, m.size_bytes + m.processed_bytes, user, "This recording")
     m.status, m.trashed_at, m.trashed_by_id = Status.READY, None, None
     m.last_opened_at = utcnow()  # it could have expired meanwhile

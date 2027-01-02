@@ -149,7 +149,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
       <p className="muted small">
         {!sameSetup(current, setup) ? 'Changed, but not kept yet. Please check the picture, then keep them for this and other recordings.'
           : setup.known ? 'Kept for every recording that has signals with these names.'
-          : known.length ? 'Suggested by what is known in this workspace, and by name and unit. Please check them, then keep them for this and other recordings.'
+          : known.length ? 'Suggested from the signals learned in this workspace, and by name and unit. Check them, then keep them for this and other recordings.'
           : chosen.size ? 'Suggested by name and unit. Please check them, then keep them for this and other recordings.'
           : 'No signal was recognized by its name. Choose at least the speed, or two wheels of an axle.'}
       </p>
@@ -157,7 +157,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
         <button type="button" title="Fill all fields from a mapping file" onClick={() => chooseMapping(groups, current, setError)}>Load mapping</button>
         <button type="button" title="A table for Excel with all inputs, and the signals that are chosen here"
           onClick={() => download(new Blob([writeMapping(current, groups)], { type: 'text/csv' }), 'vehicle_mapping.csv')}>Save mapping</button>
-        <button type="button" title="Look for the signals by their names again: of the own car, and of everything around it" disabled={suggest.isPending} onClick={() => suggest.mutate()}>Suggest</button>
+        <button type="button" title="Search for the signals by name again: for the own car and its surroundings" disabled={suggest.isPending} onClick={() => suggest.mutate()}>Suggest</button>
         {hasAi && <button type="button" title="Let the AI look for signals for the inputs that have none. The names, messages, units, comments and states of the signals are sent to the AI, but no samples"
           disabled={ai.isPending} onClick={() => ai.mutate(++asked.current)}>Ask the AI</button>}
       </div>
@@ -169,10 +169,10 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
           <ul>{known.map((x) => <li key={x.input}>{labelOf(x.input)}: {x.people === 1 ? '1 person' : `${x.people} people`}</li>)}</ul>
         </div>
       )}
-      {ai.isPending && <AiWaiting>{byAi ? 'Step 2 of 2: the AI looks for what is around the car' : 'Step 1 of 2: the AI looks for the signals of the car. This can take a minute'}</AiWaiting>}
+      {ai.isPending && <AiWaiting>{byAi ? 'Step 2 of 2: the AI searches for the surroundings of the car' : 'Step 1 of 2: the AI is searching for the signals of the car. This can take a minute'}</AiWaiting>}
       {byAi && (byAi.found.length > 0 || ai.isSuccess) && (
         <div className="mapping-problems ai-found" role="status">
-          {(byAi.found.length > 0 || byAi.of > 0) && <b>{byAi.found.length ? 'The AI has added these signals. It can be wrong, so please check each one' : 'The AI has found no more signals'}</b>}
+          {(byAi.found.length > 0 || byAi.of > 0) && <b>{byAi.found.length ? 'The AI added these signals. Suggestions can be incorrect, so please check each one' : 'The AI has found no more signals'}</b>}
           <ul>{byAi.found.map((x) => <li key={x.input}>{labelOf(x.input)} is {signalOf(x)}</li>)}</ul>
           {missedOf(byAi) && <p className="muted small">{missedOf(byAi)}</p>}
         </div>

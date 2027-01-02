@@ -50,12 +50,12 @@
 - **Databases:** look into DBC, ARXML, KCD and SYM files without a recording, and [compare two of them](#reading-and-comparing-them): new, removed, renamed and changed messages and signals, what that does to the values, and which displays and checks need the new names. Reviewed messages and comments are kept for the team
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
-- **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a visitor, a member or an administrator. Visitors ask for the membership in the tool, and an administrator answers. Files are private until their owner shares them; administrators can open everything
+- **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), and works alone for free, or in a [team](#teams) with its own workspaces, storage and cost center. The managers of a team answer who joins, and administrators confirm new teams. Files are private until somebody shares them; administrators can open everything
 - **Administration:** a report with charts about the disk, uploads, workspaces and people. Administrators manage workspaces, their owners and the roles there
 - **Workspaces:** several for each user, for example one per project, with their own recordings, DBC and ARXML files and displays. Share one with chosen people or with a link, to view or to edit. Who has no access can ask for it
 - **Examples:** a folder with sample recordings and videos, always at the top for everyone. Nobody can change or delete them
 - **Folders:** in a workspace, with a color and tags to filter by
-- **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 5 GB for a visitor, 50 GB for a member. What you delete yourself can be restored for 7 days
+- **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 5 GB for each person, 200 GB for a team. What you delete yourself can be restored for 7 days
 
 ## Start with Docker
 
@@ -356,11 +356,11 @@ server [sends some](#notifications-and-e-mail). After a day there is another one
 
 | Part | Does not work when |
 |---|---|
-| Reading recordings, Preparing signals | A job has been waiting for more than 15 minutes, and nobody works on it. While the worker is busy, it is only **To look at** |
+| Reading recordings, Preparing signals | A job has been waiting for more than 15 minutes, and nobody works on it. While the worker is busy, it is only **Needs attention** |
 | Clock | `beat` or `worker-light` has given no sign for 5 minutes, or for 30 while `worker-light` has long jobs |
 | Queue, Search in the knowledge | `redis` or `models` does not answer |
-| Database | 95% of its connections are used. From 80% on, it is **To look at** |
-| Disk | It is more than 90% full, so new uploads are refused. From 80% on, it is **To look at** |
+| Database | 95% of its connections are used. From 80% on, it is **Needs attention** |
+| Disk | It is more than 90% full, so new uploads are refused. From 80% on, it is **Needs attention** |
 | Backup | The last one has failed, or the next one is 6 hours late. Before the first one, it is **Not set up** |
 | AI Assistant | The containers `assistant` have given no sign for 5 minutes |
 
@@ -400,48 +400,62 @@ The numbers have no names of people, files or workspaces. They begin again from 
 
 There are three roles in the whole system:
 
-| Role | Can do | Storage |
-|---|---|---|
-| **Visitor** | Everyone from the first sign-in on. Uploads, analyzes, compares and exports recordings in one own workspace, and works in those that others share. Sees 10 signals at once in the graph | 5 GB |
-| **Member** | Also sees 500 signals at once, has several workspaces, shares them and single recordings, keeps recordings with a pin, makes [access keys](#access-keys) for programs, and asks the [AI](#ai-suggestions) and the [assistant](#the-assistant) | 50 GB |
-| **Administrator** | Also answers who asks for the membership, sees the [report](#administration), answers the [feedback](#feedback) of everyone, gives roles, changes the owner of a workspace, and can do everything in every workspace: open, change, delete and restore | 100 GB |
+| Role | Can do |
+|---|---|
+| **Visitor** | Everyone who is in no team. Uploads, analyzes, compares and exports recordings in **My workspace**, and works in those that others share. Sees 10 signals at once in the graph |
+| **Member** | Everyone in a [team](#teams). Also sees 500 signals at once, has the workspaces of the team, shares them and single recordings, keeps recordings with a pin, makes [access keys](#access-keys) for programs, and asks the [AI](#ai-suggestions) and the [assistant](#the-assistant) |
+| **Administrator** | Also confirms new teams and chooses their storage, sees the [report](#administration), answers the [feedback](#feedback) of everyone, makes others administrators, gives workspaces to another team, and can do everything in every team and workspace: open, change, delete and restore |
 
 In each workspace, a person is **Owner**, **Can edit** or **Can view**, see [Workspaces](#workspaces). Both roles have to allow something: a member who can only view a
-workspace cannot share it, and neither can a visitor who owns it.
+workspace cannot share it.
 
 - **The first administrator** is set on the server: `ADMINS=["ann@example.com"]` in `.env`, then `docker compose up -d`. Several are
   possible. The name is the one below your name when you click it at the top right. The object ID of the account in Entra ID
   works too, and stays the same when a user name changes.
-- **All others** begin as visitors. An administrator can choose another role for them under **Administration**, **People and roles**. It works at once, without signing in again.
-- Nobody can use the tool without signing in, also not as a visitor: recordings are private, and a limit needs somebody whom it is for.
+- **All others** begin as visitors, and are members as long as they are in a team. It works at once, without signing in again.
+- **More administrators:** tick **Administrator** next to a name under **Administration**, **People**. An administrator can be in a team or not. New workspaces belong to a team, so an
+  administrator without one cannot create any.
+- Nobody can use the tool without signing in: recordings are private, and a limit needs somebody whom it is for.
 - Who is in `ADMINS` stays an administrator until the name is removed there. The last administrator cannot give up the role.
-- Administrators can open the recordings of everyone, so give this role to few people. New roles and owners are written to the log of the server. The last 200 changes of roles
-  are also under **People and roles**, **Changes of roles**. The table `role_changes` has all of them.
+- Administrators can open the recordings of everyone, so give this role to few people. New administrators, managers and teams of a workspace are written to the log of the server. The last 200 changes
+  are also under **People**, **Changes of administrators**. The table `role_changes` has all of them.
 
-### Membership
+### Teams
 
-1. A visitor clicks **Become a member** and writes what it is needed for. The button is on the page with all files, in the menu behind the own name, and wherever
-   something is only for members. There can be one open request for each person, and it can be withdrawn.
-2. All administrators get a [notification](#notifications-and-e-mail). **Administration** shows a number, and the request at the top of the page, with the last answer that this person got.
-3. An administrator makes the person a member, or declines and can say why. The first answer counts. The person gets a notification, sees the answer
-   on the page with all files too, and can ask again after it was declined.
+![The page of a team, as a manager sees it](docs/manual/pictures/team-page.webp)
 
-What happens in special cases:
+A team has a name, a cost center, people, workspaces and storage. A person is in one team at a time.
 
-- **A member becomes a visitor again:** nothing is deleted. Workspaces, pins, shares and links stay as they are, and can be made fewer, but there can be no new ones. When
-  more is stored than the limit, all of it can still be opened and downloaded, but nothing can be added, also not by others in these workspaces.
-- **A visitor who can edit the workspace of a member** can upload into it. That counts for the owner. Keeping recordings and sharing still need a member.
-- **A new owner** of a workspace has to be a member.
+| Who | Can |
+|---|---|
+| Member | Work in the workspaces of the team, and create new ones |
+| Proxy | Also answer who wants to join, for a manager, from one day until another |
+| Manager | Also add and remove people, give their roles, choose a proxy, open and change all workspaces of the team, and change its name, its cost center and what it does |
+| Administrator | What a manager can, in every team |
 
-| Setting | Bytes for all own workspaces of a person | Standard |
+- **Create a team:** name and cost center are needed. An administrator confirms it at the top of **Administration**, or declines and can say why. Who has asked is the first manager. The team of an administrator is there at once.
+  Two teams cannot have the same name. The server does not check if the cost center exists.
+- **Join a team:** everybody in the company sees the names of all teams, what they do, their managers and how many people they have. The managers and their proxies get a
+  [notification](#notifications-and-e-mail), and the first answer counts. When no manager can sign in, the administrators get it.
+- There can be one open request for each person, and it can be withdrawn. After it was declined, one can ask again.
+- **Another team:** who joins it leaves the first one with the yes of the new one. A manager can only add people who are in no team.
+- **The last manager** cannot leave, be removed or become a member. Somebody else has to be a manager first. For a team whose managers are all away, an administrator does this on the page of the team.
+- **A proxy** is a member of the team. Each manager can have one, and other managers can choose it too. The days are those of UTC. The list of answers says for whom a proxy has answered. It ends when one of the two leaves the team, or is not
+  a manager or a member any more.
+- **Who leaves** loses the workspaces of the team at once, also those for chosen people, and the access keys there stop. Nothing is deleted: recordings, pins, shares and links stay in the team, and **My workspace** stays with the person.
+- **Changes** of the name and the cost center take effect immediately. The table `team_changes` has all of them, and the administrators get a notification about another cost center.
+- **Close a team** is only possible without workspaces. Delete them first, or an administrator gives them to another team. The rows of closed teams and of who was in them stay in the database.
+
+| Setting | What it is | Standard |
 |---|---|---|
-| `VISITOR_QUOTA_BYTES` | Visitor | `5000000000` |
-| `MEMBER_QUOTA_BYTES` | Member | `50000000000` |
-| `ADMIN_QUOTA_BYTES` | Administrator | `100000000000` |
+| `PERSON_QUOTA_BYTES` | Bytes in **My workspace** of each person | `5000000000` |
+| `TEAM_QUOTA_BYTES` | Bytes for all workspaces of a new team together. **Administration**, **Teams**, **Storage** changes it for one team | `200000000000` |
 
-Visitors see 10 signals at once in the graph. `VISITOR_SIGNALS` changes this number.
+When more is stored than the limit, all of it can still be opened and downloaded, but nothing can be added.
 
-- A visitor who adds more gets the window about the membership, and nothing is added.
+Without a team, people see 10 signals at once in the graph. `VISITOR_SIGNALS` changes this number.
+
+- Who adds more gets the window about the teams, and nothing is added.
 - A display, a link or a session of somebody else can have more. The first ones are shown, in the order of the lanes, and the others stay in the legend with a lock. Nothing of the
   display is lost, and when one signal is removed, the next one is shown.
 - The curves, the statistics, the table and the export follow the limit. The trace, the search, the events and the vehicle view do not, because they need many signals to work at all.
@@ -597,7 +611,7 @@ npm run dev                                        # http://localhost:5173
 npm test
 ```
 
-The login is required here too. Ann is an administrator, and Bob and Carla begin as visitors. Anyone can sign in as anybody with `tests.fake_entra`, so never point a real server at it.
+The login is required here too. Ann is an administrator, and Bob and Carla begin without a team. Anyone can sign in as anybody with `tests.fake_entra`, so never point a real server at it.
 
 ### The user manual
 
@@ -628,26 +642,27 @@ one. Click its name above the list of files to go to another one or to create on
 | Change several recordings | Tick them, with `Shift` all up to the last one. Then open, move, keep, check or delete them together. With **Can view**, they can be opened |
 | Go back to the start of the workspace | **Meadas** at the top left of a page. **All files** goes back to the folder that was open |
 | See the databases of another workspace | **Databases** above the list, then **Library of “…”** |
-| Rename or delete it | **Share**. Deleting takes all of its recordings with it. The first workspace stays |
+| Rename or delete it | **Share**. Deleting takes all of its recordings with it. **My workspace** stays |
 | Restore what was deleted | **Undo**, or later **Recently deleted** in the menu with the workspaces |
 
 | Who | Can |
 |---|---|
 | **Can view** | Open and download recordings, open displays, see the results of the checks, search the [knowledge](#knowledge), and ask the [assistant](#the-assistant) as a member |
 | **Can edit** | Also upload, change, rename, move, delete and restore recordings, folders, DBC and ARXML files, displays and checks, teach the [learned signals](#learned-signals), and change the [knowledge](#knowledge) |
-| **Owner** | Also share (only [members](#roles)), rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
+| **Owner**: who has created it, the managers of the team, and administrators | Also share (only in a [team](#teams)), rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
 
-- Files count for the [limit](#roles) of the workspace's owner, whoever has uploaded them. The limit is for all own workspaces together,
-  and the menu shows the size of each one.
-- **Finding people:** for members, from two letters on, up to 8 people are suggested whose name or user name has them. Only the owner of a workspace and administrators share it.
+- **My workspace** is only for one person. Everybody has one, and it cannot be shared or deleted. To share a recording, move it to a workspace of the team, or share the single recording with everyone.
+- All others belong to a [team](#teams), up to 200 for each. **Whole team can edit**, **Whole team can view** or **Selected people** says what everybody in the team can do there. Single people, also of other teams, can be added, and the higher right counts.
+- Files count for the [limit](#teams) of the team, whoever has uploaded them, and those in **My workspace** for the person. The menu shows the size of each workspace.
+- **Finding people:** in a team, from two letters on, up to 8 people are suggested whose name or user name has them. Only the owners of a workspace share it.
 - **Link:** `#/w/<workspace>`, and `/f/<folder>` behind it for a folder. A link that lets people in also has a random key. Whoever opens it is added to the
   people of the workspace. It never takes away a right that somebody has already. When it is switched off, the key is deleted, and a new link gets another one.
-- **Asking for access:** who opens a workspace, recording or comparison that is not shared can ask. The answer to the person does not say if it exists. The owner
-  sees the question on the page with all files, and answers with **Can view**, **Can edit** or **No**. It is forgotten after 30 days.
+- **Asking for access:** who opens a workspace, recording or comparison that is not shared can ask. The answer to the person does not say if it exists. The owners
+  see the question on the page with all files, and one of them answers with **Can view**, **Can edit** or **No**. It is forgotten after 30 days.
 - **New** marks a workspace of somebody else until it is opened once.
 - **Folders** belong to the workspace, so everybody there sees the same. There is one level of them. A workspace has up to 500, and each has a name of up to 80 characters, one of 8 colors, and up to
   10 tags of up to 30 characters. Deleting a folder keeps its recordings. A recording that goes to another workspace leaves its folder. The search goes through all folders, also by their names and tags.
-- A new workspace starts with a copy of the counter names and checksum algorithms of your first one.
+- A new workspace starts with a copy of the counter names and checksum algorithms of your **My workspace**.
 - Recordings that others share with everyone are in the menu under **Shared with everyone**.
 - In a shared workspace, the name below the upload date says who has uploaded a recording.
 - What is deleted stays under **Recently deleted** for 7 days (`TRASH_DAYS`) and does not count for the limit. When the disk is
@@ -659,7 +674,7 @@ one. Click its name above the list of files to go to another one or to create on
 
 ![The examples, which everyone can open](docs/manual/pictures/examples.webp)
 
-The workspace **Examples** has the sample recordings, and software that fits to them, for everyone who signs in, also for visitors. It is the first card above the recordings of every workspace, and the
+The workspace **Examples** has the sample recordings, and software that fits to them, for everyone who signs in, also without a team. It is the first card above the recordings of every workspace, and the
 first line in the menu. Its address is the same on every server: `#/w/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee`.
 
 - **View only for everybody.** The server refuses each change, also from administrators: upload, move, rename, share, change the owner and delete. The report of the
@@ -681,31 +696,32 @@ Administrators have **Administration** at the top of the list of files. It shows
 
 - **State of the server:** whether each part works, and the jobs that have failed, see [Monitoring](#monitoring)
 - **Numbers:** disk, recordings, workspaces and people
-- **Asking for the membership:** visitors who want to be [members](#membership)
-- **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody has used for 60 days
+- **Requests for new teams:** see [Teams](#teams)
+- **Needs attention:** a disk, a team or a person near the limit, teams whose managers have not signed in for 90 days, and workspaces that nobody has used for 60 days
 - **People at the same time:** the most people who used the tool in the same 10 minutes of each day, and when that was
 - **Charts:** what is stored, uploads per day, the largest workspaces, and the workspaces with most uploads. Point at a day to read its value
 - **Upload and reading times:** the upload speed and the reading speed of bus logs per day, the average times of each format, and the 20 latest and 20 slowest files
 - **AI usage**, if the server has an [AI](#ai-suggestions): questions and tokens per day, the people with most tokens, what the AI was used for with which model, and how many
   suggestions people kept or changed
-- **Workspaces:** **Open** shows the recordings, and the number under **Databases** the DBC and ARXML files. **Manage** renames, shares or deletes a workspace, or changes its owner. Deleted ones can be restored
-- **People and roles:** the role, what each person stores of the limit, and the last sign-in. The list has pages, and can be searched, filtered by role and by what needs a look, and
-  sorted. Several people can be made members or visitors together: all of them, or nobody when it is not possible for one. **Changes of roles** says who has given which role
+- **Workspaces:** **Open** shows the recordings, and the number under **Databases** the DBC and ARXML files. **Manage** renames, shares or deletes a workspace, or gives it to another team. Deleted ones can be restored
+- **Teams:** cost center, managers, people, workspaces, and the storage with its limit, which can be changed there
+- **People:** the team, who is an administrator, what each person stores in **My workspace**, and the last sign-in. The list has pages, and can be searched, filtered by team and by what needs a look, and
+  sorted. **Changes of administrators** says who has made whom an administrator
 
-Both lists, the times of files and the AI usage can be saved as CSV, and the report can be printed or saved as PDF. Long lists are printed with the rows of the page that is open.
+The lists, the times of files and the AI usage can be saved as CSV, and the report can be printed or saved as PDF. Long lists are printed with the rows of the page that is open.
 
 **For developers** at the top opens [docs/developer](docs/developer/README.md) as a page of the tool, `#/developer`. Only administrators see the button and can open the address.
 Still, nothing in it may be secret: like the manual, it is a part of the web pages, and the files with its text and pictures are not behind the login.
 
 - Recordings expire, so the past cannot be counted later. The charts over time begin on the day when the server is started for the first time.
-- **Workspaces of others:** an administrator can open all workspaces, but the lists only have the own ones and those that are shared with this person. The menu with the workspaces, and the one on the page **Databases**, search
-  in all others by name and owner: 30 at once, the last used ones first, without a search only those with recordings or databases. A line above the list says that the workspace belongs to somebody else.
+- **Workspaces of others:** an administrator can open all workspaces, but the lists only have those of the own team and those that are shared with this person. The menu with the workspaces, and the one on the page **Databases**, search
+  in all others by name, team and person: 30 at once, the last used ones first, without a search only those with recordings or databases. A line above the list says that the workspace belongs to somebody else.
 - This is about the databases in Meadas, such as DBC files. No role gives access to PostgreSQL: it has no port outside of Docker, and only who controls the server can read it.
 - **People at the same time** counts who was signed in and whose browser has asked the server for something. A page that is open does this by itself, also when nobody touches it, but mostly
   not when it is behind another tab. The 10 minutes begin at 10:00, 10:10 and so on. Days begin at midnight UTC. Only the number of each day is kept, for 400 days. Who it was is deleted
   when the next 10 minutes begin, or within an hour. The number helps to decide when [another PC](#more-than-one-pc) is needed.
-- After **Make owner**, the owner until then can still edit the workspace. It counts for the storage limit of the new owner.
-- The first workspace of a person always stays. When it gets a new owner, its content goes to a new workspace of that person.
+- After **Transfer to another team**, the workspace counts for the storage of that team. Chosen people keep their rights.
+- **My workspace** of a person always stays. When it is given to a team, its content goes to a new workspace there, which this person can still edit.
 - **AI usage** is kept for 400 days. For each day and person it has the number of questions, tokens and seconds, the use and the model, but not
   what was asked or for which recording. All administrators see it, so tell the people who use the AI. Questions without a useful answer count too,
   because they can cost tokens. When there was no answer at all, the tokens are not known and count as 0.
@@ -744,16 +760,18 @@ The **bell** at the top of every page has a number when there is something new. 
 
 | About | Who hears of it | What |
 |---|---|---|
-| Membership | Administrators | Somebody asks for the membership |
-| | The person | The answer, and every other change of the role |
-| Workspaces and sharing | The person | A workspace was shared with them, or they are the owner now |
-| | The owner | Somebody asks for access |
-| | Who made an [access key](#access-keys) | It ends in 14 days, or the owner has deleted it |
+| Teams | Administrators | Somebody wants to create a team, or a team has another cost center |
+| | The managers and their proxies | Somebody wants to join the team |
+| | The managers | Somebody has left the team, a proxy has answered for them, or another manager has chosen a proxy |
+| | The person | The answer, and every other change: another role, a proxy for somebody, removed, or the team was closed |
+| Workspaces and sharing | The person | A workspace was shared with them |
+| | The owners | Somebody asks for access |
+| | Who made an [access key](#access-keys) | It ends in 14 days, or somebody else has deleted it |
 | Feedback | Administrators | A new request, or an answer of the person. When it is assigned to somebody, only this administrator |
 | | The person | An answer, or another state |
 | Problems of the server | Administrators | A [part of the server](#monitoring) does not work |
 
-- When one administrator has answered, the notification is read for the others too. Nobody is told what they did themselves.
+- When one person has answered a request, the notification is read for the others too. Nobody is told what they did themselves.
 - The list shows the last 50. They are deleted after 90 days.
 
 **E-mails** are optional and go through the mail server. The settings have the names that Lab Mango uses, so its values can be copied. Set them
@@ -784,7 +802,7 @@ and says which one is wrong.
 - When the mail server is down, the e-mail is tried again after 2 and 10 minutes, and after 1, 4 and 12 hours. An address that does not exist is not tried again. **Administration**
   shows how many have not arrived in the last 7 days. The log of the server has the reason, but no addresses.
 - An e-mail can come twice when the server is stopped at the wrong moment. Both have the same `Message-ID`.
-- E-mails have names of people, workspaces and recordings, the reason for a membership, and the titles of feedback. The text of feedback stays in the tool, because it can be
+- E-mails have names of people, workspaces and recordings, what somebody needs a team for, cost centers, and the titles of feedback. The text of feedback stays in the tool, because it can be
   about a private recording.
 - Exchange Online: Microsoft plans to switch off passwords for sending by SMTP, for existing organizations at the end of December 2026
   ([plan of Microsoft](https://techcommunity.microsoft.com/blog/exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835)). Use a mail server
@@ -833,7 +851,7 @@ be continued after the page was closed.
 
 ### Access keys
 
-With an access key, a program uploads without a sign-in, for example on a test bench. A member who can edit a workspace makes one there under **Share**, **Access keys**.
+With an access key, a program uploads without a sign-in, for example on a test bench. Who is in a team and can edit a workspace makes one there under **Share**, **Access keys**.
 
 ```bash
 curl -O https://meadas.example.com/meadas_upload.py   # needs Python 3.9 or newer, and no packages
@@ -846,9 +864,9 @@ python meadas_upload.py https://meadas.example.com drive.mf4 city.blf --wait
   The exit code is 0, or 1 when a file has failed, or 2 when it was started in a wrong way.
 - **What a key can do:** upload to its one workspace, and read the state of a recording there. It cannot list, download, change or delete anything, and does not open what is
   shared with everyone. That also holds when an administrator has made it.
-- **When it stops:** after 30, 90 or 365 days, when it is deleted, when the person who made it is not a member any more or cannot edit the workspace, and while the workspace is deleted. Each
-  request is checked, so it stops at once, also in the middle of an upload. Meadas does not notice when somebody leaves the company: the owner of the workspace or an administrator has to delete the keys of this person.
-- **Who sees it:** everybody their own keys, and the owner of the workspace and administrators all of them, with the time of the last use. A workspace can have 50. Keys that have ended stay in the list for 30 days.
+- **When it stops:** after 30, 90 or 365 days, when it is deleted, when the person who made it is not in a team any more or cannot edit the workspace, and while the workspace is deleted. Each
+  request is checked, so it stops at once, also in the middle of an upload. Meadas does not notice when somebody leaves the company: a manager of the team or an administrator has to delete the keys of this person, or remove the person from the team.
+- **Who sees it:** everybody their own keys, and the owners of the workspace all of them, with the time of the last use. A workspace can have 50. Keys that have ended stay in the list for 30 days.
 - **The key itself** is only shown once. The database has its SHA-256 hash, so a copy of it opens nothing. Who makes, uses and deletes a key is in the log of the server, with the ID of the key.
 - **Use HTTPS.** Without it, others in the network can read the key. The program warns about it.
 
@@ -1143,9 +1161,9 @@ the others see the same. The [comparison of two databases](#reading-and-comparin
 
 - Each person has a color, for the initials in the bar, the pointer and the ring. It comes from the name, so it is the same in every window and
   in the next session. There are 6: when two people would get the same, the one who joined later gets the next free one.
-- **Control** goes from one to the other in order. **Ask for control** asks the one who has it, who answers with **Give control** or **Not now**. Without an answer
+- **Control** goes from one to the other in order. **Request control** asks the one who has it, who answers with **Give control** or **Not now**. Without an answer
   within 15 seconds, the one who asks can take it. When nobody has control, it comes at once. **Give control** in the bar hands it to anybody without a question.
-- **Call everybody** asks those who work alone to look. They choose **Follow** or **Go on alone**.
+- **Call everyone** asks those who work alone to look. They choose **Follow** or **Continue independently**.
 - A short message says who has joined or left, and who has control now.
 - **Collaborate** is red in the bar, in the open recording and in the list of files while somebody is in the session. When the connection is lost, the
   whole bar is amber.
@@ -1390,7 +1408,7 @@ Besides the usual ones there are:
 | **Date and time** | Start of the recording plus the time of the frame |
 | **Send node** | The ECU that sends the message, from the DBC or ARXML file |
 | **Data as text** | The bytes as ASCII, for example a VIN. A dot is a byte that is no character |
-| **Comment of the database** | What the DBC or ARXML file says about the message |
+| **Comment of the database** | Description of the message in the DBC or ARXML file |
 
 **Comments** are the bookmarks of the recording. The column on the left has a symbol at each row with one: point at it to read the text,
 double-click to change it. A double click in the empty column writes a new one. A bookmark between two frames is at the next frame
@@ -1834,7 +1852,7 @@ objects, signs and lines, the color of a light, and every other state.
    the reverse gear, `OBJ_HGV` and `Lkw` are a truck, and `Dist_SNA` is no distance. A text that is not clear, such as
    `Between_R_and_N`, is not used.
 2. **By you.** Click the pencil next to a signal under **Signals**. It lists the numbers in this recording, with their text and what the
-   viewer understands. Choose another meaning where it is wrong or **Not known**. What you choose always wins.
+   viewer understands. Choose another meaning where it is wrong or **Unknown**. What you choose always wins.
 
 - For all objects of a sensor, and for all its lines, you choose it once.
 - **Another text…** is for states that are only shown, such as a zone.
@@ -2401,7 +2419,7 @@ Members have **Ask the AI** in three places. It only suggests, and you decide. W
 goes on. Where the system is set to show no animations, the bar only fades:
 
 - **Search in other recordings**, when it asks which signals are the same. The suggestions are marked with `AI` and say why. None is chosen
-  by itself: choose it if it is right, then click **Use and go on**. After that it is remembered.
+  by itself: choose it if it is right, then click **Use and continue**. After that it is remembered.
 - **Signal list:** describe what you look for in your own words, in any language that the model knows, such as `how hard the driver brakes`, then click
   **Ask the AI**. It shows up to 5 signals of this recording and what they measure. **+** adds one to the graph. The search by name works as before,
   and the AI is only asked when you click. It finds signals, not events: for "when did the driver brake", use **Events**. In the fields under
@@ -2537,7 +2555,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
   Weaker signals, and with fewer than 3 events those that only fit with two limits, are at the end, because at so few moments many signals are different by chance.
   It took 0.3 to 1.4 s for 300 signals with 60,000 samples each in a test, and found all 4 signals that were made to fit. 2 to 3 of the 300 others were left by chance, so the result says that it is no proof.
 - **Test a cause** says **Fits** when the cause was there at the beginning of each effect, and for at least 90% of its time. A cause can begin up to 0.3 s after its effect, because the bus sends both one after the other, and can end up to 1 s before it, because what comes later also ends later.
-  It **Fits only partly** when it was missing at some of the effects. This can also mean that the conditions for the effect find two different problems, so the test can be limited to a part of the time. It **Does not fit** when it was there at less than 20% of the effects. What is there for more than 90% of the recording **Says little**. Two effects of the same cause also fit to each other, so it is no proof.
+  It **Fits only partly** when it was missing at some of the effects. This can also mean that the conditions for the effect find two different problems, so the test can be limited to a part of the time. It **Does not fit** when it was there at less than 20% of the effects. What is there for more than 90% of the recording **Not conclusive**. Two effects of the same cause also fit to each other, so it is no proof.
 - **Check a sensor** compares each sensor with those that measure the same movement: a wheel with the other wheels, the speed of the car with the wheels, the acceleration ahead with the change of the speed, and the yaw rate, the acceleration to the side and the steering with each other.
   When three of them are there, the one that stands alone is named. With two, nobody can know which one is wrong, and the result says so. A sensor that is turned round or has a wrong factor the whole time is named too.
   A wheel is **impossible** when its speed changes with more than 50 g, or falls with more than 10 g while the brake is known to be released: no brake and no road can do this. A slower change can be real, such as a wheel that locks or spins, and the result says so.
@@ -2545,18 +2563,18 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
 - **Other recordings like this one:** what is normal for one vehicle can be a fault of another one. So recordings of the same folder come first, then those of folders that have all of its tags, then those that share the most tags, and of each the newest.
   When at least 3 recordings of the same folder, or with all of its tags, have a signal, **Usual values** compares only with these. The result says which others can be of other vehicles. A recording outside of all folders is compared with the newest ones.
 - **Trouble codes** say their status in words: whether the fault is there now, or was only stored earlier. The time when a tester has read a code is not the time of the fault, and the AI is told so.
-- **Asking back:** **Asks you back** in a new question says when the AI may do it, and is remembered for each user.
+- **Asking back:** **Clarifying questions** in a new question says when the AI may do it, and is remembered for each user.
 
   | Choice | What the AI can do |
   |---|---|
   | **When needed** (usual) | Once in a question, up to 3 questions at the same time |
-  | **Ask me first** | One question at a time, up to 6. The first turn of the AI can only be a question. After 4 steps of its own, it cannot ask any more. The next question of the conversation is **When needed** again |
-  | **Do not ask** | Nothing. The rules do not even tell it that this is possible |
+  | **Always ask first** | One question at a time, up to 6. The first turn of the AI can only be a question. After 4 steps of its own, it cannot ask any more. The next question of the conversation is **When needed** again |
+  | **Never ask** | Nothing. The rules do not even tell it that this is possible |
 
   The server first looks at the obvious places, so the AI knows them when it asks. Each question has a reason and up to 5 answers to click, and people can write up to 1,000 letters. Meanwhile, the question has the state **Waits for an answer**, and nobody works on it.
   After 10 minutes, it goes on without an answer. With an own token, the 10 minutes count while the recording is open in a tab, because nothing can go on without the browser. Only who has asked can answer.
-  An answer is never evidence for a cause, but it can name the time at which **What changed** looks. What was not answered is listed in the answer under **What it has assumed**, also when the AI forgets it. **Stop** works too, and **Continue** then asks the same again.
-  What a person writes under **What is still open** or **What it has assumed** becomes the next question of the conversation. The tests with standard questions never ask back.
+  An answer is never evidence for a cause, but it can name the time at which **What changed** looks. What was not answered is listed in the answer under **Assumptions**, also when the AI forgets it. **Stop** works too, and **Continue** then asks the same again.
+  What a person writes under **Open points** or **Assumptions** becomes the next question of the conversation. The tests with standard questions never ask back.
 - **Notes:** with each step, the AI writes down what speaks for and against each cause, and gets these notes back with the next one. They are only for the AI, and are kept with the question.
 - **The answer** has possible causes with how likely they are, fixes, further tests, what it has assumed, what is still open, and up to 5 things to do with one click: show signals, search
   events, add a bookmark, or create a computed signal. Each cause names its steps (`E1`, `E2`), and each step shows its result and its sources.
@@ -2615,16 +2633,16 @@ A question to [the assistant](#the-assistant) can begin with up to 3 tickets of 
 - **Only these Jira:** of a link, only the server and the key are used. A link to another server is refused.
 - **What is read:** the project with its category and its description (at most 800 characters, and once for several tickets of a project), type, status, priority, resolution, dates, components, labels, versions, environment, description, own fields with texts, numbers, dates or choices, other tickets that are linked (only key, status and title), the kinds and number of the attachments,
   the history, and the comments. Of more than 200 comments, or changes in Jira Cloud, only the first 100 and the last 100 are looked at.
-- **Several issues in a ticket:** **Find the issues** asks the AI for a list of at most 10, each with at most 140 characters and in English. A person ticks some of them, and Meadas writes them into the question. The AI gets the same text as **What the AI gets** shows, and nothing about the recording. It is one request, or two if the first answer cannot be read, and its tokens count like those of the assistant. The list is not saved. The AI can miss an issue, or call one solved that is not.
+- **Several issues in a ticket:** **Find the issues** asks the AI for a list of at most 10, each with at most 140 characters and in English. A person ticks some of them, and Meadas writes them into the question. The AI gets the same text as **Content sent to the AI** shows, and nothing about the recording. It is one request, or two if the first answer cannot be read, and its tokens count like those of the assistant. The list is not saved. The AI can miss an issue, or call one solved that is not.
   Without the list, the AI is told to collect the issues in its notes first. In both cases it is told to check one after the other, and to say for each whether the recording shows it. All issues of a question share its steps.
 - **Several tickets:** Meadas offers those that Jira links with the chosen ones, and those of the same projects that are named in the texts, but only reads them when somebody adds them. In the question, each is a step of its own, and the AI is told to compare them and to say for each whether the recording shows its problem.
-- **How the text is made clear:** with fixed rules, without an AI. So nothing is written anew, no AI gets more than what **What the AI gets** shows, and the same tickets always give the same text:
+- **How the text is made clear:** with fixed rules, without an AI. So nothing is written anew, no AI gets more than what **Content sent to the AI** shows, and the same tickets always give the same text:
   - Marks for colors, headings, panels and links are taken out. Pictures and attached files in a text are only “(picture)” and “(attached file)”, because their names can say who a customer is.
   - Of a log or code in `{noformat}` or `{code}` with more than 30 lines, the first 8 and the last 6 stay, and up to 12 between them with a word such as error, fault, warning, timeout or invalid, also in German, Chinese, Japanese and Korean. The text says how many are left out.
   - Of comments with the same words, only the newest stays. For a program in Jira Cloud, such as a build server, other numbers do not count as other words. A quote of a text in the same ticket is cut to 160 characters.
 - **How much:** all tickets of a question together have at most a quarter of `AI_LIST_CHARS`, 10,000 characters if not set. Each can have the same part, and what a short one does not need is for the others. Of the text of a ticket, the description can have two fifths, and the history a sixth. The comments get the rest, the newest first, and the text says how many are left out. The AI gets it with each step, so a question costs up to about 50,000 tokens more, also with several tickets.
 - **What is left out:** comments that are limited to a role or group, internal comments of a service desk, attachments and their names, work logs, own fields with people, and changes of the assignee, the rank and the like.
-- **Names of people** in the fields for them, in mentions, and full names of these people in the texts are replaced by Reporter, Assignee, Person 1 and so on, and e-mail addresses are taken out. This also works for Chinese, Japanese and Korean names, which have no spaces around them, and for both spellings of a name such as 王小明 (Wang Xiaoming). Meadas does not find other names in a text, such as that of a customer, a nickname, or a family name alone. Only a Japanese one is found, as in 田中さん, when Jira has a space in the name. **What the AI gets** shows the text before the question is asked.
+- **Names of people** in the fields for them, in mentions, and full names of these people in the texts are replaced by Reporter, Assignee, Person 1 and so on, and e-mail addresses are taken out. This also works for Chinese, Japanese and Korean names, which have no spaces around them, and for both spellings of a name such as 王小明 (Wang Xiaoming). Meadas does not find other names in a text, such as that of a customer, a nickname, or a family name alone. Only a Japanese one is found, as in 田中さん, when Jira has a space in the name. **Content sent to the AI** shows the text before the question is asked.
 - **Who can read it:** the text of each ticket is a step at the beginning of the answer, **Read the ticket**. So everybody who can open the workspace can read it, also without access to the ticket in Jira. It stays in the archive and in the report. In the workspace **Examples** a question cannot have a ticket.
 - **Languages:** a ticket can be in every language that the model knows, and is not translated. The AI is told to search for the English words too, because signals mostly have English names, and to answer in the language of the question. How well this works depends on the model.
   A Chinese or Japanese text costs more tokens than an English one with the same number of characters.
@@ -2681,13 +2699,13 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
 | **Read the code** | A function by its name or the one around a place such as `Aeb/Aeb.c:27`, with the comment above it, who calls it, and the values of its constants |
 | **Check the logic** | Up to 10 conditions of the code at one moment. The AI writes each one as a formula with signals, and the server calculates it on the original samples: true, false, unclear or not known, the values of the signals, and when it was true |
 | **Where it is set** | All places that set a variable, up to 200, found by the server and not by the AI. Each one with all conditions to get there, from `if`, `else`, `switch` and an earlier `return`, and with the conditions under which its function is called, two calls up. With a value, such as `ASSIST_ACTIVE`, the ones that set another value are only named |
-| **Who has set it** | The conditions of all these places at the moment when the state changed, up to 60, calculated as in **Check the logic**. Each place can have set it, is ruled out, is not known, or was not checked |
+| **Origin of the value** | The conditions of all these places at the moment when the state changed, up to 60, calculated as in **Check the logic**. Each place can have set it, is ruled out, is not known, or was not checked |
 | **Check a rule** | Up to 10 conditions of the code, and what the recording shows when they are true, over the whole recording or a part of it. The conditions are as in the code, as a requirement wants them, or as in an older version, and the answer says which. Lists the 20 longest differences with the values of all signals, and says how many there are, for how long both are the same, and for how long it is not known |
 | **Compare the versions** | What has changed since another version of the project: constants with both values, and functions with their old and new lines, as many as fit into a step. With names, only the changes that have them |
 
 - **Check a rule** finds a fault without its time. A condition that was not recorded is not known, but one that is false still decides an "and", as in the code. A signal counts for 1 s after its last frame, or 10 cycles if this is longer. Differences of up to two cycles
   of the slowest signal (0.1 to 1 s), or as long as a debounce time that the AI has found in the code, are left out. It fits to states that are decided anew in each cycle. For a state that is kept, the AI also has to say what ends it.
-- **Who has set it** in the answer has all places, also those that the AI has not checked. A place is ruled out when one of its conditions is never true within one cycle around the moment, or when they are not true together. When more than one is left, the server does not choose.
+- **Origin of the value** in the answer has all places, also those that the AI has not checked. A place is ruled out when one of its conditions is never true within one cycle around the moment, or when they are not true together. When more than one is left, the server does not choose.
   What is written through a pointer, with `memcpy` or as a part of a copied structure is not found. Conditions in a macro, and those of another branch of an `#if`, are not known, and the answer says so.
 - **What the server checks:** the AI can only check and name lines that it has read. The text of the line comes from the file and not from the AI, so people can compare it with the formula. A cause in the software without such a line is never **Likely**.
   Whether the formula says the same as the line, the server cannot check.
@@ -2781,13 +2799,13 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
 - **Evidence of a case:** when a case is written for an answer, up to 12 steps of its conversation are copied into the case, each with up to 2,000 letters of its result, and up to 20 signals with their names, units and messages, and up to 10 places in the source code
   (file, line and function, never the lines). At first these are the steps that the cause names. With **What proves it** in the form, a person chooses others. They stay when the recording is deleted, and the search of the knowledge finds a case by its signals too.
 - **Collecting without a form:** most people never fill in a form after their problem is solved, so one click is enough.
-  - **This was it** below a cause, or a few words in **It was something else**, saves a case at once: the question, the cause, its evidence, what was ruled out, and an event search that is evidence as its pattern. Fixes are only named as proposals, because nobody has confirmed them.
+  - **This was it** below a cause, or a few words in **Other cause**, saves a case at once: the question, the cause, its evidence, what was ruled out, and an event search that is evidence as its pattern. Fixes are only named as proposals, because nobody has confirmed them.
     Then the server lets the AI write better texts in the background, as with **Write it with AI**. This is one more question to the AI for each click. If the AI cannot be reached, or the limit of the day is used up, the simple texts stay. It never writes over what a person has changed meanwhile.
     When the case has a pattern, the 100 newest recordings of the workspace are searched for it at once. Older ones wait for **Check all recordings again**.
-  - Such a case says **Not checked** until somebody clicks **The text is right** or saves its form. The assistant uses it, but is told that people have confirmed the cause and nobody has read the text.
+  - Such a case says **Not reviewed** until somebody clicks **Confirm text** or saves its form. The assistant uses it, but is told that people have confirmed the cause and nobody has read the text.
   - **For the next time:** each answer proposes up to 3 rules and terms, without another question to the AI. Only those that a step shows, and whose title is not in the knowledge yet. **Keep** saves one, **No** is remembered. **Similar in the knowledge** shows up to 3 rules and terms that say nearly the same or the opposite, also in the forms of rules and terms and below **Find rules and terms**.
     It compares their words and numbers as the search does, without an AI, so the same in quite other words is not found. What is outdated is shown too, because somebody has decided against it. The overview lists those that nobody has decided on, from the 300 newest answers and the 300 newest ones of the archive.
-  - **What was it?** asks who has asked the assistant for the real cause of an earlier answer, above the list of files and below a new question: from 12 hours after the answer on, for 90 days, one answer at a time, also from the archive, and only in workspaces that this person can edit. **Not known yet** asks again after 7 days.
+  - **Actual cause** asks who has asked the assistant for the real cause of an earlier answer, above the list of files and below a new question: from 12 hours after the answer on, for 90 days, one answer at a time, also from the archive, and only in workspaces that this person can edit. **Still unknown** asks again after 7 days.
     After each answer, and when the question was closed, the browser does not show the next one for 12 hours.
     When the user has already written in the conversation what it was, the answer notes it, and these words are filled in.
 - **Write it with AI** in the form of a case sends the whole conversation to the AI: the questions and answers, the results of the steps, up to three quarters of `AI_LIST_CHARS`, causes that were ruled out with their reasons, what the person has already typed, and up to 6 entries of the knowledge about it.
@@ -2900,7 +2918,7 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   - Each fact has a trust: confirmed, written down, only proposed, or ruled out. **The assistant only gets confirmed causes of cases**, up to 4 lines in a search, with the fix and the version of the software when the same case says them, and never what it has only proposed itself.
   - What a person can see is checked at each request. Of what other teams have published, only names from the shared text are shown, not those from its recording. Up to 8 connections of each kind, from up to 400 sources of a point.
 - **How sure an entry is** (`hub.LEVELS`): unchecked AI text, written down, shown by signals, confirmed cause, confirmed in several recordings, checked by an expert. Each step counts more in the search than all votes together. What became of the fix counts up to one step more or less, and an expert who says that it is wrong puts it down by about two.
-  - **What became of the fix** (`knowledge/attempts.py`): who can edit a workspace can say for each case that they can read, also for their own ones, whether the fix worked, did not work, or the problem came back, with up to 300 letters for the conditions, and up to 300 for what was done instead. Up to 30 times for a case and workspace.
+  - **Results of the fix** (`knowledge/attempts.py`): who can edit a workspace can say for each case that they can read, also for their own ones, whether the fix worked, did not work, or the problem came back, with up to 300 letters for the conditions, and up to 300 for what was done instead. Up to 30 times for a case and workspace.
     - The last result of each team counts once. It does not count when something else was done than the case says, or when the case was changed since.
     - When the problem came back, the fix counts nothing, **Connections** does not give it to the assistant any more, and the case is in the overview of its team, until this team has changed the case or has said something new about the fix.
     - Other teams see the conditions without who has written them, and not at all when the check for confidential text finds something in them. The assistant gets the last 12 results.
@@ -2913,11 +2931,11 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   - **Without an AI:** two different limits or values for the same thing, also in other units, one text that says the opposite of the other, and a case that has ruled out the cause of another one with the same symptom. English, German, Chinese and Japanese. They are marked as **Possible**.
   - **With an AI:** one question for each entry that was written in the last day, with up to 2,000 letters of each. It counts for `AI_DAY_TOKENS` of who has added the entry. With an own token, only the rules are used, because a worker cannot open it. Older entries are only compared by the rules, unless somebody clicks **Compare all again**.
     A verdict only counts with a quote from both texts, which the server checks. Where the AI says that two entries fit, the rules do not report them again.
-  - A decision (**Both are right**) counts until one of the two texts or tags changes. The assistant gets it with the entry, and gets a warning for those that nobody has decided. Nothing is changed or deleted by itself. A contradiction with an entry of another team is only shown in the workspace whose entry was compared.
+  - A decision (**Both are correct**) counts until one of the two texts or tags changes. The assistant gets it with the entry, and gets a warning for those that nobody has decided. Nothing is changed or deleted by itself. A contradiction with an entry of another team is only shown in the workspace whose entry was compared.
 - **Open questions** lists the newest 100 questions to the assistant that the knowledge could not answer: it was searched, but no cause or advice relies on
   a passage of it, or people have ruled out all causes. A question leaves the list with a case or rule that is written for it, with **Close question**, or when it is deleted.
 - **Standard questions** are up to 100 questions about recordings of the workspace with the confirmed answer. **Test the assistant** asks all of them, and keeps the result with the AI
-  model, the number of entries and a note. Up to 50 tests are kept. The AI compares each answer with the confirmed one: **Right** is the first cause or the summary, **Among the
+  model, the number of entries and a note. Up to 50 tests are kept. The AI compares each answer with the confirmed one: **Correct** is the first cause or the summary, **Among the
   causes** a later one. People can correct this. So a test shows whether documents, another `AI_MODEL` or a new version make the answers better.
   In a test, the assistant does not get cases from the same recording, its bookmarks and causes that were ruled out. The confirmed answer is only sent for the comparison.
   Each question needs about 5 to 13 questions to the AI, one after the other, while the page is open. Who can edit the workspace and is a member can test.
@@ -2933,7 +2951,7 @@ An Excel (`.xlsx`) or CSV file with requirements is one entry of the [knowledge]
 - **Search:** a word with a letter and a digit, or the whole search, can be an ID. The requirement with exactly this ID comes first, in small or capital letters. The other places go to the best matches by words and meaning, up to 5 requirements of one file.
 - **Status:** the column is found by its name (`Status`, `State`, `状态`, `ステータス` and others, `named_status` in the same file), and its words by lists (`meaning_of`). Rejected, obsolete, deleted: the assistant does not get the requirement, unless it searches with the ID. Then it is told that it does not count, and another one with the same ID that counts is taken instead. Draft, new, in review:
   it counts half in the ranking of the assistant. Approved, agreed, or empty: it counts. People find all of them, with a mark.
-- **Other columns and words**, such as `Supplier Status` with `Not agreed` or `30`: nothing is guessed. The requirement counts, and the file is marked as **Status not clear** (when a value is not known, or a column looks like a status by its name or by half of its values) until a person who can edit the workspace has chosen the column and what each value means (table `status_rules`). This counts for all files of the workspace with the same names of columns, in any order. Without such a rule, the newest one
+- **Other columns and words**, such as `Supplier Status` with `Not agreed` or `30`: nothing is guessed. The requirement counts, and the file is marked as **Status unclear** (when a value is not known, or a column looks like a status by its name or by half of its values) until a person who can edit the workspace has chosen the column and what each value means (table `status_rules`). This counts for all files of the workspace with the same names of columns, in any order. Without such a rule, the newest one
   whose column is in the file is used, so one more column in the next version changes nothing. A column can be the status when it has up to 50 different values of up to 100 letters. Up to 30 such columns are kept with each requirement, so nobody has to add the file again.
 - **For every question:** the server looks for fitting requirements before the first step of the AI, without a request to the AI (`knowledge.fitting`). IDs come first: those in the question and in the text of its tickets, up to 10 requirements. Without one, the words of the question and of the titles of its tickets, up to 5 requirements that fit at least half as well as the
   best one. Numbers are no words here, because they are mostly times. One single word that more than 20% of at least 50 requirements have, such as "vehicle", finds nothing. Rejected ones are left out, except by their ID. A question that goes on with a conversation only gets what is new. These texts are sent with every step of the question.
@@ -2969,8 +2987,8 @@ A case says what the cause was. A skill says how to find one: what to look at, i
 - **Those for source code** are only offered when the question has some.
 - **Search in the skills** looks for all words in the title, **When to use it**, the domain, the tags, the author and the state, not in the other texts. **Your team** and **Meadas** show only the skills of one of them.
 - **Who can write them:** everybody who can edit the workspace. Up to 50 own ones, each with up to 6,000 letters in all fields together and 400 in **When to use it**. **When to use it** and **How to do it** are needed.
-- **Drafts:** a new skill is a draft unless its author says otherwise, and an imported one always is. The assistant only uses it when a person chooses it for a question. **Try it in this recording** does this, and **Use it for everybody** ends the draft.
-- **Learn from wrong answers** lists up to 100 answers that did not name the cause, or named a wrong one too, and whose case is written. The AI reads 1 to 5 of them with their steps, the reasons why causes were ruled out, and the cases, and proposes a skill. Together they are as long as `AI_LIST_CHARS` at most. Only the names of real steps stay bold, short names such as `S1` are replaced by the names of the signals, and tags that all of the cases have are taken over.
+- **Drafts:** a new skill is a draft unless its author says otherwise, and an imported one always is. The assistant only uses it when a person chooses it for a question. **Try it in this recording** does this, and **Release for everyone** ends the draft.
+- **Learn from incorrect answers** lists up to 100 answers that did not name the cause, or named a wrong one too, and whose case is written. The AI reads 1 to 5 of them with their steps, the reasons why causes were ruled out, and the cases, and proposes a skill. Together they are as long as `AI_LIST_CHARS` at most. Only the names of real steps stay bold, short names such as `S1` are replaced by the names of the signals, and tags that all of the cases have are taken over.
   Nothing is saved before a person clicks **Save**, and then it is a draft. Whether such a skill helps can only be seen with **Standard questions** before and after.
 - **An own version** is a copy of a skill that comes with Meadas. As soon as it is no draft any more, it is used instead, and the other one is **Replaced**. If it has tags and **Knowledge for** has others, the one of Meadas is used. **Switch off** takes a skill of Meadas out of the whole workspace.
 - **Has it helped?** The page of a skill says in how many answers it was used, also those in the archive, for how many of them people have said what the cause was, and in how many the assistant had named it. This counts answers that a skill was used in. It does not prove that the skill was the reason. For that, use **Standard questions** before and after.
@@ -3364,7 +3382,7 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 
 ## Not included yet
 
-- Teams with their own workspaces, cost center and token for the AI, and a monthly bill for each. The [design](docs/design/teams.md) says how they could work
+- A token for the AI that belongs to a team, prices, and a monthly bill for each cost center. The [design](docs/design/teams.md) says how they will work
 - Searching for tickets, reading their attachments, and writing the answer into a ticket
 - More than one PC. Meadas itself is [prepared](#more-than-one-pc). The [design](docs/design/load-balancer.md) says how to build the rest: a storage of local SSDs that can grow, a reserve, and a load balancer
 - Source code from GitLab. Warnings when the version of the code is not the one in the recording

@@ -13,7 +13,7 @@ export function filterLearned(rows: Learned[], text: string): Learned[] {
 }
 
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
-export const saidBy = ({ right, wrong }: Learned) => [right && `right: ${people(right)}`, wrong && `wrong: ${people(wrong)}`].filter(Boolean).join(', ')
+export const saidBy = ({ right, wrong }: Learned) => [right && `correct: ${people(right)}`, wrong && `incorrect: ${people(wrong)}`].filter(Boolean).join(', ')
 
 const HEAD = ['kind', 'meaning', 'meaning_message', 'meaning_unit', 'signal', 'message', 'channel', 'unit', 'answer', 'details', 'people_right', 'people_wrong']
 /** A spreadsheet would run a name that begins like a formula. */

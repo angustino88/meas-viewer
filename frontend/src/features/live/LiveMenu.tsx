@@ -51,6 +51,6 @@ export function LiveMenu({ m }: { m: Measurement }) {
   const { data: names = [], error, isFetching, refetch } = useQuery({ queryKey: ['live', m.id], queryFn: () => api.live(m.id), refetchInterval: 15_000, staleTime: 0 })
   useEffect(() => { if (open) void refetch() }, [open, refetch]) // somebody could have come or gone since the last time
   const space = useSpaces().data?.find((w) => w.id === m.workspace_id)
-  return <CollaborateMenu returns names={names} alone={!!space?.mine && !space.members && !m.shared} open={open} setOpen={(to) => { if (to) run('live'); else useLayout.setState({ live: false }) }} shortcut={hint('live')}
-    start={() => joinLive(m.id)} busy={isFetching} error={error} about="Look for a problem together: everybody sees the same signals, time, probes and panels. One person has control, and the others can ask for it." />
+  return <CollaborateMenu returns names={names} alone={!!space?.mine && !m.shared} open={open} setOpen={(to) => { if (to) run('live'); else useLayout.setState({ live: false }) }} shortcut={hint('live')}
+    start={() => joinLive(m.id)} busy={isFetching} error={error} about="Analyze a problem together: all participants see the same signals, time, probes and panels. One person has control, and the others can request it." />
 }

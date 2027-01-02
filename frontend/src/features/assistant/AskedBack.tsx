@@ -10,8 +10,8 @@ import { answerOf, forgetTyped, isAnswered, MODES, NOTHING, pointsAnswered, setA
 export function AskBackChoice({ disabled }: { disabled: boolean }) {
   const mode = useAskBackMode((x) => x.mode)
   return (
-    <div className="ask-setting" role="group" aria-label="Whether the assistant asks back">
-      <span className="ask-label"><Icon name="question" /> Asks you back</span>
+    <div className="ask-setting" role="group" aria-label="Clarifying questions of the assistant">
+      <span className="ask-label"><Icon name="question" /> Clarifying questions</span>
       <div className="folder-tags">
         {MODES.map((x) => <button key={x.id} type="button" className="tag" title={x.about} aria-pressed={mode === x.id} disabled={disabled} onClick={() => setAskBackMode(x.id)}>{x.label}</button>)}
       </div>
@@ -35,7 +35,7 @@ export function AskedBack({ x, step, measurementId }: { x: Analysis; step: Analy
   const one = questions.length === 1
   if (!x.mine) return <div className="asked-back"><p><b>The assistant has asked {x.by} back, and waits for the answer.</b></p><ul>{questions.map((q, n) => <li key={n}>{q.question}</li>)}</ul></div>
   return (
-    <form className="asked-back" onSubmit={submit} aria-label="The assistant asks you">
+    <form className="asked-back" onSubmit={submit} aria-label="The assistant needs more information">
       <p><Icon name="question" /> <b>{one ? 'The assistant has a question' : `The assistant has ${questions.length} questions`}</b></p>
       {questions.map((q, n) => {
         const key = typedKey(x.id, step.id, n), now = of(n)
@@ -45,9 +45,9 @@ export function AskedBack({ x, step, measurementId }: { x: Analysis; step: Analy
             {q.why && <p className="muted small">{q.why}</p>}
             <div className="folder-tags">
               {q.choices.map((c) => <button key={c} type="button" className="tag" aria-pressed={now.choice === c} onClick={() => type(key, { choice: now.choice === c ? '' : c, unknown: false })}>{c}</button>)}
-              <button type="button" className="tag" aria-pressed={now.unknown} onClick={() => type(key, now.unknown ? { unknown: false } : { ...NOTHING, unknown: true })}>I don’t know</button>
+              <button type="button" className="tag" aria-pressed={now.unknown} onClick={() => type(key, now.unknown ? { unknown: false } : { ...NOTHING, unknown: true })}>Unknown</button>
             </div>
-            <textarea rows={1} maxLength={900} aria-label={`Your answer to: ${q.question}`} placeholder={q.choices.length ? 'Something else, or more about it' : 'Your answer'} value={now.text} onChange={(e) => type(key, { text: e.target.value, unknown: false })}
+            <textarea rows={1} maxLength={900} aria-label={`Your answer to: ${q.question}`} placeholder={q.choices.length ? 'Other answer or additional information' : 'Your answer'} value={now.text} onChange={(e) => type(key, { text: e.target.value, unknown: false })}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
           </fieldset>
         )
@@ -55,8 +55,8 @@ export function AskedBack({ x, step, measurementId }: { x: Analysis; step: Analy
       {send.error && <Notice tone="error">{send.error.message}</Notice>}
       <div className="asked-row">
         <button type="submit" className="primary" disabled={!some || send.isPending}>Answer</button>
-        <button type="button" disabled={send.isPending} title="The assistant goes on with what is most likely, and the answer says what it has assumed" onClick={() => send.mutate(null)}>Go on without</button>
-        <span className="muted small">{x.background && step.until ? `It goes on by itself at ${clock(step.until)}.` : 'It goes on by itself after 10 minutes, while this recording is open.'}</span>
+        <button type="button" disabled={send.isPending} title="The assistant continues with the most likely option and states its assumptions in the answer" onClick={() => send.mutate(null)}>Continue without an answer</button>
+        <span className="muted small">{x.background && step.until ? `It continues automatically at ${clock(step.until)}.` : 'It continues automatically after 10 minutes while this recording is open.'}</span>
       </div>
     </form>
   )
@@ -78,18 +78,18 @@ export function OpenPoints({ x, assumed, open, say, ask, measurementId, head: He
         const text = typed[keyOf(point)]?.text
         return (
           <li key={i}>{say(point)}{ask && (shown.has(point) || text ? (
-            <textarea rows={1} maxLength={900} autoFocus={!text} aria-label={`What you know about: ${point}`} placeholder="What do you know about this?" value={text ?? ''} disabled={go.isPending} onChange={(e) => type(keyOf(point), { text: e.target.value })}
+            <textarea rows={1} maxLength={900} autoFocus={!text} aria-label={`Information about: ${point}`} placeholder="Additional information" value={text ?? ''} disabled={go.isPending} onChange={(e) => type(keyOf(point), { text: e.target.value })}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
-          ) : <> <button type="button" className="link" title="Say what you know about it, and the assistant goes on with it" onClick={() => setShown((now) => new Set(now).add(point))}>{button}</button></>)}</li>
+          ) : <> <button type="button" className="link" title="Add information, and the assistant continues with it" onClick={() => setShown((now) => new Set(now).add(point))}>{button}</button></>)}</li>
         )
       })}</ul>
     </section>
   )
   return (
     <div className="open-points">
-      {list('What it has assumed', assumed, 'Correct')}
-      {list('What is still open', open, 'Answer')}
-      {ask && some && <button type="button" className="primary" disabled={go.isPending} onClick={submit}>Go on with my answers</button>}
+      {list('Assumptions', assumed, 'Correct')}
+      {list('Open points', open, 'Answer')}
+      {ask && some && <button type="button" className="primary" disabled={go.isPending} onClick={submit}>Continue with my answers</button>}
       {go.error && <Notice tone="error">{go.error.message}</Notice>}
     </div>
   )

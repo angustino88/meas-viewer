@@ -8,7 +8,7 @@ const WIDTH = 300
 const DIRECTIONS: [TraceFilter['direction'], string][] = [[null, 'Rx and Tx'], ['rx', 'Only Rx'], ['tx', 'Only Tx']]
 const CHANGES: [TraceFilter['changed'], string, string?][] = [
   ['', 'All frames'], ['data', 'Changed only', 'Not the same data as in the frame before of the same message'],
-  ['values', 'Changed, except counters and CRCs', 'Those that Bus health knows by name, see Counter and CRC names there'],
+  ['values', 'Changed, except counters and CRCs', 'Signals that Bus health recognizes by name, see Counter and CRC names there'],
 ]
 
 /** The filters that are needed less often. Above everything, because the panel would cut them off, also in the window of the trace. */

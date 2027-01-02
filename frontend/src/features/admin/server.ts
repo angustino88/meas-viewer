@@ -3,10 +3,10 @@ import type { ServerPart } from '../../api/types'
 /** The parts of the server as people know them, see backend/app/services/server_state.py. */
 export const PARTS: Record<string, string> = {
   heavy: 'Reading recordings', light: 'Preparing signals', clock: 'Clock', redis: 'Queue', database: 'Database',
-  disk: 'Disk', backup: 'Backup', assistant: 'AI Assistant', models: 'Search in the knowledge',
+  disk: 'Disk', backup: 'Backup', assistant: 'AI Assistant', models: 'Knowledge search',
 }
 
-export const STATES = { good: 'Works', warning: 'To look at', bad: 'Does not work', off: 'Not set up' }
+export const STATES = { good: 'Works', warning: 'Needs attention', bad: 'Does not work', off: 'Not set up' }
 
 /** What a job does, for the list of those that have failed. */
 export const JOBS: Record<string, string> = {

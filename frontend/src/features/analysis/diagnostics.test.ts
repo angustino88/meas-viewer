@@ -138,16 +138,16 @@ it('says what is known about a DTC at the end', () => {
 it('tells the history of a DTC', () => {
   expect(historyOf(codes[0]!, BITS).map((e) => e.text)).toEqual([
     '0x2F testFailed, testFailedThisOperationCycle, pendingDTC, confirmedDTC, testFailedSinceLastClear',
-    'Not reported any more, when asked for: testFailed',
+    'No longer reported when requested: testFailed',
     'Cleared (service 0x14)',
-    'Not reported any more, although all DTCs were asked for',
+    'No longer reported, although all DTCs were requested',
     '0x26 testFailedThisOperationCycle, pendingDTC, testFailedSinceLastClear',
-    '0x2B now set: testFailed, confirmedDTC; not set any more: pendingDTC',
+    '0x2B now set: testFailed, confirmedDTC; no longer set: pendingDTC',
   ])
-  expect(historyOf(codes[1]!, BITS)[2]!.text).toBe('The group “emissions” was cleared. It is not known whether this DTC was one of them.')
+  expect(historyOf(codes[1]!, BITS)[2]!.text).toBe('The group “emissions” was cleared. It is unknown whether this DTC was included.')
   // What came before the second line is not here, so nothing is said about a difference.
   const cut = dtc(1, 1, 'P0000-01', { left_out: 3, history: [entry(1, 'read', 0x28), entry(9, 'read', 0x29), entry(10, 'read', 0x28)] })
-  expect(historyOf(cut, BITS).map((e) => e.text).slice(1)).toEqual(['0x29 testFailed, confirmedDTC, testFailedSinceLastClear', '0x28 not set any more: testFailed'])
+  expect(historyOf(cut, BITS).map((e) => e.text).slice(1)).toEqual(['0x29 testFailed, confirmedDTC, testFailedSinceLastClear', '0x28 no longer set: testFailed'])
 })
 
 it('writes the DTCs as a table', () => {
@@ -186,7 +186,7 @@ it('finds the ECU in a file only when it is certain', () => {
   expect(layerNotice(file, engine, 'Diesel')).toBe('')
   expect(layerNotice(file, ecus[0]!, undefined)).toBe('')
   expect(layerNotice(file.slice(1), engine, undefined)).toContain('Several')
-  expect(layerNotice([layer('X', [])], engine, undefined)).toContain('does not say')
+  expect(layerNotice([layer('X', [])], engine, undefined)).toContain('does not list')
 })
 
 it('says from where names are', () => {
@@ -224,6 +224,6 @@ it('does not mix up addresses and CAN identifiers', () => {
   const layer = (name: string, ...ids: number[]): NamesLayer => ({ name, title: name, ids, base: '', dids: 1, dtcs: 0 })
   const layers = [layer('can', 0x1001), layer('ip', 2 ** 32 + 0x1001)]
   expect(ecus.slice(0, 2).map((x) => layerOf(layers, x)?.name)).toEqual(['can', 'ip'])
-  expect(layerNotice(layers.slice(0, 1), ecus[1]!, undefined)).toContain('does not say all identifiers')
+  expect(layerNotice(layers.slice(0, 1), ecus[1]!, undefined)).toContain('does not list all identifiers')
   expect(namesText({ dids: 1, dtcs: 0, ecus: [2 ** 32 + 0x1001], layers: [] })).toContain('0x1001')
 })
