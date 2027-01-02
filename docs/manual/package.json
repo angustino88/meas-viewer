@@ -12,6 +12,6 @@
   },
   "dependencies": {
     "pdfjs-dist": "6.5.438",
-    "playwright": "1.63.0"
+    "playwright": "1.66.1"
   }
 }

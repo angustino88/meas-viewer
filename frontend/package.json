@@ -11,11 +11,11 @@
   "dependencies": {
     "@fontsource/barlow-semi-condensed": "^5.3.1",
     "@fontsource/michroma": "^5.3.1",
-    "@tanstack/react-query": "^5.108.9",
-    "@tanstack/react-virtual": "^3.15.4",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-virtual": "^3.15.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-resizable-panels": "^4.27.7",
+    "react-resizable-panels": "^4.28.2",
     "three": "^0.188.0",
     "uplot": "^1.6.32",
     "zustand": "^5.1.1"
@@ -26,7 +26,7 @@
     "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.4.0",
     "typescript": "^7.1.2",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }
