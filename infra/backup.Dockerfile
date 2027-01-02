@@ -1,5 +1,5 @@
 # pg_dump uses the same PostgreSQL major version as the pgvector server.
-FROM postgres:18-alpine
+FROM postgres:19-alpine
 RUN apk add --no-cache ca-certificates rclone tzdata \
  && adduser -D -u 10001 app && mkdir /data && chown app:app /data
 COPY infra/backup.sh /usr/local/bin/backup
