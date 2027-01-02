@@ -156,6 +156,8 @@ class ChangesIn(BaseModel):
     format: Literal["blf", "asc"]
     repair: bool = True  # the checksums
     changes: list[ChangeIn] = Field(max_length=1000)
+    # From the start of the recording to local time, which is what bus logs hold. 0 for them
+    zone_minutes: int = Field(0, ge=-900, le=900)
 
 
 class ChangesOut(BaseModel):
@@ -1170,6 +1172,8 @@ class FramesExport(BaseModel):
     )
     start_ns: int | None = None
     end_ns: int | None = None
+    # From the start of the recording to local time, which is what bus logs hold. 0 for them
+    zone_minutes: int = Field(0, ge=-900, le=900)
 
 
 class XyQuery(BaseModel):

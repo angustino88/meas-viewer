@@ -8,7 +8,7 @@ import { download, downloadFrom } from '../../shared/download'
 import { formatCount } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { refreshFiles } from '../files/Trash'
-import { addBeside, drawSame } from '../workspace/compare'
+import { addBeside, drawSame, zoneOf } from '../workspace/compare'
 import { openFile } from '../workspace/openFiles'
 import { also } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
@@ -60,7 +60,7 @@ function Edit({ m, groups, onMade }: Props & { onMade: (m: Measurement) => void 
   const [repair, setRepair] = useState(true)
   const [wrong, setWrong] = useState<string | null>(null)
   const make = useMutation({
-    mutationFn: () => api.makeChanged(m.id, { name: name.trim(), format, repair, changes: list }),
+    mutationFn: () => api.makeChanged(m.id, { name: name.trim(), format, repair, changes: list, zone_minutes: zoneOf(m) }),
     onSuccess: onMade,
   })
   const input = useRef<HTMLInputElement>(null)

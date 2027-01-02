@@ -23,6 +23,7 @@ from app.domain.models import (
 from app.knowledge import contract, skill_texts
 from app.knowledge.library import Library
 from app.processing import changes as engine
+from app.processing.ingest import is_bus_log
 from app.services import auto_checks, code_changes, code_in_answers, open_questions, source_code
 
 MOST_SHOWN = 20  # signals of the graph, and bookmarks, that it knows from the start
@@ -126,7 +127,9 @@ def changes_of(m: Measurement, names: bool) -> list[str]:
 
 
 def _about_file(x: Beside, ctx: Context) -> str:
-    kind = "a bus log" if x.m.frame_count else "a measurement file"
+    kind = "a bus log" if is_bus_log(x.m.format) else "a measurement file"
+    if kind != "a bus log" and x.m.frame_count:
+        kind += " with frames of a bus"
     count, groups, _ = ctx.counts([x.m.id])
     begins = f"{seconds(abs(x.offset_ns))} {'before' if x.offset_ns < 0 else 'after'} the start of"
     if not x.offset_ns:

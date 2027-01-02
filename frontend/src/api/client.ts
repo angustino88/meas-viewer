@@ -274,7 +274,7 @@ export const api = {
   },
   measurement: (id: string) => request<Measurement>(m(id)),
   /** A new recording with changes. This one stays as it is. */
-  makeChanged: (id: string, body: { name: string; format: 'blf' | 'asc'; repair: boolean; changes: Change[] }) => send<Measurement>('POST', `${m(id)}/changes`, body),
+  makeChanged: (id: string, body: { name: string; format: 'blf' | 'asc'; repair: boolean; changes: Change[]; zone_minutes: number }) => send<Measurement>('POST', `${m(id)}/changes`, body),
   changes: (id: string) => request<Changes>(`${m(id)}/changes`),
   changeable: (id: string, { channel, can_id, extended }: Pick<Identifier, 'channel' | 'can_id' | 'extended'>) =>
     request<ChangeableMessage>(`${m(id)}/changes/message?${new URLSearchParams({ channel: String(channel), can_id: String(can_id), extended: String(extended) })}`),

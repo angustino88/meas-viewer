@@ -1201,7 +1201,7 @@ export interface TraceFilter {
 }
 
 /** `rows`: the first and last one of each part, as the trace shows them. null: all */
-export interface FramesExport { format: 'csv' | 'blf' | 'asc'; rows: [number, number][] | null; start_ns: number | null; end_ns: number | null }
+export interface FramesExport { format: 'csv' | 'blf' | 'asc'; rows: [number, number][] | null; start_ns: number | null; end_ns: number | null; zone_minutes: number }
 
 /** Only these messages, or all but these. The keys are those of `Identifier`. */
 export type MessageChoice = { hide: boolean; keys: string[] } | null

@@ -800,6 +800,10 @@ export const SCENES = {
     await t.settle()
     await t.page.locator('.trace-row:has-text("VehicleMotion") button[aria-label="Show details"]').nth(0).click()
   },
+  'mf4-frames': async (t) => {
+    await t.size(1240, 780)
+    await t.open('logger', { lanes: ['EngineSpeed', 'KnockSensor'], bottom: 'trace', list: true, p1: 11.2, view: [0, 40] })
+  },
   'trace-window': async (t) => {
     // Two windows cannot be in one picture, so both are taken and put next to each other.
     await t.size(1060, 860)

@@ -44,7 +44,7 @@
 - **Guide:** the most common tasks step by step, with pictures, in the viewer itself
 - **User manual:** a page in the tool with search, a PDF, a Word file for Confluence, and a presentation, with pictures that a script takes, see [The user manual](#the-user-manual)
 - **Command search:** `Ctrl` `K` finds every command and every signal
-- **Buses:** CAN, CAN FD, LIN, FlexRay and Ethernet from BLF and ASC, in one trace, with the PDUs and SOME/IP messages in Ethernet frames, see [LIN, FlexRay and Ethernet](#lin-flexray-and-ethernet)
+- **Buses:** CAN, CAN FD, LIN, FlexRay and Ethernet from BLF and ASC, and CAN, CAN FD and LIN from [MF4 files of data loggers](#frames-in-mf4-files), in one trace, with the PDUs and SOME/IP messages in Ethernet frames, see [LIN, FlexRay and Ethernet](#lin-flexray-and-ethernet)
 - **Trace:** every frame with ID, flags and all of its data, and error frames with their type, with or without a DBC or ARXML file. **Fixed position** shows one row per ID as at the probe, with its changed bytes
 - **DBC and ARXML decoding:** attach files per channel, also with [container PDUs](#container-pdus), later recordings with the same messages get them automatically, expand a frame to see its signals, draw any signal
 - **Databases:** look into DBC, ARXML, KCD and SYM files without a recording, and [compare two of them](#reading-and-comparing-them): new, removed, renamed and changed messages and signals, what that does to the values, and which displays and checks need the new names. Reviewed messages and comments are kept for the team
@@ -459,7 +459,7 @@ browser gets the list of features to show what is possible, but the server decid
 Open **Examples**, the first folder above the recordings in every workspace. It has all recordings of [`docs/example`](docs/example) with their videos, DBC
 file and names, and the source code of a control unit, see [Examples](#examples). Nothing has to be uploaded or attached.
 
-The sample generator writes an MF4, a BLF, an ASC and DBC files, and other ones for the buses besides CAN. Attach `sample.dbc` to CAN 1 and
+The sample generator writes an MF4, a BLF, an ASC and DBC files, and other ones for the buses besides CAN. `sample_logger.mf4` has the signals of the MF4 and the frames of the BLF in one file. Attach `sample.dbc` to CAN 1 and
 `sample_j1939.dbc` to CAN 2. The CAN logs contain faults for the bus health: lost frames of `VehicleMotion` at
 63.2 s, a burst of error frames on CAN 2 at 80 s, and in `SteeringAngle` a counter that stands still at 70 s, wrong
 checksums at 75 s and an invalid state at 90 s. The CAN FD message `BatteryStatus` has wrong checksums at 100 s.
@@ -712,7 +712,7 @@ Still, nothing in it may be secret: like the manual, it is a part of the web pag
 - **Upload and reading times** are in the table `file_times`, one row for each file and each group of signals, for 400 days. They stay when the recording is deleted, without its name, and begin
   with the update to this version. The upload is measured on the server until the last part has arrived, without breaks of more than 10 minutes. Waiting begins when the
   file is complete and ends when a worker takes it. When the worker was lost, waiting includes the first attempt. MF4, MDF and ByteSoup files have no reading speed, because
-  only their list of signals is read at first. Videos, changed recordings, the examples and files that could not be read are not counted.
+  only their list of signals is read at first, and the frames in an MF4 file. Videos, changed recordings, the examples and files that could not be read are not counted.
 - **Last used** is when somebody of the workspace uploaded or opened a recording. Administrators who only look do not count.
 
 ### Feedback
@@ -1279,11 +1279,32 @@ splits it, on CAN, FlexRay and in the PDUs of Ethernet, so that each PDU can be 
 - **Bus health** checks the containers like other messages, but not their length. The counters, checksums and invalid values of each PDU
   are checked over all containers that carry it. It does not look for PDUs that are sent too rarely or never; a live counter shows lost ones.
 
+## Frames in MF4 files
+
+Data loggers often write the frames of their buses into an MF4 file, as ASAM describes it for bus logging. When it is uploaded, these frames go into the same file on the server as those of a BLF. So the trace,
+DBC and ARXML files, the bus health, diagnostics, the checks and the assistant work with them, next to the signals that are in the MF4 file.
+
+| Group in the file | In the trace |
+|---|---|
+| `CAN_DataFrame` | Frames of CAN and CAN FD |
+| `CAN_RemoteFrame` | Remote frames |
+| `CAN_ErrorFrame` | Error frames, with their kind (`ErrorType`) |
+| `LIN_Frame` | Frames of LIN |
+
+- **Order:** a file can have a group for each bus, or for each message. The frames of all groups are put in the order of their times. At the same time, the group that is first in the file comes first.
+- **Channel:** `BusChannel`. Without it, the number in the name of the source, such as `CAN2`, and else 1.
+- **Extended identifiers:** by `IDE`, by bit 31 of the identifier, or because the number is larger than `0x7FF`.
+- **Signals in such a group**, which the logger has already decoded, are in the list like all others.
+- **Not there:** the length of a frame on the bus, the bit timing and the states of the controllers, because they are not read from MF4. For the [bus load](#events-and-bus-health), choose the bit rate.
+- **A damaged group** is read up to its fault, with a note. The other groups and the signals stay usable.
+- **Uploaded before:** frames are read at the upload, so upload a file again that is older than this feature.
+- Frames of FlexRay and Ethernet, and the error events of LIN, are not put into the trace.
+
 ## LIN, FlexRay and Ethernet
 
 ![LIN, FlexRay and Ethernet in one trace](docs/buses.png)
 
-These frames are read from BLF and ASC files, together with those of CAN. **Ch** shows a letter in front of the number of the channel:
+These frames are read from BLF and ASC files, together with those of CAN, and LIN also from [MF4 files](#frames-in-mf4-files). **Ch** shows a letter in front of the number of the channel:
 
 | Channel | ID | Note |
 |---|---|---|
@@ -1339,7 +1360,7 @@ click on **Δt ID** lists the longest gaps first: with one message chosen, these
 - `Ctrl` `C` or **Copy** copies up to 10,000 rows with the columns that are shown, in the order of the trace. Several rows have the names of the columns above them.
 - **Export** above the trace saves the selected rows, those between P1 and P2, or all that the filter leaves, up to 5 million frames, always in the order of the recording. With more, choose a shorter time or a filter.
 - **CSV** always has the same columns: time, channel, ID, message, send node, direction, type, DLC, length and data.
-- **BLF** and **ASC** have the frames of CAN and CAN FD with error frames, their times since the start of the recording, and its date. Frames of LIN, FlexRay and Ethernet and the states of the CAN controllers are left out. Times in ASC have microseconds.
+- **BLF** and **ASC** have the frames of CAN and CAN FD with error frames, their times since the start of the recording, and its date. From an MF4 file, which has UTC, it is the local time of the browser, as in every bus log. Frames of LIN, FlexRay and Ethernet and the states of the CAN controllers are left out. Times in ASC have microseconds.
 - In fixed position, **Export** also saves frames in the order of the recording, not only the rows that are visible.
 
 **Place of a signal:** open a frame with the small arrow and click a signal. A box marks its hex digits in the data, in every frame of
@@ -1414,7 +1435,7 @@ number of bytes: DLC 15 stands for 64 bytes.
 
 ## Changing a CAN log
 
-The pencil in the header of a BLF or ASC file, `Shift` `E`, or **Change this message** in the menu of the trace, makes a **new**
+The pencil in the header of a recording with frames, `Shift` `E`, or **Change this message** in the menu of the trace, makes a **new**
 recording from a list of changes. The original is never changed. The new recording is an ordinary one: it is checked, compared, exported and
 downloaded like all others, and counts for the storage of the workspace.
 
@@ -1432,8 +1453,8 @@ downloaded like all others, and counts for the storage of the workspace.
   recording says how many frames can be wrong. Without the tick, the frames keep their old checksum.
 - Live counters stay as they were recorded. After **Remove**, they jump, as after a real loss.
 - **SecOC** cannot be signed again, because the keys are not in the log. Signals in container PDUs cannot be changed.
-- Only frames of CAN and CAN FD are written, with error frames, remote frames and the states of the controller. A note says how many frames of other buses are missing. MF4 and
-  ByteSoup files cannot be changed.
+- Only frames of CAN and CAN FD are written, with error frames, remote frames and the states of the controller. A note says how many frames of other buses are missing. From an MF4 file
+  with frames, a new BLF or ASC file is made, without the other signals. Other MF4 files and ByteSoup files cannot be changed.
 - **BLF** keeps whole nanoseconds, **ASC** microseconds. A state such as bus off, for which the BLF format has no public code, is only in ASC.
 - Up to 200 changes, which can add 1,000,000 frames together.
 - The new recording is in the workspace and folder of the original, or in your own workspace when you can only view that one. It gets the same DBC and
@@ -3256,7 +3277,7 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 
 | Folder | Content |
 |---|---|
-| `backend/app/parsers` | MF4/MDF, ByteSoup and BLF/ASC reading. `bus_frames.py` reads the buses other than CAN |
+| `backend/app/parsers` | MF4/MDF, ByteSoup and BLF/ASC reading. `mdf_frames.py` reads the frames in MF4 files. `bus_frames.py` reads the buses other than CAN |
 | `backend/native` | reading and writing of BLF and ASC files, and finding invalid values, in [Rust](backend/native/README.md) |
 | `backend/app/decoders` | DBC, ARXML, KCD and SYM files, matching and comparing them, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
@@ -3352,7 +3373,7 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 - A map in the vehicle view, lane lines that are sent as points, and an export as ASAM OSI
 - XY plots and formulas over signals of different recordings, and conditions that combine signals of several recordings
 - Searching new recordings for a curve that looks similar
-- Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
+- Frames of FlexRay and Ethernet inside MF4 files. Those of CAN and LIN are [read](#frames-in-mf4-files)
 - J1939 messages longer than 8 bytes
 - LDF and FIBEX files. LIN and FlexRay need an ARXML file for their signals
 - Diagnostics on LIN and FlexRay, encrypted DoIP, and extended and mixed addressing on CAN

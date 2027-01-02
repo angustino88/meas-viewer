@@ -103,7 +103,7 @@ def test_what_can_be_changed_in_a_message(client, blf):
 
 def test_wrong_changes_are_refused(client, blf, mf4):
     mid = blf["id"]
-    assert "Only bus logs" in refused(client, mf4["id"], SET)
+    assert "Only recordings with frames" in refused(client, mf4["id"], SET)
     assert "Add a change" in refused(client, mid)
     assert "16383.75 rpm" in refused(client, mid, SET | {"value": 1e5})
     assert "no signal Speed" in refused(client, mid, SET | {"signal": "Speed"})

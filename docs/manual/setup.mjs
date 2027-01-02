@@ -166,6 +166,9 @@ export async function setup(folder, ann, bob, page) {
   await addDatabase(ann, other, 'other_car_v2.dbc', names)
   await written
   await run(PYTHON, [join(import.meta.dirname, 'checksums.py'), samples])
+  // Signals and frames in one file
+  ids.logger = await upload(ann, other, join(samples, 'sample_logger.mf4'), 'logger.mf4')
+  await attach(ann, other, ids.logger, [[join(samples, 'sample.dbc'), 1, 'sample.dbc']])
   ids.checksums = await upload(ann, other, join(samples, 'checksums.blf'), 'body.blf')
   await attach(ann, other, ids.checksums, [[join(samples, 'checksums.dbc'), 1, 'body.dbc']])
   await upload(ann, drives, join(EXAMPLE, 'vehicle.avi'), 'vehicle.avi', true)

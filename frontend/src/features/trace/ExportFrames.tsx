@@ -6,6 +6,7 @@ import { busOf, CAN } from '../../shared/buses'
 import { download } from '../../shared/download'
 import { formatCount, formatSeconds } from '../../shared/format'
 import { Dialog } from '../../shared/ui'
+import { zoneOf } from '../workspace/compare'
 import { useWorkspace } from '../workspace/store'
 import { pickedCount, type Rows } from './picked'
 
@@ -29,7 +30,7 @@ function Form({ m, filter, sort, rows, total, channels, done }: Props & { done: 
   const [format, setFormat] = useState<FramesExport['format']>('csv')
   const [start, end] = probes ? [Math.min(probes.p1, probes.p2), Math.max(probes.p1, probes.p2)] : [0, 0]
   const write = useMutation({
-    mutationFn: () => api.exportFrames(m.id, filter, sort, { format, rows: what === 'picked' ? rows : null, start_ns: what === 'probes' ? start : null, end_ns: what === 'probes' ? end : null }),
+    mutationFn: () => api.exportFrames(m.id, filter, sort, { format, rows: what === 'picked' ? rows : null, start_ns: what === 'probes' ? start : null, end_ns: what === 'probes' ? end : null, zone_minutes: zoneOf(m) }),
     onSuccess: ({ blob, name }) => { download(blob, name); done() },
   })
   const choice = <T extends string>(value: T, now: T, set: (v: T) => void, children: ReactNode, disabled = false) => (

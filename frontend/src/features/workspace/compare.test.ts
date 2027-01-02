@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { queryClient } from '../../api/queryClient'
 import type { Group, Measurement, SignalInfo } from '../../api/types'
-import { addBeside, addRecording, drawnTogether, drawSame, findDragged, mainFirst, partners, realOffset, sameStart } from './compare'
+import { addBeside, addRecording, drawnTogether, drawSame, findDragged, localStart, mainFirst, partners, realOffset, sameStart, zoneOf } from './compare'
 import { askAll, moveSeries, partsOf, readSeries } from './data'
 import { apply, capture, parseDisplay } from './display'
 import { useLayout } from './shortcuts'
@@ -137,6 +137,9 @@ it('knows which files are of one drive by their names', () => {
   expect(found.get('1')).toBe(ecu)
   expect(mainFirst([ecu, log])).toEqual([log, ecu])
   expect(mainFirst([ecu, listed('4', 'other.mf4')])[0]).toBe(ecu)
+  const withFrames = { ...listed('5', 'logger.mf4'), frame_count: 9 }
+  expect(mainFirst([ecu, withFrames])[0]).toBe(withFrames) // its trace can only be seen in the open file
+  expect(mainFirst([withFrames, log])[0]).toBe(log)
 })
 
 it('puts files that were recorded together where they were, and all others at the same start', async () => {
@@ -205,4 +208,16 @@ it('moves a curve before the server has answered', () => {
   const curve = { id: 'x', t_ns: [1, 2], values: [3, 4], first_ns: 1, last_ns: 2 } as unknown as Parameters<typeof moveSeries>[0]
   expect(moveSeries(curve, 10)).toMatchObject({ t_ns: [11, 12], values: [3, 4], first_ns: 11, last_ns: 12 })
   expect(moveSeries(curve, 0)).toBe(curve)
+})
+
+it('gives frames of an MF4 file the local time that a bus log has', () => {
+  const start = Date.UTC(2026, 6, 1, 10)
+  const ns = `${start}000000`
+  vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(-120)
+  const [log, mf4] = [{ format: 'blf', start_time_ns: ns }, { format: 'mf4', start_time_ns: ns }]
+  expect([zoneOf(log), zoneOf(mf4), zoneOf({ ...mf4, start_time_ns: null })]).toEqual([0, 120, 0])
+  expect(localStart(log)).toBe(ns)
+  expect(localStart(mf4)).toBe(`${start + 7_200_000}000000`)
+  expect(localStart({ ...mf4, start_time_ns: null })).toBeNull()
+  vi.restoreAllMocks()
 })

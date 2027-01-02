@@ -9,6 +9,7 @@ import { Empty, Icon, IconButton, Notice } from '../../shared/ui'
 import { useBookmarks } from '../analysis/bookmarks'
 import { ColumnsButton } from '../analysis/ChosenList'
 import { isLed, useLive } from '../live/state'
+import { localStart } from '../workspace/compare'
 import { useDebounced } from '../workspace/data'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
@@ -42,6 +43,7 @@ const WINDOW = 500_000
 const NO_ROWS: Frame[] = []
 
 export function TracePanel({ m, groups, shown: visible }: { m: Measurement; groups: Group[]; shown: boolean }) {
+  const start = localStart(m)
   const { fixed, filter, typed, onlyFound, sorting, follow } = useTrace()
   const [choosing, setChoosing] = useState(false)
   const [found, setFound] = useState<{ row: Frame; number: number | null; pdu: string | null } | null>(null) // number: of the bytes that were found
@@ -350,7 +352,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
         }
       }
       const shown = split(columns, false).flat()
-      const done = await copyText(tableText(shown.map((key) => COLUMNS[key].label), rows.map((row) => rowText(row, shown, m.start_time_ns))))
+      const done = await copyText(tableText(shown.map((key) => COLUMNS[key].label), rows.map((row) => rowText(row, shown, start))))
       toast(!done ? 'The browser did not allow to copy' : rows.length === 1 ? 'Row copied' : `${formatCount(rows.length)} rows copied`)
     } catch (e) {
       setMessage((e as Error).message)
@@ -520,7 +522,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
               return (
                 <div key={item.key} data-index={item.index} ref={virtual.measureElement} className="trace-item" style={{ transform: `translateY(${item.start - HEAD}px)` }}>
                   {row && marks ? (
-                    <TraceRow row={row} start={m.start_time_ns} place={place} previous={row.previous} find={pattern.text} selected={several.length ? isPicked(several, base + item.index) : row.frame === selected?.frame} marked={row.frame === marked?.frame} expanded={expanded} marks={marks} mine={m.mine} onMark={() => openMark(row, marks.here, m.mine)}
+                    <TraceRow row={row} start={start} place={place} previous={row.previous} find={pattern.text} selected={several.length ? isPicked(several, base + item.index) : row.frame === selected?.frame} marked={row.frame === marked?.frame} expanded={expanded} marks={marks} mine={m.mine} onMark={() => openMark(row, marks.here, m.mine)}
                       onSelect={(e) => { if (e.ctrlKey || e.metaKey) pick(row, base + item.index); else select(row, base + item.index, e.shiftKey) }} onMenu={(e) => openMenu(row, selected, e, isPicked(several, base + item.index))} onToggle={() => toggle(item.index)} />
                   ) : <div className="trace-row loading" />}
                   {row && expanded && <FrameDetails m={m} row={row} previous={row.previous} find={pattern.text} groups={groups} place={place} onPlace={setPlace} />}
@@ -538,7 +540,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
       <CompareFrames m={m} frames={compared} onClose={() => setCompared(null)} />
       {menu && (
         <RowMenu key={`${menu.row.frame}/${menu.x}/${menu.y}`} at={menu} other={menu.other} groups={groups} choice={filter.messages} onChoice={(messages) => change({ messages })}
-          fixed={fixed} start={m.start_time_ns} onStep={step} onCompare={(a, b) => setCompared([a, b])} several={menu.among ? { count: pickedRows, copy: () => void copy(), save: () => setExporting(true) } : null} onClose={closeMenu} />
+          fixed={fixed} start={start} onStep={step} onCompare={(a, b) => setCompared([a, b])} several={menu.among ? { count: pickedRows, copy: () => void copy(), save: () => setExporting(true) } : null} onClose={closeMenu} />
       )}
     </section>
   )

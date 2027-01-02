@@ -155,7 +155,8 @@ def _index(path: Path) -> _Index:
     if not file.metadata.num_rows:
         return _Index(file, np.array([]), np.array([]), np.array([], "int64"))
     groups = [file.metadata.row_group(i) for i in range(file.metadata.num_row_groups)]
-    stats = [g.column(0).statistics for g in groups]
+    times = file.schema_arrow.names.index("t_ns")  # a file with frames has their numbers first
+    stats = [g.column(times).statistics for g in groups]
     return _Index(
         file,
         np.array([s.min for s in stats]),

@@ -12,9 +12,12 @@ import pyarrow as pa
 from asammdf import MDF
 from asammdf import Signal as MdfSignal
 
+from app.parsers.can_log import CanLogInfo
+from app.parsers.mdf_frames import FrameGroup, MdfFrames, frame_group, is_part
 from app.storage.series_file import Steps, steps_of
 
 TIME_SYNC = 1  # MDF4 channel sync type for time
+ONLY_BYTES = 1  # flag of an MDF4 group
 # States of a signal that are kept with its name, to find it by them. All signals are sent to the
 # browser together. A longer table is only read when somebody opens the signal.
 MOST_STATES = 100
@@ -51,6 +54,7 @@ class MdfCatalog:
     start_time_ns: int | None
     warnings: list[str] = field(default_factory=list)
     duration_ns: int | None = None  # of an MDF file, only known after its signals are read
+    frames: list[FrameGroup] = field(default_factory=list)
 
 
 @dataclass
@@ -65,6 +69,7 @@ class ConvertedChannel:
 
 class MdfReader:
     def __init__(self, path: Path, temporary_folder: Path):
+        self._tmp = temporary_folder
         try:
             self._mdf = MDF(path, temporary_folder=str(temporary_folder))
         except OSError, MemoryError:
@@ -77,11 +82,13 @@ class MdfReader:
 
     def catalog(self) -> MdfCatalog:
         mdf = self._mdf
-        groups, warnings = [], []
+        groups, warnings, frames = [], [], []
         for gp, group in enumerate(mdf.groups):
             master = mdf.masters_db.get(gp)
             label = self._group_name(gp, group)
             samples = int(group.channel_group.cycles_nr)
+            if getattr(group.channel_group, "flags", 0) & ONLY_BYTES:
+                continue  # of a signal with values of any length, which is in another group
             if master is None:
                 warnings.append(f"Group '{label}' has no time channel and is not shown.")
                 continue
@@ -89,17 +96,14 @@ class MdfReader:
             if getattr(group.channels[master], "sync_type", TIME_SYNC) != TIME_SYNC:
                 warnings.append(f"Group '{label}' is not recorded over time and is not shown.")
                 continue
-            names = {c.name for c in group.channels}
-            if names & {"CAN_DataFrame", "CAN_RemoteFrame", "CAN_ErrorFrame", "LIN_Frame"}:
-                warnings.append(
-                    f"Group '{label}' contains raw bus frames. Raw frames inside MF4 files "
-                    "are not supported yet."
-                )
-                continue
+            found = frame_group(gp, label, group)
+            if found:
+                frames.append(found)
+            # Next to its frames, a group can have the signals that the logger has read from them.
             channels = [
                 MdfChannel(ch, c.name, _unit(c), _about(c), _few_states(c), _origin(c))
                 for ch, c in enumerate(group.channels)
-                if ch != master
+                if ch != master and not (found and is_part(c.name, found.kind))
             ]
             if channels:
                 source = getattr(group.channel_group, "acq_source", None)
@@ -111,7 +115,11 @@ class MdfReader:
         start_ns = None
         if start and start.year > 1980:
             start_ns = int(start.timestamp()) * 1_000_000_000 + start.microsecond * 1000
-        return MdfCatalog(groups, start_ns, warnings)
+        return MdfCatalog(groups, start_ns, warnings, frames=frames)
+
+    def frames(self, catalog: MdfCatalog) -> MdfFrames:
+        info = CanLogInfo(catalog.start_time_ns, [*catalog.warnings])
+        return MdfFrames(self._mdf, catalog.frames, info, self._tmp)
 
     @staticmethod
     def _group_name(gp: int, group) -> str:

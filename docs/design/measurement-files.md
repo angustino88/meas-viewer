@@ -34,7 +34,7 @@ All are in the data folder (`DATA_DIR`):
 | File | What is in it | When it is made |
 |---|---|---|
 | `originals/<id>` | The file as it was uploaded | At the upload |
-| `processed/<id>/frames.parquet` | All frames of a bus log | Right after the upload |
+| `processed/<id>/frames.parquet` | All frames of a bus log, or of the buses in an MF4 file | Right after the upload |
 | `processed/<id>/groups` | Signals of an MF4, MDF or ByteSoup file | When somebody needs the first signal of a group |
 | `processed/<id>/decoded` | Signals of CAN messages, decoded with a DBC or ARXML file | When somebody needs a signal of the message |
 | `processed/<id>/computed`, `processed/<id>/uds` | Computed signals, and those of diagnostic messages | When somebody needs them |

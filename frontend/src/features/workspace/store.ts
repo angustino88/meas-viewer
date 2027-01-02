@@ -20,7 +20,8 @@ export interface Compared {
   letter: string // the open recording is A
   filename: string
   start_time_ns: string | null
-  canLog: boolean
+  canLog: boolean // a file of a bus logger, which has local time
+  frames: boolean
   duration: number | null // its last time
   first?: number // its first time, once it is known. Some files do not count from 0
   offset: number // time in the graph = time in this recording + offset

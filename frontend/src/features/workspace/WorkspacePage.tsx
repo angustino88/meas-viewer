@@ -49,7 +49,7 @@ import { resetTrace } from '../trace/state'
 import { TracePanel } from '../trace/TracePanel'
 import { OutButton, TraceIsAway, TraceWindow, WhereUsed } from '../trace/TraceWindow'
 import { closeTraceWindow, useTraceWindow } from '../trace/window'
-import { type Source } from './compare'
+import { isCanLog, type Source } from './compare'
 import { DisplayMenu } from './DisplayMenu'
 import { Explorer } from './Explorer'
 import { ChangesDialog } from '../changes/ChangesDialog'
@@ -183,7 +183,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   const m = measurement.data
   const graph = <GraphWindow measurementId={id} canLog={!!canLog} needsDbc={!!canLog && channels.data?.length === 0} mine={m.mine} />
   const groups = channels.data ?? []
-  const vehicle = <VehiclePanel measurementId={id} groups={groups} start={m.start_time_ns} canLog={!!canLog} />
+  const vehicle = <VehiclePanel measurementId={id} groups={groups} start={m.start_time_ns} canLog={isCanLog(m)} />
   const shown = compared.findIndex((c) => c.id === listed) // -1: the open recording
   const from = shown < 0 ? channels : others[shown]!
   return (
@@ -191,10 +191,10 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
       <header className="appbar">
         <IconButton icon="back" label="All files" onClick={() => { location.hash = '#/' }} />
         <FormatBadge format={m.format} />
-        <h1 title={[m.archive_path ?? m.filename, ...factsOf(m, !!canLog, length ?? m.duration_ns).map(([name, value]) => `${name}: ${value}`)].join('\n')}>{m.filename}</h1>
+        <h1 title={[m.archive_path ?? m.filename, ...factsOf(m, length ?? m.duration_ns).map(([name, value]) => `${name}: ${value}`)].join('\n')}>{m.filename}</h1>
         {quiet && notes.length > 0 && <IconButton icon="warning" className="notes" label={`Show the ${notes.length > 1 ? `${notes.length} notes` : 'note'} about this recording`} onClick={() => setQuiet(false)} />}
         {m.changed && <button type="button" className="tag changed" title={`Nobody has recorded this. It was made from ${m.changed.source_name}. Click to see the changes`} onClick={() => useLayout.setState({ changing: 'made' })}>Changed</button>}
-        <Facts m={m} canLog={!!canLog} duration={length ?? m.duration_ns} />
+        <Facts m={m} duration={length ?? m.duration_ns} />
         <span className="spacer" />
         <button type="button" className="find" title={hint('palette')} onClick={() => run('palette')}><Icon name="search" /> Find <kbd>Ctrl K</kbd></button>
         <button type="button" title={hint('compare')} onClick={() => run('compare')}><Icon name="compare" /> Compare</button>
@@ -241,7 +241,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
               <h2>Signals</h2>
               <IconButton icon="back" label={hint('list')} aria-expanded onClick={() => run('list')} />
             </div>
-            <Explorer measurementId={id} recording={compared[shown]} groups={from.data} error={from.error?.message} canLog={compared[shown]?.canLog ?? !!canLog} mine={m.mine}>
+            <Explorer measurementId={id} recording={compared[shown]} groups={from.data} error={from.error?.message} canLog={compared[shown]?.frames ?? !!canLog} mine={m.mine}>
               <Recordings open={m} listed={listed} list={(listed) => useLayout.setState({ listed })} />
             </Explorer>
           </div>
@@ -386,14 +386,14 @@ function Toast() {
   )
 }
 
-const factsOf = (m: Measurement, canLog: boolean, duration: number | null) => ([
-  ['Recorded', m.start_time_ns && formatStart(m.start_time_ns, !canLog)],
+const factsOf = (m: Measurement, duration: number | null) => ([
+  ['Recorded', m.start_time_ns && formatStart(m.start_time_ns, !isCanLog(m))],
   ['Length', duration !== null && `${formatSeconds(duration, 1)} s`],
-  ['Frames', canLog && formatCount(m.frame_count!)],
+  ['Frames', m.frame_count !== null && formatCount(m.frame_count)],
   ['Shared by', !m.mine && m.owner],
 ] as const).filter(([, value]) => value)
 
 /** In a narrow window they are only in the tooltip of the file name. */
-const Facts = ({ m, canLog, duration }: { m: Measurement; canLog: boolean; duration: number | null }) => (
-  <dl className="facts">{factsOf(m, canLog, duration).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+const Facts = ({ m, duration }: { m: Measurement; duration: number | null }) => (
+  <dl className="facts">{factsOf(m, duration).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
 )

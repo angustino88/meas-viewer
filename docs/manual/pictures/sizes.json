@@ -141,6 +141,7 @@
   "membership": [1240, 700],
   "membership-requests": [1240, 396],
   "messages": [620, 566],
+  "mf4-frames": [1240, 780],
   "move-recording": [1240, 720],
   "my-tokens": [560, 993],
   "new-access-key": [620, 573],

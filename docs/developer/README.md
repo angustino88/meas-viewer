@@ -96,7 +96,7 @@ When `assistant`, `models` or `beat` is away, people can still open recordings. 
 
 | Job | Queue | What it does | Code |
 |---|---|---|---|
-| `ingest` | heavy | Reads a new file: its list of signals, or all frames of a bus log | `backend/app/processing/ingest.py` |
+| `ingest` | heavy | Reads a new file: its list of signals, and all frames of buses | `backend/app/processing/ingest.py` |
 | `unpack` | heavy | Takes the recordings out of a ZIP file | `backend/app/services/archives.py` |
 | `video` | heavy | Makes an MP4 file that every browser can play | `backend/app/services/videos.py` |
 | `change` | heavy | Writes a new CAN log with changes | `backend/app/services/changes.py` |

@@ -27,6 +27,7 @@ from app.domain.models import (
     Workspace,
     new_id,
 )
+from app.parsers.can_writer import local_start
 from app.processing import changes as engine
 from app.processing import checks
 from app.processing.changes import CAN_BYTES, SIZES, Change, ChangeError, name_of
@@ -108,11 +109,12 @@ def create(
     name: str,
     fmt: str,
     repair: bool,
+    zone_minutes: int,
     storage: LocalStorage,
 ) -> tuple[Measurement, Job]:
     """The caller commits, and dispatches the job."""
     if not m.frame_count or not storage.frames_path(m.id).is_file():
-        raise ServiceError(409, "Only bus logs can be changed: BLF and ASC files.")
+        raise ServiceError(409, "Only recordings with frames of a bus can be changed.")
     if not changes:
         raise ServiceError(400, "Add a change first.")
     if len(changes) > MOST_CHANGES:
@@ -134,6 +136,7 @@ def create(
         chunk_bytes=m.chunk_bytes,
         status=Status.QUEUED,
         uploaded_by_id=user.id,
+        start_time_ns=local_start(m.start_time_ns, zone_minutes),
     )
     new.changed = ChangedRecording(
         source_id=m.id,
@@ -156,8 +159,10 @@ def _expected_size(m: Measurement, changes: list[Change], fmt: str) -> int:
     added = sum(engine.inserted(x, m.duration_ns or 0) for x in changes if x.kind == "insert")
     if fmt == m.format:
         return m.size_bytes + added * ASC_BYTES
-    if fmt == "blf":
+    if fmt == "blf" and m.format == "asc":
         return (m.size_bytes + added * ASC_BYTES) // 2
+    if fmt == "blf":  # the other signals of a measurement file are not in the new one
+        return (m.frame_count + added) * ASC_BYTES
     return (m.frame_count + added) * 2 * ASC_BYTES
 
 
@@ -253,7 +258,7 @@ def run(measurement_id: str, storage: LocalStorage, report: Report) -> None:
         source = engine.Source(
             storage.frames_path(m.id),
             storage.states_path(m.id),
-            m.start_time_ns,
+            new.start_time_ns,
             m.duration_ns or 0,
             decoder.find,
             names_for(s, m),

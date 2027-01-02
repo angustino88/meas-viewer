@@ -118,22 +118,21 @@ def begin(s: Session, storage: LocalStorage, m: Measurement) -> int | None:
     """When the first sample of a recording is, in its own time, which does not have to start at 0.
     None while a file has to be read for it."""
     frames = storage.frames_path(m.id)
-    if m.frame_count and frames.exists():
-        return (series.extent(frames) or (0, 0))[0]
+    there = [series.extent(frames)] if m.frame_count and frames.exists() else []
     rows = (
         select(Signal)
         .join(ChannelGroup)
         .where(
             ChannelGroup.measurement_id == m.id, ChannelGroup.sample_count > 0,
-            ChannelGroup.kind != "computed", Signal.kind != "unsupported",
+            ChannelGroup.kind == "native", Signal.kind != "unsupported",
         )
         .options(joinedload(Signal.group))
         .order_by(ChannelGroup.sample_count.desc(), Signal.id)
     )  # fmt: skip
     # The largest group is written all the time, others perhaps only when something happens.
     first = s.scalars(rows.limit(1)).first()
-    if first is None:
-        return 0
+    if first is None:  # a bus log
+        return next((x[0] for x in there if x), 0)
     if first.file is None:
         conversion.request(s, [first])
         if conversion.state_of(first) == "pending":
@@ -142,10 +141,10 @@ def begin(s: Session, storage: LocalStorage, m: Measurement) -> int | None:
         select(Signal.file)
         .join(ChannelGroup)
         .where(
-            ChannelGroup.measurement_id == m.id, ChannelGroup.kind != "computed",
+            ChannelGroup.measurement_id == m.id, ChannelGroup.kind == "native",
             Signal.file.is_not(None),
         )
         .distinct()
     )  # fmt: skip
-    found = [series.extent(Path(storage.processed_dir(m.id)) / x) for x in files]
+    found = [*there, *(series.extent(Path(storage.processed_dir(m.id)) / x) for x in files)]
     return min((x[0] for x in found if x), default=0)
