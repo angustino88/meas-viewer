@@ -1,0 +1,47 @@
+name: Known weaknesses
+# Each Monday, because new ones are found in versions that have not changed. In a pull request only when it changes what
+# is used: another one must not fail because of something that was found today.
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths: ["**/requirements.lock", "infra/copilot.lock", "**/package-lock.json", "**/Cargo.lock", ".github/workflows/security.yml"]
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install pip-audit==2.10.1
+      # Without --no-deps and --disable-pip, it would install everything first.
+      - run: pip-audit --no-deps --disable-pip -r backend/requirements.lock
+      - if: always()
+        run: pip-audit --no-deps --disable-pip -r infra/copilot.lock
+
+  npm:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: [frontend, docs/manual]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm audit --audit-level=moderate
+        working-directory: ${{ matrix.folder }}
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit
+        working-directory: backend/native

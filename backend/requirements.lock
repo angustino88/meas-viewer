@@ -144,8 +144,6 @@ onnxruntime==1.32.0
     # via meas-viewer-backend (pyproject.toml)
 opentelemetry-api==1.46.2
     # via fastapi
-orjson==3.13.0
-    # via meas-viewer-backend (pyproject.toml)
 packaging==26.4
     # via
     #   deprecation
@@ -160,6 +158,8 @@ pgvector==0.5.1
     # via meas-viewer-backend (pyproject.toml)
 pluggy==1.7.0
     # via pytest
+prometheus-client==0.27.0
+    # via meas-viewer-backend (pyproject.toml)
 prompt-toolkit==3.0.53
     # via click-repl
 protobuf==7.37.1

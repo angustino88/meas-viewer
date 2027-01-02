@@ -20,6 +20,7 @@ os.environ["AI_FIRST_LOOK"], os.environ["AI_CORRECTIONS"] = "false", "0"
 os.environ["AI_BACKGROUND"] = "0"  # the tests ask for each step. See test_agent_runs.py
 os.environ["AI_BASE_URL"] = os.environ["AI_MODEL"] = ""  # never asks a real AI
 os.environ["JIRA_URL"] = ""  # never asks a real Jira, see fake_jira.py
+os.environ["METRICS_TOKEN"] = ""  # see test_tracing.py
 os.environ["TOKEN_KEY"] = ""  # see test_access_tokens.py
 os.environ["TOOL_AUTHOR"] = ""  # see test_auth.py
 os.environ["AAD_TENANT_ID"], os.environ["AAD_CLIENT_ID"] = str(uuid.uuid4()), "tests"
@@ -41,6 +42,7 @@ API = "/api/v1"
 # It would read and compare what the tests have just written, and ask the AI for it, whenever a run
 # takes longer than half a minute. The tests start these jobs themselves.
 main._development_loop = lambda stop: None
+main._watch_loop = lambda stop: None  # see test_server_state.py
 
 
 @pytest.fixture(autouse=True)

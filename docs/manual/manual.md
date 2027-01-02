@@ -116,7 +116,8 @@ You hear when
 - somebody shares a workspace with you, or makes you its owner,
 - somebody asks you for access to your workspace,
 - an administrator answers your request for the membership, or changes your role,
-- your [feedback](#feedback-requests) has an answer or another state.
+- your [feedback](#feedback-requests) has an answer or another state,
+- a part of the server [does not work](#server-state), if you are an administrator.
 
 **Mark all as read** takes the number away.
 
@@ -3530,6 +3531,31 @@ Administrators have **Administration** at the top of the list of files. A number
 - **Print or save as PDF**, or save the lists as CSV. Of a long list, only the rows on the page are printed. The CSV file has all of them.
 
 ![Workspaces and people](report-lists.png)
+
+## See if the server works {#server-state}
+
+**State of the server**, at the top of **Administration**, says if all parts of Meadas work.
+
+![Two parts of the server need a look](server-state.png)
+
+1. Read the sentence next to **State of the server**. Parts that need a look are below it, with what is known and what to do.
+2. Click **Show all parts** to see the others too, and the jobs that have failed in the last 7 days.
+3. Give the text under **What is known** to the person who runs the server. It often names the command that says more.
+
+| State | What it means |
+|---|---|
+| **Works** | All is well |
+| **To look at** | It still works, but not for long. For example, the disk is nearly full, or there is too much to do |
+| **Does not work** | Somebody has to do something. All administrators are told |
+| **Not set up** | This server does not use it. Without a **Backup**, all recordings are lost when the disk breaks |
+
+When a part does not work for a few minutes, all administrators get a notification behind the [bell](#notifications), and an e-mail if the server sends some. They get another one each day until it works again. To get no e-mails about it, click your name, and untick **Problems of the server**.
+
+::: note
+A job that has failed is mostly no problem of the server: the file is damaged, or it is in a format that Meadas cannot read.
+:::
+
+Sometimes a message says **Something went wrong on the server** and has a number. Send this number to the person who runs the server. It is also in the log, next to the reason.
 
 ## Open the workspaces and databases of others {#others-workspaces}
 

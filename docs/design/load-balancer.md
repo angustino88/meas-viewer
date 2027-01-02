@@ -251,13 +251,13 @@ A script does this, for example with Ansible, and stops at the first PC that doe
 - **HTTPS on both ways:** from the browser to HAProxy, and from there to the app PCs with a checked certificate. The cookie of the sign-in is never readable in the network.
 - **Firewall:** people only reach port 443 of the app PCs. PostgreSQL, Redis and NFS only accept requests from app PCs. Redis has no password today, and NFS trusts the address of a PC and is not encrypted, so these PCs get a network of their own.
 - **The address of a person** (`X-Forwarded-For`) is set by HAProxy. What a browser says about itself is thrown away.
-- **`/api/docs` and `/api/openapi.json` can be read without a login today.** They have no data, only the list of the API. HAProxy hides them.
+- **`/api/docs` and `/api/openapi.json`** need a login. They have no data, only the list of the API. HAProxy hides them too.
 - **The key for the copies** lets the reserve run commands as `root` on the main PC. Keep it only on the two data PCs. For more safety, allow a user of its own only `send`, `snapshot` and `destroy` with `zfs allow`.
 - The SSDs of all four PCs have recordings on them. Lock the room, and delete SSDs safely before they are given away.
 
 ## Monitoring
 
-HAProxy has numbers for Prometheus built in. Send an alarm when:
+Meadas has numbers for Prometheus too, and tells its administrators when a part does not work, see [Monitoring](../../README.md#monitoring). HAProxy has its own built in. Send an alarm when:
 
 - an SSD has failed (`zpool status -x` does not say "all pools are healthy"), or the monthly check of all data (`zpool scrub`) found errors,
 - **the last copy on the reserve is older than 15 minutes.** Otherwise nobody notices until it is needed,
@@ -269,7 +269,7 @@ HAProxy has numbers for Prometheus built in. Send an alarm when:
 
 Prometheus and Grafana can run on the reserve, which has nothing else to do. The alarm for the reserve itself has to come from another PC, for example an app PC.
 
-HAProxy gives each request an ID (`X-Request-ID`). With it in the logs of nginx and the API, one request can be followed through all PCs.
+HAProxy gives each request an ID (`X-Request-ID`). nginx and the API take it over and write it into their logs, so one request can be followed through all PCs.
 
 ## PCs and sizes
 

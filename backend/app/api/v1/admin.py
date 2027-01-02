@@ -13,6 +13,7 @@ from app.api.schemas import (
     Assignee,
     Board,
     BoardRow,
+    FailedJob,
     FeedbackChange,
     MailReport,
     MembershipAnswer,
@@ -28,6 +29,8 @@ from app.api.schemas import (
     Report,
     ReportDay,
     RoleChangeRow,
+    ServerPart,
+    ServerReport,
     WorkspaceRow,
 )
 from app.api.v1.feedback import row as feedback_row
@@ -50,6 +53,7 @@ from app.services import (
     membership,
     notifications,
     roles,
+    server_state,
     usage,
     workspaces,
 )
@@ -213,6 +217,34 @@ def membership_requests(s: Db) -> list[MembershipRow]:
 def answer_membership(request_id: str, body: MembershipAnswer, s: Db, admin: Admin) -> None:
     membership.answer(s, admin, request_id, body.approve, body.answer)
     s.commit()
+
+
+@router.get("/server")
+def state_of_the_server(s: Db) -> ServerReport:
+    since = server_state.since(s)
+    return ServerReport(
+        parts=[
+            ServerPart(
+                part=x.part,
+                state=x.state,
+                text=x.text,
+                at=x.at,
+                since=since.get(x.part) if x.state == server_state.State.BAD else None,
+            )
+            for x in server_state.look(s)
+        ],
+        failed=[
+            FailedJob(
+                id=job.id,
+                kind=job.kind,
+                error=job.error or "",
+                at=job.finished_at,
+                measurement_id=m.id,
+                filename=m.filename,
+            )
+            for job, m in server_state.failed(s)
+        ],
+    )
 
 
 @router.get("/mail")

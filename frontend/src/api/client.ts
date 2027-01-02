@@ -3,7 +3,7 @@ import type {
   Graph, GraphPoint, GraphRelated, KnowledgeConflict, TicketCase, TicketCases, AccessRequest, AiFoundList, AiOwnUsage, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, FitReason, KnownProblems, OpenQuestion, Skills, StandardInput, StandardQuestion, StatusChoices, StatusMeaning, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, Change, ChangeableMessage, Changes, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, FittingDatabases, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, FixPart, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, AccessTokens, TokenInput, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, FramesExport, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, Ticket, TicketIssue, VideoState, SkillDraft, WrongAnswer,
-  OthersWorkspaces,
+  OthersWorkspaces, ServerReport,
 } from './types'
 
 const BASE = '/api/v1'
@@ -154,6 +154,7 @@ export const api = {
   readNotifications: (ids: string[] | null) => send<void>('PUT', '/notifications/read', { ids }),
   chooseMail: (topic: Topic, wanted: boolean) => send<void>('PUT', '/notifications/mail', { topic, wanted }),
   mailReport: () => request<MailReport>('/admin/mail'),
+  serverState: () => request<ServerReport>('/admin/server'),
   testMail: () => send<void>('POST', '/admin/mail/test'),
   seenMembership: () => send<void>('PUT', '/membership/seen'),
   feedbackBoard: () => request<Board>('/admin/feedback'),

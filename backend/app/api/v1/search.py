@@ -1,7 +1,7 @@
 """The same search in many recordings. The browser asks for one recording after the other."""
 
-import orjson
 from fastapi import APIRouter, HTTPException, Response
+from pydantic_core import to_json
 from sqlalchemy import func, select
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
@@ -181,7 +181,7 @@ def get_search(search_id: str, s: Db, user: CurrentUser) -> SavedSearchFull:
 @router.put("/searches")
 def save_search(body: DisplayIn, s: Db, user: CurrentUser) -> SavedSearchOut:
     """Create a search, or replace the one with this name."""
-    if len(orjson.dumps(body.content)) > MOST_BYTES:
+    if len(to_json(body.content)) > MOST_BYTES:
         raise HTTPException(
             413, "There are too many results to save them. List fewer hits of each recording."
         )

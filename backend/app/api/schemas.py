@@ -868,6 +868,30 @@ class MailReport(BaseModel):
     problems: int
 
 
+class ServerPart(BaseModel):
+    """See services/server_state.py"""
+
+    part: str
+    state: str  # good | warning | bad | off
+    text: str
+    at: datetime | None  # the last sign of life
+    since: datetime | None  # when it stopped working
+
+
+class FailedJob(BaseModel):
+    id: str
+    kind: str
+    error: str
+    at: datetime
+    measurement_id: str
+    filename: str
+
+
+class ServerReport(BaseModel):
+    parts: list[ServerPart]
+    failed: list[FailedJob]  # of the last 7 days, the last ones first
+
+
 class NewOwner(BaseModel):
     username: str = Field(min_length=1, max_length=255)
 

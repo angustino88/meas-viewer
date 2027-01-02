@@ -129,3 +129,19 @@ export function membershipRequests() {
     { id: '2', user_id: 'p8', name: 'Ines Costa', username: 'ines@example.com', created_at: ago(1), reason: 'Brake tests of the new prototype, about 20 GB in two weeks.\nI want to share them with my team.', before: { state: 'declined', answer: 'Please say how much storage you need.', at: ago(4), by: 'Ann Example' } },
   ]
 }
+
+/** A server on which the backup has failed, and the disk is nearly full. */
+export function serverState() {
+  const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const part = (part, state, text, at = null, since = null) => ({ part, state, text, at, since })
+  return {
+    parts: [
+      part('heavy', 'good', 'Jobs: 1 running, 0 waiting.'), part('light', 'good', 'Jobs: 0 running, 0 waiting.'),
+      part('clock', 'good', 'Cleanup and e-mails start in time.', ago(0)), part('redis', 'good', 'Answers.'), part('database', 'good', '46 of 200 connections are used.'),
+      part('disk', 'warning', '84% used. Deleted recordings go at once.'),
+      part('backup', 'bad', 'The bucket for the backups cannot be read. See: docker compose logs backup', ago(1_900), ago(460)),
+      part('assistant', 'good', 'Works on questions.', ago(0)), part('models', 'good', 'Answers.'),
+    ],
+    failed: [{ id: 'j1', kind: 'ingest', error: 'The file ends in the middle of a frame.', at: ago(95), measurement_id: 'm1', filename: 'winter_test_07.blf' }],
+  }
+}

@@ -44,7 +44,7 @@ python -m tests.fake_entra &    # stands in for Microsoft, so no app registratio
 export AAD_AUTHORITY=http://localhost:8765 AAD_CLIENT_ID=dev-client COOKIE_SECURE=false
 export ADMINS='["ann@example.com"]'
 export AAD_TENANT_ID=00000000-0000-0000-0000-000000000001
-uvicorn app.main:app --reload --reload-dir app    # http://localhost:8000/api/docs
+uvicorn app.main:app --reload --reload-dir app    # http://localhost:8000/api/docs, after the sign-in
 ```
 
 **Second terminal, the page:**
@@ -134,7 +134,7 @@ When `assistant`, `models` or `beat` is away, people can still open recordings. 
 | 413, 507 | Over the limit of the person, or the disk is full |
 | 503 | Busy, or not ready. Try again in a moment |
 
-**All endpoints with their fields** are at `/api/docs` of each server, and for programs at `/api/openapi.json`. An endpoint needs the cookie of a person who has signed in: there are no keys for other programs yet.
+**All endpoints with their fields** are at `/api/docs` on your own PC, and for programs at `/api/openapi.json`. Both need a sign-in. An endpoint needs the cookie of a person who has signed in: there are no keys for other programs yet.
 
 **Many people at once:** an endpoint that reads many samples is marked with `@shared` (`backend/app/api/reads.py`). The same question of several people is then only answered once, and long ones wait until there
 is enough memory.
@@ -157,7 +157,7 @@ Nearly every module begins with a sentence that says what it is for. In the back
 | `backend/app/agent` | The AI Assistant: its steps, its tools, its report |
 | `backend/app/llm` | Asks the AI, with its tokens and limits |
 | `backend/app/workers` | Celery, and the code that runs a job |
-| `backend/app/core` | Settings, database connections, certificates |
+| `backend/app/core` | Settings, database connections, certificates, the number of each request, numbers for a monitoring system |
 | `backend/native` | The part in Rust |
 
 **Some parts may not use others.** `backend/tests/test_borders.py` checks it:
@@ -194,6 +194,7 @@ PostgreSQL never has samples or frames. The tables are in `backend/app/domain/mo
 | Working together | `live_sessions`, `live_people`, `notifications`, `feedback` |
 | Assistant and knowledge | `analyses`, `kept_analyses`, `knowledge`, `knowledge_parts`, `code_versions`, and those that begin with `hub_` |
 | Report | `usage_days`, `file_times`, `people_days`, `ai_usage_days` |
+| State of the server | `server_signs`, `server_problems` |
 
 A **measurement** is a recording. It has **channel groups**, and each group has **signals** with the same times. A group is one table in an MF4 file, one CAN message, or one computed signal. The samples of
 a group are in one or a few Parquet files, each with the column `t_ns` for the time.
@@ -333,7 +334,7 @@ docker compose up --build -d
 | Question | Answer |
 |---|---|
 | Which settings are there? | [Settings](#settings) has all of them, and how to choose each value |
-| Does it run? | `docker compose ps`. `/api/health` says that the API runs, and `/api/ready` that it also has its database and its files |
+| Does it run? | **State of the server** in **Administration** says it for each part, see [Monitoring](../../README.md#monitoring). On the server: `docker compose ps`. `/api/health` says that the API runs, and `/api/ready` that it also has its database and its files |
 | HTTPS, domain, proxy | [Login and HTTPS](../../README.md#login-and-https) |
 | Backup | [Backup](../../README.md#backup). The database and the data folder belong together |
 | How many people can use it? | [Load test](../../README.md#load-test) |
@@ -345,6 +346,7 @@ When something does not work:
 
 | What people see | Where to look |
 |---|---|
+| A message with a number | `docker compose logs web backend`, and search for the number |
 | The page shows 502 | `docker compose ps`, then `docker compose logs backend` |
 | Nothing starts after an update | `docker compose logs migrate` says why, and what to do |
 | A new recording waits and waits | `docker compose logs worker-heavy`, and the jobs below |
@@ -528,6 +530,14 @@ Meadas makes no backup until you switch it on. The storage has to be on another 
 | `BACKUP_SCHEDULE` | When | `30 2 * * *` | How much work can you lose? Every night is right for most. `'0 */2 * * *'` is every 2 hours. Always between single quotes |
 | `BACKUP_TIMEZONE` | The time zone of it | `UTC` | Yours, such as `Europe/Berlin` |
 | `BACKUP_KEEP_DAYS` | Days that old backups stay | `14` | Longer than it takes until somebody notices a loss. More needs more space |
+
+### Monitoring
+
+Meadas tells the administrators itself when a part of it does not work, see [Monitoring](../../README.md#monitoring). This is only for a monitoring system of your own.
+
+| Setting | What it is | If not set | How to choose |
+|---|---|---|---|
+| `METRICS_TOKEN` | Lets Prometheus read numbers at `/api/metrics` | Empty | Empty: they are not there. Else make one with `openssl rand -hex 32`, and give it to Prometheus |
 
 ### Several PCs
 

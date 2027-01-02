@@ -1,8 +1,8 @@
 from typing import Annotated
 from urllib.parse import urlsplit
 
-import orjson
 from fastapi import Depends, HTTPException, Request
+from pydantic_core import to_json
 from sqlalchemy.orm import Session
 
 from app.core.db import get_session
@@ -84,7 +84,7 @@ MOST_BYTES = 1_000_000
 
 def check_size(value) -> None:
     """For what belongs to the frontend, and is only kept here."""
-    if len(orjson.dumps(value)) > MOST_BYTES:
+    if len(to_json(value)) > MOST_BYTES:
         raise HTTPException(413, "This is too large to be saved.")
 
 

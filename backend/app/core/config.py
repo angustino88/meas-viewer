@@ -197,6 +197,10 @@ class Settings(BaseSettings):
     # Data Center can always write, so somebody who controls this server could change tickets.
     token_key: SecretStr = SecretStr("")
 
+    # For a monitoring system: with this secret of at least 32 characters, it can read the numbers
+    # at /api/metrics, see “Monitoring” in README.md. Empty: they are not there.
+    metrics_token: SecretStr = SecretStr("")
+
     @property
     def authors(self) -> list[str]:
         return [name.strip() for name in self.tool_author.split(";") if name.strip()]
@@ -213,6 +217,13 @@ class Settings(BaseSettings):
             raise RuntimeError(
                 "TOKEN_KEY needs at least 32 characters. Make one with: openssl rand -base64 32. "
                 "See “Tokens of people” in README.md."
+            )
+
+    def check_metrics(self) -> None:
+        if 0 < len(self.metrics_token.get_secret_value()) < 32:
+            raise RuntimeError(
+                "METRICS_TOKEN needs at least 32 characters. Make one with: openssl rand -hex 32. "
+                "See “Monitoring” in README.md."
             )
 
     def check_ai(self) -> None:

@@ -1525,6 +1525,28 @@ class Job(Base):
     finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
+class ServerSign(Base):
+    """The last sign of life of a part of the server that the API cannot ask, see
+    services/server_state.py. infra/backup.sh writes the one of the backup with SQL."""
+
+    __tablename__ = "server_signs"
+
+    part: Mapped[str] = mapped_column(String(20), primary_key=True)
+    at: Mapped[datetime] = mapped_column(UtcDateTime)
+    error: Mapped[str] = mapped_column(Text, default="", server_default="")  # empty: it went well
+    next_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # when the next one is due
+
+
+class ServerProblem(Base):
+    """A part of the server that does not work now. The row goes when it works again."""
+
+    __tablename__ = "server_problems"
+
+    part: Mapped[str] = mapped_column(String(20), primary_key=True)
+    since: Mapped[datetime] = mapped_column(UtcDateTime)
+    told_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # to the administrators
+
+
 class HubPolicy(Base):
     __tablename__ = "hub_policies"
     tenant: Mapped[str] = mapped_column(String(36), primary_key=True)

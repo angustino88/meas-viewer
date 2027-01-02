@@ -17,6 +17,7 @@ token, see app/llm/ai_tokens.py, so the browser asks for each step.
 import logging
 import signal
 import threading
+import time
 from datetime import timedelta
 from pathlib import Path
 from queue import SimpleQueue
@@ -30,7 +31,7 @@ from app.core.db import session_scope
 from app.core.tls import tls_context
 from app.domain.models import Analysis, AnalysisState, Measurement, Status, User, utcnow
 from app.llm import ai_tokens
-from app.services import roles
+from app.services import roles, server_state
 from app.services.errors import ServiceError
 from app.services.workspaces import Access
 from app.storage.check import check_mounted
@@ -40,6 +41,7 @@ log = logging.getLogger(__name__)
 
 SOON = 1.5  # seconds, while signals are read or the AI is busy
 LOOK = 15  # seconds between two looks for what nobody works on
+SIGN = 30  # seconds between two signs of life, see services/server_state.py
 LEFT = timedelta(seconds=30)  # after so long without a change, nobody works on it
 NOW = 1  # the same for a container of its own, which has to find each new question this way
 MOST_LOST = 3  # steps during which the server has stopped. Perhaps the question is the reason
@@ -192,11 +194,15 @@ def _after_a_stop(s: Session, analysis_id: str, context: dict) -> bool:
 
 def run(stop: threading.Event) -> None:
     """In each process that works on questions, as long as it runs"""
+    signed = -SIGN
     while not stop.wait(NOW if _alone else LOOK):
         try:
             pick_up(timedelta(0) if _alone else LEFT)
             if _alone:
                 ALIVE.touch()
+                if time.monotonic() > signed + SIGN:
+                    server_state.give_sign(server_state.Part.ASSISTANT)
+                    signed = time.monotonic()
         except Exception:
             log.exception("Could not look for questions to the assistant")
 

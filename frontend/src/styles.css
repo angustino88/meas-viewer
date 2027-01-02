@@ -2324,6 +2324,15 @@ button.tested:hover:not(:disabled) { border-color: currentColor; }
 .hints li svg { flex: none; color: var(--warning); }
 .hints li.error svg { color: var(--critical); }
 .hints li span { flex: 1; }
+.admin .server-state > .files-head { margin: 0; }
+.server-state .report-table { margin-top: 10px; }
+.server-state h4 { margin: 16px 0 0; }
+.server-state .reason { overflow-wrap: anywhere; }
+.server-state .state { white-space: nowrap; }
+.server-state .state.good { color: var(--good); }
+.server-state .state.warning { color: var(--warning); }
+.server-state .state.bad { color: var(--critical); font-weight: 600; }
+.server-state .state.off { color: var(--text-2); }
 .day-chart { position: relative; height: 190px; margin-top: 6px; }
 .day-chart svg { display: block; border-radius: 3px; }
 .day-chart text { font-size: 12px; fill: var(--text-2); }

@@ -170,11 +170,16 @@ export interface Membership { role: UserRole; visitor_bytes: number; member_byte
 export interface MembershipRow { id: string; user_id: string; name: string; username: string; reason: string; created_at: string; before: { state: 'approved' | 'declined'; answer: string; at: string; by: string } | null }
 /** Behind the bell. `link` is an address in the tool, such as #/admin. */
 export interface Notification { id: string; topic: Topic; title: string; text: string; link: string; at: string; read: boolean }
-export type Topic = 'membership' | 'workspaces' | 'feedback'
+export type Topic = 'membership' | 'workspaces' | 'feedback' | 'server'
 /** `address` is null when this person gets no e-mails from this server. */
-export interface Notifications { unread: number; items: Notification[]; mail: { address: string | null; topics: Record<Topic, boolean> } }
+export interface Notifications { unread: number; items: Notification[]; mail: { address: string | null; topics: Partial<Record<Topic, boolean>> } }
 /** For administrators. Without a sender, the server is not set up for e-mails. */
 export interface MailReport { sender: string | null; problems: number }
+export type PartState = 'good' | 'warning' | 'bad' | 'off'
+/** `at`: the last sign of life. `since`: when it stopped working. */
+export interface ServerPart { part: string; state: PartState; text: string; at: string | null; since: string | null }
+export interface FailedJob { id: string; kind: string; error: string; at: string; measurement_id: string; filename: string }
+export interface ServerReport { parts: ServerPart[]; failed: FailedJob[] }
 export interface RoleChange { at: string; name: string; username: string; before: string; after: string; by: string }
 
 /** A place for recordings with their DBC files, displays and names of counters. */

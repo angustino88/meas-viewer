@@ -1,0 +1,19 @@
+# New versions of what Meadas uses, once a week and in few pull requests. Security updates come at once.
+# Not for Python: it does not know backend/requirements.lock. The workflow “Known weaknesses” checks that one.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: [/frontend, /docs/manual]
+    schedule: {interval: weekly}
+    groups: {npm: {patterns: ["*"], update-types: [minor, patch]}}
+  - package-ecosystem: cargo
+    directory: /backend/native
+    schedule: {interval: weekly}
+    groups: {rust: {patterns: ["*"], update-types: [minor, patch]}}
+  - package-ecosystem: docker
+    directory: /infra
+    schedule: {interval: weekly}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    groups: {actions: {patterns: ["*"]}}

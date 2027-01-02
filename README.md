@@ -314,7 +314,7 @@ work meanwhile. MinIO has to run on **another machine**: on the same disk, both 
 3. `docker compose up --build -d`, then look at the first backup with `docker compose logs -f backup`. It ends with `Backup … is complete`.
 
 - **When:** `BACKUP_SCHEDULE` is a cron expression, see below. The first backup starts at once, and so does one that was missed, for example because the PC was off.
-  After an error, it tries again every 15 minutes, and `docker ps` shows `meadas-backup` as **unhealthy**. Nobody gets an e-mail, so look at it from time to time.
+  After an error, it tries again every 15 minutes, and `docker ps` shows `meadas-backup` as **unhealthy**. The administrators [are told](#monitoring), also when a backup does not come in time.
 - **One more**, for example before an update: `docker compose exec backup backup now`. The schedule goes on as before.
 - **In the bucket:** `database/` has a dump for each backup, `files/` the present files, and `deleted/` what was deleted or replaced since then. Only new and changed files are sent.
   After `BACKUP_KEEP_DAYS`, old dumps and deleted files are removed. A recording that somebody deletes for good is therefore still in the backup for this time.
@@ -348,6 +348,53 @@ docker compose up -d
 ```
 
 If `DATA_PATH` is a new folder, first give it to user ID 10001, as `.env.example` says. Try a restore once on another PC before you need it.
+
+### Monitoring
+
+**In the tool:** **State of the server** in **Administration** says whether each part works. When one does not work for 3 minutes, all administrators get a notification, and an e-mail if the
+server [sends some](#notifications-and-e-mail). After a day there is another one, until it works again.
+
+| Part | Does not work when |
+|---|---|
+| Reading recordings, Preparing signals | A job has been waiting for more than 15 minutes, and nobody works on it. While the worker is busy, it is only **To look at** |
+| Clock | `beat` or `worker-light` has given no sign for 5 minutes, or for 30 while `worker-light` has long jobs |
+| Queue, Search in the knowledge | `redis` or `models` does not answer |
+| Database | 95% of its connections are used. From 80% on, it is **To look at** |
+| Disk | It is more than 90% full, so new uploads are refused. From 80% on, it is **To look at** |
+| Backup | The last one has failed, or the next one is 6 hours late. Before the first one, it is **Not set up** |
+| AI Assistant | The containers `assistant` have given no sign for 5 minutes |
+
+- The API looks once a minute, also when all workers are gone, and then sends the e-mails itself. **When the API, its database or the whole PC is away, nobody is told.** Let something on another PC ask
+  `/api/ready`: it answers 200 when this PC can work, and else 503.
+- When you have switched the backup off for good, Meadas still expects it. This makes it forget: `docker compose exec postgres psql -U meas -c "delete from server_signs where part = 'backup'"`
+
+**With Prometheus:** set `METRICS_TOKEN` in `.env` to a secret of at least 32 characters, for example from `openssl rand -hex 32`, and run `docker compose up -d`. Without it, `/api/metrics` is not there.
+
+```yaml
+scrape_configs:
+  - job_name: meadas
+    scrape_interval: 30s
+    scheme: https
+    metrics_path: /api/metrics
+    authorization:
+      credentials: <METRICS_TOKEN>
+    static_configs:
+      - targets: [meadas.example.com]
+```
+
+| Number | What it is |
+|---|---|
+| `meadas_part_state{part}` | The table above: 0 works, 1 to look at, 2 does not work. An alarm for `== 2` covers all of them |
+| `meadas_http_request_seconds{method,route,status}` | Time until an answer begins, and how many there were. `status` is `2xx` to `5xx` |
+| `meadas_jobs{queue,state}`, `meadas_oldest_job_seconds{queue}` | Jobs that wait and run, and how long the oldest has been waiting |
+| `meadas_disk_total_bytes`, `meadas_disk_free_bytes` | The disk with the recordings |
+| `meadas_database_connections`, `meadas_database_connections_max` | Connections to PostgreSQL |
+| `meadas_last_backup_timestamp_seconds` | When the last backup was complete. It is not there while the backup fails |
+
+The numbers have no names of people, files or workspaces. They begin again from 0 when the container `backend` is made again.
+
+**Follow a request:** each one has a number. It is in the logs of `web` and `backend`, and in the answer as `X-Request-ID`. When something goes wrong on the server, people see its first 8 letters:
+`docker compose logs web backend | grep <number>` shows what has happened. An answer that takes more than 10 seconds to begin is in the log of `backend` too. A load balancer can give the number itself.
 
 ## Roles
 
@@ -539,7 +586,7 @@ python -m tests.fake_entra &    # stands in for Microsoft, so no app registratio
 export AAD_AUTHORITY=http://localhost:8765 AAD_CLIENT_ID=dev-client COOKIE_SECURE=false
 export ADMINS='["ann@example.com"]'
 export AAD_TENANT_ID=00000000-0000-0000-0000-000000000001
-uvicorn app.main:app --reload --reload-dir app    # http://localhost:8000/api/docs
+uvicorn app.main:app --reload --reload-dir app    # http://localhost:8000/api/docs, after the sign-in
 pytest
 ```
 
@@ -631,6 +678,7 @@ first line in the menu. Its address is the same on every server: `#/w/eeeeeeeeee
 
 Administrators have **Administration** at the top of the list of files. It shows for the last 7, 30, 90 or 365 days:
 
+- **State of the server:** whether each part works, and the jobs that have failed, see [Monitoring](#monitoring)
 - **Numbers:** disk, recordings, workspaces and people
 - **Asking for the membership:** visitors who want to be [members](#membership)
 - **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody has used for 60 days
@@ -701,6 +749,7 @@ The **bell** at the top of every page has a number when there is something new. 
 | | The owner | Somebody asks for access |
 | Feedback | Administrators | A new request, or an answer of the person. When it is assigned to somebody, only this administrator |
 | | The person | An answer, or another state |
+| Problems of the server | Administrators | A [part of the server](#monitoring) does not work |
 
 - When one administrator has answered, the notification is read for the others too. Nobody is told what they did themselves.
 - The list shows the last 50. They are deleted after 90 days.

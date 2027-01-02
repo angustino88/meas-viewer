@@ -1,8 +1,8 @@
 from pathlib import Path
 
 import numpy as np
-import orjson
 from fastapi import APIRouter, HTTPException, Response
+from pydantic_core import to_json
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
@@ -42,8 +42,9 @@ def _signals(s, measurement_id: str, ids: list[str]) -> list[Signal]:
 
 
 def _json(content, status: int = 200) -> Response:
-    # orjson writes NumPy arrays directly, and NaN as null.
-    body = orjson.dumps(content, option=orjson.OPT_SERIALIZE_NUMPY)
+    # Much faster than the json of Python. `fallback` is for NumPy arrays and numbers, which it does
+    # not know.
+    body = to_json(content, inf_nan_mode="null", fallback=lambda x: x.tolist())
     return Response(body, status, media_type="application/json")
 
 

@@ -1,6 +1,7 @@
 # Shared by http.conf and https.conf.
 server_tokens off;
 root /usr/share/nginx/html;
+access_log /var/log/nginx/access.log numbered;
 
 # One upload chunk is 32 MiB, a DBC file at most 50 MB.
 client_max_body_size 64m;
@@ -21,6 +22,7 @@ location /api/ {
     proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Request-ID $request_number;
     proxy_read_timeout 120s;
     # Upload chunks go straight to the API instead of a temporary file here.
     proxy_request_buffering off;

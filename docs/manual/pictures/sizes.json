@@ -160,6 +160,7 @@
   "search": [1100, 782],
   "search-names": [1100, 289],
   "select-files": [1240, 560],
+  "server-state": [1232, 664],
   "share": [560, 623],
   "side-by-side": [1207, 598],
   "signal-in-code": [390, 441],

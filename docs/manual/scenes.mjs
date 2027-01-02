@@ -7,7 +7,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { requests } from './requests.mjs'
-import { manyPeople, membershipRequests, notifications, ownUsage, report } from './report.mjs'
+import { manyPeople, membershipRequests, notifications, ownUsage, report, serverState } from './report.mjs'
 import { BUILD, WEB, WORK } from './app.mjs'
 import { PLACE_QUESTION, QUESTION, signIn, SOFTWARE, TEST_QUESTION } from './setup.mjs'
 
@@ -2050,6 +2050,15 @@ export const SCENES = {
     await page.route('**/admin/report?*', (route) => route.fulfill({ json: report() }))
     await page.goto(`${WEB}/#/admin`)
     await page.waitForSelector('.tiles')
+  },
+  'server-state': async ({ page, size, around, settle }) => {
+    await size(1240, 1000)
+    await page.route('**/admin/report?*', (route) => route.fulfill({ json: report() }))
+    await page.route('**/admin/server', (route) => route.fulfill({ json: serverState() }))
+    await page.goto(`${WEB}/#/admin`)
+    await page.getByRole('button', { name: 'Show all parts' }).click()
+    await settle()
+    return around('.server-state', 16)
   },
   'developer-page': async ({ page, size, settle }) => {
     await size(1240, 900)

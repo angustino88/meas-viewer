@@ -70,10 +70,11 @@ def run_job_task(job_id: str) -> None:
 @celery_app.task(name="reconcile")
 def reconcile_task() -> None:
     from app.knowledge import reading
-    from app.services import jobs
+    from app.services import jobs, server_state
 
     jobs.reconcile()
     reading.send_waiting()
+    server_state.give_sign(server_state.Part.CLOCK)
 
 
 @celery_app.task(name="read_documents")
