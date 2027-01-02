@@ -82,6 +82,8 @@ Everyone can use Meadas immediately and free of charge. A team offers more:
 | [Access keys](#access-keys) for automatic uploads | No | Yes |
 | [AI](#ai) suggestions and [AI Assistant](#assistant) | No | Yes |
 
+When your server has [prices](#team-costs), the team pays for its members each month. The note in the window shows the price, and **View the price list** shows all prices. Without a team, Meadas remains free of charge.
+
 You can be a member of one team at a time. The workspaces of a team belong to the team and remain there when a member leaves.
 
 ![Without a team, and with a team](team.png)
@@ -122,11 +124,11 @@ Click the name of your team above the list of files. The page shows the storage,
 | Role | Permissions |
 |---|---|
 | **Member** | Work in the workspaces of the team, create new ones, and leave the team |
-| **Manager** | Also decide on requests to join, add and remove members, assign roles, manage all workspaces of the team, and change its settings |
+| **Manager** | Also decide on requests and services, add and remove members, assign roles, manage all workspaces of the team, change its settings, and view its costs and bills |
 
 **As a manager:**
 
-- **Pending requests** lists the people who have requested to join. Click **Approve** or **Decline**. You can enter a reason for declining, which is visible to the requester.
+- **Pending requests** lists requests to join, requests for an [additional AI budget](#ai-limit), and [services](#team-services) of the development team. Click **Approve** or **Decline**. You can enter a reason for declining, which is visible to the requester. **Show request history**, at the end of the page, lists earlier requests and who has decided on them.
 - To add a person yourself, enter a part of the name, and click the person in the list. This works for people without a team. Members of other teams must request to join. Your approval ends their current membership.
 - Select **Manager** or **Member** next to a name. A team can have several managers, and always has at least one.
 - The cross at the end of a row removes the person. All recordings remain with the team.
@@ -135,12 +137,100 @@ Click the name of your team above the list of files. The page shows the storage,
 
 ## The name and the cost center {#team-settings}
 
-A manager can change them at any time: open the page of the team, and click **Settings**.
+A manager can change them at any time.
 
-![The settings of a team](team-settings.png)
+1. Open the page of the team, and click **Settings**.
+2. Change the **Name**, the **Cost center** or the **Description** under **General**.
+3. Click **Save**.
 
-- Changes take effect immediately. **Change history** shows who changed the name or the cost center, and when. Administrators are notified when the cost center changes.
+- Changes take effect immediately, also on bills that have not been charged. Administrators are notified when the cost center changes.
+- **Change history** shows who changed the name, the cost center, the AI token or a limit, and when.
 - **Close team** ends all memberships. The team must not have any workspaces. Delete them first, or ask an administrator to transfer them to another team.
+
+![Who changed the settings of a team, and when](team-settings.png)
+
+## The AI token of your team {#team-token}
+
+A manager selects which token the members use for the [AI](#ai-token).
+
+1. On the page of the team, click **Settings**, then **AI token**.
+2. Select one of the three options.
+3. For a **Team token**, select the **AI** and enter the **Token**. The **Model** is optional.
+4. Click **Save**. Meadas tests a team token with a short question before it is saved.
+
+![The three options, with a token for the whole team](team-token.png)
+
+| Option | Use it when | Costs |
+|---|---|---|
+| **Personal tokens** | Each member has a token, or uses [GitHub Copilot](#ai-copilot) | Not billed by Meadas |
+| **Team token** | Your team has a contract with an AI provider | Not billed by Meadas |
+| **Meadas token** | Your team has no token | Each question is on the [bill](#team-bills) of your team |
+
+- Members can always use a [personal token](#ai-token) instead.
+- A team token is stored encrypted. Meadas only shows its last characters, and nobody can read it there. A person who controls the server could decrypt it.
+- When the AI provider refuses the team token, for example because it has expired, the managers are notified. Meadas does not change to another token by itself, so there are no unexpected costs.
+- An option can be unavailable. The reason is then shown next to it.
+
+## What your team costs {#team-costs}
+
+When your server has prices, managers see the costs of the current month on the page of the team.
+
+![The costs of a month, and the bills](team-costs.png)
+
+- **Cost this month** shows the total, the monthly limit and a **Forecast**.
+- **Costs** lists each item with its calculation: **Subscriptions**, **AI**, **Storage** and **Services**.
+- **AI costs per day** shows the questions with the **Meadas token**. Point at a column to see its value.
+- **AI this month**, in the list of members, shows the amount and the limit of each person. Nobody can see what a person has asked.
+
+**Price list** shows all prices and how they are calculated. Members find it on the page of the team under **View the price list**.
+
+![The price list](price-list.png)
+
+| Item | Calculation |
+|---|---|
+| **Subscription** | For each person who is in the team during the month, also for a part of it. A person who changes the team is billed to the first team of this month |
+| **Additional storage** | The day with the highest usage, above the storage that the subscriptions include |
+| **AI with the Meadas token** | The tokens of each question, at the price of the model at that time |
+| **Services** | The amount that a manager has approved |
+
+New prices always begin with a month. Managers are notified in advance. Prices of AI models can change at any time, but never for questions that have already been asked.
+
+## Limits {#team-limits}
+
+A manager can limit the costs of a month.
+
+1. On the page of the team, click **Settings**, then **Limits**.
+2. Enter the **Monthly limit of the team**, the **AI limit per person and month**, or both. An empty field means that there is no limit.
+3. Click **Save**.
+
+![The limits of a team](team-limits.png)
+
+- Managers are notified at 80% and at 100% of the monthly limit.
+- At 100%, nothing new can cause costs until the next month: questions with the **Meadas token**, uploads that need additional storage, new members and services are blocked. All existing recordings remain available, and personal tokens and team tokens still work.
+- A question that has already started is completed. The total can therefore be slightly above the limit.
+
+## Services {#team-services}
+
+The development team can offer work that the subscription does not include, for example an import or a training. The offer is listed under **Pending requests** with its price. If it belongs to your [feedback](#feedback), the number is a link.
+
+Click **Approve** to order the service, or **Decline**. Only approved services are billed, once, in the month of the approval. A **Credit** reduces the costs and does not need an approval.
+
+## The monthly bill {#team-bills}
+
+On the first day of each month, the managers receive the bill for the month before. All bills are listed on the page of the team.
+
+1. Under **Bills**, click **View** next to a month.
+2. Check the items.
+3. If an item is incorrect, describe the reason under **Objection**, and click **Submit objection**. This is possible for five working days.
+
+![A bill, and an objection to it](team-bill.png)
+
+- The administrators respond to each objection, and correct the bill if necessary. You are notified.
+- A bill is not charged before all objections have a response.
+- Afterwards, the administrators charge the bill to your cost center. A charged bill does not change any more.
+- **Save as CSV** saves one bill, or all bills of the team.
+
+Meadas does not transfer any money. Your finance department books the amounts between the cost centers.
 
 ## A proxy for a manager {#team-proxy}
 
@@ -152,7 +242,7 @@ A manager who is absent can assign a member as proxy.
 
 ![A manager assigns a proxy](team-proxy.png)
 
-- A proxy can only decide on requests to join the team. **Not permitted** in the window lists what is reserved for managers.
+- A proxy can decide on requests to join the team, on requests for an additional AI budget, and on services. **Not permitted** in the window lists what is reserved for managers.
 - The proxy and the other managers are notified. You are notified about each decision.
 - Another manager can also assign a proxy for you.
 - The proxy ends automatically after the last day. **Remove proxy** ends it earlier.
@@ -177,7 +267,8 @@ You hear when
 
 - somebody shares a workspace with you,
 - somebody asks for access to a workspace that you can share,
-- somebody wants to join your team, if you are a manager or a proxy,
+- somebody wants to join your team or needs more AI budget, or the development team offers a service, if you are a manager or a proxy,
+- your team has a new bill, new prices apply soon, your team reaches 80% or 100% of its monthly limit, or more than 80% of its storage is used, if you are a manager,
 - your request for a team has an answer, or something changes for you in your team,
 - your [feedback](#feedback-requests) has an answer or another state,
 - a part of the server [does not work](#server-state), if you are an administrator.
@@ -189,11 +280,11 @@ Click your **name** next to the bell for your account:
 ![Your account](account.png)
 
 - You see how much of the storage of your team and of **My workspace** is used. **Open team** shows its [page](#team-page).
-- Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. If you have used your own token, you see [how many tokens](#token-usage) it has used. **Enter** lets you enter your [own token](#ai-token), and **Change** another one. This is only there in a team, and when your administrator has connected an AI.
+- Next to **AI**, you see with which [token](#ai-token) the AI is asked. With the **Meadas token**, a bar shows how much of your [limit](#ai-limit) you have used. If you have used a personal token, you see [how many tokens](#token-usage) it has used. **Enter** or **Change** lets you select another token. This is only there in a team, and when your administrator has connected an AI.
 - Next to **My tokens**, you see how many tokens you have entered for [Jira, GitHub and Bitbucket](#my-tokens). This is only there when your administrator has allowed one of these servers.
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute, and at most one in an hour about the same thing. The subject of each e-mail starts with `[MEADAS]`.
 - **About Meadas** names everybody who made the tool, says which **Version** it is, and opens this manual. The version is the day and time when it was built. This is only there when your administrator has entered who made it.
-- **Sign out** ends your work on this PC. Your open files and displays are kept, but not your own token for the AI. Of [your other tokens](#my-tokens), only those stay that you keep for all your browsers.
+- **Sign out** ends your work on this PC. Your open files and displays are kept, but not your personal token for the AI. Of [your other tokens](#my-tokens), only those stay that you keep for all your browsers.
 
 ![Who made Meadas, and which version it is](about.png)
 
@@ -1876,27 +1967,35 @@ The AI can be wrong and still give a good reason. Check its suggestions, above a
 
 **What is sent to the AI for these suggestions:** your description, and the names, messages, units, comments and states of signals. **Never** samples, file names or people. With **Look only in** you limit which messages it may see: `ESP*, CAN 1` only sends these, and `-Diag*` leaves these out.
 
-## Your own token for the AI {#ai-token}
+## The token for the AI {#ai-token}
 
-You ask the AI with a token of your own. So you can use the AI that you know, and nobody else uses up your limit. You get a token from your AI provider, or from the team that is responsible for it. For [GitHub Copilot](#ai-copilot), you need no token.
+Each question to the AI uses a token. There are three kinds:
 
-Before you have entered one, Meadas asks you for it:
+| Token | Who provides it | Who pays for it |
+|---|---|---|
+| **Personal token** | You | Your account at the AI provider |
+| **Team token** | A manager of [your team](#team-token) | The contract of your team |
+| **Meadas token** | Meadas | Your team, with the [monthly bill](#team-bills). Free of charge when your server has no prices |
+
+A manager of your team selects whether the members use the team token, the Meadas token, or personal tokens. You can always use a personal token instead. You get one from your AI provider, or from the department that is responsible for it. For [GitHub Copilot](#ai-copilot), you do not need a token.
+
+If you need a personal token and have not entered one, Meadas asks you for it:
 
 ![Without a token, you cannot ask yet](ai-token-needed.png)
 
-1. Click **Enter my token**. Or click your **name** at the top right, and next to **AI**, click **Enter**.
-2. **My own token** is chosen. Under **AI**, choose the one for which you have a token. The list is only there when your administrator has connected several.
+1. Click **Enter a token**. Or click your **name** at the top right, and next to **AI**, click **Enter** or **Change**.
+2. Select **Personal token**. Under **AI**, select the provider of your token. The list is only there when your administrator has connected several.
 3. Paste your token into **Token**.
-4. You can enter another **Model**, for example a better one that your token may use. Leave it empty for the one that you see in the field.
-5. Click **Save**. Meadas tries the token with a very short question. When the AI does not take it, you see why, and nothing is kept.
+4. You can enter another **Model** that your token may use. Leave it empty to use the one that is shown in the field.
+5. Click **Save**. Meadas tests the token with a very short question. If the AI refuses it, you see the reason, and nothing is saved.
 
-![Your own token for the AI](ai-token.png)
+![A personal token for the AI](ai-token.png)
 
-From then on, all your questions use it: the assistant, and everywhere where you click **Ask the AI**. Questions of others never do. **Change** lets you take another AI, model or token. A token only works for the AI for which you have entered it, so another AI needs another token. **Delete my token** removes yours at once.
+From then on, all your questions use this token, and never the questions of others. A token only works for the AI for which you have entered it. **Delete my token** removes it immediately.
 
-With your own token, the assistant only works while you have the recording open, see [Ask a question](#assistant-ask).
+With a personal token, the assistant only works while you have the recording open, see [Ask a question](#assistant-ask).
 
-When your token does not work any more, for example because its limit is reached, Meadas tells you, and does not use the token of the server by itself.
+When your token no longer works, for example because its limit is reached, Meadas tells you. It does not change to another token by itself.
 
 ## Use GitHub Copilot {#ai-copilot}
 
@@ -1919,23 +2018,39 @@ When you have GitHub Copilot, for example for your work in VS Code, you can use 
 When Meadas says that your account may not use GitHub Copilot here, you have chosen an account without a plan, or this plan does not allow Copilot in other tools. Try **Sign in with GitHub** again with another account. If this does not help, ask the person who manages your plan.
 :::
 
-## You have no token of your own {#ai-token-server}
+## Use the team token or the Meadas token {#ai-token-server}
 
-Your server can have a token for everybody. Meadas only uses it when you choose it:
+You do not have to do anything: after you join a team, your questions use the token that its manager has selected. To return to it after you have used a personal token:
 
-1. Click your **name** at the top right. Next to **AI**, click **Enter** or **Change**.
-2. Choose **Token of the server**. You see its **AI** and its **Model**. If there is a limit for each person, a bar shows how much of it you have used today. It gets red when the limit is reached. Each day begins at 00:00 UTC. What others use does not count for you.
-3. Click **Save**. This counts in all your browsers, until you choose **My own token** again.
+1. Click your **name** at the top right. Next to **AI**, click **Change**.
+2. Select **Team token** or **Meadas token**. Only the one of your team is there. You see its **AI** and its **Model**.
+3. Click **Save**. This applies in all your browsers.
+
+If there is a daily limit for the **Meadas token**, a bar shows how much of it you have used today. Each day begins at 00:00 UTC.
 
 ::: note
-When **Token of the server** is not there, your server has none. When you cannot choose **My own token**, the AI of your server does not use HTTPS, and everybody uses the token of the server. Ask your administrator in both cases.
+If there is only **Personal token**, your team uses personal tokens. Ask a manager of your team to select another [token](#team-token). If **Personal token** cannot be selected, the AI of your server does not use HTTPS. Ask your administrator.
 :::
+
+## When your AI limit is reached {#ai-limit}
+
+Your team can have a [limit](#team-limits) for each person and month. It only applies to the **Meadas token**. Next to **AI** in your account, you see how much of it you have used **This month**.
+
+1. Click **Request more**. You also find it below your question when the limit is reached.
+2. Enter the **Additional amount** and the **Reason**.
+3. Click **Send request**.
+
+![A request for an additional AI budget](ai-limit.png)
+
+The managers of your team review the request, and you are notified of the decision. The amount applies to this month only. Until then, you can use a personal token.
+
+If your team has reached its monthly limit, only a manager can raise it.
 
 ## How many tokens you have used {#token-usage}
 
-With your own token, you pay for what you use. Meadas counts it for you.
+With a personal token, you pay for what you use. Meadas counts it for you.
 
-1. Click your **name** at the top right. Below **AI**, you see how many tokens your own token has used today, and in the last 30 days.
+1. Click your **name** at the top right. Below **AI**, you see how many tokens your personal token has used today, and in the last 30 days.
 2. Click **Show the token usage**. You also find this in the window where you enter your token.
 
 ![The tokens of the last 30 days, and what they were used for](token-usage.png)
@@ -1944,7 +2059,7 @@ With your own token, you pay for what you use. Meadas counts it for you.
 - Point at a column to see the number of this day. Each day begins at 00:00 UTC.
 - The table says what the tokens were used for, and with which model. **Tokens sent** are your question with everything that the AI needs to answer it. **Tokens received** are the answer.
 - **Requests** can be more than your questions: the assistant asks the AI several times for one answer.
-- All your own tokens count together, from all your browsers. The numbers stay when you delete a token or sign out. Questions with the token of the server are not in them.
+- All your personal tokens count together, from all your browsers. The numbers stay when you delete a token or sign out. Questions with the team token or the Meadas token are not included.
 
 Only you see this window. Administrators see how much each person uses the AI, but never your questions.
 
@@ -1992,7 +2107,7 @@ At the top, **Sources** shows where the assistant can search for the answer. **S
 You see each step as it happens, and how many there can be at most. When Meadas finds something wrong in the first answer, the assistant looks again and corrects it, see [Tested causes](#assistant-tested). This can take some minutes, and you can go on working. Leave the recording open until the answer is there. **Stop** ends the work, and **Continue** goes on.
 
 ::: note
-Only your browser can open [your own token](#ai-token), so the assistant waits when you close the recording. It goes on when you open it again. With the [token of the server](#ai-token-server), you can close the recording or the browser: the assistant goes on, and the answer is there when you come back.
+Only your browser can open [your personal token](#ai-token), so the assistant waits when you close the recording. It goes on when you open it again. With the [team token or the Meadas token](#ai-token-server), you can close the recording or the browser: the assistant goes on, and the answer is there when you come back.
 :::
 
 All questions about this recording are in the list on the left, with the date and time when somebody asked. For a conversation, this is the time of its last question. When a long question does not fit, drag the line between the list and the question to make the list wider, or hold the mouse on the question to read all of it.
@@ -2030,7 +2145,7 @@ Sometimes a question can mean different things. Or the assistant needs to know s
 
 You do not want to answer? Click **Continue without an answer**. The assistant then takes what is most likely, and the answer says so under **Assumptions**.
 
-**When you do not answer**, the assistant goes on by itself after 10 minutes. The time is next to **Continue without an answer**. With [your own token](#ai-token), the 10 minutes only count while the recording is open.
+**When you do not answer**, the assistant goes on by itself after 10 minutes. The time is next to **Continue without an answer**. With [your personal token](#ai-token), the 10 minutes only count while the recording is open.
 
 Before you ask, choose under **Clarifying questions** how you want it:
 
@@ -2222,7 +2337,7 @@ The list of files shows where the assistant works, for everybody in the workspac
 ![The assistant works on one recording, and waits in another one](assistant-working.png)
 
 - **AI Assistant: step 4, Bob Example** means that Bob has asked, and that the assistant is at its fourth step. Click it to open the recording with this question and its steps. Hold the mouse on it to read the question.
-- **AI Assistant: paused** means that this person uses an own token, and has closed the recording. It goes on when this person opens it again.
+- **AI Assistant: paused** means that this person uses a personal token, and has closed the recording. It goes on when this person opens it again.
 - **AI Assistant asks Bob Example** means that the assistant [waits for an answer](#assistant-back) of Bob. Only Bob can give it.
 
 Everybody in the workspace can read the steps and the answer. Only the person who asked can click **Stop** and **Continue**.
@@ -2729,7 +2844,7 @@ The bin deletes a version. The answers stay, but without the code in them.
 | What you see | What to do |
 |---|---|
 | **On this server, the assistant may not read source code** | Ask your administrator to allow it. Nobody can choose software before that |
-| **Source code is only sent with the token of the server** | You use [your own token](#ai-token). Choose the [one of the server](#ai-token-server) next to **AI** |
+| **Source code is only sent with the Meadas token** | You use a [personal token](#ai-token) or the token of your team. If your team uses the [Meadas token](#ai-token-server), select it next to **AI**. Otherwise ask a manager of your team |
 | **This is sample software** | You are in **Examples**, where nobody can import. Open a recording in your own workspace |
 | Your software is not in the list | Click **Import other software** at the end of the list. The list also has the software of your other workspaces, if you can edit them |
 | The line is not there | You can only view this workspace. Ask somebody who can share it for the right to edit |
@@ -3445,7 +3560,7 @@ When it is not clear, the domain is **General**: for all parts of the vehicle.
 - To change many entries, set the check marks on the left, then choose **Set the domain**.
 - The [assistant](#assistant) first looks into the domain in which the problem is noticed. It still finds the entries of the others, because the cause is often somewhere else: a weak battery can make a radar report a fault.
 
-**When entries have no domain yet,** for example documents that you have added while you use [your own token](#ai-token), Meadas says so above the list:
+**When entries have no domain yet,** for example documents that you have added while you use [your personal token](#ai-token), Meadas says so above the list:
 
 1. Click **Sort with AI**. The AI proposes a domain for each of them.
 2. Look at the list, and choose another domain where it is wrong.
@@ -3653,7 +3768,7 @@ Each request has a number, such as **#12**. Name it when you talk to an administ
 
 # Administration {#administration}
 
-Administrators have **Administration** at the top of the list of files. A number on it says how many people want to create a team. The page shows the disk, recordings, workspaces, teams and people for the last 7 to 365 days, and what needs a look. Choose the days under **Time**.
+Administrators have **Administration** at the top of the list of files. A number on it says how many people want to create a team. The page shows the disk, recordings, workspaces, teams and people for the last 7 to 365 days, and what needs a look. Choose the days under **Time**. **Costs** and **Prices** next to the title open the pages for [what the teams pay](#admin-costs).
 
 ![The report for administrators](report.png)
 
@@ -3749,6 +3864,50 @@ The list **Teams** below shows all teams with their cost centers and managers.
 - **Open** shows the page of the team. Administrators have the same permissions there as its managers. For example, they can assign another manager when all managers are absent.
 - **Storage** changes the storage limit of the team. If the limit is below the current usage, nothing is deleted, but new uploads are blocked.
 - **Save as CSV** saves the teams with their cost centers and storage.
+
+## Set the prices {#admin-prices}
+
+Without prices, Meadas does not bill anything. To bill the teams, open **Administration**, **Prices**.
+
+![The prices, as an administrator sees them](admin-prices.png)
+
+1. Under **AI models**, click **Add model**. Enter the name of the model exactly as in the settings of the server, and the price for 1 million tokens **sent** and **received**. Click **Save**.
+2. Click **Set prices from**. Enter the subscription per person, the storage that it includes, and the price of additional storage.
+3. Click **Save and notify**. The managers of all teams are notified.
+
+- These prices begin on the first day of the next month. Until then, you can **Change** or **Withdraw** them.
+- The price of an AI model takes effect immediately, for new questions only.
+- Once Meadas has prices, a model without a price cannot be used with the **Meadas token**. A notice reminds you.
+- To stop billing, set all prices to 0, including those of the AI models.
+
+## Costs and bills of all teams {#admin-costs}
+
+Open **Administration**, **Costs**. The page shows what each team costs in this month, and all bills.
+
+![The costs of all teams, their bills, and the pending tasks](admin-costs.png)
+
+Meadas creates the bills on the first day of each month and notifies the managers, who can object for five working days. Then **Pending tasks** reminds you:
+
+1. Click **Respond** next to an objection. Enter a **Response**. To correct the bill, enter a **Correction** and its amount. A negative amount reduces the bill. Click **Send response**.
+2. When the bills are ready, click **Charge** and the month, and confirm. Charged bills cannot be changed.
+3. Under **Bills**, select the **Month**, and click **Export for finance (CSV)**. The file has one line for each item, with the team, the cost center and the amount.
+
+![A response to an objection, with a correction](admin-objection.png)
+
+- Only bills without an open objection are charged. The others follow later.
+- **View** shows a bill. Before it is charged, you can also add a correction without an objection.
+- After a bill is charged, correct a mistake with a **Credit** or a service in the next bill.
+
+## Offer a service, or give a credit {#admin-service}
+
+1. Under **Administration**, **Costs**, click **Add service or credit**.
+2. Select **Service** for work that the team pays for, or **Credit** for an amount that the team gets back.
+3. Select the **Team**. Enter the **Description** and the **Amount**. The **Feedback number** is optional, and links the service to a request.
+4. Click **Send to the managers** or **Add credit**.
+
+![An offer for a team](admin-service.png)
+
+A manager of the team must approve a service. Until then, it is listed under **Pending tasks**, and you can **Withdraw** it. A credit applies immediately.
 
 ## Find people, and make administrators {#many-people}
 
@@ -3959,7 +4118,7 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 : It needs an AI that your administrator has connected, and you must be in a [team](#teams). The [knowledge](#knowledge) works without it, under **Share** of the workspace.
 
 **Can I close the browser while the assistant works?**
-: Only with the [token of the server](#ai-token-server). The answer is in the recording when you come back. With [your own token](#ai-token), leave the recording open: the assistant waits when you close it, and goes on when you open it again.
+: Only with the [team token or the Meadas token](#ai-token-server). The answer is in the recording when you come back. With [your personal token](#ai-token), leave the recording open: the assistant waits when you close it, and goes on when you open it again.
 
 **Meadas says “There is no such ticket, or your account in Jira may not read it”.**
 : Open the ticket in Jira with the same account. If this does not work, ask for access there. If it works, check the key, see [Ask about a Jira ticket](#assistant-ticket).

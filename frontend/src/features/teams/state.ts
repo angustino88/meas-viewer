@@ -22,7 +22,7 @@ export const useNewTeams = (enabled = true) => useQuery({ queryKey: ['new-teams'
 /** After something has changed in a team. */
 export function useRefreshTeams() {
   const client = useQueryClient()
-  return () => Promise.all(['me', 'my-team', 'team', 'teams', 'new-teams', 'report', 'workspaces', 'usage', 'notifications'].map((key) => client.invalidateQueries({ queryKey: [key] })))
+  return () => Promise.all(['me', 'my-team', 'team', 'teams', 'new-teams', 'report', 'workspaces', 'usage', 'notifications', 'costs', 'bills'].map((key) => client.invalidateQueries({ queryKey: [key] })))
 }
 
 /** The window is there once, over all pages. */

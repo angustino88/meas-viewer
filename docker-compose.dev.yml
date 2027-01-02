@@ -39,6 +39,8 @@ x-backend: &backend
     ADMINS: ${ADMINS:-[]}
     PERSON_QUOTA_BYTES: ${PERSON_QUOTA_BYTES:-5000000000}
     TEAM_QUOTA_BYTES: ${TEAM_QUOTA_BYTES:-200000000000}
+    CURRENCY: ${CURRENCY:-EUR}
+    COST_OF_PEOPLE: ${COST_OF_PEOPLE:-true}
     VISITOR_SIGNALS: ${VISITOR_SIGNALS:-10}
     # Without a host there are no e-mails. See "Notifications and e-mail" in README.md.
     EMAIL_HOST: ${EMAIL_HOST:-}

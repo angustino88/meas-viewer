@@ -88,7 +88,7 @@ flowchart LR
   api -->|"writes the question down"| db
   runs -->|"looks for questions once a second"| db
   runs --> agent
-  api -->|"each step of a question with an own token"| agent
+  api -->|"each step of a question with a personal token"| agent
   api -->|"with the token of the person"| ticket --> jira
   agent -->|"first the requirements and the obvious places, then what the AI chooses"| tools --> calc --> files
   tools --> files
@@ -115,7 +115,7 @@ flowchart LR
 |---|---|
 | `llm/ai.py` | One function, `ask`: instructions, question and a Pydantic form in, a checked form out. `ask_twice` asks again when the answer cannot be read. It speaks the chat completions of OpenAI, counts tokens, holds 8 questions at once in each process, and follows no redirects |
 | `llm/copilot.py`, `copilot_service.py` | The sign-in with GitHub, and the program in the container `copilot` that asks GitHub Copilot. For `ai.py`, it is an AI like the others |
-| `llm/ai_tokens.py`, `ai_usage.py`, `answers.py` | Whose token is used and for which AI, own tokens of people, how much each has asked, and fields that forgive how models fill in a form |
+| `llm/ai_tokens.py`, `ai_usage.py`, `answers.py` | Whose token is used and for which AI, the tokens of people and teams, how much each has asked, and fields that forgive how models fill in a form |
 | `agent/loop.py`, `steps.py` | The loop: takes the choice of the AI, carries it out, and keeps the steps |
 | `agent/runs.py` | Starts a question, stops it, goes on with it, and finds the ones of a recording |
 | `agent/prompts.py`, `told.py` | The rules for the AI, and what it is told of the recording, the steps and the conversation |
@@ -333,7 +333,7 @@ A question such as "Why did the ACC stop working?" can mean two different things
 | Once with up to 3 questions, or one at a time up to 6 when the person has chosen it | More questions help less and less, or make it worse [B], and each one costs time of a person [C] |
 | With **Ask me first**, the first turn can only be a question (`must`) | Models hardly ever ask by themselves, and do not notice well what is unclear [D]. Who has chosen it wants to be asked |
 | The rules forbid what a step can find out, and "shall I go on?" | These are the questions that make people switch it off |
-| It goes on by itself after 10 minutes | People close the browser. An answer that says what it has assumed is better than none the next day. With an own token, only the browser can go on, so there the time begins when the page shows the question. Else it would be over before the person sees it |
+| It goes on by itself after 10 minutes | People close the browser. An answer that says what it has assumed is better than none the next day. With a personal token, only the browser can go on, so there the time begins when the page shows the question. Else it would be over before the person sees it |
 | The server writes what nobody has answered into `assumed`, if the AI has not | A person has to see that the answer relies on a guess |
 | No evidence (`_NO_PROOF`), but the numbers in it count as known for [the check of the answer](#the-answer-is-corrected) | A person can be wrong. But a time that they have named is not invented by the AI |
 | A time in the answer is the moment for **What changed** (`_moment`) | It is what the person has asked about |
@@ -377,7 +377,7 @@ or `settled` (nothing to confirm).
 
 - **The server**, in containers of its own (`python -m app.agent.runner`), each with up to `AI_BACKGROUND` threads. With `ASSISTANT_CONTAINERS=0`, such as during development, the threads are in the processes of the API. The table `analyses` is the queue, so a restart loses nothing: every second (15 s in the API), `pick_up` looks for
   questions on which nobody works. `busy_until` makes sure that only one process does a step.
-- **The browser**, when the person uses an own token. The token is encrypted with the cookie of the person, so the server cannot open it alone. The same function
+- **The browser**, when the person uses a personal token. The token is encrypted with the cookie of the person, so the server cannot open it alone. The same function
   `advance` does the step, called by `POST …/next`.
 
 A step mostly waits for the AI, so these are threads in the API and not workers: a worker would be blocked, and a step can wait for the job of a worker itself.
@@ -556,7 +556,7 @@ gives an engineer of the brakes the cases of the battery. So each entry has one 
 | Case with one click | The report (`result.domain`), then the text that the AI writes afterwards | None of its own |
 | Proposed rule or term | The report or the proposal, for each one | None of its own |
 | Typed in the form with **Automatic** | `sorting.sort_new`, a background task of the request | 1 small one |
-| Documents | `sorting.sort_read`, when a worker has read them. Not for people with an own token, which a worker cannot open | 1 for up to 40 |
+| Documents | `sorting.sort_read`, when a worker has read them. Not for people with a personal token, which a worker cannot open | 1 for up to 40 |
 | Without a domain, or of one that was removed | **Sort with AI**: the AI proposes, a person looks at the list and saves it once | 1 for up to 40 |
 
 The AI is told the list and that trouble codes and signals help (P powertrain, C chassis, B body, U network). A name that is not in the list becomes **General**. The AI never
@@ -830,7 +830,8 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | Source code | `AI_SOURCE_CODE` is `off` at first. Only who can edit sees it. Lines are taken out of the steps for all others, and are never in a case |
 | A ticket of Jira | Only with the token of the person, only from the servers in `JIRA_URL`, and only by its key. Comments for some people are left out. What is in it is data, as a document |
 | Tokens for Jira and repositories | Until the sign-out like the own token below. For all browsers only with `TOKEN_KEY`, the agreement of the person and a token that can only read, or for Jira Data Center that its owner knows that it can write, see “Tokens of people” in the README |
-| Own token for the AI | Used by everybody who has not chosen the token of the server (`ai_tokens.server_pays`). Encrypted with the cookie of the person, deleted when they sign out, only sent to the AI for which it was entered, never replaced by the key of the server when it fails |
+| Tokens for the AI | `ai_tokens.token_of` says which one a question uses: the **personal** one, or what the manager of the team has chosen, the **team token** or the **Meadas token**. A personal one is encrypted with the cookie of the person, and deleted when they sign out. The one of a team is encrypted with a key from `TOKEN_KEY`. Each is only sent to the AI for which it was entered, and never replaced by another one when it fails |
+| Who pays | `llm` knows nothing of teams and bills. It asks `ai.payer`, which `services/ai_payer.py` sets: before a question for the price and the limits, and after it, when the cost is counted |
 | GitHub Copilot | Its program is made for agents with a shell, and is not ours. So it is in a container of its own without data, gets no tools, and each question starts a new one, which takes about 10 ms. People sign in with GitHub in the browser, not with a code that they type: GitHub only takes 50 such codes an hour for one app |
 | Costs | `AI_DAY_TOKENS` for each person. The administration sees numbers, but not the questions |
 | A wrong text gets into the knowledge with one click | The case is marked as *not checked* for people and for the AI, and the overview lists it. Its steps are copies of real results. **Undo** and the bin take it out, and the answer is open again |
@@ -862,7 +863,7 @@ into the proposal of a case is an instruction to the model, and the server does 
 | Own skills of a workspace | 50 with 6,000 letters, 400 of them for when to use it | The titles of all of them are in each question. A long method is followed badly |
 | Evidence of a case | 12 steps with 2,000 letters, 20 signals, 10 places | It has to fit into one result |
 | Domains | 20 of 40 characters, 40 entries in one question with 600 letters each | A short list is easy to choose from, also for the AI |
-| Report | 270 s for each of two tries, 600 s in nginx | It is the longest answer. With 90 s, 2 of 10 questions of a real server had no answer: a second try with the same time was too late again. nginx only counts with an own token and for the standard questions, where the browser asks for each step |
+| Report | 270 s for each of two tries, 600 s in nginx | It is the longest answer. With 90 s, 2 of 10 questions of a real server had no answer: a second try with the same time was too late again. nginx only counts with a personal token and for the standard questions, where the browser asks for each step |
 | Proposal | One question to the AI, 600 s in nginx | Two tries with `AI_TIMEOUT`, 90 s if not set |
 | Rules and terms of one answer | 3 | More would not be read |
 | Proposals in the overview | 10 at once, from the 300 newest answers and 300 of the archive | It has to open quickly |
@@ -900,7 +901,7 @@ In a test, the assistant does not get what would tell the answer: cases from the
 | `SkillPages.tsx`, `skills.ts`, `skill-template.md` | The list of skills, one skill, **Learn from wrong answers**, the choice in a new question, import and files, and the template to download |
 | `Domains.tsx` | The list of domains, **Sort with AI**, and the field **Domain** |
 | `KnownProblems.tsx` | Solved cases whose pattern is in the open recording |
-| `assistant.ts` | Asks for the state, and does the steps with an own token |
+| `assistant.ts` | Asks for the state, and does the steps with a personal token |
 
 The color of a step comes from its tool (`action`), in `sources.ts`. A new tool belongs into this list, unless it looks into the open recording.
 

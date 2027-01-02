@@ -1,4 +1,5 @@
-"""How much each person has asked the AI, on each day. It never says what was asked."""
+"""How much each person has asked the AI on each day, with whose token, and what it has cost. It
+never says what was asked."""
 
 from datetime import timedelta
 
@@ -7,21 +8,29 @@ from sqlalchemy.orm import Session
 
 from app.core.days import save, today
 from app.core.db import session_scope
-from app.domain.models import AiUsageDay
+from app.domain.models import AiUsageDay, AiWay
 
-OWN = " (own token)"  # after the model, for questions that the server has not paid
 _AI = ("questions", "failed", "uncounted", "prompt_tokens", "answer_tokens", "seconds")
+_USES = AiUsageDay.kind, AiUsageDay.model, AiUsageDay.token
 
 
-def count_ai(user_id: str, kind: str, model: str, **numbers: float) -> None:
+def count_ai(
+    user_id: str,
+    kind: str,
+    model: str,
+    token: str = AiWay.SERVER,
+    team_id: str = "",
+    cost: int = 0,
+    **numbers: float,
+) -> None:
     """One question. In an own session, because one that failed counts too."""
     row = {"day": today(), "user_id": user_id, "kind": kind, "model": model[:200]}
-    row |= {"questions": 1, **numbers}
+    row |= {"token": token, "team_id": team_id, "questions": 1, "cost": cost, **numbers}
     with session_scope() as s:
         save(
             s,
             [row],
-            lambda new: {x: getattr(AiUsageDay, x) + new.excluded[x] for x in _AI},
+            lambda new: {x: getattr(AiUsageDay, x) + new.excluded[x] for x in (*_AI, "cost")},
             AiUsageDay,
         )
 
@@ -30,7 +39,7 @@ def ai_today(s: Session, user_id: str) -> int:
     """The tokens that this person has used today with the key of the server"""
     tokens = func.sum(AiUsageDay.prompt_tokens + AiUsageDay.answer_tokens)
     mine = AiUsageDay.day == today(), AiUsageDay.user_id == user_id
-    return int(s.scalar(select(tokens).where(*mine, ~AiUsageDay.model.endswith(OWN))) or 0)
+    return int(s.scalar(select(tokens).where(*mine, AiUsageDay.token == AiWay.SERVER)) or 0)
 
 
 def _ai_sums(s: Session, days: int, *by, only=()) -> list[dict]:
@@ -57,13 +66,13 @@ def _ai_days(s: Session, days: int, only=()) -> list[dict]:
 
 def own_ai(s: Session, user_id: str, days: int) -> dict:
     """What this person has used with own tokens, also with those that are deleted by now"""
-    only = AiUsageDay.user_id == user_id, AiUsageDay.model.endswith(OWN)
-    uses = _ai_sums(s, days, AiUsageDay.kind, AiUsageDay.model, only=only)
+    only = AiUsageDay.user_id == user_id, AiUsageDay.token == AiWay.OWN
+    uses = _ai_sums(s, days, *_USES, only=only)
     return {
         "days": days,
         "since": s.scalar(select(func.min(AiUsageDay.day)).where(*only)),
         "history": _ai_days(s, days, only),
-        "uses": [x | {"model": x["model"].removesuffix(OWN)} for x in uses],
+        "uses": uses,
     }
 
 
@@ -72,6 +81,6 @@ def report(s: Session, days: int) -> dict:
     return {
         "since": s.scalar(select(func.min(AiUsageDay.day))),
         "history": _ai_days(s, days),
-        "uses": _ai_sums(s, days, AiUsageDay.kind, AiUsageDay.model),
+        "uses": _ai_sums(s, days, *_USES),
         "people": {x["user_id"]: x for x in _ai_sums(s, days, AiUsageDay.user_id)},
     }

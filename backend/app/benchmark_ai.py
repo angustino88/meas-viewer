@@ -57,6 +57,7 @@ from app.core.config import get_settings
 from app.core.db import get_engine, session_scope
 from app.domain.models import (
     AiUsageDay,
+    AiWay,
     Analysis,
     AnalysisState,
     Base,
@@ -74,7 +75,7 @@ from app.domain.models import (
 )
 from app.knowledge import skills
 from app.llm import ai_tokens
-from app.services import examples, jobs, source_code
+from app.services import ai_payer, examples, jobs, source_code  # noqa: F401, ai_payer: who pays
 from app.services.errors import ServiceError
 from app.storage.local import get_storage
 
@@ -450,7 +451,7 @@ def _own_workspace(software: Path, with_skills: bool) -> None:
     user_id = _add_user(in_team=False)
     with session_scope() as s:
         about = {"id": WORKSPACE, "tenant_id": "", "name": "Benchmark"}
-        s.add(Team(**about, cost_center="0", quota_bytes=2**40))
+        s.add(Team(**about, cost_center="0", quota_bytes=2**40, ai_way=AiWay.SERVER))
         s.flush()
         w = Workspace(**about, team_id=WORKSPACE, team_access=TeamAccess.EDIT)
         if not with_skills:

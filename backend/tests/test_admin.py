@@ -340,11 +340,15 @@ def test_the_report_counts_the_ai(root, monkeypatch):
     ai_usage.count_ai(ann, "search", "m1", **one)
     ai_usage.count_ai(ann, "vehicle", "m1", **one)
     ai_usage.count_ai(bob, "search", "x" * 300, **one | {"failed": 1, "prompt_tokens": 0})
-    day = usage.today()
+    day, whose = usage.today(), {"token": "server", "team_id": "", "cost": 0}
     with session_scope() as s:
         for ago in (10, 40, 500):
             past = day - timedelta(days=ago)
-            s.add(AiUsageDay(day=past, user_id=bob, kind="search", model="m0", questions=1, **one))
+            s.add(
+                AiUsageDay(
+                    day=past, user_id=bob, kind="search", model="m0", questions=1, **one, **whose
+                )
+            )
     maintenance.run()
     r = report(root, days=30)["ai"]  # also without an endpoint: the past is still known
     assert r["since"] == str(day - timedelta(days=40))

@@ -6,8 +6,8 @@ import { Dialog, Icon, Notice } from '../../shared/ui'
 import { useRefreshTeams } from './state'
 import { today } from './teams'
 
-const CAN = ['Approve or decline requests to join the team']
-const CANNOT = ['Change the name or the cost center', 'Add or remove members, or change roles', 'Access restricted workspaces']
+const CAN = ['Approve or decline requests to join the team', 'Approve or decline requests for an additional AI budget', 'Approve or decline services of the development team']
+const CANNOT = ['Change the name, the cost center, the AI token or the limits', 'View the bills, or object to them', 'Add or remove members, or change roles', 'Access restricted workspaces']
 
 /** Who answers for a manager who is away. */
 export function ProxyDialog({ team, manager, own, onClose }: { team: Team; manager: TeamPerson | undefined; own: boolean; onClose: () => void }) {
@@ -34,7 +34,7 @@ function Form({ team, manager, own, done }: { team: Team; manager: TeamPerson; o
   if (!members.length) return <p className="muted">All members of the team are managers and can already decide on requests. Only a member without this role can be a proxy.</p>
   return (
     <div className="team-window">
-      <p>A proxy decides on requests to join the team {own ? 'while you are absent. You can still decide on requests yourself.' : `while ${manager.name} is absent.`}</p>
+      <p>A proxy decides on requests to the team {own ? 'while you are absent. You can still decide on requests yourself.' : `while ${manager.name} is absent.`}</p>
       <form onSubmit={submit}>
         <label>Proxy<select value={user} onChange={(e) => setUser(e.target.value)}>{members.map((x) => <option key={x.user_id} value={x.user_id}>{x.name}</option>)}</select></label>
         <div className="pair even">

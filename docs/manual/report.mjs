@@ -36,7 +36,7 @@ export function report(days = 30) {
   const ai = {
     since: date(days - 1),
     history: all.map((n) => ({ day: date(n), ...numbers(free(n) ? 0 : Math.round(2 + 9 * wave(n, 1))) })),
-    uses: [['find', 71], ['search', 38], ['vehicle', 24]].map(([kind, n]) => ({ kind, model: 'example-model', ...numbers(n) })),
+    uses: [['find', 71], ['search', 38], ['vehicle', 24]].map(([kind, n]) => ({ kind, model: 'example-model', token: 'server', ...numbers(n) })),
     people: Object.fromEntries([[3, 52], [2, 34], [4, 27], [0, 14], [7, 6]].map(([i, n]) => [people[i].id, numbers(n)])),
     suggestions: { name: { kept: 214, changed: 19 }, memory: { kept: 96, changed: 3 }, ai: { kept: 41, changed: 9 } },
   }
@@ -108,7 +108,7 @@ export function ownUsage() {
     return [{ day: at.toISOString().slice(0, 10), questions, failed: 0, uncounted: 0, prompt_tokens: questions * 14_200, answer_tokens: questions * 910, seconds: questions * 8 }]
   })
   const sum = (key) => history.reduce((n, x) => n + x[key], 0)
-  const use = (kind, model, part) => ({ kind, model, failed: 0, uncounted: 0, seconds: 1, ...Object.fromEntries(['questions', 'prompt_tokens', 'answer_tokens'].map((key) => [key, Math.round(sum(key) * part)])) })
+  const use = (kind, model, part) => ({ kind, model, token: 'own', failed: 0, uncounted: 0, seconds: 1, ...Object.fromEntries(['questions', 'prompt_tokens', 'answer_tokens'].map((key) => [key, Math.round(sum(key) * part)])) })
   return { days, since: history[0].day, history, uses: [use('assistant', 'example-model-large', 0.85), use('find', 'example-model-large', 0.1), use('vehicle', 'example-model-small', 0.05)] }
 }
 
@@ -132,14 +132,14 @@ const day = (n) => new Date(Date.now() - n * DAY).toISOString()
 
 /** Two people who want to create a team. */
 export const newTeams = () => [
-  { id: '1', name: 'Jonas Brandt', username: 'jonas@example.com', created_at: day(2), reason: '', from_team: null, team: { name: 'Battery tests', about: 'We test the cells of the new battery.', cost_center: '5120' } },
-  { id: '2', name: 'Ines Costa', username: 'ines@example.com', created_at: day(1), reason: '', from_team: null, team: { name: 'Prototypes', about: 'Brake tests of the new prototype, and its first drives', cost_center: '4830' } },
+  { id: '1', name: 'Jonas Brandt', username: 'jonas@example.com', created_at: day(2), reason: '', from_team: null, amount: null, team: { name: 'Battery tests', about: 'We test the cells of the new battery.', cost_center: '5120' } },
+  { id: '2', name: 'Ines Costa', username: 'ines@example.com', created_at: day(1), reason: '', from_team: null, amount: null, team: { name: 'Prototypes', about: 'Brake tests of the new prototype, and its first drives', cost_center: '4830' } },
 ]
 
 /** More people for the team of Ann, and two who want to join it. */
-export function fullTeam(team) {
+export function fullTeam(team, more = {}) {
   const person = (id, name, last, more) => ({ user_id: id, name, username: `${name.split(' ')[0].toLowerCase()}@example.com`, role: 'member', since: day(90 - last), last_login_at: day(last), proxy: null, ...more })
-  const ask = (id, name, days, reason, from_team = null) => ({ id, name, username: `${name.split(' ')[0].toLowerCase()}@example.com`, created_at: day(days), reason, from_team, team: null })
+  const ask = (id, name, days, reason, from_team = null) => ({ id, name, username: `${name.split(' ')[0].toLowerCase()}@example.com`, created_at: day(days), reason, from_team, team: null, amount: null })
   const [ann, ...others] = team.people
   return {
     ...team, used_bytes: 61.6e9, recordings: 159, workspaces: 7,
@@ -150,10 +150,76 @@ export function fullTeam(team) {
     waiting: [
       ask('r1', 'Jonas Brandt', 2, 'I work on the brakes of the new prototype, and need the winter drives.'),
       ask('r2', 'Farid Haddad', 1, 'I move to the steering group next month.', 'Powertrain'),
+      ...(more.costs ? [{ ...ask('r3', 'David Kim', 0, 'Comparing the ABS faults of all winter drives.'), amount: 50e6 }] : []),
     ],
-    answered: [{ id: 'a1', name: 'Omar Haas', state: 'approved', answer: '', by: 'David Kim', for_: 'Ann Example', at: day(3) }],
+    answered: [{ id: 'a1', name: 'Omar Haas', amount: null, state: 'approved', answer: '', by: 'David Kim', for_: 'Ann Example', at: day(3) }],
+    ...more,
   }
 }
+
+// ------------------------------------------------------------------ what the teams pay, in millionths of a euro
+
+const EURO = 1e6
+/** The first day of a month, so many months ago. The pictures show the last one, because this one may have just begun. */
+const monthAgo = (n) => { const now = new Date(); return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - n, 1)).toISOString().slice(0, 10) }
+const workDays = (month) => Array.from({ length: 28 }, (_, i) => `${month.slice(0, 8)}${String(i + 1).padStart(2, '0')}`).filter((x) => ![0, 6].includes(new Date(x).getUTCDay()))
+const sumOf = (rows) => rows.reduce((n, x) => n + x.amount, 0)
+const line = (part, text, euros) => ({ part, text, amount: Math.round(euros * EURO) })
+
+/** What the team of Ann has to pay. The cost of each day adds up to the line of the AI. */
+export function withCosts(team) {
+  const month = monthAgo(1), days = workDays(month)
+  const parts = days.map((_, i) => 4 + ((i * 7) % 11)), all = parts.reduce((a, b) => a + b, 0)
+  const ai_days = days.map((day, i) => ({ day, cost: Math.round((212.4 * EURO * parts[i]) / all) }))
+  const used = [68.2, 54.1, 18.4, 50, 21.7]
+  const lines = [line('people', '5 people, €25.00 each', 125), line('ai', 'example-model: 61,200,000 tokens sent, 1,920,000 received', 212.4), line('storage', 'Peak usage 62 GB, 500 GB included', 0), line('service', 'Decoder for the ABS of a supplier (feedback #31)', 200)]
+  const total = sumOf(lines)
+  return {
+    most: 900 * EURO, most_ai: 50 * EURO, currency: 'EUR',
+    costs: { month, lines, total, forecast: total + 21.3 * EURO, ai_days, people: Object.fromEntries(team.people.map((x, i) => [x.user_id, { used: Math.round(used[i] * EURO), limit: (i < 2 ? 100 : 50) * EURO }])) },
+    services: [{ id: 's1', text: 'Import of 300 recordings from your file server', amount: 90 * EURO, feedback: 48, state: 'waiting', answer: '', created_at: day(1), decided_at: null, decided_by: null, decided_for: null }],
+    bills: [bill('b1', 2, 'Vehicle dynamics', '4711', [line('people', '4 people, €25.00 each', 100), line('ai', 'example-model: 52,400,000 tokens sent, 1,510,000 received', 179.85), line('storage', 'Peak usage 55 GB, 400 GB included', 0), line('service', 'Training for new members', 120)]),
+      bill('b2', 3, 'Vehicle dynamics', '4700', [line('people', '4 people, €25.00 each', 100), line('ai', 'example-model: 40,100,000 tokens sent, 1,230,000 received', 138.75), line('storage', 'Peak usage 48 GB, 400 GB included', 0)], { state: 'charged' })],
+  }
+}
+
+/** Of a month that is over. The time for objections ends in a few days. */
+function bill(id, ago, name, cost_center, lines, more = {}) {
+  const charged = more.state === 'charged'
+  return {
+    id, month: monthAgo(ago), name, cost_center, lines, total: sumOf(lines), state: 'open', object_until: day(-4).slice(0, 10), can_object: !charged, can_charge: false, created_at: `${monthAgo(ago - 1)}T00:20:00Z`,
+    charged_at: charged ? `${monthAgo(ago - 1).slice(0, 8)}09T09:10:00Z` : null, charged_by: charged ? 'Ann Example' : null, objections: [], ...more,
+  }
+}
+
+/** All teams in this month, for the administrators */
+export function allCosts() {
+  const team = (id, name, cost_center, used, people, ai, storage, service, most) => ({ id, name, cost_center, used, people, costs: { people: people * 25 * EURO, ai: ai * EURO, storage: storage * EURO, service: service * EURO }, total: Math.round((people * 25 + ai + storage + service) * EURO), most: most && most * EURO })
+  return {
+    currency: 'EUR', month: monthAgo(1), billed: [2, 3, 4].map(monthAgo),
+    teams: [
+      team('t2', 'Battery', '5100', 'team', 9, 0, 30, 0, 500), team('t3', 'Chassis', '4830', 'server', 4, 48.2, 0, 0, null),
+      team('t1', 'Powertrain', '4802', 'own', 11, 0, 0, 120, 450), team('t0', 'Vehicle dynamics', '4711', 'server', 5, 212.4, 0, 200, 900),
+    ],
+    services: [{ id: 's1', team_id: 't0', team: 'Vehicle dynamics', text: 'Import of 300 recordings from your file server', amount: 90 * EURO, created_at: day(1) }],
+  }
+}
+
+/** The bills of all teams. One manager objects, and the others can be charged. */
+export function allBills(month) {
+  const ago = [2, 3, 4].find((n) => monthAgo(n) === month)
+  const over = ago > 2 ? { state: 'charged' } : { object_until: day(2).slice(0, 10), can_object: false, can_charge: true }
+  const objection = { text: 'Lisa Novak left the team in the month before. Please bill 10 people only.', by: 'Karim Saad', at: day(3), answer: '', answered_by: null, answered_at: null }
+  const one = (id, name, center, people, ai, more = {}) => bill(`${id}${ago}`, ago, name, center, [line('people', `${people} people, €25.00 each`, people * 25), ...(ai ? [line('ai', 'example-model: 12,400,000 tokens sent, 380,000 received', ai)] : []), line('storage', `Peak usage ${people * 14} GB, ${people * 100} GB included`, 0)], { ...over, ...more })
+  return [one('c', 'Battery', '5100', 8, 0), one('d', 'Chassis', '4830', 4, 42.9), one('e', 'Powertrain', '4802', 11, 0, ago > 2 ? {} : { can_charge: false, objections: [objection] }), one('f', 'Vehicle dynamics', '4711', 4, 179.85)]
+}
+
+/** The price list, with other prices from the next month on */
+export const prices = (more = {}) => ({
+  currency: 'EUR', active: true, next_month: monthAgo(-1), next: null, unpriced: null,
+  now: { month: monthAgo(3), person: 25 * EURO, person_bytes: 100e9, storage: 0.1 * EURO },
+  models: [{ model: 'example-model', sent: 3 * EURO, received: 15 * EURO }, { model: 'example-model-small', sent: 0.25 * EURO, received: 1.25 * EURO }], ...more,
+})
 
 /** A server on which the backup has failed, and the disk is nearly full. */
 export function serverState() {

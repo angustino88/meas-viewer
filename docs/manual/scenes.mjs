@@ -7,7 +7,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { requests } from './requests.mjs'
-import { fullTeam, manyPeople, newTeams, notifications, ownUsage, report, serverState } from './report.mjs'
+import { allBills, allCosts, fullTeam, manyPeople, newTeams, notifications, ownUsage, prices, report, serverState, withCosts } from './report.mjs'
 import { BUILD, WEB, WORK } from './app.mjs'
 import { PLACE_QUESTION, QUESTION, signIn, SOFTWARE, TEST_QUESTION } from './setup.mjs'
 
@@ -210,9 +210,20 @@ async function reviewed({ page }, marks, comments = []) {
 
 /** The page of the team of Ann, with more people than there are. */
 async function ownTeam(page, more = {}) {
-  await page.route(/\/api\/v1\/teams\/[0-9a-f]{32}$/, async (route) => route.fulfill({ json: { ...fullTeam(await (await route.fetch()).json()), ...more } }))
+  await page.route(/\/api\/v1\/teams\/[0-9a-f]{32}$/, async (route) => {
+    const team = await (await route.fetch()).json()
+    await route.fulfill({ json: fullTeam(team, typeof more === 'function' ? more(fullTeam(team)) : more) })
+  })
   await page.goto(`${WEB}/#/team`)
   await page.waitForSelector('.team-people tbody tr')
+}
+
+/** The prices and bills are invented. Without them, the sample server bills nothing. */
+const withPrices = (page) => page.route('**/api/v1/prices', (route) => route.fulfill({ json: prices() }))
+async function withBills(page) {
+  await page.route('**/api/v1/admin/costs', (route) => route.fulfill({ json: allCosts() }))
+  await page.route('**/api/v1/admin/bills?*', (route) => route.fulfill({ json: allBills(new URL(route.request().url()).searchParams.get('month')) }))
+  await page.route('**/admin/team-requests', (route) => route.fulfill({ json: [] }))
 }
 
 /** Bob, on a PC of his own. The picture is what he sees. */
@@ -255,7 +266,7 @@ const withoutToken = (page, more = []) => page.route('**/api/v1/ai', async (rout
   const state = await response.json()
   const [first, ...others] = state.providers
   const name = 'ai.example.com' // and not the port of the stand-in
-  await route.fulfill({ response, json: { ...state, uses: 'own', own: null, server: { ...state.server, host: name }, providers: [{ ...first, name, host: name }, ...others, ...more], day: { used: 230_000, limit: 1_000_000 } } })
+  await route.fulfill({ response, json: { ...state, uses: 'own', own: null, shared: { ...state.shared, host: name }, month: null, providers: [{ ...first, name, host: name }, ...others, ...more], day: { used: 230_000, limit: 1_000_000 } } })
 })
 
 export const SCENES = {
@@ -2032,10 +2043,97 @@ export const SCENES = {
     await size(1240, 960)
     await ownTeam(page)
   },
+  'team-costs': async ({ page, size }) => {
+    await size(1240, 1330)
+    await withPrices(page)
+    await ownTeam(page, withCosts)
+    await page.waitForSelector('.day-chart svg')
+  },
+  'team-token': async ({ page, size, around, button }) => {
+    await size(1240, 900)
+    await withPrices(page)
+    await ownTeam(page, withCosts)
+    await button('Settings').click()
+    await button('AI token').click()
+    await page.getByRole('radio', { name: 'Team token' }).check()
+    await page.locator('.ai-token select').selectOption('Example AI')
+    await page.getByLabel('Token', { exact: true }).fill('made-up-token-for-the-picture')
+    return around('.team-dialog[open]', 0)
+  },
+  'team-limits': async ({ page, size, around, button }) => {
+    await size(1240, 800)
+    await withPrices(page)
+    await ownTeam(page, withCosts)
+    await button('Settings').click()
+    await button('Limits').click()
+    return around('.team-dialog[open]', 0)
+  },
+  'team-bill': async ({ page, size, around }) => {
+    await size(1240, 900)
+    await withPrices(page)
+    await ownTeam(page, withCosts)
+    await page.getByRole('button', { name: /^View the bill/ }).first().click()
+    await page.getByLabel('Objection').fill('The training took place for another team. Please remove it.')
+    return around('.team-dialog[open]', 0)
+  },
+  'price-list': async ({ page, size, around }) => {
+    await size(1240, 900)
+    await withPrices(page)
+    await ownTeam(page, withCosts)
+    await page.getByRole('button', { name: 'Price list' }).click()
+    return around('.price-dialog[open]', 0)
+  },
+  'ai-limit': async ({ page, size, around }) => {
+    await size(1240, 800)
+    await page.route('**/api/v1/ai', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), month: { currency: 'EUR', used: 48.7e6, limit: 50e6, left: 231.4e6, request: null } } }))
+    await page.goto(`${WEB}/#/`)
+    await page.locator('.account-button').click()
+    await page.getByRole('button', { name: 'Request more' }).click()
+    await page.getByLabel(/^Additional amount/).fill('50')
+    await page.getByLabel('Reason').fill('Comparing the ABS faults of all winter drives.')
+    return around('.ai-request[open]', 0)
+  },
+  'admin-costs': async ({ page, size }) => {
+    await size(1240, 1180)
+    await withPrices(page)
+    await withBills(page)
+    await page.goto(`${WEB}/#/admin/costs`)
+    await page.waitForSelector('.asking li')
+  },
+  'admin-objection': async ({ page, size, around }) => {
+    await size(1240, 900)
+    await withPrices(page)
+    await withBills(page)
+    await page.goto(`${WEB}/#/admin/costs`)
+    await page.getByRole('button', { name: 'Respond to Powertrain' }).click()
+    await page.getByLabel('Response').fill('You are right. We have corrected the bill.')
+    await page.getByLabel('Correction (optional)').fill('One person fewer')
+    await page.getByLabel('Amount in EUR').fill('-25')
+    return around('.team-dialog[open]', 0)
+  },
+  'admin-service': async ({ page, size, around, button }) => {
+    await size(1240, 800)
+    await withPrices(page)
+    await withBills(page)
+    await page.goto(`${WEB}/#/admin/costs`)
+    await button('Add service or credit').click()
+    await page.locator('.team-dialog[open] select').selectOption('t0')
+    await page.getByLabel('Description').fill('Import of 300 recordings from your file server')
+    await page.getByLabel('Amount in EUR').fill('90')
+    await page.getByLabel('Feedback number (optional)').fill('48')
+    return around('.team-dialog[open]', 0)
+  },
+  'admin-prices': async ({ page, size }) => {
+    await size(1240, 780)
+    await withPrices(page)
+    await page.goto(`${WEB}/#/admin/prices`)
+    await page.waitForSelector('.report-table')
+  },
   'team-settings': async ({ page, size, around, button }) => {
     await size(1240, 800)
     await ownTeam(page, { changes: [{ what: 'cost_center', before: '4700', after: '4711', by: 'Lena Fischer', at: '2026-03-12T10:20:00' }] })
     await button('Settings').click()
+    await button('Change history').click()
     return around('.team-dialog[open]', 0)
   },
   'team-proxy': async ({ page, size, around }) => {

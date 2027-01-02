@@ -5,7 +5,7 @@ What was built in another way:
 
 | In this design | Built |
 |---|---|
-| `AI_SOURCE_CODE=true` | `off`, `server` (only with the key of the server) or `all` (also with own tokens) |
+| `AI_SOURCE_CODE=true` | `off`, `server` (only with the Meadas token) or `all` (also with personal and team tokens) |
 | ZIP of 200 MB | 50 MB, because larger ones are easier as a folder |
 | A folder that is chosen again only sends what has changed | Each version is sent completely |
 | A worker reads the files | The API does it while it receives them, in small parts |
@@ -218,7 +218,7 @@ Source code is more sensitive than anything that Meadas has today, so it gets st
 | Risk | Rule |
 |---|---|
 | Code goes to an AI that must not have it | Off until an administrator sets `AI_SOURCE_CODE=true`. The question says that parts of the code are sent. Without this, code can only be searched by people |
-| It goes out with somebody's own token | Own tokens can be under a private contract, so they are refused for questions with code, unless the administrator allows it |
+| It goes out with a personal token | Such tokens can be under a private contract, so they are refused for questions with code, unless the administrator allows it |
 | A workspace is shared by link | Only people who can **edit** see code. The invented software in **Examples** is the one exception. Others see the answer with file and line, but not the code in the steps |
 | Code stays in old answers | When a version is deleted, its lines are removed from all steps. The archive never keeps them |
 | Code leaves with a saved report | **Save report** has places without code. A checkbox adds it |

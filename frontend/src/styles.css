@@ -354,7 +354,8 @@ button.small, button .small, :is(.small, .hint, .signals-meter, .sources, .dtc-h
 .files-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .files-head h2 { font-size: 24px; line-height: 1.2; }
 .files-head .search { flex: 1000 1 130px; max-width: 230px; }
-.files-head :is(button, a.button), .files-head input:not([type='file']) { height: 32px; }
+.files-head :is(button, a.button):not(.link, .segmented button), .files-head input:not([type='file']) { height: 32px; }
+.files-head .segmented button { height: 28px; }
 .space-button { max-width: 420px; padding: 0 6px; margin-left: -6px; background: none; border-color: transparent; font-size: 24px; font-weight: inherit; }
 .files-head .space-button { height: 36px; }
 @media (max-width: 1439px) { .share-state { display: none; } }
@@ -452,17 +453,40 @@ button.small, button .small, :is(.small, .hint, .signals-meter, .sources, .dtc-h
 .team-window :is(p, h3) { margin: 0; }
 .team-window > section { display: grid; gap: 8px; }
 .team-window :is(label, .request-state) > :is(input, select, textarea) { width: 100%; }
+.cost-lines { display: grid; margin: 6px 0 0; }
+.card > .cost-lines:first-child { margin-top: -6px; }
+.cost-lines > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--grid); }
+.cost-lines dt { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.cost-lines b, .cost-lines .total { font-weight: 600; }
+.cost-lines dd { margin: 0; white-space: nowrap; }
+.cost-lines .total { padding-bottom: 0; border-top: 1px solid var(--edge); border-bottom: 0; font-size: 16px; }
+.cost-lines > div:nth-last-child(2) { border-bottom: 0; }
+.cost-lines .total:first-child { border-top: 0; }
+.cards .empty { padding: 40px 20px; text-align: center; color: var(--text-2); }
+.objection { display: grid; gap: 4px; }
+.budget { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+.budget b { font-weight: 600; }
+.budget > :nth-child(2n of :not(.meter)) { text-align: right; }
+.budget .meter { grid-column: 1 / -1; width: 100%; height: 8px; }
+.price-dialog { width: 860px; }
+.report-table.prices td { white-space: normal; }
+.report-table.prices .right { white-space: nowrap; }
+.report-table .full-name, .report-table.prices td:first-child { min-width: 130px; }
+.team-window .segmented { width: max-content; max-width: 100%; }
+.team-window .plain { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
+.team-window .ai-token { gap: 14px; }
+.team-window .ai-token .choice > label { display: grid; gap: 12px; font-weight: 400; }
 .pair { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
 .pair.even { grid-template-columns: 1fr 1fr; }
-.choices { display: grid; gap: 8px; max-height: 320px; margin: 0; padding: 1px; overflow-y: auto; list-style: none; }
-.team-window .choices label { display: flex; align-items: center; gap: 12px; padding: 9px 12px; background: var(--plot); border: 1px solid var(--line); border-radius: 6px; font-weight: 400; cursor: pointer; }
-.choices label:has(:checked) { border-color: var(--on); box-shadow: inset 0 0 0 1px var(--on); }
-.team-window .choices input { width: auto; }
-.choices label > span { min-width: 0; overflow-wrap: anywhere; }
-.choices label > span:first-of-type { display: grid; flex: 1; }
-.choices b { font-weight: 600; }
-.choices .right { text-align: right; }
-@media (max-width: 640px) { :is(.plans, .pair) { grid-template-columns: 1fr; } }
+.team-list { display: grid; gap: 8px; max-height: 320px; margin: 0; padding: 1px; overflow-y: auto; list-style: none; }
+.team-window .team-list label { display: flex; align-items: center; gap: 12px; padding: 9px 12px; background: var(--plot); border: 1px solid var(--line); border-radius: 6px; font-weight: 400; cursor: pointer; }
+.team-list label:has(:checked) { border-color: var(--on); box-shadow: inset 0 0 0 1px var(--on); }
+.team-window .team-list input { width: auto; }
+.team-list label > span { min-width: 0; overflow-wrap: anywhere; }
+.team-list label > span:first-of-type { display: grid; flex: 1; }
+.team-list b { font-weight: 600; }
+.team-list .right { text-align: right; }
+@media (max-width: 640px) { :is(.plans, .pair, .pair.even) { grid-template-columns: 1fr; } }
 .find-person { display: grid; gap: 6px; max-width: 620px; margin-bottom: 12px; }
 .find-person form { display: flex; gap: 6px; }
 .find-person input { flex: 1; min-width: 0; }

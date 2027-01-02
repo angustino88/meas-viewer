@@ -19,14 +19,18 @@ def upgrade() -> None:
         sa.Column("user_id", sa.String(length=32), nullable=False),
         sa.Column("kind", sa.String(length=16), nullable=False),
         sa.Column("model", sa.String(length=200), nullable=False),
+        sa.Column("token", sa.String(length=8), nullable=False),
+        sa.Column("team_id", sa.String(length=32), nullable=False),
         sa.Column("questions", sa.Integer(), nullable=False),
         sa.Column("failed", sa.Integer(), nullable=False),
         sa.Column("uncounted", sa.Integer(), nullable=False),
         sa.Column("prompt_tokens", sa.BigInteger(), nullable=False),
         sa.Column("answer_tokens", sa.BigInteger(), nullable=False),
+        sa.Column("cost", sa.BigInteger(), nullable=False),
         sa.Column("seconds", sa.Float(), nullable=False),
-        sa.PrimaryKeyConstraint("day", "user_id", "kind", "model"),
+        sa.PrimaryKeyConstraint("day", "user_id", "kind", "model", "token", "team_id"),
     )
+    op.create_index(op.f("ix_ai_usage_days_team_id"), "ai_usage_days", ["team_id"], unique=False)
     op.create_table(
         "check_names",
         sa.Column("workspace", sa.String(length=32), nullable=False),
@@ -101,7 +105,7 @@ def upgrade() -> None:
         sa.Column("admin", sa.Boolean(), nullable=False),
         sa.Column("email", sa.String(length=255), nullable=True),
         sa.Column("no_mail", sa.JSON(), nullable=True),
-        sa.Column("ai_server", sa.Boolean(), nullable=False),
+        sa.Column("ai_own", sa.Boolean(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("last_login_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id"),
@@ -232,6 +236,16 @@ def upgrade() -> None:
         sa.Column("about", sa.String(length=200), nullable=False),
         sa.Column("cost_center", sa.String(length=40), nullable=False),
         sa.Column("quota_bytes", sa.BigInteger(), nullable=False),
+        sa.Column("ai_way", sa.String(length=8), nullable=True),
+        sa.Column("ai_token", sa.Text(), nullable=False),
+        sa.Column("ai_ending", sa.String(length=8), nullable=False),
+        sa.Column("ai_address", sa.Text(), nullable=False),
+        sa.Column("ai_model", sa.String(length=200), nullable=False),
+        sa.Column("ai_refused_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("most", sa.BigInteger(), nullable=True),
+        sa.Column("most_ai", sa.BigInteger(), nullable=True),
+        sa.Column("told_cost", sa.String(length=12), nullable=False),
+        sa.Column("told_storage", sa.Boolean(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("closed_at", sa.DateTime(timezone=True), nullable=True),
         sa.PrimaryKeyConstraint("id"),
@@ -294,6 +308,9 @@ def upgrade() -> None:
         "team_requests",
         sa.Column("id", sa.String(length=32), nullable=False),
         sa.Column("user_id", sa.String(length=32), nullable=False),
+        sa.Column("kind", sa.String(length=8), nullable=False),
+        sa.Column("amount", sa.BigInteger(), nullable=True),
+        sa.Column("month", sa.Date(), nullable=True),
         sa.Column("team_id", sa.String(length=32), nullable=True),
         sa.Column("name", sa.String(length=80), nullable=False),
         sa.Column("about", sa.String(length=200), nullable=False),
@@ -322,12 +339,112 @@ def upgrade() -> None:
     op.create_index(
         "uq_team_request_waiting",
         "team_requests",
-        ["user_id"],
+        ["user_id", "kind"],
         unique=True,
         sqlite_where=sa.text("state = 'waiting'"),
         postgresql_where=sa.text("state = 'waiting'"),
     )
-    # ### end Alembic commands ###
+    op.create_table(
+        "billed_months",
+        sa.Column("month", sa.Date(), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.PrimaryKeyConstraint("month"),
+    )
+    op.create_table(
+        "bills",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("team_id", sa.String(length=32), nullable=False),
+        sa.Column("month", sa.Date(), nullable=False),
+        sa.Column("name", sa.String(length=80), nullable=False),
+        sa.Column("cost_center", sa.String(length=40), nullable=False),
+        sa.Column("lines", sa.JSON(), nullable=False),
+        sa.Column("total", sa.BigInteger(), nullable=False),
+        sa.Column("state", sa.String(length=8), nullable=False),
+        sa.Column("object_until", sa.Date(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("charged_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("charged_by_id", sa.String(length=32), nullable=True),
+        sa.ForeignKeyConstraint(["charged_by_id"], ["users.id"], name="fk_bill_charged_by"),
+        sa.ForeignKeyConstraint(["team_id"], ["teams.id"], name="fk_bill_team"),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("team_id", "month", name="uq_bill_month"),
+    )
+    op.create_index(op.f("ix_bills_month"), "bills", ["month"], unique=False)
+    op.create_index(op.f("ix_bills_team_id"), "bills", ["team_id"], unique=False)
+    op.create_table(
+        "model_prices",
+        sa.Column("model", sa.String(length=200), nullable=False),
+        sa.Column("sent", sa.BigInteger(), nullable=False),
+        sa.Column("received", sa.BigInteger(), nullable=False),
+        sa.Column("by_id", sa.String(length=32), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["by_id"], ["users.id"], name="fk_model_price_by"),
+        sa.PrimaryKeyConstraint("model"),
+    )
+    op.create_table(
+        "price_lists",
+        sa.Column("month", sa.Date(), nullable=False),
+        sa.Column("person", sa.BigInteger(), nullable=False),
+        sa.Column("person_bytes", sa.BigInteger(), nullable=False),
+        sa.Column("storage", sa.BigInteger(), nullable=False),
+        sa.Column("by_id", sa.String(length=32), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["by_id"], ["users.id"], name="fk_price_list_by"),
+        sa.PrimaryKeyConstraint("month"),
+    )
+    op.create_table(
+        "team_days",
+        sa.Column("day", sa.Date(), nullable=False),
+        sa.Column("team_id", sa.String(length=32), nullable=False),
+        sa.Column("size_bytes", sa.BigInteger(), nullable=False),
+        sa.ForeignKeyConstraint(["team_id"], ["teams.id"], name="fk_team_day_team"),
+        sa.PrimaryKeyConstraint("day", "team_id"),
+    )
+    op.create_table(
+        "team_services",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("team_id", sa.String(length=32), nullable=False),
+        sa.Column("text", sa.String(length=300), nullable=False),
+        sa.Column("amount", sa.BigInteger(), nullable=False),
+        sa.Column("feedback", sa.Integer(), nullable=True),
+        sa.Column("state", sa.String(length=8), nullable=False),
+        sa.Column("answer", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("created_by_id", sa.String(length=32), nullable=False),
+        sa.Column("decided_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("decided_by_id", sa.String(length=32), nullable=True),
+        sa.Column("decided_for_id", sa.String(length=32), nullable=True),
+        sa.ForeignKeyConstraint(["created_by_id"], ["users.id"], name="fk_team_service_created_by"),
+        sa.ForeignKeyConstraint(["decided_by_id"], ["users.id"], name="fk_team_service_decided_by"),
+        sa.ForeignKeyConstraint(
+            ["decided_for_id"], ["users.id"], name="fk_team_service_decided_for"
+        ),
+        sa.ForeignKeyConstraint(["team_id"], ["teams.id"], name="fk_team_service_team"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_team_services_team_id"), "team_services", ["team_id"], unique=False)
+    op.create_table(
+        "bill_objections",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("bill_id", sa.String(length=32), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("by_id", sa.String(length=32), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("answer", sa.Text(), nullable=False),
+        sa.Column("answered_by_id", sa.String(length=32), nullable=True),
+        sa.Column("answered_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["answered_by_id"], ["users.id"], name="fk_bill_objection_answered_by"
+        ),
+        sa.ForeignKeyConstraint(
+            ["bill_id"], ["bills.id"], name="fk_bill_objection_bill", ondelete="CASCADE"
+        ),
+        sa.ForeignKeyConstraint(["by_id"], ["users.id"], name="fk_bill_objection_by"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_bill_objections_bill_id"), "bill_objections", ["bill_id"], unique=False
+    )
     op.create_table(
         "workspaces",
         sa.Column("hub_context", sa.JSON(none_as_null=True), nullable=True),
@@ -1547,6 +1664,17 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_workspaces_team_id"), table_name="workspaces")
     op.drop_index(op.f("ix_workspaces_owner_id"), table_name="workspaces")
     op.drop_table("workspaces")
+    op.drop_index(op.f("ix_bill_objections_bill_id"), table_name="bill_objections")
+    op.drop_table("bill_objections")
+    op.drop_index(op.f("ix_team_services_team_id"), table_name="team_services")
+    op.drop_table("team_services")
+    op.drop_table("team_days")
+    op.drop_table("price_lists")
+    op.drop_table("model_prices")
+    op.drop_index(op.f("ix_bills_team_id"), table_name="bills")
+    op.drop_index(op.f("ix_bills_month"), table_name="bills")
+    op.drop_table("bills")
+    op.drop_table("billed_months")
     op.drop_index(
         "uq_team_request_waiting",
         table_name="team_requests",
@@ -1600,4 +1728,5 @@ def downgrade() -> None:
     op.drop_table("hub_policies")
     op.drop_table("feedback_numbers")
     op.drop_table("check_names")
+    op.drop_index(op.f("ix_ai_usage_days_team_id"), table_name="ai_usage_days")
     op.drop_table("ai_usage_days")

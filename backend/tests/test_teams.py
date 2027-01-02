@@ -151,10 +151,11 @@ def test_every_endpoint_of_the_ai_is_for_teams(entra, monkeypatch):  # noqa: F81
     from app.api.v1.ai import router
 
     asked = [r.path for r in router.routes if isinstance(r, APIRoute) and "POST" in r.methods]
-    assert len(asked) == 5
+    assert len(asked) == 6
     for path in asked:
         url = API + path.replace("{measurement_id}", "x")
-        assert vic.post(url, json={"text": "a", "signals": [], "part": "ego"}).status_code == 403
+        body = {"text": "a", "signals": [], "part": "ego"}
+        assert vic.post(url, json=body).status_code == 403
 
 
 def test_somebody_without_a_team_takes_part_in_a_workspace_of_one(samples, entra, monkeypatch):  # noqa: F811

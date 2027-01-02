@@ -1,7 +1,7 @@
 # Design: teams inside one company
 
 How the teams of a company can use one Meadas: each with its own people, workspaces and cost center. And how the development team, which runs Meadas, sends them a bill every month. For who decides about it, and for developers.
-**A proposal of January 2027. [Step 1](#steps-to-build-it) is built:** teams, joining, proxies, workspaces and storage. Nothing has a price yet. All names, numbers and **prices** in the pictures are invented.
+**A design of January 2027. [Steps 1 to 3](#steps-to-build-it) are built:** teams, tokens, costs and the monthly bill. All names, numbers and **prices** in the pictures are invented.
 
 Contents: [In short](#in-short) · [Why](#why) · [Who can do what](#who-can-do-what) · [Free or in a team](#free-or-in-a-team) · [Create a team](#create-a-team) · [Join a team](#join-a-team) · [Proxy](#a-proxy-for-a-manager) · [Workspaces](#workspaces) · [Token of the AI](#which-token-the-ai-uses) ·
 [What it costs](#what-a-month-costs) · [Monthly bill](#the-monthly-bill) · [Storage](#storage) · [Administrators](#what-administrators-see) · [Leaving](#when-somebody-leaves) · [Steps](#steps-to-build-it) · [Data](#the-data) · [Not chosen](#what-was-not-chosen) · [To decide](#to-decide)
@@ -213,12 +213,14 @@ Meadas does not know by itself who has left the company. It could ask Microsoft 
 
 ## Steps to build it
 
-Each step can be used alone, and has its manual, pictures and tests. **Step 1 is built**, see [Teams](../../README.md#teams) in the README. A few things in it are simpler than in the text above:
+Each step can be used alone, and has its manual, pictures and tests. **Steps 1 to 3 are built**, see [Teams](../../README.md#teams) and [Prices and bills](../../README.md#prices-and-bills) in the README. A few things in them are different from the text above:
 
 - **A team can only be closed when it has no workspaces.** An administrator can give them to another team first. So nobody has to wait 30 days, and nothing can be lost by mistake.
-- **How long recordings stay** is still the same for everybody. A setting for each team can come with step 2, when storage has a price.
-- **A notification at 80% of the storage** is not there yet. The page of the team shows a bar, and administrators see it in their report.
-- **A proxy** answers who wants to join. There is nothing else to answer yet.
+- **How long recordings stay** is still the same for everybody. It only changes the cost of a team above its included storage, so a setting for each team can come when somebody needs it.
+- **The names of the three tokens** are **Personal token**, **Team token** and **Meadas token**. Until a manager has chosen, members use personal tokens, or the one of Meadas when personal ones are not possible.
+- **A personal token does not always come first.** Each member can switch between it and the one of the team, because the own one may have reached its limit.
+- **Who changes the team** in a month is on the bill of the first one only.
+- **Steps 2 and 3 came together,** so there is no time in which costs are only shown. Until administrators set prices, nothing is billed.
 
 | Step | What | Good for |
 |---|---|---|

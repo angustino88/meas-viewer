@@ -15,6 +15,7 @@ from sqlalchemy.exc import OperationalError
 from app import check_ai
 from app.core.config import Settings, get_settings
 from app.core.db import session_scope
+from app.domain.models import AiWay
 from app.llm import ai, ai_usage
 from app.services import ai_signals, usage
 from app.services.errors import ServiceError
@@ -61,7 +62,7 @@ def drive(client, tmp_path_factory):
     return mid
 
 
-SOMEBODY = ai.Asker("somebody", "search", server=True)
+SOMEBODY = ai.Asker("somebody", "search", token=AiWay.SERVER)
 
 
 def same(*found, wanted=1):

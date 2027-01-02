@@ -217,9 +217,12 @@ def faults(client, tmp_path_factory):
     path = tmp_path_factory.mktemp("faults") / "faults.blf"
     write_faults(path)
     mid = upload_ready(client, path)["id"]
+    url = f"{API}/measurements/{mid}/databases"
+    for x in client.get(url).json():  # of another test with the same messages, attached by itself
+        client.delete(f"{url}/{x['id']}")
     r = client.post(f"{API}/databases", files={"file": ("faults.dbc", FAULTS.encode())})
     body = {"database_id": r.json()["id"], "can_channel": 1}
-    r = client.post(f"{API}/measurements/{mid}/databases", json=body)
+    r = client.post(url, json=body)
     assert r.status_code == 201, r.text
     return mid
 

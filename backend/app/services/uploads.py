@@ -40,7 +40,7 @@ from app.domain.models import (
 )
 from app.parsers import bytesoup, video
 from app.query import unpacked
-from app.services import cleanup, jobs, videos
+from app.services import cleanup, costs, jobs, videos
 from app.services.cleanup import empty_trash, trash_bytes
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
@@ -236,7 +236,15 @@ def check_quota(s: Session, w: Workspace, size: int, user: User, what: str = "Th
     """Files count for the team or the person of the workspace, and not for `user`, who has added
     them."""
     holder, quota = w.holder, cleanup.quota_of(w.holder)
-    if cleanup.used_by(s, holder) + size <= quota:
+    after = cleanup.used_by(s, holder) + size
+    paid = costs.most_bytes(s, w.team) if w.team else None
+    if paid is not None and after > max(paid, 0) and after <= quota:
+        raise ServiceError(
+            413,
+            f"{what} would exceed the storage that {w.team.name} can pay for this month. A manager "
+            "can raise the monthly limit in the team settings.",
+        )
+    if after <= quota:
         return
     whose, of, more = "the limit", f" for {w.owner_name}", ""
     if user.id == w.owner_id:

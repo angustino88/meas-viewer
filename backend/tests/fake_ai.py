@@ -10,7 +10,7 @@ from sqlalchemy import event, inspect, update
 
 from app.core.config import get_settings
 from app.core.db import get_engine, session_scope
-from app.domain.models import User
+from app.domain.models import AiWay, Team
 
 
 class Endpoint:
@@ -33,8 +33,8 @@ class Endpoint:
         return {"signal": name, "number": number}
 
 
-def _chooses_the_server(_user, _args, values):
-    values.setdefault("ai_server", True)
+def _uses_the_server(_team, _args, values):
+    values.setdefault("ai_way", AiWay.SERVER)
 
 
 @pytest.fixture
@@ -74,13 +74,13 @@ def endpoint(monkeypatch):
     monkeypatch.setattr(s, "ai_base_url", f"http://127.0.0.1:{server.server_port}/v1/")
     monkeypatch.setattr(s, "ai_model", "own-model")
     monkeypatch.setattr(s, "ai_api_key", SecretStr("secret"))
-    # Most tests are about what is asked. By itself, nobody uses the key of the server, see
+    # Most tests are about what is asked. By itself, no team uses the key of the server, see
     # test_ai_tokens.py.
-    if inspect(get_engine()).has_table("users"):
+    if inspect(get_engine()).has_table("teams"):
         with session_scope() as session:
-            session.execute(update(User).values(ai_server=True))
-    event.listen(User, "init", _chooses_the_server)
+            session.execute(update(Team).values(ai_way=AiWay.SERVER))
+    event.listen(Team, "init", _uses_the_server)
     yield it
-    event.remove(User, "init", _chooses_the_server)
+    event.remove(Team, "init", _uses_the_server)
     server.shutdown()
     server.server_close()

@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
 from app.domain.models import (
+    AiWay,
     Analysis,
     CodeLink,
     CodeShare,
@@ -471,11 +472,13 @@ def check_for_ai(user: User) -> None:
         raise ServiceError(
             403, "On this server, the assistant may not read source code. Contact an administrator."
         )
-    if allowed == "server" and user.cookie and not ai_tokens.server_pays(user):
+    used = ai_tokens.token_of(user) if user.cookie else ai_tokens.shared_by(user)
+    if allowed == "server" and used != AiWay.SERVER:
+        also = "Select it under your name, AI, or ask"
+        if ai_tokens.shared_by(user) != AiWay.SERVER:
+            also = "Your team does not use it. Ask"
         raise ServiceError(
-            403,
-            "Source code is only sent with the token of the server. Choose it under your name, "
-            "AI, or ask without source code.",
+            403, f"Source code is only sent with the Meadas token. {also} without source code."
         )
 
 

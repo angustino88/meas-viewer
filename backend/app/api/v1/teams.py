@@ -6,13 +6,23 @@ from sqlalchemy import select
 
 from app.api.deps import CurrentUser, Db
 from app.api.schemas import (
+    AiChoice,
+    AiCostDay,
+    AiCostPerson,
+    CostLine,
     JoinTeam,
     MyTeam,
+    ObjectionIn,
     OwnTeam,
+    ServiceOut,
+    TeamAi,
+    TeamAiIn,
     TeamAnswer,
     TeamAnswered,
     TeamChangeOut,
+    TeamCosts,
     TeamIn,
+    TeamLimits,
     TeamListed,
     TeamOut,
     TeamPerson,
@@ -23,16 +33,30 @@ from app.api.schemas import (
     TeamRoleIn,
     TeamWaiting,
 )
+from app.api.v1.costs import bill_row
 from app.core.config import get_settings
-from app.domain.models import TeamRequest, TeamRole, User, Workspace
-from app.services import cleanup, roles, teams, workspaces
+from app.domain.models import (
+    AiUsageDay,
+    AiWay,
+    RequestKind,
+    RequestState,
+    Team,
+    TeamRequest,
+    TeamRole,
+    User,
+    Workspace,
+)
+from app.llm import ai, ai_tokens
+from app.services import bills, cleanup, costs, prices, roles, team_ai, teams, workspaces
 
 router = APIRouter(prefix="/teams", tags=["teams"])
 
 
 def _mine(s: Db, user: User) -> MyTeam:
     settings, x, m = get_settings(), teams.latest(s, user), user.in_team
-    waiting = len(teams.waiting(s, m.team)) if m and teams.rights(s, user, m.team).answers else 0
+    waiting = 0
+    if m and teams.rights(s, user, m.team).answers:
+        waiting = len(teams.waiting(s, m.team)) + len(_services(s, m.team, waiting=True))
     return MyTeam(
         role=roles.role_of(user),
         team=m and OwnTeam(id=m.team_id, name=m.team.name, role=m.role, waiting=waiting),
@@ -113,17 +137,83 @@ def seen(s: Db, user: CurrentUser) -> None:
 
 
 def waiting_row(x: TeamRequest) -> TeamWaiting:
-    new = None
+    new, from_team = None, x.user.in_team and x.user.in_team.team.name
     if x.team_id is None:
         new = TeamIn(name=x.name, about=x.about, cost_center=x.cost_center)
     return TeamWaiting(
         id=x.id,
         name=x.user.display_name,
         username=x.user.username,
-        from_team=x.user.in_team and x.user.in_team.team.name,
+        from_team=None if x.kind == RequestKind.AI else from_team,
         reason=x.reason,
         team=new,
+        amount=x.amount,
         created_at=x.created_at,
+    )
+
+
+def _services(s: Db, team: Team, waiting: bool) -> list[ServiceOut]:
+    return [
+        ServiceOut(
+            id=x.id,
+            text=x.text,
+            amount=x.amount,
+            feedback=x.feedback,
+            state=x.state,
+            answer=x.answer,
+            created_at=x.created_at,
+            decided_at=x.decided_at,
+            decided_by=x.decided_by and x.decided_by.display_name,
+            decided_for=x.decided_for and x.decided_for.display_name,
+        )
+        for x in bills.services(s, team)
+        if not waiting or x.state == RequestState.WAITING
+    ]
+
+
+def _costs(s: Db, team: Team) -> TeamCosts | None:
+    now = costs.of_month(s, team)
+    if not now.lines and not prices.active(s):
+        return None
+    people = None
+    if get_settings().cost_of_people:
+        used, extra = costs.ai_of(s, team.id, AiUsageDay.user_id), costs.extra_of(s, team.id)
+        people = {
+            x.user_id: AiCostPerson(
+                used=used.get(x.user_id, 0),
+                limit=None if team.most_ai is None else team.most_ai + extra.get(x.user_id, 0),
+            )
+            for x in teams.people(s, team.id)
+        }
+    return TeamCosts(
+        month=now.month,
+        lines=[CostLine(part=x.part, text=x.text, amount=x.amount) for x in now.lines],
+        total=now.total,
+        forecast=costs.forecast(now),
+        ai_days=[
+            AiCostDay(day=day, cost=cost)
+            for day, cost in costs.ai_of(s, team.id, AiUsageDay.day).items()
+            if cost
+        ],
+        people=people,
+    )
+
+
+def _ai(team: Team) -> TeamAi | None:
+    if not ai_tokens.endpoints():
+        return None
+    at, server = ai_tokens.provider_of(team), ai_tokens.of_server()
+    return TeamAi(
+        way=team.ai_way,
+        used=ai_tokens.way_of(team),
+        provider=at.name if at else "",
+        model=team.ai_model,
+        ending=team.ai_ending,
+        refused_at=team.ai_refused_at,
+        choices=[AiChoice(name=x.name, model=x.model) for x in ai_tokens.for_teams()],
+        can_keep=team_ai.can_keep(),
+        own=bool(ai_tokens.for_own()),
+        server=server and AiChoice(name=server.name, model=server.model),
     )
 
 
@@ -152,6 +242,7 @@ def show(team_id: str, s: Db, user: CurrentUser) -> TeamOut:
         proxy_for=[x.display_name for x in may.proxy_for],
         used_bytes=cleanup.used_by(s, team),
         quota_bytes=team.quota_bytes,
+        currency=get_settings().currency,
         recordings=sum(n for n, _ in workspaces.usage(s, ids).values()),
         workspaces=len(ids),
         people=[
@@ -173,6 +264,7 @@ def show(team_id: str, s: Db, user: CurrentUser) -> TeamOut:
             TeamAnswered(
                 id=x.id,
                 name=x.user.display_name,
+                amount=x.amount,
                 state=x.state,
                 answer=x.answer,
                 at=x.decided_at,
@@ -181,8 +273,12 @@ def show(team_id: str, s: Db, user: CurrentUser) -> TeamOut:
             )
             for x in teams.answered(s, team)
         ]
+        out.services = _services(s, team, waiting=not may.manager)
     if may.manager:
         out.cost_center = team.cost_center
+        out.ai, out.costs = _ai(team), _costs(s, team)
+        out.most, out.most_ai = team.most, team.most_ai
+        out.bills = [bill_row(x) for x in bills.of_team(s, team)]
         out.changes = [
             TeamChangeOut(
                 what=x.what, before=x.before, after=x.after, at=x.at, by=x.by.display_name
@@ -196,6 +292,44 @@ def show(team_id: str, s: Db, user: CurrentUser) -> TeamOut:
 def change(team_id: str, body: TeamIn, s: Db, user: CurrentUser) -> None:
     team = teams.find_to_manage(s, user, team_id)
     teams.change(s, user, team, body.name, body.about, body.cost_center)
+    s.commit()
+
+
+@router.put("/{team_id}/ai", status_code=204)
+def choose_ai(team_id: str, body: TeamAiIn, s: Db, user: CurrentUser) -> None:
+    """Which token the team uses. One of the team is only kept if the AI takes it."""
+    team = teams.find_to_manage(s, user, team_id)
+    if body.way != AiWay.TEAM:
+        team_ai.choose(s, user, team, body.way)
+        return s.commit()
+    at = team_ai.endpoint(body.provider)
+    token = team_ai.entered(team, body.token.get_secret_value(), at)
+    s.commit()  # gives the connection to the database back while the AI is asked
+    ai.check(token, body.model, at, AiWay.TEAM)
+    team_ai.use_token(s, user, team, token, body.model, at)
+    return s.commit()
+
+
+@router.put("/{team_id}/limits", status_code=204)
+def set_limits(team_id: str, body: TeamLimits, s: Db, user: CurrentUser) -> None:
+    team = teams.find_to_manage(s, user, team_id)
+    team_ai.set_limits(s, user, team, body.most, body.most_ai)
+    s.commit()
+
+
+@router.put("/{team_id}/services/{service_id}", status_code=204)
+def decide_service(
+    team_id: str, service_id: str, body: TeamAnswer, s: Db, user: CurrentUser
+) -> None:
+    team = teams.find(s, user, team_id)
+    bills.decide(s, user, team, service_id, body.approve, body.answer)
+    s.commit()
+
+
+@router.post("/{team_id}/bills/{bill_id}/objections", status_code=204)
+def object_to(team_id: str, bill_id: str, body: ObjectionIn, s: Db, user: CurrentUser) -> None:
+    team = teams.find_to_manage(s, user, team_id)
+    bills.object_to(s, user, bills.find(s, bill_id, team), body.text)
     s.commit()
 
 

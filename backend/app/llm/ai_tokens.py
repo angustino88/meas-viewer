@@ -1,19 +1,31 @@
-"""Own tokens for the AI, and with whose token each person asks it.
+"""With whose token each person asks the AI.
 
-Everybody uses an own token, unless they have chosen that of the server. So nobody spends the budget
-of the server without knowing it. Only where no AI can take an own token, such as one without HTTPS,
-the token of the server is used by itself.
+| Token    | Who enters it                                              | Who pays             |
+|----------|------------------------------------------------------------|----------------------|
+| personal | Each person, for the own questions                         | This person          |
+| team     | A manager, once for everybody in the team                  | The team, outside    |
+| server   | Whoever runs Meadas, in the settings. “Meadas token” for   | The team, on its     |
+|          | people                                                     | bill, see costs.py   |
 
-A token is only kept until its owner signs out. In the database it is encrypted with a key that is
-made from the cookie of this sign-in. The server only has a hash of the cookie, so nobody can read
-the token from the database, the data folder or a backup: only a request of this browser opens it,
-for the question that it asks.
+The managers of a team choose what it uses, see services/team_ai.py. Somebody who has entered a
+personal token uses this one, whatever the team has chosen. Until a manager has chosen, everybody
+needs a personal one, so nobody spends the budget of the server without knowing it. Only where no AI
+can take one, such as one without HTTPS, that of the server is used.
+
+The token of a team is encrypted with a key that is made from TOKEN_KEY, the team and the address of
+the AI. So a line of the table is worth nothing for another team or another AI, and a backup of the
+database opens no token. But who controls the server can open it.
+
+A personal token is only kept until its owner signs out. In the database it is encrypted with a key
+that is made from the cookie of this sign-in. The server only has a hash of the cookie, so nobody
+can read the token from the database, the data folder or a backup: only a request of this browser
+opens it, for the question that it asks.
 
 For GitHub Copilot, people sign in with GitHub instead of entering a token, see copilot.py. What
 they get there is kept in the same way. It can end before the sign-in here, and is then renewed.
 
-It only goes to the AI for which it was entered, and this has to be in the settings. Nothing falls
-back to the key of the server when it fails: that would use the tokens of others without saying so.
+Each token only goes to the AI for which it was entered, and this has to be in the settings. Nothing
+falls back to another token when one fails: others would pay for it without knowing.
 """
 
 import base64
@@ -32,7 +44,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings, safe_for_tokens
 from app.core.cookies import hash_of
 from app.core.db import session_scope
-from app.domain.models import AiToken, User, UserSession, utcnow
+from app.domain.models import AiToken, AiWay, Team, User, UserSession, utcnow
 from app.llm import copilot
 from app.services.errors import ServiceError
 
@@ -95,16 +107,81 @@ def for_own() -> list[Endpoint]:
     return [x for x in endpoints() if x.takes_own]
 
 
-def server_pays(user: User) -> bool:
-    """Whether the questions of this person use the key of the server. A worker has no cookie to
-    open an own token, and must not take this key instead, so it asks this first."""
-    return of_server() is not None and (user.ai_server or not for_own())
+def for_teams() -> list[Endpoint]:
+    """Those for which a team can have a token. A sign-in with GitHub belongs to one person."""
+    return [x for x in for_own() if not x.sign_in]
+
+
+def shared_by(user: User) -> AiWay | None:
+    """What this person can use without a personal token. None: nothing"""
+    # An administrator without a team is from the development team, which pays itself.
+    way = way_of(user.in_team.team) if user.in_team else AiWay.SERVER
+    if way == AiWay.OWN or (way == AiWay.SERVER and of_server() is None):
+        return None
+    return way
+
+
+def way_of(team: Team) -> AiWay:
+    """Personal tokens as long as no manager has chosen, if they are possible"""
+    return AiWay(team.ai_way or (AiWay.OWN if for_own() else AiWay.SERVER))
+
+
+def token_of(user: User) -> AiWay:
+    """With whose token this person asks. A worker has no cookie to open a personal one, and must
+    not take another one instead, so it asks this first."""
+    return AiWay.OWN if user.ai_own and for_own() else shared_by(user) or AiWay.OWN
 
 
 def cipher(cookie: str, use: bytes = b"own token for the AI") -> Fernet:
     # Another use of the cookie than its hash in the table of the sign-ins, which is not secret
     key = HKDF(SHA256(), 32, salt=None, info=use).derive(cookie.encode())
     return Fernet(base64.urlsafe_b64encode(key))
+
+
+def _cipher_of(team: Team, address: str) -> Fernet:
+    if not (key := get_settings().token_key.get_secret_value()):
+        raise InvalidToken
+    use = "\n".join(("token of a team for the AI", team.id, address)).encode()
+    return Fernet(base64.urlsafe_b64encode(HKDF(SHA256(), 32, None, use).derive(key.encode())))
+
+
+def save_for(team: Team, token: str, model: str, at: Endpoint) -> None:
+    team.ai_token = _cipher_of(team, at.address).encrypt(token.encode()).decode()
+    team.ai_ending = ending_of(token)
+    team.ai_address, team.ai_model, team.ai_refused_at = at.address, model, None
+
+
+def forget_for(team: Team) -> None:
+    team.ai_token = team.ai_ending = team.ai_address = team.ai_model = ""
+    team.ai_refused_at = None
+
+
+def of_team(team: Team) -> Own:
+    at = _at(team.ai_address)
+    if at is None or not at.takes_own:
+        raise ServiceError(
+            409,
+            "This server no longer offers the AI of your team token, so the token was not sent. A "
+            "manager can enter another one in the team settings.",
+        )
+    try:
+        token = _cipher_of(team, at.address).decrypt(team.ai_token.encode()).decode()
+    except InvalidToken as e:
+        raise ServiceError(
+            409,
+            "Your team token can no longer be read. A manager must enter it again in the team "
+            "settings.",
+        ) from e
+    return Own(token, team.ai_model or at.model, at.address)
+
+
+def ending_of(token: str) -> str:
+    """Of a short one, the last letters would be too much of it."""
+    return token[-SHOWN:] if len(token) >= 4 * SHOWN else ""
+
+
+def provider_of(team: Team) -> Endpoint | None:
+    return _at(team.ai_address)
 
 
 def _at(address: str) -> Endpoint | None:
@@ -117,7 +194,7 @@ def _find(s: Session, cookie: str) -> AiToken | None:
 
 def state(s: Session, user: User) -> dict:
     """What the person may see. The addresses are there because the token goes to them."""
-    x, server = _find(s, user.cookie), of_server()
+    x, shared = _find(s, user.cookie), shared_by(user)
     at = x and _at(x.address)
     own = x and {
         "ending": x.ending,
@@ -128,8 +205,8 @@ def state(s: Session, user: User) -> dict:
         "until": s.get_one(UserSession, x.session_hash).expires_at,
     }
     return {
-        "uses": "server" if server_pays(user) else "own",
-        "server": server and {"host": server.host, "model": server.model},
+        "uses": token_of(user),
+        "shared": shared and _about(shared, user),
         "providers": [
             {
                 "name": x.name,
@@ -145,11 +222,22 @@ def state(s: Session, user: User) -> dict:
     }
 
 
+def _about(shared: AiWay, user: User) -> dict:
+    if shared == AiWay.SERVER:
+        at = of_server()
+        return {"kind": shared, "host": at.host, "model": at.model}
+    team = user.in_team.team
+    at = _at(team.ai_address)
+    model = team.ai_model or (at.model if at else "")
+    return {"kind": shared, "host": at.host if at else "", "model": model}
+
+
 def model_of(s: Session, user: User) -> str:
     """The model that answers this person now"""
-    if not server_pays(user) and (x := _find(s, user.cookie)) and (at := _at(x.address)):
+    used = token_of(user)
+    if used == AiWay.OWN and (x := _find(s, user.cookie)) and (at := _at(x.address)):
         return x.model or at.model
-    return get_settings().ai_model
+    return _about(used, user)["model"] if used != AiWay.OWN else get_settings().ai_model
 
 
 def cleaned(text: str) -> str:
@@ -171,7 +259,7 @@ def provider(s: Session, cookie: str, name: str) -> Endpoint:
         raise ServiceError(404, "This AI is not available on this server.")
     if not found.takes_own:
         raise ServiceError(
-            403, "Own tokens need an AI with HTTPS, to protect them during transmission."
+            403, "Personal tokens need an AI with HTTPS, to protect them during transmission."
         )
     return found
 
@@ -228,40 +316,56 @@ def save(s: Session, user: User, token: str, model: str, at: Endpoint) -> None:
         AiToken(
             session_hash=hash_of(user.cookie),
             token=cipher(user.cookie).encrypt(token.encode()).decode(),
-            # Of a short one, the last letters would be too much of it.
-            ending=token[-SHOWN:] if len(token) >= 4 * SHOWN and not at.sign_in else "",
+            ending="" if at.sign_in else ending_of(token),
             address=at.address,
             model=model,
             used_at=None,
         )
     )
-    user.ai_server = False
+    user.ai_own = True
 
 
 def choose(s: Session, user: User, own: bool) -> None:
     """In all browsers of this person"""
     if own and _find(s, user.cookie) is None:
         raise ServiceError(404, "You have not entered a token.")
-    if not own and of_server() is None:
-        raise ServiceError(404, "This server has no token for the AI. Enter your own one.")
-    user.ai_server = not own
+    if not own and shared_by(user) is None:
+        raise ServiceError(
+            404, "Your team has no shared token for the AI. Enter your personal token."
+        )
+    user.ai_own = own
 
 
 def remove(s: Session, cookie: str) -> None:
     s.execute(delete(AiToken).where(AiToken.session_hash == hash_of(cookie)))
 
 
-def _missing() -> ServiceError:
-    also = ", or choose the token of the server there" if of_server() else ""
+_NAMES = {AiWay.TEAM: "team token", AiWay.SERVER: "Meadas token"}
+
+
+def _or_shared(user: User | None) -> str:
+    """What this person can choose instead"""
+    shared = user and shared_by(user)
+    return f", or select the {_NAMES[shared]}" if shared else ""
+
+
+def _missing(user: User | None) -> ServiceError:
     return ServiceError(
-        409, f"Enter your own token for the AI first: under your name, AI, Change{also}."
+        409,
+        "Enter your personal token for the AI first: under your name, AI, Change"
+        f"{_or_shared(user)}.",
     )
 
 
 def need_one(s: Session, user: User) -> None:
     """Before something begins that could not go on without a token"""
-    if user.cookie and not server_pays(user) and _find(s, user.cookie) is None:
-        raise _missing()
+    if user.cookie and token_of(user) == AiWay.OWN and _find(s, user.cookie) is None:
+        raise _missing(user)
+
+
+def _who(s: Session, cookie: str) -> User | None:
+    x = s.get(UserSession, hash_of(cookie))
+    return x and x.user
 
 
 def own(cookie: str) -> Own:
@@ -269,7 +373,7 @@ def own(cookie: str) -> Own:
     with session_scope() as s:
         x = _find(s, cookie)
         if x is None:
-            raise _missing()
+            raise _missing(_who(s, cookie))
         kept, now = _read(s, x, cookie), utcnow()
         at = _at(x.address)
         found = Own(sent(kept, at), x.model or at.model, x.address, at.sign_in)
@@ -279,23 +383,23 @@ def own(cookie: str) -> Own:
 
 
 def _read(s: Session, x: AiToken, cookie: str) -> str:
-    also = ", or choose the token of the server" if of_server() else ""
+    also = _or_shared(_who(s, cookie))
     if (at := _at(x.address)) is None:
         raise ServiceError(
             409,
-            "This server no longer offers the AI of your own token, so the token was not "
+            "This server no longer offers the AI of your personal token, so the token was not "
             f"sent. Enter another one under your name{also}.",
         )
     if not at.takes_own:
         raise ServiceError(
-            403, "Own tokens need an AI with HTTPS, to protect them during transmission."
+            403, "Personal tokens need an AI with HTTPS, to protect them during transmission."
         )
     try:
         kept = cipher(cookie).decrypt(x.token.encode()).decode()
         return _renewed(s, x, cookie) if at.sign_in and _ends(kept) else kept
     except InvalidToken as e:
         raise ServiceError(
-            409, f"Your own token can no longer be read. Enter it again under your name{also}."
+            409, f"Your personal token can no longer be read. Enter it again under your name{also}."
         ) from e
 
 

@@ -18,6 +18,7 @@ from app.agent import told
 from app.core.config import AiProvider, get_settings
 from app.core.db import session_scope
 from app.domain.models import (
+    AiWay,
     Analysis,
     CodeLink,
     CodeVersion,
@@ -369,11 +370,11 @@ def test_the_server_can_forbid_it(client, blf, endpoint, code, monkeypatch):
     assert r.status_code == 403 and "Contact an administrator" in r.json()["detail"]
     monkeypatch.setattr(get_settings(), "ai_source_code", "server")
     with monkeypatch.context() as patch:
-        patch.setattr(source_code.ai_tokens, "server_pays", lambda _user: False)
+        patch.setattr(source_code.ai_tokens, "token_of", lambda _user: AiWay.OWN)
         patch.setattr(source_code.ai_tokens, "need_one", lambda _s, _user: None)  # there is one
         r = client.post(url(blf["id"]), json={"question": "Why?", "code": code["id"]})
-        assert r.status_code == 403 and "token of the server" in r.json()["detail"]
-        # Without a token of the server, there is nothing to choose.
+        assert r.status_code == 403 and "with the Meadas token" in r.json()["detail"]
+        # Without a Meadas token, there is nothing to choose.
         only = AiProvider(name="Other AI", url="https://ai.example.com/v1", model="m")
         patch.setattr(get_settings(), "ai_providers", [only])
         patch.setattr(source_code.ai_tokens, "of_server", lambda: None)

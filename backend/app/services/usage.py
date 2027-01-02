@@ -13,9 +13,9 @@ from sqlalchemy.orm import Session
 
 from app.core.days import save, today
 from app.core.db import session_scope
-from app.domain.models import AiUsageDay, FileTime, UsageDay, Workspace
+from app.domain.models import AiUsageDay, FileTime, TeamDay, UsageDay, Workspace
 from app.llm import ai_usage
-from app.services import learned, workspaces
+from app.services import costs, learned, workspaces
 
 KEEP_DAYS = 400
 
@@ -55,7 +55,8 @@ def note_sizes() -> None:
                     "size_bytes": new.excluded.size_bytes,
                 },
             )
-        for table in (UsageDay, AiUsageDay, FileTime):
+        costs.note_storage(s)
+        for table in (UsageDay, TeamDay, AiUsageDay, FileTime):
             s.execute(delete(table).where(table.day < day - timedelta(days=KEEP_DAYS)))
 
 

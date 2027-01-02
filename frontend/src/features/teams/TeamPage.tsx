@@ -1,20 +1,25 @@
 import { useMutation } from '@tanstack/react-query'
-import { type FormEvent, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../../api/client'
 import type { Team, TeamPerson, TeamRole } from '../../api/types'
 import { formatBytes, formatCount } from '../../shared/format'
+import { formatMoney, monthName } from '../../shared/money'
 import { useTitle } from '../../shared/title'
-import { Dialog, Icon, IconButton, Notice, Spinner, ThemeButton, Tile } from '../../shared/ui'
+import { Icon, IconButton, Meter, Notice, Spinner, ThemeButton, Tile } from '../../shared/ui'
 import { UserMenu } from '../account/UserMenu'
 import { FeedbackButton } from '../feedback/FeedbackButton'
 import { useMe } from '../login/Login'
 import { Brand } from '../spaces/Brand'
 import { Asking } from './Asking'
+import { Bills } from './Bills'
+import { AiCost, MonthCosts } from './Costs'
 import { FindPerson } from './FindPerson'
 import { ProxyDialog } from './ProxyDialog'
+import { PriceNote } from './PriceList'
+import { ServiceRow } from './Services'
+import { TeamSettings } from './Settings'
 import { openTeamWindow, useRefreshTeams, useTeam } from './state'
-import { date, list, period, space, TEAM_ROLES } from './teams'
-import { TeamFields } from './TeamWindow'
+import { date, decisions, list, period, space, TEAM_ROLES } from './teams'
 
 /** A team: who is in it, who wants to join, and what belongs to it. Managers can change it. */
 export function TeamPage({ id }: { id: string }) {
@@ -40,7 +45,7 @@ export function TeamPage({ id }: { id: string }) {
         </div>
         {team.error && <Notice tone="error">{team.error.message}</Notice>}
         {team.data ? <Content key={id} team={team.data} /> : !team.error && <Spinner label="Loading" />}
-        {team.data && <Settings team={team.data} open={settings} onClose={() => setSettings(false)} />}
+        {team.data && <TeamSettings team={team.data} open={settings} onClose={() => setSettings(false)} />}
       </main>
     </div>
   )
@@ -51,28 +56,39 @@ function Content({ team }: { team: Team }) {
   const own = team.people.find((x) => x.user_id === me?.id)
   const managers = team.people.filter((x) => x.role === 'manager')
   const members = team.people.length - managers.length
+  const { costs, currency } = team
+  const decides = own?.role === 'manager' || team.proxy_for.length > 0
+  const waiting = team.services.filter((x) => x.state === 'waiting')
+  const history = decisions(team)
   const part = team.quota_bytes ? team.used_bytes / team.quota_bytes : 1
   return (
     <>
       {!own && <p className="muted">You are viewing this team as an administrator. You are not a member.</p>}
       {team.answers && (
-        <Asking title="Pending requests" rows={team.waiting} yes="Approve" answer={(id, approve, text) => api.answerRequest(team.id, id, approve, text)}
+        <Asking title="Pending requests" rows={team.waiting} currency={currency} yes="Approve" more={waiting.map((x) => <ServiceRow key={x.id} x={x} team={team} decides={decides} />)} answer={(id, approve, text) => api.answerRequest(team.id, id, approve, text)}
           about={team.proxy_for.length > 0 ? <span className="muted small">You are the proxy for {list(team.proxy_for)}</span> : <span className="muted small">{proxiesText(managers)}</span>} />
       )}
-      <div className="tiles of-team">
+      <div className={`tiles ${costs ? '' : 'of-team'}`}>
+        {costs && (
+          <Tile label="Cost this month" value={formatMoney(costs.total, currency)} about={`${team.most === null ? 'No limit' : `of ${formatMoney(team.most, currency)}`}. Forecast for ${monthName(costs.month, false)}: ${formatMoney(costs.forecast, currency)}`}>
+            {team.most !== null && <Meter part={team.most ? costs.total / team.most : 1} warn={0.8} />}
+          </Tile>
+        )}
         <Tile label="Storage" value={formatBytes(team.used_bytes)} about={`of ${space(team.quota_bytes)}, in ${formatCount(team.recordings)} recording${team.recordings === 1 ? '' : 's'}`}>
-          <span className={`meter ${part >= 1 ? 'critical' : part >= 0.8 ? 'warning' : ''}`}><i style={{ width: `${Math.min(100, part * 100)}%` }} /></span>
+          <Meter part={part} warn={0.8} />
         </Tile>
         <Tile label="People" value={formatCount(team.people.length)} about={`${managers.length} manager${managers.length === 1 ? '' : 's'}, ${members} member${members === 1 ? '' : 's'}`} />
         <Tile label="Workspaces" value={formatCount(team.workspaces)} about="Remain with the team when members leave" />
       </div>
+      {costs ? <MonthCosts team={team} costs={costs} /> : <PriceNote />}
+      {team.bills.length > 0 && <Bills team={team} />}
       <People team={team} own={own} />
-      {team.answered.length > 0 && (
+      {history.length > 0 && (
         <details className="day-table">
           <summary>Show request history</summary>
           <table className="report-table">
-            <thead><tr><th>Name</th><th>Decision</th><th>Decided by</th><th className="right">Date</th></tr></thead>
-            <tbody>{team.answered.map((x) => <tr key={x.id}><td><b>{x.name}</b></td><td>{x.state === 'approved' ? 'Approved' : 'Declined'}{x.answer && <span className="muted">: {x.answer}</span>}</td><td>{x.by}{x.for_ && `, for ${x.for_}`}</td><td className="right">{date(x.at)}</td></tr>)}</tbody>
+            <thead><tr><th>Request</th><th>Decision</th><th>Decided by</th><th className="right">Date</th></tr></thead>
+            <tbody>{history.map((x) => <tr key={x.id}><td><b>{x.title}</b><div className="muted small">{x.about}</div></td><td>{x.state === 'approved' ? 'Approved' : 'Declined'}{x.answer && <span className="muted">: {x.answer}</span>}</td><td>{x.by}</td><td className="right">{date(x.at)}</td></tr>)}</tbody>
           </table>
         </details>
       )}
@@ -116,7 +132,7 @@ function People({ team, own }: { team: Team; own: TeamPerson | undefined }) {
         </div>
       )}
       <table className="report-table">
-        <thead><tr><th>Name</th><th>Role</th><th>Member since</th>{manages && <><th>Proxy</th><th className="right">Last sign-in</th><th><span className="sr-only">Actions</span></th></>}</tr></thead>
+        <thead><tr><th>Name</th><th>Role</th><th>Member since</th>{team.costs?.people && <th>AI this month</th>}{manages && <><th>Proxy</th><th className="right">Last sign-in</th><th><span className="sr-only">Actions</span></th></>}</tr></thead>
         <tbody>
           {team.people.map((x) => (
             <tr key={x.user_id}>
@@ -127,6 +143,7 @@ function People({ team, own }: { team: Team; own: TeamPerson | undefined }) {
                 </select>
               ) : TEAM_ROLES[x.role]}</td>
               <td>{date(x.since)}</td>
+              {team.costs?.people && <td><AiCost of={team.costs.people[x.user_id]} currency={team.currency} /></td>}
               {manages && (
                 <>
                   <td>{x.role === 'manager' && <button type="button" aria-label={`Proxy for ${x.name}${x.proxy ? `: ${x.proxy.name}, ${period(x.proxy)}` : ''}`} onClick={() => setProxyOf(x.user_id)}>{x.proxy ? `${x.proxy.name}, ${period(x.proxy)}` : 'Assign proxy'}</button>}</td>
@@ -140,43 +157,5 @@ function People({ team, own }: { team: Team; own: TeamPerson | undefined }) {
       </table>
       <ProxyDialog team={team} manager={person} own={person !== undefined && person === own} onClose={() => setProxyOf(null)} />
     </section>
-  )
-}
-
-const WHAT = { name: 'Name', cost_center: 'Cost center' } as const
-
-function Settings({ team, open, onClose }: { team: Team; open: boolean; onClose: () => void }) {
-  return <Dialog title="Team settings" open={open} onClose={onClose} className="team-dialog"><SettingsForm team={team} done={onClose} /></Dialog>
-}
-
-function SettingsForm({ team, done }: { team: Team; done: () => void }) {
-  const refresh = useRefreshTeams()
-  const [name, setName] = useState(team.name), [center, setCenter] = useState(team.cost_center ?? ''), [about, setAbout] = useState(team.about)
-  const save = useMutation({ mutationFn: () => api.changeTeam(team.id, { name, about, cost_center: center }), onSuccess: async () => { await refresh(); done() } })
-  const close = useMutation({ mutationFn: () => api.closeTeam(team.id), onSuccess: async () => { done(); location.hash = '#/'; await refresh() } })
-  const ready = !!name.trim() && !!center.trim() && (name !== team.name || center !== team.cost_center || about !== team.about)
-  const submit = (e: FormEvent) => { e.preventDefault(); if (ready && !save.isPending) save.mutate() }
-  const error = save.error ?? close.error
-  return (
-    <div className="team-window">
-      <form onSubmit={submit}>
-        <TeamFields {...{ name, setName, center, setCenter, about, setAbout }} />
-        {error && <Notice tone="error">{error.message}</Notice>}
-        <footer><span className="muted small">Changes take effect immediately. Administrators are notified when the cost center changes.</span><button type="submit" className="primary" disabled={!ready || save.isPending}>Save</button></footer>
-      </form>
-      {team.changes.length > 0 && (
-        <section>
-          <h3>Change history</h3>
-          <table className="report-table">
-            <thead><tr><th>Field</th><th>Previous value</th><th>New value</th><th>Changed by</th><th className="right">Date</th></tr></thead>
-            <tbody>{team.changes.map((x) => <tr key={`${x.at} ${x.what}`}><td>{WHAT[x.what]}</td><td>{x.before}</td><td>{x.after}</td><td>{x.by}</td><td className="right">{date(x.at)}</td></tr>)}</tbody>
-          </table>
-        </section>
-      )}
-      <section>
-        <h3>Close team</h3>
-        <footer><span className="muted small">All memberships end. The team must not have any workspaces.</span><button type="button" className="danger" disabled={close.isPending} onClick={() => { if (confirm(`Close ${team.name}? All memberships end, and the team cannot be restored.`)) close.mutate() }}>Close team</button></footer>
-      </section>
-    </div>
   )
 }

@@ -130,6 +130,8 @@ export async function setup(folder, ann, bob, page) {
   const [asked] = await ask(ann, 'GET', '/admin/team-requests')
   await ask(ann, 'PUT', `/admin/team-requests/${asked.id}`, { approve: true })
   await ask(bob, 'PUT', '/teams/requests/seen', {})
+  // Without this, each person of a team would need a personal token.
+  for (const x of [ann, bob]) await ask(x, 'PUT', `/teams/${(await ask(x, 'GET', '/teams/mine')).team.id}/ai`, { way: 'server' })
   const withBob = (id) => ask(ann, 'PUT', `/workspaces/${id}/members`, { username: 'bob@example.com', can_edit: true })
   const drives = await space(ann, 'Test drives')
   const engine = await space(ann, 'Engine tests')

@@ -17,7 +17,9 @@ from pydantic import (
 from app.agent.asking import Mode as AskingMode
 from app.domain import buses
 from app.domain.models import (
+    AiWay,
     AnalysisState,
+    BillState,
     ChangedRecording,
     CheckState,
     FeedbackKind,
@@ -39,6 +41,7 @@ from app.processing.changes import Kind as ChangeKind
 from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
 from app.query.events import Operator
+from app.services import money
 from app.services.access_keys import Days
 from app.services.cleanup import expires_at
 from app.services.notifications import Topic
@@ -335,11 +338,29 @@ class AiToday(BaseModel):
     limit: int
 
 
-class AiOfServer(BaseModel):
-    """The AI that the server asks with its own key"""
+class AiShared(BaseModel):
+    """What somebody can use without a personal token"""
 
-    host: str
+    kind: Literal["team", "server"]  # the token of the team, or that of Meadas
+    host: str  # empty: this AI is not in the settings any more
     model: str
+
+
+class AiMonth(BaseModel):
+    """What the person has spent in this month with the token of Meadas, in millionths. Only when it
+    has a price"""
+
+    currency: str
+    used: int
+    limit: int | None
+    left: int | None  # for the whole team. None: no limit
+    request: AiRequestOut | None  # the last one of this month
+
+
+class AiRequestOut(BaseModel):
+    amount: int
+    state: RequestState
+    answer: str
 
 
 class AiProviderOut(BaseModel):
@@ -355,14 +376,15 @@ class AiProviderOut(BaseModel):
 class AiState(BaseModel):
     available: bool
     # Whose token is used. “own” without an own token: the person has to enter one first, or to
-    # choose that of the server.
-    uses: Literal["own", "server"] = "own"
+    # choose the shared one.
+    uses: Literal["own", "team", "server"] = "own"
     source_code: Literal["off", "server", "all"] = "off"  # whether it may read source code
-    server: AiOfServer | None = None  # None: there are only own tokens
+    shared: AiShared | None = None  # None: only a personal token is possible
     providers: list[AiProviderOut] = []  # that of the server is the first one
     hours: int = 0  # that a sign-in lasts at most, and with it the own token
     own: AiOwnToken | None = None
     day: AiToday | None = None  # without a limit, nothing
+    month: AiMonth | None = None
 
 
 class OwnAccessToken(BaseModel):
@@ -479,7 +501,7 @@ class AiSignInAnswer(BaseModel):
 
 
 class AiTokenUse(BaseModel):
-    used: bool  # the own one. False: that of the server
+    used: bool  # the own one. False: that of the team or of Meadas
 
 
 class SettingIn(BaseModel):
@@ -709,6 +731,7 @@ class AiDay(AiNumbers):
 class AiUse(AiNumbers):
     kind: Literal["search", "vehicle", "find", "assistant"]
     model: str
+    token: Literal["own", "team", "server"]
 
 
 class AiOwnUsage(BaseModel):
@@ -892,12 +915,14 @@ class TeamWaiting(BaseModel):
     from_team: str | None  # which this person would leave
     reason: str
     team: TeamIn | None  # the new one
+    amount: int | None = None  # this much more for the AI in this month
     created_at: datetime
 
 
 class TeamAnswered(BaseModel):
     id: str
     name: str
+    amount: int | None  # None: to join
     state: RequestState
     answer: str
     at: datetime
@@ -906,11 +931,200 @@ class TeamAnswered(BaseModel):
 
 
 class TeamChangeOut(BaseModel):
-    what: str  # name or cost_center
+    what: Literal["name", "cost_center", "ai_way", "most", "most_ai"]
     before: str
     after: str
     at: datetime
     by: str
+
+
+Amount = Annotated[int, Field(ge=0, le=money.MOST)]  # in millionths, see services/money.py
+Change = Annotated[int, Field(ge=-money.MOST, le=money.MOST)]  # also a negative one
+
+
+class CostLine(BaseModel):
+    part: Literal["people", "ai", "storage", "service", "correction"]
+    text: str
+    amount: int
+
+
+class AiCostDay(BaseModel):
+    day: date
+    cost: int
+
+
+class AiCostPerson(BaseModel):
+    used: int
+    limit: int | None  # with what was added for this month
+
+
+class TeamCosts(BaseModel):
+    """What this month costs until now, in millionths of the currency"""
+
+    month: date
+    lines: list[CostLine]
+    total: int
+    forecast: int  # at the end of the month
+    ai_days: list[AiCostDay]  # those with a cost
+    people: dict[str, AiCostPerson] | None  # None: the server does not show them
+
+
+class AiChoice(BaseModel):
+    """An AI for which a team can have a token"""
+
+    name: str
+    model: str
+
+
+class TeamAi(BaseModel):
+    way: AiWay | None  # None: nobody has chosen yet
+    used: AiWay  # without a choice, what counts
+    provider: str  # of the token of the team. Empty: none, or not in the settings any more
+    model: str
+    ending: str
+    refused_at: datetime | None
+    choices: list[AiChoice]
+    can_keep: bool  # False: the server has no TOKEN_KEY
+    own: bool  # whether personal tokens are possible
+    server: AiChoice | None  # the AI of Meadas
+
+
+class TeamAiIn(AiModel):
+    way: AiWay
+    provider: str = Field(default="", max_length=300)
+    token: SecretStr = SecretStr("")  # empty: that of before
+
+
+class TeamLimits(BaseModel):
+    most: Amount | None
+    most_ai: Amount | None
+
+
+class AiRequestIn(BaseModel):
+    amount: Annotated[int, Field(gt=0, le=money.MOST)]
+    reason: str = Field(max_length=1000)
+
+
+class ServiceOut(BaseModel):
+    id: str
+    text: str
+    amount: int  # negative: a credit
+    feedback: int | None
+    state: RequestState
+    answer: str
+    created_at: datetime
+    decided_at: datetime | None
+    decided_by: str | None
+    decided_for: str | None
+
+
+class ServiceIn(BaseModel):
+    text: str = Field(max_length=300)
+    amount: Change
+    feedback: Annotated[int, Field(ge=1, le=2**31 - 1)] | None = None
+
+
+class ObjectionOut(BaseModel):
+    text: str
+    by: str
+    at: datetime
+    answer: str
+    answered_by: str | None
+    answered_at: datetime | None
+
+
+class BillOut(BaseModel):
+    id: str
+    month: date
+    name: str
+    cost_center: str
+    lines: list[CostLine]
+    total: int
+    state: BillState
+    object_until: date
+    can_object: bool
+    can_charge: bool
+    created_at: datetime
+    charged_at: datetime | None
+    charged_by: str | None
+    objections: list[ObjectionOut]
+
+
+class ObjectionIn(BaseModel):
+    text: str = Field(max_length=2000)
+
+
+class CorrectionIn(BaseModel):
+    text: str = Field(default="", max_length=300)
+    amount: Change = 0
+
+
+class ObjectionAnswer(CorrectionIn):
+    answer: str = Field(max_length=2000)
+
+
+class PricesIn(BaseModel):
+    """From the next month on"""
+
+    person: Amount
+    person_bytes: int = Field(ge=0, le=2**53)
+    storage: Amount
+
+
+class PricesOut(PricesIn):
+    month: date  # the first one
+
+
+class ModelPriceIn(BaseModel):
+    """For 1 million tokens"""
+
+    model: str = Field(min_length=1, max_length=200)
+    sent: Amount
+    received: Amount
+
+
+class Prices(BaseModel):
+    currency: str
+    active: bool  # False: nothing costs anything
+    now: PricesOut | None
+    next: PricesOut | None
+    next_month: date
+    models: list[ModelPriceIn]
+    unpriced: str | None  # the model of Meadas, which cannot be used without a price
+
+
+class TeamCostRow(BaseModel):
+    """What one team costs in this month, for administrators"""
+
+    id: str
+    name: str
+    cost_center: str
+    used: AiWay
+    people: int
+    costs: dict[str, int]  # by part
+    total: int
+    most: int | None
+
+
+class AllCosts(BaseModel):
+    currency: str
+    month: date
+    teams: list[TeamCostRow]
+    billed: list[date]  # months with bills, the last one first
+    services: list[ServiceWaiting]
+
+
+class ServiceWaiting(BaseModel):
+    id: str
+    team_id: str
+    team: str
+    text: str
+    amount: int
+    created_at: datetime
+
+
+class MonthIn(BaseModel):
+    month: date
 
 
 class TeamOut(BaseModel):
@@ -925,12 +1139,19 @@ class TeamOut(BaseModel):
     recordings: int
     workspaces: int
     people: list[TeamPerson]
+    currency: str
     # Only for those who answer
     waiting: list[TeamWaiting] = []
     answered: list[TeamAnswered] = []
+    services: list[ServiceOut] = []  # a proxy only sees those that wait
     # Only for the managers
     cost_center: str | None = None
     changes: list[TeamChangeOut] = []
+    ai: TeamAi | None = None
+    costs: TeamCosts | None = None  # None: nothing has a price
+    most: int | None = None  # for the whole month, in millionths. None: no limit
+    most_ai: int | None = None  # for the AI of one person
+    bills: list[BillOut] = []
 
 
 class TeamPersonIn(BaseModel):

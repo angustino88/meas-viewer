@@ -3,7 +3,7 @@ import { type FormEvent, useState } from 'react'
 import { api } from '../../api/client'
 import type { Report, TeamRow } from '../../api/types'
 import { formatBytes, formatCount } from '../../shared/format'
-import { Dialog, Icon, Notice } from '../../shared/ui'
+import { Dialog, Icon, Meter, Notice } from '../../shared/ui'
 import { teamAddress, useRefreshTeams } from '../teams/state'
 import { list, space } from '../teams/teams'
 import { Pager, usePages } from './Pager'
@@ -36,7 +36,7 @@ export function Teams({ report }: { report: Report }) {
               <td>{list(x.managers)}</td>
               <td className="right">{formatCount(x.people)}</td>
               <td className="right">{formatCount(x.workspaces)}</td>
-              <td><span className={`meter ${part >= 1 ? 'critical' : part >= 0.8 ? 'warning' : ''}`}><i style={{ width: `${Math.min(100, part * 100)}%` }} /></span> {formatBytes(x.used_bytes)} <span className="muted">of {space(x.quota_bytes)}</span></td>
+              <td><Meter part={part} warn={0.8} /> {formatBytes(x.used_bytes)} <span className="muted">of {space(x.quota_bytes)}</span></td>
               <td className="actions"><a className="button" href={teamAddress(x.id)} aria-label={`Open the team ${x.name}`}>Open</a> <button type="button" aria-label={`Change the storage of ${x.name}`} onClick={() => setChanged(x)}>Storage</button></td>
             </tr>
             )

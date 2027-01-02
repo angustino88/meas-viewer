@@ -8,7 +8,10 @@ from app.api.deps import CurrentUser, Db, needs, ready_measurement
 from app.api.schemas import (
     AiFindQuery,
     AiModel,
+    AiMonth,
     AiOwnUsage,
+    AiRequestIn,
+    AiRequestOut,
     AiSignalsQuery,
     AiSignIn,
     AiSignInAnswer,
@@ -18,9 +21,9 @@ from app.api.schemas import (
     AiVehicleQuery,
 )
 from app.core.config import get_settings
-from app.domain.models import Measurement, User
+from app.domain.models import AiWay, Measurement, RequestKind, User
 from app.llm import ai, ai_tokens, ai_usage, copilot
-from app.services import ai_signals, learned, roles, usage
+from app.services import ai_signals, costs, learned, money, prices, roles, teams, usage
 from app.services.workspaces import Access
 
 router = APIRouter(tags=["ai"])
@@ -36,11 +39,30 @@ def state(s: Db, user: CurrentUser) -> AiState:
     if not (ai.available() and roles.may(user, roles.Feature.AI)):
         return AiState(available=False)
     limit = get_settings().ai_day_tokens
-    limited = limit and ai_tokens.of_server()
+    shared = ai_tokens.shared_by(user)
+    limited = limit and shared == AiWay.SERVER
     day = {"used": ai_usage.ai_today(s, user.id), "limit": limit} if limited else None
     code = get_settings().ai_source_code
     token = ai_tokens.state(s, user)
-    return AiState(available=True, day=day, source_code=code, **token)
+    month = _month(s, user) if shared == AiWay.SERVER else None
+    return AiState(available=True, day=day, month=month, source_code=code, **token)
+
+
+def _month(s: Db, user: User) -> AiMonth | None:
+    """Only when the token of Meadas costs something, and for somebody whose team pays"""
+    if not user.in_team or not prices.active(s):
+        return None
+    team = user.in_team.team
+    used, limit = costs.ai_limit(s, team, user.id)
+    x = teams.latest(s, user, RequestKind.AI)
+    now = x is not None and x.month == money.this_month() and x.team_id == team.id
+    return AiMonth(
+        currency=get_settings().currency,
+        used=used,
+        limit=limit,
+        left=costs.left(s, team),
+        request=AiRequestOut(amount=x.amount, state=x.state, answer=x.answer) if now else None,
+    )
 
 
 # Also for somebody who is no member any more, and after the AI was taken away
@@ -88,6 +110,21 @@ def finish_sign_in(body: AiSignInAnswer, s: Db, user: CurrentUser) -> AiState:
 @router.put("/ai/token/used", dependencies=[FOR_MEMBERS])
 def choose_token(body: AiTokenUse, s: Db, user: CurrentUser) -> AiState:
     ai_tokens.choose(s, user, body.used)
+    s.commit()
+    return state(s, user)
+
+
+@router.post("/ai/requests", status_code=201, dependencies=[FOR_MEMBERS])
+def ask_for_more(body: AiRequestIn, s: Db, user: CurrentUser) -> AiState:
+    """More of the token of Meadas in this month. The managers of the team answer."""
+    teams.ask_for_ai(s, user, body.amount, body.reason)
+    s.commit()
+    return state(s, user)
+
+
+@router.delete("/ai/requests", dependencies=[FOR_MEMBERS])
+def withdraw_request(s: Db, user: CurrentUser) -> AiState:
+    teams.withdraw_ai(s, user)
     s.commit()
     return state(s, user)
 

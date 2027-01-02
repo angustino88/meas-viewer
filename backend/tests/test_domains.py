@@ -12,7 +12,7 @@ from test_workspaces import create, me, person, share
 
 from app.agent import collecting
 from app.core.db import session_scope
-from app.domain.models import Knowledge, User, Workspace
+from app.domain.models import AiWay, Knowledge, User, Workspace
 from app.knowledge import domains, entries, reading, sorting
 from app.knowledge.contract import GENERAL
 from app.llm import ai, ai_tokens
@@ -245,8 +245,8 @@ def test_documents_of_somebody_with_an_own_token_wait(client, endpoint, monkeypa
     x = send(client, "Cells.txt", b"Cells")
     reading.read_waiting()
     assert asked == [[x["id"]]]
-    # A worker cannot open the token, and must not use the key of the server without saying so.
-    monkeypatch.setattr(ai_tokens, "server_pays", lambda _user: False)
+    # A worker cannot open the token, and must not use another one without saying so.
+    monkeypatch.setattr(ai_tokens, "token_of", lambda _user: AiWay.OWN)
     send(client, "Rack.txt", b"Rack")
     reading.read_waiting()
     assert len(asked) == 1 and now(client)[1] == {None: 2}

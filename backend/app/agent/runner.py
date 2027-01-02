@@ -29,7 +29,7 @@ from app.agent import asking, loop, runs
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.core.tls import tls_context
-from app.domain.models import Analysis, AnalysisState, Measurement, Status, User, utcnow
+from app.domain.models import AiWay, Analysis, AnalysisState, Measurement, Status, User, utcnow
 from app.llm import ai_tokens
 from app.services import roles, server_state
 from app.services.errors import ServiceError
@@ -57,7 +57,7 @@ ALIVE = Path("/tmp/assistant-alive")  # changed at each look, for the health che
 
 def possible(user: User) -> bool:
     """Whether the server can work on what this person asks now"""
-    return get_settings().ai_background > 0 and ai_tokens.server_pays(user)
+    return get_settings().ai_background > 0 and ai_tokens.token_of(user) != AiWay.OWN
 
 
 def here() -> bool:

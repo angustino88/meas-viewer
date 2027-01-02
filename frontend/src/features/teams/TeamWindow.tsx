@@ -6,6 +6,7 @@ import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useNotifications, useRefreshBell } from '../account/notifications'
 import { useMe } from '../login/Login'
 import { MOST_SIGNALS, useWorkspace } from '../workspace/store'
+import { PriceNote } from './PriceList'
 import { closeTeamWindow, openTeamWindow, TEAM, teamAddress, useCard, useMyTeam, useTeams, useTeamWindow, type View } from './state'
 import { date, findTeams, gains, list, newAnswer, rights, ROLES, space, type Value, type Why, whyText } from './teams'
 
@@ -106,6 +107,7 @@ function Start({ data, why, show }: { data: MyTeam; why: Why | null; show: (view
           {!team && <button type="button" onClick={() => show('create')}>Create a team</button>}
         </Plan>
       </div>
+      {!team && <PriceNote />}
       <p className="muted small">You can be a member of one team at a time. If you leave a team, My workspace is not affected, and all other workspaces remain with the team.</p>
     </>
   )
@@ -149,7 +151,7 @@ function Join({ data, back }: { data: MyTeam; back: () => void }) {
       {others.length > 5 && <label className="search"><Icon name="search" /><input type="search" aria-label="Search teams" placeholder="Search by team or manager" value={search} onChange={(e) => setSearch(e.target.value)} /></label>}
       {teams.error && <Notice tone="error">{teams.error.message}</Notice>}
       {teams.isPending ? <Spinner label="Loading" /> : found.length ? (
-        <ul className="choices" role="radiogroup" aria-label="Teams">
+        <ul className="team-list" role="radiogroup" aria-label="Teams">
           {found.map((x) => (
             <li key={x.id}>
               <label>
@@ -180,6 +182,7 @@ function Create({ back }: { back: () => void }) {
   return (
     <form onSubmit={send}>
       <TeamFields {...{ name, setName, center, setCenter, about, setAbout }} />
+      <PriceNote />
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
       <footer><Back back={back} /><span className="muted small">{admin ? 'As an administrator, you do not need approval.' : 'An administrator must approve the team. You can change these details later.'}</span><button type="submit" className="primary" disabled={!ready || ask.isPending}>Create team</button></footer>
     </form>

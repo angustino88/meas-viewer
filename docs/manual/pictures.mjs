@@ -42,8 +42,6 @@ try {
     context.setDefaultTimeout(30_000)
     const page = await context.newPage()
     await signIn(page, name)
-    // The stand-in for the AI needs no token. With an own one, the server could not answer by itself.
-    if (name === 'Ann Example') await ask(context, 'PUT', '/ai/token/used', { used: false })
     if (name === 'Ann Example') await ask(context, 'PUT', '/tokens', { service: 'jira', address: JIRA, token: JIRA_TOKEN })
     return { context, page }
   }

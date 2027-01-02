@@ -4,18 +4,15 @@ import { api } from '../../api/client'
 import type { AiReport, Report, WorkspaceRow } from '../../api/types'
 import { formatBytes, formatCount } from '../../shared/format'
 import { printPage } from '../../shared/print'
-import { useTitle } from '../../shared/title'
-import { Icon, Notice, Spinner, ThemeButton, Tile } from '../../shared/ui'
-import { FeedbackButton } from '../feedback/FeedbackButton'
-import { refreshFiles, UndoBar, useUndo } from '../files/Trash'
-import { UserMenu } from '../account/UserMenu'
+import { Icon, Notice, Spinner, Tile } from '../../shared/ui'
+import { TOKENS } from '../account/tokens'
+import { refreshFiles, useUndo } from '../files/Trash'
 import { useMe } from '../login/Login'
-import { Brand } from '../spaces/Brand'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { databases } from '../spaces/SpaceMenu'
 import { choose, libraryAddress, openTo, placeAddress } from '../spaces/spaces'
-import { Asking } from '../teams/Asking'
-import { teamAddress, useNewTeams } from '../teams/state'
+import { teamAddress } from '../teams/state'
+import { AdminFrame, NewTeams } from './AdminFrame'
 import { AiBars, DayChart, SizeBars, UploadBars } from './charts'
 import { aiTable, calendar, diskPercent, eachDay, formatDay, hints, inUse, isEmptyOwn, largest, mostAi, mostUploads, type SortBy, sortSpaces, spacesTable, suggestionRows, tokensOf, totalOf, USES } from './report'
 import { MailState } from './MailState'
@@ -30,28 +27,14 @@ import { date, save } from './save'
 const PERIODS = [7, 30, 90, 365]
 const FEW = 6 // to look at
 
-/** People who want to create a team. */
-const NewTeams = () => <Asking title="Requests for new teams" rows={useNewTeams().data ?? []} yes="Approve" answer={api.answerNewTeam} />
-
-/** For administrators: a report about all workspaces, teams and people. */
+/** The overview for administrators: a report about all workspaces, teams and people. */
 export function AdminPage() {
   const [days, setDays] = useState(30)
   const report = useQuery({ queryKey: ['report', days], queryFn: () => api.report(days), refetchInterval: 60_000, placeholderData: keepPreviousData, staleTime: 0 })
   const admin = useMe().data?.user?.role === 'admin' // others can type the address of this page too
-  useTitle('Administration')
   return (
-    <div className="files admin">
-      <header className="appbar">
-        <Brand />
-        <span className="spacer" />
-        <FeedbackButton />
-        <ThemeButton />
-        <UserMenu />
-      </header>
-      <main className={report.isPlaceholderData ? 'old' : ''}>
-        <div className="files-head">
-          <button type="button" onClick={() => { location.hash = '#/' }}><Icon name="back" /> All files</button>
-          <h2>Administration</h2>
+    <AdminFrame page="overview" old={report.isPlaceholderData} tools={(
+        <>
           <label className="inline">Time
             <select value={days} onChange={(e) => setDays(Number(e.target.value))}>{PERIODS.map((n) => <option key={n} value={n}>Last {n} days</option>)}</select>
           </label>
@@ -60,16 +43,15 @@ export function AdminPage() {
           <span className="spacer" />
           <span className="muted small printed">{new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
           <button type="button" disabled={!report.data} title="On paper, or as a PDF file" onClick={() => printPage()}><Icon name="download" /> Print or save as PDF</button>
-        </div>
+        </>
+      )}>
         {admin && <NewTeams />}
         <ServerState />
         <MailState late={false} />
         {report.error && <Notice tone="error">{report.error.message}</Notice>}
         {report.data ? <Content report={report.data} /> : !report.error && <Spinner label="Loading" />}
         <MailState late />
-      </main>
-      <UndoBar />
-    </div>
+    </AdminFrame>
   )
 }
 
@@ -194,11 +176,11 @@ function AiUsage({ ai, report }: { ai: AiReport; report: Report }) {
       </div>
       {ai.uses.length > 0 && (
         <table className="report-table ai-uses">
-          <thead><tr><th>Used for</th><th>Model</th><th className="right">Questions</th><th className="right">Without a useful answer</th><th className="right">Tokens sent</th><th className="right">Tokens received</th><th className="right">Average time</th></tr></thead>
+          <thead><tr><th>Used for</th><th>Model</th><th>Token</th><th className="right">Questions</th><th className="right">Without a useful answer</th><th className="right">Tokens sent</th><th className="right">Tokens received</th><th className="right">Average time</th></tr></thead>
           <tbody>
             {ai.uses.map((x) => (
-              <tr key={`${x.kind} ${x.model}`}>
-                <td>{USES[x.kind]}</td><td>{x.model}</td><td className="right">{formatCount(x.questions)}</td><td className="right">{formatCount(x.failed)}</td>
+              <tr key={`${x.kind} ${x.model} ${x.token}`}>
+                <td>{USES[x.kind]}</td><td>{x.model}</td><td>{TOKENS[x.token]}</td><td className="right">{formatCount(x.questions)}</td><td className="right">{formatCount(x.failed)}</td>
                 <td className="right">{formatCount(x.prompt_tokens)}</td><td className="right">{formatCount(x.answer_tokens)}</td><td className="right">{(x.seconds / x.questions).toFixed(1)} s</td>
               </tr>
             ))}

@@ -6,14 +6,15 @@
 | Who           | Can                                                                            |
 |---------------|--------------------------------------------------------------------------------|
 | Member        | Work in the workspaces of the team, and create new ones                        |
-| Proxy         | Also answer who wants to join, for a manager, from one day until another       |
-| Manager       | Also change the team, its people and its workspaces, and choose a proxy        |
+| Proxy         | Also answer requests for a manager, from one day until another                 |
+| Manager       | Also change the team, its people and its workspaces, choose a proxy and the    |
+|               | token for the AI, and see what a month costs                                   |
 | Administrator | What a manager can, in every team, and agree to new teams                      |
 
 - A person is in one team at a time. Whoever joins another one leaves the first by itself.
 - There is always a manager. Only when the team is closed, everybody can leave it.
-- Somebody has at most one question that waits. The database makes sure of that, also when the
-  button is clicked in two windows. Answers stay.
+- Somebody has at most one question about a team that waits, and one for more AI. The database makes
+  sure of that, also when the button is clicked in two windows. Answers stay.
 
 What is in the workspaces belongs to the team, so nothing is lost when somebody leaves. The rules
 for them are in workspaces.py. The rows of a team and of its members also stay: they say who was
@@ -30,7 +31,12 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
 from app.core.days import today
+from app.core.db import session_scope
 from app.domain.models import (
+    AiWay,
+    Bill,
+    BillState,
+    RequestKind,
     RequestState,
     Team,
     TeamChange,
@@ -43,7 +49,8 @@ from app.domain.models import (
     WorkspaceMember,
     utcnow,
 )
-from app.services import notifications, roles
+from app.llm import ai_tokens
+from app.services import cleanup, costs, money, notifications, prices, roles
 from app.services.errors import ServiceError
 from app.services.notifications import Topic
 
@@ -189,6 +196,9 @@ def change(s: Session, by: User, team: Team, name: str, about: str, cost_center:
             s.add(TeamChange(team_id=team.id, by_id=by.id, what=what, before=old, after=value))
             setattr(team, what, value)
     team.about = " ".join(about.split())
+    # Those that are not charged yet go to the new one.
+    still_open = Bill.team_id == team.id, Bill.state == BillState.OPEN
+    s.execute(update(Bill).where(*still_open).values(**new))
     if before != team.cost_center:
         title = f"The cost center of {team.name} has changed"
         text = f"{by.display_name} changed it from {before} to {team.cost_center}."
@@ -204,6 +214,7 @@ def changes(s: Session, team: Team) -> list[TeamChange]:
 
 
 def set_quota(s: Session, by: User, team: Team, quota_bytes: int) -> None:
+    team.told_storage = False
     log.warning("User %s gave team %s %s bytes", by.id, team.id, quota_bytes)
     team.quota_bytes = quota_bytes
 
@@ -229,6 +240,7 @@ def close(s: Session, by: User, team: Team) -> None:
     )
     for x in s.scalars(waiting):
         _decide(s, by, x, False, "The team was closed.", None)
+    ai_tokens.forget_for(team)
     team.closed_at = utcnow()
     log.warning("User %s closed team %s", by.id, team.id)
 
@@ -264,11 +276,14 @@ def _leave(s: Session, x: TeamMember) -> None:
             WorkspaceMember.user_id == x.user_id, WorkspaceMember.workspace_id.in_(of_team)
         )
     )
+    _forget_ai(s, TeamRequest.user_id == x.user_id)
     s.expire(x.user, ["in_team"])
 
 
 def _enter(s: Session, team: Team, user: User, role: TeamRole) -> None:
     """From another team too. Its managers hear about it."""
+    if team.most is not None:
+        costs.need(s, team, costs.of_new_person(s, user), "A new member")
     before = user.in_team
     if before is not None:
         _check_last(s, before, f"{user.display_name} is")
@@ -393,12 +408,12 @@ def set_proxy(
     s.expire(x, ["manager", "proxy"])
     whose, until = manager.user.display_name, f" to {last:%Y-%m-%d}" if last else ""
     title = f"You are the proxy for {whose} in {team.name}"
-    text = f"From {first:%Y-%m-%d}{until}, you decide on requests to join the team."
+    text = f"From {first:%Y-%m-%d}{until}, you decide on the requests to the team."
     told = [] if user_id == by.id else [proxy.user]
     notifications.tell(s, told, Topic.TEAMS, _proxy_about(manager_id), title, text, _link(team))
     others = [u for u in managers(s, team.id) if u.id != by.id]
     title = f"{proxy.user.display_name} is the proxy for {whose} in {team.name}"
-    text = f"From {first:%Y-%m-%d}{until}, for requests to join the team."
+    text = f"From {first:%Y-%m-%d}{until}, for the requests to the team."
     about = f"proxy-of:{manager_id}"
     notifications.tell(s, others, Topic.TEAMS, about, title, text, _link(team))
 
@@ -422,10 +437,10 @@ def _about(user: User) -> str:
     return f"team-request:{user.id}"
 
 
-def latest(s: Session, user: User) -> TeamRequest | None:
+def latest(s: Session, user: User, kind: RequestKind = RequestKind.TEAM) -> TeamRequest | None:
     return s.scalar(
         select(TeamRequest)
-        .where(TeamRequest.user_id == user.id)
+        .where(TeamRequest.user_id == user.id, TeamRequest.kind == kind)
         .order_by(TeamRequest.created_at.desc())
         .limit(1)
     )
@@ -504,7 +519,9 @@ def _create(s: Session, x: TeamRequest) -> Team:
 def withdraw(s: Session, user: User) -> None:
     found = s.execute(
         delete(TeamRequest).where(
-            TeamRequest.user_id == user.id, TeamRequest.state == RequestState.WAITING
+            TeamRequest.user_id == user.id,
+            TeamRequest.kind == RequestKind.TEAM,
+            TeamRequest.state == RequestState.WAITING,
         )
     )
     if not found.rowcount:
@@ -514,8 +531,110 @@ def withdraw(s: Session, user: User) -> None:
 
 def seen(s: Session, user: User) -> None:
     """The person has read the answer."""
-    s.execute(update(TeamRequest).where(TeamRequest.user_id == user.id).values(unseen=False))
+    mine = TeamRequest.user_id == user.id, TeamRequest.kind == RequestKind.TEAM
+    s.execute(update(TeamRequest).where(*mine).values(unseen=False))
     notifications.settle(s, f"in-team:{user.id}", user)
+
+
+# ---------------------------------------------------------------- more AI
+
+
+def _ai_about(user_id: str) -> str:
+    return f"ai-request:{user_id}"
+
+
+def _forget_ai(s: Session, *where) -> None:
+    """Requests that nobody has to answer any more"""
+    still = TeamRequest.kind == RequestKind.AI, TeamRequest.state == RequestState.WAITING
+    for x in s.scalars(select(TeamRequest).where(*still, *where)).all():
+        notifications.settle(s, _ai_about(x.user_id))
+        s.delete(x)
+    s.flush()
+
+
+def ask_for_ai(s: Session, user: User, amount: int, reason: str) -> None:
+    """More of the token of Meadas, for this month only"""
+    team, month = user.in_team and user.in_team.team, money.this_month()
+    if team is None or ai_tokens.shared_by(user) != AiWay.SERVER or not prices.active(s):
+        raise ServiceError(409, "Your team does not use the Meadas token.")
+    if team.most_ai is None:
+        raise ServiceError(409, "Your team has no limit for each person.")
+    if not (reason := reason.strip()):
+        raise ServiceError(400, "Enter a reason for your request.")
+    _forget_ai(s, TeamRequest.user_id == user.id, TeamRequest.month < month)
+    about = {"kind": RequestKind.AI, "amount": amount, "month": month}
+    _ask(s, TeamRequest(user_id=user.id, team_id=team.id, reason=reason, **about))
+    title = f"{user.display_name} requests {money.text(amount)} more for the AI"
+    whom = [x for x in who_answers(s, team) if x.id != user.id] or roles.administrators(s)
+    notifications.tell(s, whom, Topic.TEAMS, _ai_about(user.id), title, reason, _link(team))
+
+
+def withdraw_ai(s: Session, user: User) -> None:
+    x = latest(s, user, RequestKind.AI)
+    if x is None or x.state != RequestState.WAITING:
+        raise ServiceError(409, "This request has already been processed.")
+    _forget_ai(s, TeamRequest.user_id == user.id)
+
+
+def _tell_ai(s: Session, x: TeamRequest, approve: bool, text: str) -> None:
+    title = f"Your request for more AI was {'approved' if approve else 'declined'}"
+    if approve:
+        text = f"You can use {money.text(x.amount)} more in {money.name_of(x.month)}. {text}"
+    about, link = f"ai-answer:{x.user_id}", _link(x.team)
+    notifications.tell(s, [x.user], Topic.TEAMS, about, title, text.strip(), link)
+
+
+# ---------------------------------------------------------------- what the managers should know
+
+NEARLY = 80  # percent
+
+
+def look_at_costs(team_id: str, s: Session | None = None) -> None:
+    """Tells the managers once when the month has nearly reached the limit, and once when it has."""
+    if s is None:
+        with session_scope() as own:
+            return look_at_costs(team_id, own)
+    team = s.get_one(Team, team_id)
+    if not team.most:
+        return None
+    now = costs.of_month(s, team)
+    level = next((x for x in (100, NEARLY) if now.total * 100 >= x * team.most), 0)
+    month, _, told = team.told_cost.partition(" ")
+    if not level or (month == f"{now.month:%Y-%m}" and int(told) >= level):
+        return None
+    team.told_cost = f"{now.month:%Y-%m} {level}"
+    name, most = money.name_of(now.month), money.text(team.most)
+    if level == 100:
+        title = f"{team.name} has reached its limit for {name}"
+        text = (
+            f"The month has cost {money.text(now.total)} of {most}. Everyone can continue to "
+            "work, but nothing new that costs more can begin until you raise the limit."
+        )
+    else:
+        title = f"{team.name} has reached {NEARLY}% of its limit for {name}"
+        text = f"The month has cost {money.text(now.total)} of {most} so far."
+    about = f"team-cost:{team.id}"
+    notifications.tell(s, managers(s, team.id), Topic.TEAMS, about, title, text, _link(team))
+    return None
+
+
+def look_at_all(s: Session) -> None:
+    """Once an hour"""
+    _forget_ai(s, TeamRequest.month < money.this_month())
+    for team in s.scalars(select(Team).where(Team.closed_at.is_(None))).all():
+        look_at_costs(team.id, s)
+        used = cleanup.used_by(s, team)
+        full = used * 100 >= NEARLY * team.quota_bytes
+        if full and not team.told_storage:
+            title = f"The storage of {team.name} is more than {NEARLY}% full"
+            text = (
+                f"{used / 1e9:,.1f} of {team.quota_bytes / 1e9:,.0f} GB are in use. Delete "
+                "recordings you no longer need, or ask an administrator for more storage."
+            )
+            about = f"team-storage:{team.id}"
+            whom = managers(s, team.id)
+            notifications.tell(s, whom, Topic.TEAMS, about, title, text, _link(team))
+        team.told_storage = full
 
 
 def _rows(*where):
@@ -561,6 +680,9 @@ def _decide(
     if not found.rowcount:
         raise ServiceError(409, "This request was withdrawn or has already been processed.")
     s.refresh(x)
+    if x.kind == RequestKind.AI:
+        notifications.settle(s, _ai_about(x.user_id))
+        return _tell_ai(s, x, approve, text.strip())
     notifications.settle(s, _about(x.user))
     if not approve:
         what = f"to join {x.team.name}" if x.team else f"for the team {x.name}"
@@ -568,6 +690,7 @@ def _decide(
         said = text.strip() or "You can submit a new request with a more detailed reason."
         about = f"in-team:{x.user_id}"
         notifications.tell(s, [x.user], Topic.TEAMS, about, title, said, MINE)
+    return None
 
 
 def _request(s: Session, request_id: str, team_id: str | None) -> TeamRequest:
@@ -578,7 +701,7 @@ def _request(s: Session, request_id: str, team_id: str | None) -> TeamRequest:
 
 
 def answer(s: Session, by: User, team: Team, request_id: str, approve: bool, text: str) -> None:
-    """Of somebody who wants to join"""
+    """Of somebody who wants to join, or to use more AI"""
     may = rights(s, by, team)
     if not may.answers:
         raise ServiceError(
@@ -588,7 +711,7 @@ def answer(s: Session, by: User, team: Team, request_id: str, approve: bool, tex
     if x.user_id == by.id:
         raise ServiceError(403, "You cannot decide on your own request.")
     _decide(s, by, x, approve, text, for_)
-    if approve:
+    if approve and x.kind == RequestKind.TEAM:
         _enter(s, team, x.user, TeamRole.MEMBER)
         _tell_in(s, team, x.user)
     if for_:

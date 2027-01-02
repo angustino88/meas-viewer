@@ -87,6 +87,7 @@ def read_documents_task() -> None:
 @celery_app.task(name="sort_documents")
 def sort_documents_task(ids: list[str], user_id: str) -> None:
     from app.knowledge.sorting import sort_new
+    from app.services import ai_payer  # noqa: F401, who pays for it
 
     sort_new(ids, user_id)
 
@@ -124,6 +125,7 @@ def embed_knowledge() -> None:
 @celery_app.task(name="learn")
 def learn_task() -> None:
     from app.knowledge import comparing, extraction
+    from app.services import ai_payer  # noqa: F401, who pays for it
 
     extraction.fill()
     comparing.fill()

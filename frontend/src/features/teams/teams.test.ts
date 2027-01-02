@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { TeamRequest } from '../../api/types'
-import { findTeams, gains, list, newAnswer, period, rights, whyText } from './teams'
+import type { Bill, TeamAnswered, TeamRequest, TeamService } from '../../api/types'
+import { billState, billTable, changeText, daysOfMonth, decisions, findTeams, gains, list, newAnswer, period, rights, whyText } from './teams'
 
 const request = (x: Partial<TeamRequest>): TeamRequest => ({ team: 'Brakes', new: false, cost_center: '', reason: 'Tests', state: 'waiting', answer: '', unseen: false, created_at: '2026-12-01T10:00:00Z', decided_at: null, decided_by: null, ...x })
 const limits = { person_bytes: 5e9, team_bytes: 200e9, visitor_signals: 10 }
@@ -46,4 +46,46 @@ it('finds a team by its name, what it does, and its managers', () => {
   expect(found('abs ann')).toEqual(['Brakes'])
   expect(found('example')).toHaveLength(2)
   expect(found('abs bob')).toEqual([])
+})
+
+const bill = (x: Partial<Bill>): Bill => ({
+  id: 'b', month: '2026-12-01', name: 'Brakes', cost_center: '4711', lines: [{ part: 'people', text: '2 people, €25.00 each', amount: 50e6 }, { part: 'correction', text: '=1+1', amount: -12.5e6 }], total: 37.5e6, state: 'open',
+  object_until: '2027-01-08', can_object: true, can_charge: false, created_at: '2027-01-01T00:20:00Z', charged_at: null, charged_by: null, objections: [], ...x,
+})
+
+it('says where a bill stands', () => {
+  const objection = { text: 'No', by: 'Ann', at: '2027-01-02T10:00:00Z', answer: '', answered_by: null, answered_at: null }
+  expect(billState(bill({}), '2027-01-08')).toBe('Open for objections until 8 Jan 2027')
+  expect(billState(bill({}), '2027-01-09')).toBe('Ready to be charged')
+  expect(billState(bill({ objections: [objection] }), '2027-01-09')).toBe('Objection under review')
+  expect(billState(bill({ objections: [{ ...objection, answered_at: '2027-01-03T10:00:00Z' }] }), '2027-01-09')).toBe('Ready to be charged')
+  expect(billState(bill({ state: 'charged', charged_at: '2027-01-11T10:00:00Z' }))).toBe('Charged on 11 Jan 2027')
+})
+
+it('writes bills for the finance department, without formulas in the texts', () => {
+  expect(billTable([bill({ charged_at: '2027-01-11T10:00:00Z', name: '-Brakes' })], 'EUR').slice(1)).toEqual([
+    ['2026-12', "'-Brakes", '4711', 'Subscriptions', '2 people, €25.00 each', '50.00', 'EUR', '2027-01-11'],
+    ['2026-12', "'-Brakes", '4711', 'Correction', "'=1+1", '-12.50', 'EUR', '2027-01-11'],
+  ])
+})
+
+it('lists all answers, the last one first', () => {
+  const person = { id: 'a', state: 'approved', answer: '', by: 'Bob', for_: 'Ann' } as const
+  const answered: TeamAnswered[] = [{ ...person, name: 'Carla', amount: null, at: '2027-01-02T10:00:00Z' }, { ...person, name: 'David', amount: 50e6, for_: null, at: '2027-01-04T10:00:00Z' }]
+  const service: TeamService = { id: 's', text: 'Import', amount: 90e6, feedback: null, state: 'declined', answer: 'No', created_at: '', decided_at: '2027-01-03T10:00:00Z', decided_by: 'Ann', decided_for: null }
+  const services = [service, { ...service, text: 'Outage', amount: -5e6, state: 'approved' as const, decided_at: '2027-01-01T10:00:00Z' }, { ...service, state: 'waiting' as const }]
+  expect(decisions({ answered, services, currency: 'EUR' }).map((x) => [x.title, x.about, x.by])).toEqual([
+    ['David', 'Additional AI budget, €50.00', 'Bob'], ['Import', 'Service, €90.00', 'Ann'], ['Carla', 'Team membership', 'Bob, for Ann'], ['Outage', 'Credit, -€5.00', 'Ann'],
+  ])
+})
+
+it('shows limits in the history as amounts', () => {
+  expect(changeText({ what: 'most', before: '', after: '900000000' }, 'EUR')).toEqual(['Monthly limit', 'No limit', '€900.00'])
+  expect(changeText({ what: 'ai_way', before: '', after: 'Personal tokens' }, 'EUR')).toEqual(['AI token', 'Not selected', 'Personal tokens'])
+})
+
+it('has all days of a month, also of a leap year', () => {
+  const days = daysOfMonth('2028-02-01', [{ day: '2028-02-03' }])
+  expect([days.length, days[2]!.row, days[3]!.row, days.at(-1)!.day]).toEqual([29, { day: '2028-02-03' }, null, '2028-02-29'])
+  expect(daysOfMonth('2026-12-01', []).length).toBe(31)
 })
