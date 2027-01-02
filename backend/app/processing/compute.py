@@ -17,6 +17,7 @@ from app.domain.models import ChannelGroup, Signal
 from app.processing.formula import Formula, Series
 from app.processing.series import write_series
 from app.query.series import around
+from app.storage import series_file
 from app.storage.local import LocalStorage
 
 MAX_SAMPLES = 50_000_000  # of all inputs together, about 800 MB
@@ -25,7 +26,7 @@ MAX_SAMPLES = 50_000_000  # of all inputs together, about 800 MB
 def read_columns(path: Path, columns: list[str], start: int, end: int) -> dict[str, Series]:
     """Several signals of one message in [start, end], read at once."""
     filters = [("t_ns", ">=", start), ("t_ns", "<=", end)]
-    table = pq.read_table(path, columns=["t_ns", *columns], filters=filters)
+    table = series_file.read(path, ["t_ns", *columns], filters)
     t = table["t_ns"].to_numpy()
     found = {}
     for name in columns:
@@ -51,7 +52,7 @@ def read_series(
         if neighbours:
             start, end = around(path, start, end)
         filters = [("t_ns", ">=", start), ("t_ns", "<=", end)]
-    table = pq.read_table(path, columns=["t_ns", column], filters=filters)
+    table = series_file.read(path, ["t_ns", column], filters)
     v = pc.cast(table[column], pa.float64(), safe=False).to_numpy()  # null becomes NaN
     return Series(table["t_ns"].to_numpy(), np.where(np.isfinite(v), v, np.nan))
 

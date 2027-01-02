@@ -13,6 +13,8 @@ import pyarrow.parquet as pq
 
 from app.processing.downsample import display_indices
 from app.query.duck import cursor
+from app.storage import series_file
+from app.storage.series_file import SeriesFile
 
 Method = Literal["previous", "nearest", "linear", "exact"]
 JS_SAFE_INT = 2**53
@@ -75,7 +77,7 @@ def view(
     result, at_once = [], _columns_at_once(samples_in(path, lo, hi))
     for i in range(0, len(columns), at_once):
         part = columns[i : i + at_once]
-        selected = ", ".join(f'"{c}"::DOUBLE AS v{k}' for k, c in enumerate(part))
+        selected = ", ".join(f"{series_file.sql(path, c)} AS v{k}" for k, c in enumerate(part))
         data = con.execute(
             # Files are written sorted by time and DuckDB keeps their order. Sorting again
             # could swap samples that share a time stamp.
@@ -180,9 +182,8 @@ def _times(path: Path, i: int) -> np.ndarray:
 
 
 def _read(path: Path, column: str, i: int) -> pa.Array:
-    # A fresh ParquetFile: one instance must not be read from several threads.
-    file = pq.ParquetFile(path, memory_map=True)
-    return file.read_row_group(i, columns=[column])[column].combine_chunks()
+    # A fresh one: one instance must not be read from several threads.
+    return SeriesFile(path).read_row_group(i, [column])[column].combine_chunks()
 
 
 class _Blocks:
@@ -269,8 +270,8 @@ def step(path: Path, column: str, t: int, forward: bool) -> int | None:
     return (
         cursor()
         .execute(
-            f'SELECT {pick}(t_ns) FROM read_parquet($p) WHERE t_ns {sign} $t AND "{column}" '
-            "IS NOT NULL",
+            f"SELECT {pick}(t_ns) FROM read_parquet($p) WHERE t_ns {sign} $t "
+            f'AND "{series_file.stored_name(path, column)}" IS NOT NULL',
             {"p": str(path), "t": t},
         )
         .fetchone()[0]
@@ -290,7 +291,7 @@ def statistics(path: Path, columns: list[str], start: int, end: int) -> list[dic
     values, parts = [], []
     for k, c in enumerate(columns):
         # NULL is left out by all functions. A FILTER for each of them would check it six times.
-        v = f'"{c}"::DOUBLE'
+        v = series_file.sql(path, c)
         values.append(f"CASE WHEN isfinite({v}) THEN {v} END AS v{k}")
         parts.append(
             f"count(v{k}), min(v{k}), max(v{k}), avg(v{k}), sqrt(avg(v{k} * v{k})), "
@@ -324,7 +325,7 @@ def statistics(path: Path, columns: list[str], start: int, end: int) -> list[dic
 
 def extremes(path: Path, column: str, start: int, end: int) -> tuple[int | None, int | None]:
     """When the smallest and the largest value of [start, end] were there for the first time."""
-    v = f'"{column}"::DOUBLE'
+    v = series_file.sql(path, column)
     ok = f"FILTER (isfinite({v}))"
     return (
         cursor()
@@ -339,7 +340,7 @@ def extremes(path: Path, column: str, start: int, end: int) -> tuple[int | None,
 
 def shares(path: Path, column: str, start: int, end: int, most: int) -> list[tuple[float, float]]:
     """The most common values of a state in [start, end], each with its share of the samples."""
-    v = f'"{column}"::DOUBLE'
+    v = series_file.sql(path, column)
     return (
         cursor()
         .execute(

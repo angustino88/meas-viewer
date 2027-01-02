@@ -7,7 +7,6 @@ from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
-import pyarrow.parquet as pq
 from cantools.database.can import Message
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -28,22 +27,25 @@ from app.parsers.bytesoup import ByteSoupReader, is_bytesoup
 from app.parsers.mdf import MdfReader
 from app.query import frames as frame_query
 from app.query import pdus
+from app.storage import series_file
 from app.storage.local import LocalStorage
 
 log = logging.getLogger(__name__)
 Report = Callable[[float | None], None]
 
-ROW_GROUP = 100_000
-
 
 def write_series(
-    storage: LocalStorage, measurement_id: str, folder: str, t_ns: np.ndarray, columns: dict
+    storage: LocalStorage,
+    measurement_id: str,
+    folder: str,
+    t_ns: np.ndarray,
+    columns: dict,
+    steps: dict[str, series_file.Steps] | None = None,
 ) -> str:
-    """Write one Parquet file sorted by t_ns and return its relative path."""
+    """Write one Parquet file sorted by t_ns and return its relative path. `steps`: see `write`"""
     tmp = storage.tmp / f"{new_id()}.parquet"
     try:
-        table = pa.table({"t_ns": pa.array(t_ns), **columns})
-        pq.write_table(table, tmp, compression="zstd", row_group_size=ROW_GROUP)
+        series_file.write(tmp, t_ns, columns, steps)
         relative = f"{folder}/{new_id()}.parquet"
         storage.publish(tmp, measurement_id, relative)
         return relative
@@ -90,7 +92,8 @@ def convert_group(
             if usable:
                 columns = {f"c{c.index}": c.values for c in usable}
                 folder = f"groups/{group_id}"
-                file = write_series(storage, measurement_id, folder, t_ns, columns)
+                steps = {f"c{c.index}": c.steps for c in usable if c.steps}
+                file = write_series(storage, measurement_id, folder, t_ns, columns, steps)
             _publish_channels(measurement_id, by_channel, channels, file, t_ns)
 
 
@@ -234,12 +237,15 @@ def decode_group(
     for members in pages.values():
         present = decoded[message.signals[members[0]].name].present
         rows = slice(None) if present is None else present
-        columns = {}
+        columns, steps = {}, {}
         for i in members:
             d = decoded[message.signals[i].name]
             columns[f"s{i}"] = pa.array(d.values[rows], mask=~d.valid[rows])
+            x = message.signals[i]
+            if not x.is_float and (found := series_file.steps_of(x.scale, x.offset)):
+                steps[f"s{i}"] = found
         folder = f"decoded/{group_id}"
-        file = write_series(storage, measurement_id, folder, t_ns[rows], columns)
+        file = write_series(storage, measurement_id, folder, t_ns[rows], columns, steps)
         files.update(dict.fromkeys(members, file))
     log.info("Decoded %s (SA %s): %d frames", message.name, source_address, len(t_ns))
     with session_scope() as s:

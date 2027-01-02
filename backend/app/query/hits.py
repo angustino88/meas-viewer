@@ -6,7 +6,8 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
-import pyarrow.parquet as pq
+
+from app.storage.series_file import SeriesFile
 
 
 @dataclass
@@ -31,9 +32,9 @@ def measure(path: Path, column: str, starts: np.ndarray, stops: np.ndarray) -> V
     at = np.full(len(starts), np.nan)
     lows, highs = np.full(len(starts), np.inf), np.full(len(starts), -np.inf)
     low, high, total, count = np.inf, -np.inf, 0.0, 0
-    file = pq.ParquetFile(path, memory_map=True)
+    file = SeriesFile(path)
     for i in range(file.metadata.num_row_groups):
-        table = file.read_row_group(i, columns=["t_ns", column])
+        table = file.read_row_group(i, ["t_ns", column])
         if not table.num_rows:
             continue
         t, v = table["t_ns"].to_numpy(), _numbers(table[column].combine_chunks())

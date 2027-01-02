@@ -12,6 +12,8 @@ import pyarrow as pa
 from asammdf import MDF
 from asammdf import Signal as MdfSignal
 
+from app.storage.series_file import Steps, steps_of
+
 TIME_SYNC = 1  # MDF4 channel sync type for time
 # States of a signal that are kept with its name, to find it by them. All signals are sent to the
 # browser together. A longer table is only read when somebody opens the signal.
@@ -58,6 +60,7 @@ class ConvertedChannel:
     kind: str
     discrete: bool
     value_table: dict[str, str] | None
+    steps: Steps | None = None  # in which it may have been recorded
 
 
 class MdfReader:
@@ -172,7 +175,16 @@ def _convert(index: int, sig: MdfSignal, order: np.ndarray | None, channel) -> C
         samples = samples.astype(samples.dtype.newbyteorder("="))
     table = _value_table(channel)
     discrete = table is not None or samples.dtype.kind in "iub"
-    return ConvertedChannel(index, pa.array(samples, mask=mask), "numeric", discrete, table)
+    values = pa.array(samples, mask=mask)
+    return ConvertedChannel(index, values, "numeric", discrete, table, _steps(channel))
+
+
+def _steps(channel) -> Steps | None:
+    """Of a linear conversion. Others can have the same letters, so `write` checks each value."""
+    conversion = channel.conversion
+    if conversion is None:
+        return None
+    return steps_of(_item(conversion, "a"), _item(conversion, "b"))
 
 
 def _item(conversion, name: str):

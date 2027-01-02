@@ -41,6 +41,7 @@ from app.query import contrast
 from app.query import course as courses
 from app.services import ai_signals, code_links, conversion, event_search, folders
 from app.services.errors import ServiceError
+from app.storage import series_file
 from app.storage.local import LocalStorage
 
 MOST_SIGNALS = 10  # in one step
@@ -503,14 +504,15 @@ def last_time(path: Path) -> int:
 
 def with_offset(path: Path, columns: list[str], offset: int, to: Path) -> Path:
     """A copy with other times, without what is before 0 then. In parts, because it can be large."""
-    source = pq.ParquetFile(path)
+    source = series_file.SeriesFile(path)
     wanted = ["t_ns", *dict.fromkeys(columns)]
-    schema = pa.schema([source.schema_arrow.field(x) for x in wanted])
+    stored = pq.read_schema(path)
+    schema = pa.schema([(x, series_file.type_of(path, stored, x)) for x in wanted])
     with pq.ParquetWriter(to, schema) as writer:
-        for batch in source.iter_batches(1_000_000, columns=wanted):
-            t = batch.column("t_ns").to_numpy() + offset
+        for batch in source.batches(1_000_000, wanted):
+            t = batch["t_ns"].to_numpy() + offset
             first = int(np.searchsorted(t, 0))
-            values = [batch.column(x)[first:] for x in wanted[1:]]
+            values = [batch[x].combine_chunks()[first:] for x in wanted[1:]]
             t = pa.array(t[first:], schema.field("t_ns").type)
             writer.write_batch(pa.record_batch([t, *values], schema=schema))
     return to

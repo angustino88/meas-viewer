@@ -10,6 +10,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from app.query.series import JS_SAFE_INT, _index, _row_group
+from app.storage import series_file
 
 MOST_CHANGES = 20_000_000  # samples in which changes are looked for
 
@@ -31,7 +32,7 @@ def _changes(path: Path, column: str) -> tuple[np.ndarray, np.ndarray]:
     """Rows and times at which the value is not the one before. The first row is one of them."""
     if _starts(path)[-1] > MOST_CHANGES:
         raise TooLong
-    table = pq.read_table(path, columns=["t_ns", column])
+    table = series_file.read(path, ["t_ns", column])
     v = table[column].combine_chunks()
     if not len(v):
         return np.array([], "int64"), np.array([], "int64")

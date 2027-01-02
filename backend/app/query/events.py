@@ -12,7 +12,8 @@ from typing import Literal
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
-import pyarrow.parquet as pq
+
+from app.storage.series_file import SeriesFile
 
 Operator = Literal["<", "<=", "=", "!=", ">=", ">", "invalid"]
 MAX_CHANGES = 5_000_000  # limits the memory of one request
@@ -151,19 +152,19 @@ def _states(
 ) -> Iterator[tuple[np.ndarray, int, np.ndarray]]:
     """Sample times, the position of a condition and whether it is true there, one row group at
     a time."""
-    file = pq.ParquetFile(path, memory_map=True)
+    file = SeriesFile(path)
     # Of several samples with one time stamp the last one counts, also across batches.
     held_t = np.array([], dtype="int64")
     held = [np.array([], dtype=bool)] * len(conditions)
     for i in range(file.metadata.num_row_groups):
         if not file.metadata.row_group(i).num_rows:
             continue
-        t = np.r_[held_t, file.read_row_group(i, columns=["t_ns"])["t_ns"].to_numpy()]
+        t = np.r_[held_t, file.read_row_group(i, ["t_ns"])["t_ns"].to_numpy()]
         final = np.r_[t[1:] != t[:-1], False]
         some = final.any()
         for k, c in enumerate(conditions):
             # One column after the other: together, those of hundreds of signals are too large.
-            column = file.read_row_group(i, columns=[c.column])[c.column].combine_chunks()
+            column = file.read_row_group(i, [c.column])[c.column].combine_chunks()
             state = np.r_[held[k], _test(column, c)]
             held[k] = state[-1:]
             if some:
