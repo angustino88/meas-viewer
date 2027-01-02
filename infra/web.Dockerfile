@@ -11,7 +11,7 @@ COPY docs/developer/pictures/recording.png /docs/developer/pictures/
 COPY docs/design/pictures/technology.png docs/design/pictures/load-balancer.png /docs/design/pictures/
 RUN npm run build
 
-FROM nginx:1.28-alpine
+FROM nginx:1.31-alpine
 COPY infra/nginx/app.inc /etc/nginx/app.inc
 COPY infra/nginx/backend.conf /etc/nginx/conf.d/
 COPY infra/nginx/http.conf /etc/nginx/conf.d/default.conf
