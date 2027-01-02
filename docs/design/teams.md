@@ -3,7 +3,7 @@
 How the teams of a company can use one Meadas: each with its own people, workspaces and cost center. And how the development team, which runs Meadas, sends them a bill every month. For who decides about it, and for developers.
 **A proposal of January 2027. Nothing of it is built yet.** All names, numbers and **prices** in the pictures are invented.
 
-Contents: [In short](#in-short) · [Why](#why) · [Who can do what](#who-can-do-what) · [Free or in a team](#free-or-in-a-team) · [Create a team](#create-a-team) · [Join a team](#join-a-team) · [Workspaces](#workspaces) · [Token of the AI](#which-token-the-ai-uses) ·
+Contents: [In short](#in-short) · [Why](#why) · [Who can do what](#who-can-do-what) · [Free or in a team](#free-or-in-a-team) · [Create a team](#create-a-team) · [Join a team](#join-a-team) · [Proxy](#a-proxy-for-a-manager) · [Workspaces](#workspaces) · [Token of the AI](#which-token-the-ai-uses) ·
 [What it costs](#what-a-month-costs) · [Monthly bill](#the-monthly-bill) · [Storage](#storage) · [Administrators](#what-administrators-see) · [Leaving](#when-somebody-leaves) · [Steps](#steps-to-build-it) · [Data](#the-data) · [Not chosen](#what-was-not-chosen) · [To decide](#to-decide)
 
 ## In short
@@ -12,7 +12,7 @@ Contents: [In short](#in-short) · [Why](#why) · [Who can do what](#who-can-do-
 
 - **Everybody is free or in a team.** There is nothing else. Who works alone can create a team of one person.
 - **A person is in one team at a time.**
-- **A team has a name and a cost center.** Its managers can change both.
+- **A team has a name and a cost center.** Its managers can change both. A manager who is away has a **proxy** who answers requests.
 - **A team has its own token for the AI, or its members use their own ones.** Who has none can use the token of Meadas, and pays for it.
 - **Each team gets one bill a month**, to its cost center.
 - **A team owns what people work on together:** workspaces with their recordings, DBC files, checks and knowledge. They stay when a person leaves.
@@ -35,6 +35,7 @@ Contents: [In short](#in-short) · [Why](#why) · [Who can do what](#who-can-do-
 | **Visitor** | Is in no team | As today: one own workspace with 5 GB, and what others share. No AI |
 | **Member** | Is in a team | Work in the workspaces of the team and create new ones, share and keep recordings, make access keys, ask the AI |
 | **Manager** | Of a team | Also change the name, the cost center, the token and the limits, add and remove people, answer requests, accept services, read the bills, and open every workspace of the team |
+| **Proxy** | A member, chosen by a manager for some time | Also [answer requests](#a-proxy-for-a-manager) for this manager, and nothing else |
 | **Administrator** | The development team | Confirm new teams, make the price list, charge the bills, and choose how much storage a team can have |
 
 A team always has **at least one manager**. The last one cannot leave before there is another one.
@@ -72,12 +73,27 @@ Members see the same page without the requests, the settings, the bills and the 
 ![Ask a team to join](pictures/teams-join.png)
 
 1. Under **Your subscription**, the person clicks **Join a team**, chooses the team and says what for.
-2. All managers of the team get a notification, and an e-mail if the server sends some. The first answer counts.
+2. All managers of the team, and their [proxies](#a-proxy-for-a-manager), get a notification, and an e-mail if the server sends some. The first answer counts.
 3. The person is a member at once, or reads why not, and can ask again.
 
 A manager can also add people who have signed in before and are in no team. There is no need to ask then.
 
 **To change the team**, the person asks the new one. With its yes, the person leaves the old team by itself, and its managers get a notification. **Nobody is paid twice:** the old team pays for the month that has begun, and the new one from the next month on.
+
+## A proxy for a manager
+
+![Choose a proxy](pictures/teams-proxy.png)
+
+When a manager is on holiday or ill, requests should not wait. So each manager can choose a **proxy**, a member of the same team, **from and until** a day. Without a last day, it goes on until the manager ends it.
+
+- **A proxy answers all that is under To answer:** who wants to join, who needs more AI, and services. The most that a month may cost still counts.
+- **A proxy changes nothing else:** not the name, the cost center, the token, the limits or roles. A proxy does not see the bills, and opens no workspaces for chosen people.
+- **Nobody answers an own request.** A manager does it, or the proxy of another manager.
+- **Everybody can see who has answered:** "Bob Example, for Ann Example". The manager gets a notification of each answer.
+- **It ends by itself** after the last day, when the proxy leaves the team, or when the manager is not a manager any more. A proxy cannot choose another proxy.
+- **Forgotten before the holiday?** Another manager of the team, or an administrator, can choose the proxy too.
+
+A proxy is not a manager: the team still needs at least one.
 
 ## Workspaces
 
@@ -201,7 +217,7 @@ Each step can be used alone, and has its manual, pictures and tests.
 
 | Step | What | Good for |
 |---|---|---|
-| **1. Teams** | Create a team with name and cost center, change them, managers, joining, workspaces and storage of a team | Nothing depends on one person any more |
+| **1. Teams** | Create a team with name and cost center, change them, managers and their proxies, joining, workspaces and storage of a team | Nothing depends on one person any more |
 | **2. Tokens and costs** | The token of a team, the price list, limits, and asking for more. Managers see what the month costs, but there is no bill yet | The prices can be tried for some months before they count |
 | **3. Monthly bill** | Bills, objections, services, and the file for finance | The development team gets its money |
 | **4. Control** | Activity, switching people off, a reason for opening as an administrator | Answers for IT security and data protection |
@@ -215,10 +231,11 @@ There is no old data to keep yet, so the tables go into the first migration.
 |---|---|
 | `teams` (new) | Name, what it is for, cost center, state (waits, confirmed, closed), limit of storage, days that recordings stay, most in a month, limit of AI for each person, which token, and the token (encrypted) |
 | `team_members` (new) | Person, team, role, from and until when. The database allows only one without an end for each person. The old rows say who pays for which month |
-| `team_requests` (new, instead of `membership_requests`) | Who asks to join or for more AI, why, and the answer |
+| `team_proxies` (new) | Manager, proxy, from and until when |
+| `team_requests` (new, instead of `membership_requests`) | Who asks to join or for more AI, why, the answer, who has given it, and for which manager |
 | `workspaces` | `team_id` **or** `owner_id`, and the database checks that it is exactly one. Also who in the team can open it |
 | `prices` (new) | What, how much, and from when on. Also the AI models |
-| `services` (new) | Team, text, amount, who has accepted it and when, and the request in the feedback |
+| `services` (new) | Team, text, amount, who has accepted it, for which manager and when, and the request in the feedback |
 | `bills` (new) | Team, month, the name and cost center of the team, each line with its number and price, and the state: can be checked, charged. A charged one never changes |
 | `ai_usage_days` | Also the team, whose token it was, and the cost |
 | `activity` (new) | Who, what, when, and in which team |
@@ -247,7 +264,7 @@ There is no old data to keep yet, so the tables go into the first migration.
 
 ## To decide
 
-Decided: one company, free or in a team, one team for each person, a cost center for each team, three ways for the token, and a monthly bill. The development team **confirms each new team** with one click: else everybody could enter any cost center, and use the AI on it.
+Decided: one company, free or in a team, one team for each person, a cost center for each team, three ways for the token, and a monthly bill. The development team **confirms each new team** with one click: else everybody could enter any cost center, and use the AI on it. And a manager can choose a **proxy** who answers requests.
 
 | Question | Proposal |
 |---|---|

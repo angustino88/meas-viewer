@@ -111,7 +111,7 @@ const SCREENS = {
 
   team: [1240, () => page('Ann Example', `
     <div class="files-head"><button>${icon('back')} All files</button><h2>Brake systems</h2><span class="muted">Cost center 4711</span><span class="spacer"></span><button>${icon('file')} Bills</button><button>${icon('edit')} Settings</button><button class="primary">${icon('plus')} Add people</button></div>
-    <section class="card asking"><h3>To answer</h3><ul><li><div>${avatar('Jonas Example')}<b>Jonas Example</b><span class="muted small">jonas@example.com, 22 Jan 2027</span><span class="spacer"></span><button class="primary">Add to the team</button><button>Decline</button></div><blockquote>I do the ABS tests on the new test track from February on.</blockquote></li>
+    <section class="card asking"><div class="files-head"><h3>To answer</h3><span class="spacer"></span><span class="muted small">Bob Example answers for you from 25 Jan to 5 Feb 2027</span><button>Change the proxy</button></div><ul><li><div>${avatar('Jonas Example')}<b>Jonas Example</b><span class="muted small">jonas@example.com, 22 Jan 2027</span><span class="spacer"></span><button class="primary">Add to the team</button><button>Decline</button></div><blockquote>I do the ABS tests on the new test track from February on.</blockquote></li>
       <li><div>${avatar('Meadas Team')}<b>Development team</b><span class="muted small">wants to charge ${euro(90)} once, 21 Jan 2027</span><span class="spacer"></span><button class="primary">Accept ${euro(90)}</button><button>Decline</button></div><blockquote>Import of 300 old recordings from your file server, as you have asked in the feedback #48.</blockquote></li></ul></section>
     <div class="tiles">${tile('Cost this month', euro(BRAKES.total), BRAKES.total / BRAKES.budget, `of ${whole(BRAKES.budget)}. About ${whole(Math.round(BRAKES.total + BRAKES.ai / 15 * 5))} by the end of January`)}${tile('Storage', '640 GB', 0.64, 'of 1 TB, in 1,284 recordings')}${tile('People', '6', null, '2 managers, 4 members')}${tile('Workspaces', '7', null, '5 for the whole team, 2 for chosen people')}</div>
     <div class="cards"><section class="card"><h3>What January costs</h3><p class="muted small">So far. The bill comes on 1 February, to cost center 4711.</p><table class="bill">${[
@@ -119,7 +119,7 @@ const SCREENS = {
       ['Storage', `640 GB used, ${BRAKES.people * PRICE.gb} GB are in the subscriptions`, BRAKES.space], ['Services', 'Decoder for the ABS of a supplier', BRAKES.service]].map(([a, b, c]) => `<tr><td><b>${a}</b><div class="muted small">${b}</div></td><td class="right">${euro(c)}</td></tr>`).join('')}
       <tr class="sum"><td><b>Together</b></td><td class="right"><b>${euro(BRAKES.total)}</b></td></tr></table></section><section class="card"><h3>AI used per day</h3><p class="muted small">${USES.map(([name, v]) => `${name} ${euro(v)}`).join(' · ')}</p>${days(SPENT, 40)}</section></div>
     <section><div class="files-head"><h3>People</h3><span class="muted">Each person can use AI for €100 a month</span><span class="spacer"></span><button>Change the limit</button></div>
-    ${table(['Name', 'Role in the team', 'AI this month', '>Last sign-in', ''], PEOPLE.map(([name, role, used, last]) => [`<b>${name}</b>${name === 'Ann Example' ? ' (you)' : ''}<div class="muted small">${name.split(' ')[0].toLowerCase()}@example.com</div>`, select(role), `${meter(used / 100)}${euro(used)} <span class="muted">of €100</span>`, last, name === 'Ann Example' ? '' : `<button class="icon-button">${icon('close')}</button>`]))}</section>`), '.files'],
+    ${table(['Name', 'Role in the team', 'AI this month', '>Last sign-in', ''], PEOPLE.map(([name, role, used, last]) => [`<b>${name}</b>${name === 'Ann Example' ? ' (you)' : name === 'Bob Example' ? ' <span class="tag">Proxy from 25 Jan</span>' : ''}<div class="muted small">${name.split(' ')[0].toLowerCase()}@example.com</div>`, select(role), `${meter(used / 100)}${euro(used)} <span class="muted">of €100</span>`, last, name === 'Ann Example' ? '' : `<button class="icon-button">${icon('close')}</button>`]))}</section>`), '.files'],
 
   join: [760, () => `<div class="dialog"><header><h2>Join a team</h2><button class="icon-button">${icon('close')}</button></header><div class="body membership">
     <p>You can be in one team at a time, and it pays for you. My workspace stays your own.</p>
@@ -127,6 +127,13 @@ const SCREENS = {
     <ul class="choices">${TEAMS.map(({ name, managers, people }, i) => `<li class="${i ? '' : 'on'}"><input type="radio" name="team"${i ? '' : ' checked'}><span><b>${name}</b><span class="muted small">${['Brakes, ABS and ESP', 'ACC, lane keeping and cameras', 'Engine, gearbox and battery', 'Recordings of the test benches'][i]}</span></span><span class="muted small right">${managers.join(' and ')}<br>${people} people</span></li>`).join('')}</ul>
     <label>What do you need it for?<textarea rows="2">I do the ABS tests on the new test track from February on.</textarea></label>
     <footer><span class="muted small">The managers of Brake systems read your request and answer it.</span><button class="primary">Ask to join</button></footer></div></div>`, '.dialog'],
+
+  proxy: [760, () => `<div class="dialog"><header><h2>Your proxy</h2><button class="icon-button">${icon('close')}</button></header><div class="body membership">
+    <p>Answers requests for you while you are away. You can still answer them too.</p>
+    <label>Who?${select('Bob Example')}</label>
+    <div class="dates"><label>From<input value="25 Jan 2027"></label><label>Until<input value="5 Feb 2027"></label></div>
+    <div class="ways">${[['Can', 'check', ['Answer who wants to join', 'Give more AI, up to the limit of the team', 'Accept or decline a service']], ['Cannot', 'close', ['Change the name or the cost center', 'Change the token, the limits or roles', 'Answer an own request']]].map(([name, sign, list]) => `<section class="card"><h3>${name}</h3><ul class="last">${list.map((x) => `<li${sign === 'close' ? ' class="without"' : ''}>${icon(sign, 15)}<span>${x}</span></li>`).join('')}</ul></section>`).join('')}</div>
+    <footer><span class="muted small">Bob Example gets a notification, and so do the other managers.</span><button class="primary">Save</button></footer></div></div>`, '.dialog'],
 
   workspaces: [1240, () => `<div class="files">${bar('Ann Example')}<main><div class="files-head"><div class="popup-anchor"><h2><button class="space-button" aria-expanded="true"><span class="name">Brake tests</span>${icon('down')}</button></h2><div class="popup" style="width:470px"><div class="space-menu">
     <ul class="pinned">${row(`${icon('pin', 14)}Examples`, 'For everyone, view only', '9 recordings')}</ul>
@@ -178,6 +185,9 @@ const MORE = `
   .space-menu .of-team { display: flex; }
   .dialog.wide { width: 720px; }
   .two-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+  .dates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .dates input { width: 100%; }
+  .ways ul.last { margin-bottom: 2px; }
   .pair { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
   .pair input, .membership > label > input { width: 100%; }
   .membership .inline { display: flex; align-items: center; gap: 10px; }
