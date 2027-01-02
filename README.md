@@ -3364,7 +3364,7 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 
 ## Not included yet
 
-- Teams that own workspaces, and have storage, a token and a budget for the AI of their own. The [design](docs/design/teams.md) says how they could work
+- Teams that own workspaces, subscriptions, and a budget that the development team charges. The [design](docs/design/teams.md) says how they could work
 - Searching for tickets, reading their attachments, and writing the answer into a ticket
 - More than one PC. Meadas itself is [prepared](#more-than-one-pc). The [design](docs/design/load-balancer.md) says how to build the rest: a storage of local SSDs that can grow, a reserve, and a load balancer
 - Source code from GitLab. Warnings when the version of the code is not the one in the recording
