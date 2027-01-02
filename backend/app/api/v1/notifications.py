@@ -4,7 +4,7 @@ from fastapi import APIRouter
 
 from app.api.deps import CurrentUser, Db
 from app.api.schemas import MailChoice, MailState, NotificationOut, NotificationsOut, ReadIn
-from app.services import mail, notifications
+from app.services import mail, notifications, roles
 from app.services.notifications import Topic
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -29,7 +29,11 @@ def show(s: Db, user: CurrentUser) -> NotificationsOut:
         ],
         mail=MailState(
             address=notifications.address_of(user) if mail.available() else None,
-            topics={x: notifications.wants_mail(user, x) for x in Topic},
+            topics={
+                x: notifications.wants_mail(user, x)
+                for x in Topic
+                if x != Topic.SERVER or roles.is_admin(user)
+            },
         ),
     )
 

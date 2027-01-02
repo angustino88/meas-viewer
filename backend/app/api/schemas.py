@@ -37,6 +37,7 @@ from app.processing.changes import Kind as ChangeKind
 from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
 from app.query.events import Operator
+from app.services.access_keys import Days
 from app.services.cleanup import expires_at
 from app.services.notifications import Topic
 from app.services.workspaces import Access, FolderColor, Role
@@ -48,7 +49,8 @@ class UploadRequest(BaseModel):
     # Missing when the page was not opened with HTTPS: browsers then offer no SHA-256.
     fingerprint: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
     allow_duplicate: bool = False
-    workspace_id: str | None = None  # None: the first one of the user
+    # None: the first one of the user, or the one of the access key
+    workspace_id: str | None = None
     folder_id: str | None = None  # in this workspace
     video_of: str | None = None  # the recording that gets this video. None: found by its name
 
@@ -154,6 +156,8 @@ class ChangesIn(BaseModel):
     format: Literal["blf", "asc"]
     repair: bool = True  # the checksums
     changes: list[ChangeIn] = Field(max_length=1000)
+    # From the start of the recording to local time, which is what bus logs hold. 0 for them
+    zone_minutes: int = Field(0, ge=-900, le=900)
 
 
 class ChangesOut(BaseModel):
@@ -868,6 +872,30 @@ class MailReport(BaseModel):
     problems: int
 
 
+class ServerPart(BaseModel):
+    """See services/server_state.py"""
+
+    part: str
+    state: str  # good | warning | bad | off
+    text: str
+    at: datetime | None  # the last sign of life
+    since: datetime | None  # when it stopped working
+
+
+class FailedJob(BaseModel):
+    id: str
+    kind: str
+    error: str
+    at: datetime
+    measurement_id: str
+    filename: str
+
+
+class ServerReport(BaseModel):
+    parts: list[ServerPart]
+    failed: list[FailedJob]  # of the last 7 days, the last ones first
+
+
 class NewOwner(BaseModel):
     username: str = Field(min_length=1, max_length=255)
 
@@ -882,6 +910,29 @@ class MemberOut(BaseModel):
     name: str
     username: str
     can_edit: bool
+
+
+class KeyIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    days: Days
+
+
+class KeyOut(BaseModel):
+    """An access key for programs, without the key itself"""
+
+    id: str
+    name: str
+    ending: str
+    by: str
+    mine: bool
+    created_at: datetime
+    expires_at: datetime
+    used_at: datetime | None  # None: never
+    works: bool
+
+
+class NewKey(KeyOut):
+    key: str  # only now
 
 
 class SignalOut(BaseModel):
@@ -1121,6 +1172,8 @@ class FramesExport(BaseModel):
     )
     start_ns: int | None = None
     end_ns: int | None = None
+    # From the start of the recording to local time, which is what bus logs hold. 0 for them
+    zone_minutes: int = Field(0, ge=-900, le=900)
 
 
 class XyQuery(BaseModel):

@@ -1,13 +1,13 @@
 from typing import Annotated
 from urllib.parse import urlsplit
 
-import orjson
 from fastapi import Depends, HTTPException, Request
+from pydantic_core import to_json
 from sqlalchemy.orm import Session
 
 from app.core.db import get_session
 from app.domain.models import Measurement, Status, User, Workspace
-from app.services import active_people, auth, roles, workspaces
+from app.services import access_keys, active_people, auth, roles, workspaces
 from app.services.workspaces import Access, Role
 from app.storage.local import LocalStorage, get_storage
 
@@ -16,7 +16,28 @@ Db = Annotated[Session, Depends(get_session, scope="function")]
 Storage = Annotated[LocalStorage, Depends(get_storage)]
 
 
+def with_key(endpoint):
+    """Programs can use this endpoint with an access key. All others refuse one, so that a new one
+    is never open for them by accident."""
+    endpoint.with_key = True
+    return endpoint
+
+
+def _key(request: Request) -> str | None:
+    kind, _, key = request.headers.get("authorization", "").partition(" ")
+    key = key.strip()
+    return key if kind.lower() == "bearer" and key.startswith(access_keys.PREFIX) else None
+
+
 def current_user(request: Request, s: Db) -> User:
+    if key := _key(request):
+        try:
+            user = access_keys.user_for(s, key)
+        except access_keys.KeyRefused as exc:
+            raise HTTPException(401, str(exc)) from exc
+        if not getattr(request.scope.get("endpoint"), "with_key", False):
+            raise HTTPException(403, "An access key can only upload recordings, not do this.")
+        return user
     user = auth.user_for(s, request.cookies.get(auth.COOKIE))
     if user is None:
         raise HTTPException(401, "Please sign in.")
@@ -84,7 +105,7 @@ MOST_BYTES = 1_000_000
 
 def check_size(value) -> None:
     """For what belongs to the frontend, and is only kept here."""
-    if len(orjson.dumps(value)) > MOST_BYTES:
+    if len(to_json(value)) > MOST_BYTES:
         raise HTTPException(413, "This is too large to be saved.")
 
 

@@ -44,7 +44,7 @@ A recording can have up to 10 GB, and a **ZIP** file can hold several of these f
 
 | File | What it is | Signals |
 |---|---|---|
-| **MF4, MDF** | Measurement, for example from CANape or INCA | Are in the file |
+| **MF4, MDF** | Measurement, for example from CANape or INCA. An MF4 file of a data logger can also have [frames of CAN and LIN](#mf4-frames) | Are in the file. Frames need a DBC or ARXML file |
 | **BS, BYTESOUP** | ByteSoup measurement, with the data structures of a software | Are in the file |
 | **BLF, ASC** | Log of a bus: CAN, CAN FD, LIN, FlexRay, Ethernet, for example from CANoe or CANalyzer | Need a DBC or ARXML file |
 | **DBC, ARXML, KCD, SYM** | Describe the messages and signals: ARXML of many buses of all kinds, the others of CAN. You can also [read and compare](#databases) them | |
@@ -78,6 +78,7 @@ Everybody who signs in for the first time is a **Visitor**. A visitor can upload
 | Own workspaces | 1 | Up to 100 |
 | [Share](#share) workspaces and recordings with others | No | Yes |
 | [Keep](#expiry) recordings with a pin | No | Yes |
+| [Access keys](#access-keys), with which programs upload recordings | No | Yes |
 | Suggestions of the [AI](#ai), and questions to the [assistant](#assistant) | No | Yes |
 
 To become a member:
@@ -116,7 +117,8 @@ You hear when
 - somebody shares a workspace with you, or makes you its owner,
 - somebody asks you for access to your workspace,
 - an administrator answers your request for the membership, or changes your role,
-- your [feedback](#feedback-requests) has an answer or another state.
+- your [feedback](#feedback-requests) has an answer or another state,
+- a part of the server [does not work](#server-state), if you are an administrator.
 
 **Mark all as read** takes the number away.
 
@@ -141,7 +143,7 @@ The tab of your browser says what is open: first **Meadas**, and then the name o
 
 1. **Upload.** Drop a recording anywhere on the page, or click **Upload**. The list shows how far it is.
 2. **Open.** When the status is **Ready**, click the name of the file.
-3. **Only for BLF and ASC:** click **Attach file** above the list of signals and choose the DBC or ARXML file. If a file of the library fits already, click **Attach** beside it instead. Later recordings with the same messages get the same file by themselves.
+3. **Only for BLF and ASC, and MF4 with frames:** click **Attach file** above the list of signals and choose the DBC or ARXML file. If a file of the library fits already, click **Attach** beside it instead. Later recordings with the same messages get the same file by themselves.
 4. **Draw.** Double-click a signal in the list on the left. Double-click some more: each one gets its own lane.
 5. **Zoom.** Turn the mouse wheel over the curves to change the time, or draw a rectangle around what you want to see. `F` fits everything again.
 6. **Measure.** Drag the line **P1**: the legend shows the values there. Click **2 probes** and drag the lines **P1** and **P2** for the values at both, and the difference.
@@ -335,6 +337,46 @@ When you choose the first one again, the old link never works again. The people 
 | **Owner** | Also share, rename and delete the workspace, choose its standard display, and share a single recording with everyone |
 
 Files count for the storage of the owner of the workspace, whoever has uploaded them.
+
+## Upload from a test bench {#access-keys}
+
+With an access key, a program can upload recordings by itself, for example on a test bench. Nobody has to sign in there. Only [members](#membership) who can edit the workspace can make one.
+
+**Make a key:**
+
+1. Click **Share** above the list. When the workspace is shared already, the button says with how many people. Then click **Access keys**.
+2. Type where the key is used, for example the name of the test bench, and choose how long it works: **30 days**, **90 days** or **1 year**.
+3. Click **Make key**, then **Copy key**. Do this at once: the key is never shown again.
+
+![A new key, and the steps on the test bench](new-access-key.png)
+
+**Set up the test bench.** The steps are below the new key. Later, you find them under the list of keys, in **How to set up a test bench**. Choose **Windows** or **Linux, macOS** first.
+
+1. **Get the program:** click **Download meadas_upload.py**, and copy the file to the test bench. It needs Python 3.9 or newer, and nothing else.
+2. **Enter the key:** copy the line, and put your key between the quotation marks. On Windows, use PowerShell.
+3. **Upload:** copy the line, and write the names of your files at the end. For example: `python meadas_upload.py https://meadas.example.com drive.mf4`
+
+The button beside each line copies it. The key is only entered for this window of the test bench. To keep it, set the variable `MEADAS_KEY` in the settings of its system.
+
+| What you want | How |
+|---|---|
+| Wait until Meadas has read the files | Add `--wait` |
+| Go on with an upload that was interrupted | Start the program again with the same file |
+| Know if it has worked | The exit code is 0 when all files were uploaded, and 1 when one has failed. The reason is in the output |
+| The PC does not know the certificate of Meadas | Add `--ca` and the file with the root certificate of your company |
+
+::: note
+Who has the key can upload in your name, so treat it like a password. Use another key for each test bench. Then you can delete one without stopping the others.
+:::
+
+- A key can only upload to its workspace, and ask if its recordings are ready. It cannot list, download, change or delete anything.
+- The recordings show your name, and count for the storage of the owner of the workspace.
+- Click **Done** to see the list of keys, or open **Access keys** again. It shows when each key was last used. You see your own keys. The owner of the workspace sees the keys of all people.
+- To stop a key, click the bin in its row. It stops at once.
+- 14 days before the end of a key, you find a message behind the [bell](#notifications). A key cannot be made longer: make a new one, and replace the old one on the test bench.
+- A key also stops when you cannot edit the workspace any more, when you are not a member any more, or when the workspace is deleted.
+
+![The access keys of a workspace. One of them ends soon](access-keys.png)
 
 ## Automatic checks {#checks}
 
@@ -846,7 +888,7 @@ The browser makes the video while it plays, so it takes a bit longer than the vi
 
 # Bus logs and trace {#trace}
 
-This chapter is about BLF and ASC files. MF4 and ByteSoup files have no trace.
+This chapter is about recordings with frames: BLF and ASC files, and [MF4 files of data loggers](#mf4-frames). Other MF4 files and ByteSoup files have no trace.
 
 ## Attach a DBC or ARXML file {#attach}
 
@@ -874,6 +916,24 @@ You do this once: later recordings with the same messages get the same files on 
 | LIN | ARXML | **LIN 1** … |
 | FlexRay | ARXML | **FlexRay 1** … |
 | Ethernet | ARXML | **Ethernet PDU 1** …, because the signals are in the PDUs inside the frames |
+
+## Frames in an MF4 file {#mf4-frames}
+
+Many data loggers write the frames of their buses into an MF4 file, often next to measured signals. Meadas shows both, and you do not have to do anything for it. Open the file:
+
+- **Frames** of CAN, CAN FD and LIN are in **Trace**. **Bus health**, **Diagnostics** and everything else in this chapter work as with a BLF file. Only for the bus load, choose the bit rate yourself.
+- **Signals of the file** are in the list on the left from the start.
+- **Signals in the frames** come into the same list when you [attach a DBC or ARXML file](#attach).
+
+![An MF4 file of a data logger: its own signals, those of the DBC file, and the trace](mf4-frames.png)
+
+Is a signal there twice, such as **EngineSpeed**? Then one is measured, and one is from the bus. Draw both into one lane to compare them.
+
+**Time:** an MF4 file has the time of the world (UTC), and Meadas shows it in the time zone of your PC. When you export its frames as BLF or ASC, the new file has this local time too, because these formats do not know time zones.
+
+::: note
+Did you upload the file before Meadas could read frames in MF4 files? Then upload it again. Frames of FlexRay and Ethernet in MF4 files are not in the trace yet.
+:::
 
 ## Replace a DBC or ARXML file with a newer version {#replace-database}
 
@@ -975,7 +1035,7 @@ A right-click on a row offers more: draw all signals of the message, compare the
 
 Do you want to know how a test or a tool reacts to another speed, a missing message or a wrong checksum? Make a new log with this change. The original stays as it is.
 
-1. Open a BLF or ASC file with its DBC or ARXML file. To change only a part of the time, put P1 and P2 at its start and end.
+1. Open a BLF or ASC file, or an MF4 file with frames, with its DBC or ARXML file. To change only a part of the time, put P1 and P2 at its start and end.
 2. Click the pencil next to **Import**, or press `Shift` `E`. In the trace, you can also right-click a row and click **Change this message**.
 3. Click **Add a change**. Choose what to change, the message, the signal, the value and the time. Then click **Add to the list**.
 4. Add more changes if you need them. Meadas makes them one after the other, from the top to the bottom. The arrow moves a change up.
@@ -1268,7 +1328,7 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 
 ## Read requests and responses {#read-diagnostics}
 
-1. Open a BLF or ASC file, and click **Diagnostics** below the graph. **Messages** is open.
+1. Open a BLF or ASC file, or an MF4 file with frames, and click **Diagnostics** below the graph. **Messages** is open.
 2. Each row is a request with the response of one ECU. Click a row: P1 goes there, and the details open on the right, with both messages.
 3. On the right, move the mouse over a line. Its bytes are marked.
 4. Click the small arrow in front of a DTC to see its status alone.
@@ -3531,6 +3591,31 @@ Administrators have **Administration** at the top of the list of files. A number
 
 ![Workspaces and people](report-lists.png)
 
+## See if the server works {#server-state}
+
+**State of the server**, at the top of **Administration**, says if all parts of Meadas work.
+
+![Two parts of the server need a look](server-state.png)
+
+1. Read the sentence next to **State of the server**. Parts that need a look are below it, with what is known and what to do.
+2. Click **Show all parts** to see the others too, and the jobs that have failed in the last 7 days.
+3. Give the text under **What is known** to the person who runs the server. It often names the command that says more.
+
+| State | What it means |
+|---|---|
+| **Works** | All is well |
+| **To look at** | It still works, but not for long. For example, the disk is nearly full, or there is too much to do |
+| **Does not work** | Somebody has to do something. All administrators are told |
+| **Not set up** | This server does not use it. Without a **Backup**, all recordings are lost when the disk breaks |
+
+When a part does not work for a few minutes, all administrators get a notification behind the [bell](#notifications), and an e-mail if the server sends some. They get another one each day until it works again. To get no e-mails about it, click your name, and untick **Problems of the server**.
+
+::: note
+A job that has failed is mostly no problem of the server: the file is damaged, or it is in a format that Meadas cannot read.
+:::
+
+Sometimes a message says **Something went wrong on the server** and has a number. Send this number to the person who runs the server. It is also in the log, next to the reason.
+
 ## Open the workspaces and databases of others {#others-workspaces}
 
 As an administrator, you can open everything in all workspaces. But your own lists only show your own workspaces and those that others share with you. This is why **Databases** can be empty although your colleagues have many files there: each workspace has its own library.
@@ -3568,7 +3653,7 @@ Do you need a workspace often? Ask its owner to share it with you. Then it is al
 | **Preparing signals** | When somebody looks at signals for the first time, they are converted. This is the time for one group of signals in the table of formats, and for all of them in the list of files |
 
 ::: note
-MF4 files have no **Reading speed**. At first, only the list of their signals is read. The rest is read under **Preparing signals**.
+MF4 files have no **Reading speed**. At first, only the list of their signals is read, and their frames if they have some. The rest is read under **Preparing signals**.
 :::
 
 The times are measured from the day when the server got this feature, and stay when a recording is deleted. Then its name is gone. Videos and the examples are not counted.
@@ -3729,7 +3814,7 @@ The installation and the login are described in the file `README.md` of the proj
 | Pictures in a request | 5 at once, 50 with all comments, 5 MB each |
 | Stay signed in | 12 hours |
 
-Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and K-Line, raw CAN frames inside MF4 files, and J1939 messages longer than 8 bytes.
+Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and K-Line, frames of FlexRay and Ethernet inside MF4 files, and J1939 messages longer than 8 bytes.
 
 # Questions and answers {#faq}
 

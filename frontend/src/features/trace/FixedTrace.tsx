@@ -1,4 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query'
+import { localStart } from '../workspace/compare'
 import { type KeyboardEvent, type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Bookmark, Frame, Group, Measurement, TraceColumn, TraceSort } from '../../api/types'
 import { Spinner } from '../../shared/ui'
@@ -85,7 +86,7 @@ export function FixedTrace({ m, groups, rows, pinned, pins, place, onPlace, book
           const marks = marksOf(row, bookmarks)
           return (
             <div key={key} className={`trace-item ${i < top.length ? 'pinned' : ''} ${i === top.length - 1 ? 'last' : ''}`}>
-              <TraceRow row={row} start={m.start_time_ns} fixed place={place} pinned={isPinned(pins, row)} onPin={pinOf(row) ? () => togglePin(row) : undefined} top={i < staying ? HEAD + ROW * i : undefined} previous={row.previous} find={find} selected={key === selected} expanded={expanded} marks={marks} mine={m.mine} onMark={() => openMark(row, marks.here, m.mine)}
+              <TraceRow row={row} start={localStart(m)} fixed place={place} pinned={isPinned(pins, row)} onPin={pinOf(row) ? () => togglePin(row) : undefined} top={i < staying ? HEAD + ROW * i : undefined} previous={row.previous} find={find} selected={key === selected} expanded={expanded} marks={marks} mine={m.mine} onMark={() => openMark(row, marks.here, m.mine)}
                 onSelect={() => setSelected(key)} onMenu={(e) => onMenu(row, list.find((r) => rowOf(r) === selected) ?? null, e)} onToggle={() => toggle(row)} />
               {expanded && <FrameDetails m={m} row={row} previous={row.previous} find={find} groups={groups} place={place} onPlace={onPlace} />}
             </div>

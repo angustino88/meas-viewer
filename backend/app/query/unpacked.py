@@ -18,10 +18,10 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
-import pyarrow.parquet as pq
 
 from app.core.config import get_settings
 from app.query.series import Samples, _index
+from app.storage import series_file
 from app.storage.local import LocalStorage
 
 log = logging.getLogger(__name__)
@@ -59,7 +59,7 @@ def _files(storage: LocalStorage, path: Path, columns: list[str]) -> dict[str, P
     schema, folder = index.file.schema_arrow, storage.unpacked_dir(path)
     files = {"t_ns": folder / "t_ns.i8"}
     for name in columns:
-        if (dtype := _dtype(schema.field(name).type)) is None:
+        if (dtype := _dtype(series_file.type_of(path, schema, name))) is None:
             return None
         files[name] = folder / f"{name}.{dtype}"
     return files
@@ -142,10 +142,10 @@ def unpack(storage: LocalStorage, path: Path, columns: list[str]) -> None:
 
 
 def _write(path: Path, parts: dict) -> None:
-    source = pq.ParquetFile(path, memory_map=True)
+    source = series_file.SeriesFile(path)
     for i in range(source.metadata.num_row_groups):
         # One thread, because somebody could be waiting for a view.
-        table = source.read_row_group(i, columns=list(parts), use_threads=False)
+        table = source.read_row_group(i, list(parts), use_threads=False)
         for name, (dtype, part) in parts.items():
             values = table[name]
             if dtype != "i8":

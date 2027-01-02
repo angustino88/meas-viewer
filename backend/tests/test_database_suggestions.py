@@ -327,6 +327,12 @@ def test_signals_stay_the_same_with_another_version(client, tmp_path):
         file = get_storage().processed_dir(mid) / s.get_one(Signal, speed).file
     assert file.exists()
 
+    def is_read():  # the values can be shown a moment before the job is done
+        with session_scope() as s:
+            of_it = ChannelGroup.measurement_id == mid, ChannelGroup.state == GroupState.QUEUED
+            return s.scalars(select(ChannelGroup).where(*of_it)).first() is None
+
+    wait_for(is_read)
     replace(client, mid, attachment, new)
     after = signals()
     assert after.keys() == {"Speed", "Fresh", "Pressure", "Twice", "Lost"}

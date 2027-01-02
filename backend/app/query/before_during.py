@@ -9,6 +9,7 @@ import pyarrow.parquet as pq
 
 from app.processing.compute import read_columns, read_series
 from app.query.series import around, samples_in
+from app.storage import series_file
 
 LEAST = 0.05  # of the score. Below, it is only what the signal always does
 AROUND = 300_000_000_000  # so much before and after a moment tells what a signal usually does
@@ -135,7 +136,8 @@ def _ranges(path: Path, columns: list[str]) -> dict[str, float]:
         parts = [meta.row_group(i).column(at[name]).statistics for i in range(meta.num_row_groups)]
         known = [x for x in parts if x is not None and x.has_min_max]
         if known and len(known) == len(parts):
-            low, high = float(min(x.min for x in known)), float(max(x.max for x in known))
+            low, high = min(x.min for x in known), max(x.max for x in known)
+            low, high = series_file.limits(path, name, float(low), float(high))
             if np.isfinite(high - low):
                 found[name] = high - low
     return found

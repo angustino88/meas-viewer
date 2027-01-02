@@ -15,9 +15,10 @@ export const ABOUT: Record<Topic, string[]> = {
   membership: ['membership', 'membership-requests'],
   workspaces: ['workspaces', 'access-requests', 'measurements'],
   feedback: ['feedback'],
+  server: ['server-state'],
 }
 
-export const TOPICS: Record<Topic, string> = { membership: 'Membership', workspaces: 'Workspaces and sharing', feedback: 'Feedback' }
+export const TOPICS: Record<Topic, string> = { membership: 'Membership', workspaces: 'Workspaces and sharing', feedback: 'Feedback', server: 'Problems of the server' }
 
 /** The first letters of the first and the last word: “Example, Ann (ABC/XY)” is AE. */
 export function initials(name: string): string {

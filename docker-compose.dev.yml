@@ -80,6 +80,7 @@ x-backend: &backend
     GITHUB_HOSTS: ${GITHUB_HOSTS:-["github.com", "bitbucket.org"]}
     JIRA_URL: ${JIRA_URL:-}
     TOKEN_KEY: ${TOKEN_KEY:-}
+    METRICS_TOKEN: ${METRICS_TOKEN:-} # empty: no numbers at /api/metrics. See "Monitoring" in README.md.
   volumes:
     - ${DATA_PATH:-data}:/data
     - ${LOCAL_PATH:-local}:/local # without LOCAL_PATH, nothing is in it
@@ -157,6 +158,7 @@ services:
     environment:
       <<: *environment
       WEB_CONCURRENCY: ${API_PROCESSES:-4}
+      PROMETHEUS_MULTIPROC_DIR: /tmp/metrics # where its processes add up their numbers
       # Of each process, which also has 3 GB for long time ranges and half a GB for all else
       DUCKDB_MEMORY: 2500MB
       # On the disk. Linux keeps them in the memory below as long as nothing else needs it

@@ -11,6 +11,7 @@ from app.api.schemas import FramesExport
 from app.core.config import get_settings
 from app.decoders import containers, e2e
 from app.domain.models import Measurement, new_id
+from app.parsers.can_writer import local_start
 from app.query import data_pattern, frames, frames_export, layout, pdus, trace_order
 from app.services import bus_health
 
@@ -175,7 +176,9 @@ def export_frames(
             trace.path, trace.filter, trace.order, body.rows, body.start_ns, body.end_ns, is_log
         )
         if is_log:
-            frames_export.write_log(target, selection, m.start_time_ns)
+            frames_export.write_log(
+                target, selection, local_start(m.start_time_ns, body.zone_minutes)
+            )
         else:
             identifiers = frames.recorded_identifiers(s, measurement_id)
             frames_export.write_csv(target, selection, identifiers, trace.decoder)

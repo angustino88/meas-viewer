@@ -44,7 +44,7 @@
 - **Guide:** the most common tasks step by step, with pictures, in the viewer itself
 - **User manual:** a page in the tool with search, a PDF, a Word file for Confluence, and a presentation, with pictures that a script takes, see [The user manual](#the-user-manual)
 - **Command search:** `Ctrl` `K` finds every command and every signal
-- **Buses:** CAN, CAN FD, LIN, FlexRay and Ethernet from BLF and ASC, in one trace, with the PDUs and SOME/IP messages in Ethernet frames, see [LIN, FlexRay and Ethernet](#lin-flexray-and-ethernet)
+- **Buses:** CAN, CAN FD, LIN, FlexRay and Ethernet from BLF and ASC, and CAN, CAN FD and LIN from [MF4 files of data loggers](#frames-in-mf4-files), in one trace, with the PDUs and SOME/IP messages in Ethernet frames, see [LIN, FlexRay and Ethernet](#lin-flexray-and-ethernet)
 - **Trace:** every frame with ID, flags and all of its data, and error frames with their type, with or without a DBC or ARXML file. **Fixed position** shows one row per ID as at the probe, with its changed bytes
 - **DBC and ARXML decoding:** attach files per channel, also with [container PDUs](#container-pdus), later recordings with the same messages get them automatically, expand a frame to see its signals, draw any signal
 - **Databases:** look into DBC, ARXML, KCD and SYM files without a recording, and [compare two of them](#reading-and-comparing-them): new, removed, renamed and changed messages and signals, what that does to the values, and which displays and checks need the new names. Reviewed messages and comments are kept for the team
@@ -314,7 +314,7 @@ work meanwhile. MinIO has to run on **another machine**: on the same disk, both 
 3. `docker compose up --build -d`, then look at the first backup with `docker compose logs -f backup`. It ends with `Backup … is complete`.
 
 - **When:** `BACKUP_SCHEDULE` is a cron expression, see below. The first backup starts at once, and so does one that was missed, for example because the PC was off.
-  After an error, it tries again every 15 minutes, and `docker ps` shows `meadas-backup` as **unhealthy**. Nobody gets an e-mail, so look at it from time to time.
+  After an error, it tries again every 15 minutes, and `docker ps` shows `meadas-backup` as **unhealthy**. The administrators [are told](#monitoring), also when a backup does not come in time.
 - **One more**, for example before an update: `docker compose exec backup backup now`. The schedule goes on as before.
 - **In the bucket:** `database/` has a dump for each backup, `files/` the present files, and `deleted/` what was deleted or replaced since then. Only new and changed files are sent.
   After `BACKUP_KEEP_DAYS`, old dumps and deleted files are removed. A recording that somebody deletes for good is therefore still in the backup for this time.
@@ -349,6 +349,53 @@ docker compose up -d
 
 If `DATA_PATH` is a new folder, first give it to user ID 10001, as `.env.example` says. Try a restore once on another PC before you need it.
 
+### Monitoring
+
+**In the tool:** **State of the server** in **Administration** says whether each part works. When one does not work for 3 minutes, all administrators get a notification, and an e-mail if the
+server [sends some](#notifications-and-e-mail). After a day there is another one, until it works again.
+
+| Part | Does not work when |
+|---|---|
+| Reading recordings, Preparing signals | A job has been waiting for more than 15 minutes, and nobody works on it. While the worker is busy, it is only **To look at** |
+| Clock | `beat` or `worker-light` has given no sign for 5 minutes, or for 30 while `worker-light` has long jobs |
+| Queue, Search in the knowledge | `redis` or `models` does not answer |
+| Database | 95% of its connections are used. From 80% on, it is **To look at** |
+| Disk | It is more than 90% full, so new uploads are refused. From 80% on, it is **To look at** |
+| Backup | The last one has failed, or the next one is 6 hours late. Before the first one, it is **Not set up** |
+| AI Assistant | The containers `assistant` have given no sign for 5 minutes |
+
+- The API looks once a minute, also when all workers are gone, and then sends the e-mails itself. **When the API, its database or the whole PC is away, nobody is told.** Let something on another PC ask
+  `/api/ready`: it answers 200 when this PC can work, and else 503.
+- When you have switched the backup off for good, Meadas still expects it. This makes it forget: `docker compose exec postgres psql -U meas -c "delete from server_signs where part = 'backup'"`
+
+**With Prometheus:** set `METRICS_TOKEN` in `.env` to a secret of at least 32 characters, for example from `openssl rand -hex 32`, and run `docker compose up -d`. Without it, `/api/metrics` is not there.
+
+```yaml
+scrape_configs:
+  - job_name: meadas
+    scrape_interval: 30s
+    scheme: https
+    metrics_path: /api/metrics
+    authorization:
+      credentials: <METRICS_TOKEN>
+    static_configs:
+      - targets: [meadas.example.com]
+```
+
+| Number | What it is |
+|---|---|
+| `meadas_part_state{part}` | The table above: 0 works, 1 to look at, 2 does not work. An alarm for `== 2` covers all of them |
+| `meadas_http_request_seconds{method,route,status}` | Time until an answer begins, and how many there were. `status` is `2xx` to `5xx` |
+| `meadas_jobs{queue,state}`, `meadas_oldest_job_seconds{queue}` | Jobs that wait and run, and how long the oldest has been waiting |
+| `meadas_disk_total_bytes`, `meadas_disk_free_bytes` | The disk with the recordings |
+| `meadas_database_connections`, `meadas_database_connections_max` | Connections to PostgreSQL |
+| `meadas_last_backup_timestamp_seconds` | When the last backup was complete. It is not there while the backup fails |
+
+The numbers have no names of people, files or workspaces. They begin again from 0 when the container `backend` is made again.
+
+**Follow a request:** each one has a number. It is in the logs of `web` and `backend`, and in the answer as `X-Request-ID`. When something goes wrong on the server, people see its first 8 letters:
+`docker compose logs web backend | grep <number>` shows what has happened. An answer that takes more than 10 seconds to begin is in the log of `backend` too. A load balancer can give the number itself.
+
 ## Roles
 
 There are three roles in the whole system:
@@ -356,7 +403,7 @@ There are three roles in the whole system:
 | Role | Can do | Storage |
 |---|---|---|
 | **Visitor** | Everyone from the first sign-in on. Uploads, analyzes, compares and exports recordings in one own workspace, and works in those that others share. Sees 10 signals at once in the graph | 5 GB |
-| **Member** | Also sees 500 signals at once, has several workspaces, shares them and single recordings, keeps recordings with a pin, and asks the [AI](#ai-suggestions) and the [assistant](#the-assistant) | 50 GB |
+| **Member** | Also sees 500 signals at once, has several workspaces, shares them and single recordings, keeps recordings with a pin, makes [access keys](#access-keys) for programs, and asks the [AI](#ai-suggestions) and the [assistant](#the-assistant) | 50 GB |
 | **Administrator** | Also answers who asks for the membership, sees the [report](#administration), answers the [feedback](#feedback) of everyone, gives roles, changes the owner of a workspace, and can do everything in every workspace: open, change, delete and restore | 100 GB |
 
 In each workspace, a person is **Owner**, **Can edit** or **Can view**, see [Workspaces](#workspaces). Both roles have to allow something: a member who can only view a
@@ -412,7 +459,7 @@ browser gets the list of features to show what is possible, but the server decid
 Open **Examples**, the first folder above the recordings in every workspace. It has all recordings of [`docs/example`](docs/example) with their videos, DBC
 file and names, and the source code of a control unit, see [Examples](#examples). Nothing has to be uploaded or attached.
 
-The sample generator writes an MF4, a BLF, an ASC and DBC files, and other ones for the buses besides CAN. Attach `sample.dbc` to CAN 1 and
+The sample generator writes an MF4, a BLF, an ASC and DBC files, and other ones for the buses besides CAN. `sample_logger.mf4` has the signals of the MF4 and the frames of the BLF in one file. Attach `sample.dbc` to CAN 1 and
 `sample_j1939.dbc` to CAN 2. The CAN logs contain faults for the bus health: lost frames of `VehicleMotion` at
 63.2 s, a burst of error frames on CAN 2 at 80 s, and in `SteeringAngle` a counter that stands still at 70 s, wrong
 checksums at 75 s and an invalid state at 90 s. The CAN FD message `BatteryStatus` has wrong checksums at 100 s.
@@ -539,7 +586,7 @@ python -m tests.fake_entra &    # stands in for Microsoft, so no app registratio
 export AAD_AUTHORITY=http://localhost:8765 AAD_CLIENT_ID=dev-client COOKIE_SECURE=false
 export ADMINS='["ann@example.com"]'
 export AAD_TENANT_ID=00000000-0000-0000-0000-000000000001
-uvicorn app.main:app --reload --reload-dir app    # http://localhost:8000/api/docs
+uvicorn app.main:app --reload --reload-dir app    # http://localhost:8000/api/docs, after the sign-in
 pytest
 ```
 
@@ -571,6 +618,7 @@ one. Click its name above the list of files to go to another one or to create on
 | Action | How |
 |---|---|
 | Share it | **Share**, then a part of the name of the person. They must have signed in here once |
+| Let a program upload into it | **Share**, **Access keys**, see [Access keys](#access-keys) |
 | Share it with a link | **Share**, **Link**. Choose if the link only leads there, or also lets everybody in who signs in, to view or to edit |
 | Find a recording among many | The line above the list: **Type**, the date of the upload or the recording, what the **Checks** have found, and **Sort by**. Filters go through all folders, or stay in the open one. The dates are those that the list shows: the days of bus logs are as in the file. The browser remembers the order, and the filters stay until the page is loaded again or another workspace is chosen |
 | Put recordings into a folder | **New folder**, then drag them there, or tick them and use **Move to** |
@@ -631,6 +679,7 @@ first line in the menu. Its address is the same on every server: `#/w/eeeeeeeeee
 
 Administrators have **Administration** at the top of the list of files. It shows for the last 7, 30, 90 or 365 days:
 
+- **State of the server:** whether each part works, and the jobs that have failed, see [Monitoring](#monitoring)
 - **Numbers:** disk, recordings, workspaces and people
 - **Asking for the membership:** visitors who want to be [members](#membership)
 - **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody has used for 60 days
@@ -663,7 +712,7 @@ Still, nothing in it may be secret: like the manual, it is a part of the web pag
 - **Upload and reading times** are in the table `file_times`, one row for each file and each group of signals, for 400 days. They stay when the recording is deleted, without its name, and begin
   with the update to this version. The upload is measured on the server until the last part has arrived, without breaks of more than 10 minutes. Waiting begins when the
   file is complete and ends when a worker takes it. When the worker was lost, waiting includes the first attempt. MF4, MDF and ByteSoup files have no reading speed, because
-  only their list of signals is read at first. Videos, changed recordings, the examples and files that could not be read are not counted.
+  only their list of signals is read at first, and the frames in an MF4 file. Videos, changed recordings, the examples and files that could not be read are not counted.
 - **Last used** is when somebody of the workspace uploaded or opened a recording. Administrators who only look do not count.
 
 ### Feedback
@@ -699,8 +748,10 @@ The **bell** at the top of every page has a number when there is something new. 
 | | The person | The answer, and every other change of the role |
 | Workspaces and sharing | The person | A workspace was shared with them, or they are the owner now |
 | | The owner | Somebody asks for access |
+| | Who made an [access key](#access-keys) | It ends in 14 days, or the owner has deleted it |
 | Feedback | Administrators | A new request, or an answer of the person. When it is assigned to somebody, only this administrator |
 | | The person | An answer, or another state |
+| Problems of the server | Administrators | A [part of the server](#monitoring) does not work |
 
 - When one administrator has answered, the notification is read for the others too. Nobody is told what they did themselves.
 - The list shows the last 50. They are deleted after 90 days.
@@ -779,6 +830,39 @@ open other recordings meanwhile; the button at the top shows the progress on eve
 Checksums need HTTPS or `localhost`, because browsers only offer them there. Without them,
 uploads work and survive a lost connection, but parts are not verified, duplicates are not noticed, and an upload cannot
 be continued after the page was closed.
+
+### Access keys
+
+With an access key, a program uploads without a sign-in, for example on a test bench. A member who can edit a workspace makes one there under **Share**, **Access keys**.
+
+```bash
+curl -O https://meadas.example.com/meadas_upload.py   # needs Python 3.9 or newer, and no packages
+export MEADAS_KEY="meadas_..."                        # PowerShell: $env:MEADAS_KEY = "meadas_..."
+python meadas_upload.py https://meadas.example.com drive.mf4 city.blf --wait
+```
+
+- **The program** sends the parts of a file with their checksums, tries again when the connection breaks, goes on with an upload that was interrupted, and does not
+  upload a file that is there already. `--wait` waits until the files are ready, at most `--minutes` (60) for each. `--ca` names the root certificate of your company.
+  The exit code is 0, or 1 when a file has failed, or 2 when it was started in a wrong way.
+- **What a key can do:** upload to its one workspace, and read the state of a recording there. It cannot list, download, change or delete anything, and does not open what is
+  shared with everyone. That also holds when an administrator has made it.
+- **When it stops:** after 30, 90 or 365 days, when it is deleted, when the person who made it is not a member any more or cannot edit the workspace, and while the workspace is deleted. Each
+  request is checked, so it stops at once, also in the middle of an upload. Meadas does not notice when somebody leaves the company: the owner of the workspace or an administrator has to delete the keys of this person.
+- **Who sees it:** everybody their own keys, and the owner of the workspace and administrators all of them, with the time of the last use. A workspace can have 50. Keys that have ended stay in the list for 30 days.
+- **The key itself** is only shown once. The database has its SHA-256 hash, so a copy of it opens nothing. Who makes, uses and deletes a key is in the log of the server, with the ID of the key.
+- **Use HTTPS.** Without it, others in the network can read the key. The program warns about it.
+
+Other programs use the API in the same way, with the header `Authorization: Bearer <key>`. All addresses begin with `/api/v1/measurements`:
+
+| Request | What it does |
+|---|---|
+| `POST /uploads` with `filename`, `size_bytes` and, if you want, `fingerprint` | Answers with `id`, `chunk_bytes`, `total_chunks`, and the parts in `received`. Or with `"status": "duplicate"` and the recording that is there |
+| `PUT /uploads/{id}/chunks/{index}` | One part, counted from 0. With `Content-Digest: sha-256=:<Base64>:`, the server checks it |
+| `POST /uploads/{id}/complete` | When all parts are there |
+| `GET /uploads/{id}` | Which parts are there |
+| `GET /{id}` | The recording. Its `status` goes from `QUEUED` and `INDEXING` to `READY` or `FAILED`, with the reason in `error` |
+
+A new endpoint refuses keys until it is marked with `with_key`, see `backend/app/api/deps.py`. The rules are in `backend/app/services/access_keys.py`.
 
 ### ZIP files
 
@@ -1195,11 +1279,32 @@ splits it, on CAN, FlexRay and in the PDUs of Ethernet, so that each PDU can be 
 - **Bus health** checks the containers like other messages, but not their length. The counters, checksums and invalid values of each PDU
   are checked over all containers that carry it. It does not look for PDUs that are sent too rarely or never; a live counter shows lost ones.
 
+## Frames in MF4 files
+
+Data loggers often write the frames of their buses into an MF4 file, as ASAM describes it for bus logging. When it is uploaded, these frames go into the same file on the server as those of a BLF. So the trace,
+DBC and ARXML files, the bus health, diagnostics, the checks and the assistant work with them, next to the signals that are in the MF4 file.
+
+| Group in the file | In the trace |
+|---|---|
+| `CAN_DataFrame` | Frames of CAN and CAN FD |
+| `CAN_RemoteFrame` | Remote frames |
+| `CAN_ErrorFrame` | Error frames, with their kind (`ErrorType`) |
+| `LIN_Frame` | Frames of LIN |
+
+- **Order:** a file can have a group for each bus, or for each message. The frames of all groups are put in the order of their times. At the same time, the group that is first in the file comes first.
+- **Channel:** `BusChannel`. Without it, the number in the name of the source, such as `CAN2`, and else 1.
+- **Extended identifiers:** by `IDE`, by bit 31 of the identifier, or because the number is larger than `0x7FF`.
+- **Signals in such a group**, which the logger has already decoded, are in the list like all others.
+- **Not there:** the length of a frame on the bus, the bit timing and the states of the controllers, because they are not read from MF4. For the [bus load](#events-and-bus-health), choose the bit rate.
+- **A damaged group** is read up to its fault, with a note. The other groups and the signals stay usable.
+- **Uploaded before:** frames are read at the upload, so upload a file again that is older than this feature.
+- Frames of FlexRay and Ethernet, and the error events of LIN, are not put into the trace.
+
 ## LIN, FlexRay and Ethernet
 
 ![LIN, FlexRay and Ethernet in one trace](docs/buses.png)
 
-These frames are read from BLF and ASC files, together with those of CAN. **Ch** shows a letter in front of the number of the channel:
+These frames are read from BLF and ASC files, together with those of CAN, and LIN also from [MF4 files](#frames-in-mf4-files). **Ch** shows a letter in front of the number of the channel:
 
 | Channel | ID | Note |
 |---|---|---|
@@ -1255,7 +1360,7 @@ click on **Δt ID** lists the longest gaps first: with one message chosen, these
 - `Ctrl` `C` or **Copy** copies up to 10,000 rows with the columns that are shown, in the order of the trace. Several rows have the names of the columns above them.
 - **Export** above the trace saves the selected rows, those between P1 and P2, or all that the filter leaves, up to 5 million frames, always in the order of the recording. With more, choose a shorter time or a filter.
 - **CSV** always has the same columns: time, channel, ID, message, send node, direction, type, DLC, length and data.
-- **BLF** and **ASC** have the frames of CAN and CAN FD with error frames, their times since the start of the recording, and its date. Frames of LIN, FlexRay and Ethernet and the states of the CAN controllers are left out. Times in ASC have microseconds.
+- **BLF** and **ASC** have the frames of CAN and CAN FD with error frames, their times since the start of the recording, and its date. From an MF4 file, which has UTC, it is the local time of the browser, as in every bus log. Frames of LIN, FlexRay and Ethernet and the states of the CAN controllers are left out. Times in ASC have microseconds.
 - In fixed position, **Export** also saves frames in the order of the recording, not only the rows that are visible.
 
 **Place of a signal:** open a frame with the small arrow and click a signal. A box marks its hex digits in the data, in every frame of
@@ -1330,7 +1435,7 @@ number of bytes: DLC 15 stands for 64 bytes.
 
 ## Changing a CAN log
 
-The pencil in the header of a BLF or ASC file, `Shift` `E`, or **Change this message** in the menu of the trace, makes a **new**
+The pencil in the header of a recording with frames, `Shift` `E`, or **Change this message** in the menu of the trace, makes a **new**
 recording from a list of changes. The original is never changed. The new recording is an ordinary one: it is checked, compared, exported and
 downloaded like all others, and counts for the storage of the workspace.
 
@@ -1348,8 +1453,8 @@ downloaded like all others, and counts for the storage of the workspace.
   recording says how many frames can be wrong. Without the tick, the frames keep their old checksum.
 - Live counters stay as they were recorded. After **Remove**, they jump, as after a real loss.
 - **SecOC** cannot be signed again, because the keys are not in the log. Signals in container PDUs cannot be changed.
-- Only frames of CAN and CAN FD are written, with error frames, remote frames and the states of the controller. A note says how many frames of other buses are missing. MF4 and
-  ByteSoup files cannot be changed.
+- Only frames of CAN and CAN FD are written, with error frames, remote frames and the states of the controller. A note says how many frames of other buses are missing. From an MF4 file
+  with frames, a new BLF or ASC file is made, without the other signals. Other MF4 files and ByteSoup files cannot be changed.
 - **BLF** keeps whole nanoseconds, **ASC** microseconds. A state such as bus off, for which the BLF format has no public code, is only in ASC.
 - Up to 200 changes, which can add 1,000,000 frames together.
 - The new recording is in the workspace and folder of the original, or in your own workspace when you can only view that one. It gets the same DBC and
@@ -3172,7 +3277,7 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 
 | Folder | Content |
 |---|---|
-| `backend/app/parsers` | MF4/MDF, ByteSoup and BLF/ASC reading. `bus_frames.py` reads the buses other than CAN |
+| `backend/app/parsers` | MF4/MDF, ByteSoup and BLF/ASC reading. `mdf_frames.py` reads the frames in MF4 files. `bus_frames.py` reads the buses other than CAN |
 | `backend/native` | reading and writing of BLF and ASC files, and finding invalid values, in [Rust](backend/native/README.md) |
 | `backend/app/decoders` | DBC, ARXML, KCD and SYM files, matching and comparing them, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
@@ -3268,7 +3373,7 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 - A map in the vehicle view, lane lines that are sent as points, and an export as ASAM OSI
 - XY plots and formulas over signals of different recordings, and conditions that combine signals of several recordings
 - Searching new recordings for a curve that looks similar
-- Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
+- Frames of FlexRay and Ethernet inside MF4 files. Those of CAN and LIN are [read](#frames-in-mf4-files)
 - J1939 messages longer than 8 bytes
 - LDF and FIBEX files. LIN and FlexRay need an ARXML file for their signals
 - Diagnostics on LIN and FlexRay, encrypted DoIP, and extended and mixed addressing on CAN

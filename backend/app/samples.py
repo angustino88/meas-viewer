@@ -5,6 +5,7 @@ They contain no real vehicle data, so they are safe to share and commit.
 
 import argparse
 import struct
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from math import ceil
@@ -13,7 +14,7 @@ from pathlib import Path
 import can
 import cantools
 import numpy as np
-from asammdf import MDF
+from asammdf import MDF, Source
 from asammdf import Signal as MdfSignal
 from can.io.blf import (
     CAN_ERROR_EXT,
@@ -148,7 +149,8 @@ def driven(t: float) -> tuple[float, float]:
     return float(d["rpm"][i]), float(d["speed"][i])
 
 
-def write_mf4(path: Path, seconds: float) -> None:
+def write_mf4(path: Path, seconds: float, frames: bool = False) -> None:
+    """`frames`: as from a data logger that writes the frames of its buses into the same file"""
     mdf = MDF(version="4.10")
     mdf.start_time = START
     rng = np.random.default_rng(1)
@@ -204,8 +206,45 @@ def write_mf4(path: Path, seconds: float) -> None:
         [MdfSignal(knock.astype("float32"), fast, name="KnockSensor", unit="V")],
         acq_name="Fast 0.5ms",
     )
+    if frames:
+        append_frames(mdf, can_messages(seconds, 0))
     mdf.save(path, overwrite=True, compression=2)
     mdf.close()
+
+
+def append_frames(mdf: MDF, messages: Iterable[can.Message]) -> None:
+    """A group for each bus, and one for error frames, as ASAM describes them for MDF 4"""
+    groups: dict[tuple[str, int], list[can.Message]] = {}
+    for x in messages:
+        kind = "CAN_ErrorFrame" if x.is_error_frame else "CAN_DataFrame"
+        groups.setdefault((kind, x.channel + 1), []).append(x)
+    for (kind, channel), found in groups.items():
+        width = max(len(x.data) for x in found)
+        columns = {
+            "BusChannel": ("u1", [channel] * len(found)),
+            "ID": ("<u4", [x.arbitration_id for x in found]),
+            "IDE": ("u1", [x.is_extended_id for x in found]),
+            "Dir": ("u1", [not x.is_rx for x in found]),
+            "EDL": ("u1", [x.is_fd for x in found]),
+            "BRS": ("u1", [x.bitrate_switch for x in found]),
+            "DLC": ("u1", [can.util.len2dlc(x.dlc) for x in found]),
+            "DataLength": ("u1", [len(x.data) for x in found]),
+        }
+        if width:
+            content = [list(bytes(x.data).ljust(width, b"\0")) for x in found]
+            columns["DataBytes"] = (f"({width},)u1", content)
+        if kind == "CAN_ErrorFrame":
+            columns = {
+                "BusChannel": columns["BusChannel"],
+                "ErrorType": ("u1", [i % 5 + 1 for i in range(len(found))]),
+            }
+        rows = np.zeros(len(found), [(f"{kind}.{x}", form) for x, (form, _) in columns.items()])
+        for name, (_, values) in columns.items():
+            rows[f"{kind}.{name}"] = values
+        source = Source(f"CAN{channel}", f"CAN{channel}", "", 2, 2)  # a bus, and CAN
+        times = [x.timestamp for x in found]
+        signal = MdfSignal(rows, times, name=kind, source=source)
+        mdf.append(signal, acq_name=f"CAN{channel}", acq_source=source, common_timebase=True)
 
 
 def crc8(data: bytes) -> int:
@@ -1256,6 +1295,7 @@ def write_all(folder: Path, seconds: float = 120) -> None:
     (folder / "sample.dbc").write_text(DBC)
     (folder / "sample_j1939.dbc").write_text(J1939_DBC)
     write_mf4(folder / "sample.mf4", seconds)
+    write_mf4(folder / "sample_logger.mf4", seconds, frames=True)
     write_can_log(folder / "sample.blf", seconds)
     write_can_log(folder / "sample.asc", seconds)
     write_can_log(folder / "diagnostics.blf", 40, samples_uds.frames(driven))

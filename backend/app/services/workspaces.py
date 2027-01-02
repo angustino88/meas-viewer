@@ -24,6 +24,7 @@ from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from app.domain.models import (
+    AccessKey,
     AccessRequest,
     BusDatabase,
     Check,
@@ -71,6 +72,9 @@ class Role(StrEnum):
     OWNER = "owner"
 
 
+_ORDER = list(Role)
+
+
 class Access:
     """What a user may do. Made anew for every request, so a change counts at once."""
 
@@ -95,6 +99,16 @@ class Access:
             self._as_admin = set(s.scalars(everything))
             if also in self._as_admin:
                 self._roles[also] = Role.OWNER
+        self._only_in = user.only_in
+        if user.only_in:
+            self._limit(user.only_in)
+
+    def _limit(self, workspace_id: str) -> None:
+        """An access key can upload to its workspace, and nothing else, whoever has made it."""
+        role = self.role(workspace_id)
+        self._as_admin = set()
+        self._takes_part &= {workspace_id}
+        self._roles = {} if role is None else {workspace_id: min(role, Role.EDIT, key=_ORDER.index)}
 
     def takes_part(self, workspace_id: str | None) -> bool:
         """Not only as an administrator"""
@@ -116,8 +130,10 @@ class Access:
         return {x for x in self._roles if self.can_edit(x)}
 
     def can_open(self, m: Measurement) -> bool:
-        for_everyone = m.shared and m.workspace is not None and m.workspace.trashed_at is None
-        return for_everyone or self.role(m.workspace_id) is not None
+        if self.role(m.workspace_id) is not None:
+            return True
+        in_use = m.workspace is not None and m.workspace.trashed_at is None
+        return m.shared and in_use and self._only_in is None
 
     def memory(self, m: Measurement) -> str | None:
         """The workspace whose learned signals this user can use for a recording. Not for one
@@ -127,8 +143,10 @@ class Access:
     def visible(self):
         """Filter for lists of recordings"""
         in_use = select(Workspace.id).where(Workspace.trashed_at.is_(None))
-        for_everyone = and_(Measurement.shared, Measurement.workspace_id.in_(in_use))
-        return or_(Measurement.workspace_id.in_(self._roles), for_everyone)
+        inside = Measurement.workspace_id.in_(self._roles)
+        if self._only_in:
+            return inside
+        return or_(inside, and_(Measurement.shared, Measurement.workspace_id.in_(in_use)))
 
 
 def add_first(s: Session, user: User) -> None:
@@ -499,7 +517,7 @@ def hand_over(s: Session, w: Workspace, username: str, by: User) -> Workspace:
         s.add(w)
         s.flush()
         whole = (Measurement, Folder, BusDatabase, DatabaseChoice, NamesFile, Display, Check)
-        whole += (StandardQuestion, StandardTest)
+        whole += (StandardQuestion, StandardTest, AccessKey)
         for table in (*whole, Learned, Knowledge, WorkspaceMember, AccessRequest):
             s.execute(update(table).where(table.workspace_id == old.id).values(workspace_id=w.id))
         s.execute(update(CheckNames).where(CheckNames.workspace == old.id).values(workspace=w.id))

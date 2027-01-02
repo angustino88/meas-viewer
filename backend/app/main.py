@@ -3,11 +3,14 @@ import threading
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.agent import runner
+from app.api import metrics
 from app.api.deps import current_user, same_origin
 from app.api.v1 import (
+    access_keys,
     admin,
     ai,
     analyses,
@@ -53,12 +56,13 @@ from app.api.v1 import (
 )
 from app.core.config import get_settings
 from app.core.tls import tls_context
-from app.services import ready
+from app.core.tracing import Tracing, set_up_log
+from app.services import ready, server_state
 from app.services.errors import ServiceError
 from app.storage.check import check_mounted
 from app.storage.local import get_storage
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+set_up_log()
 log = logging.getLogger(__name__)
 
 
@@ -101,6 +105,15 @@ def _local_loop(stop: threading.Event) -> None:
             return
 
 
+def _watch_loop(stop: threading.Event) -> None:
+    """In each process of the API. They agree on who looks, see services/server_state.py."""
+    while not stop.wait(60):
+        try:
+            server_state.watch()
+        except Exception:
+            log.exception("Could not look at the state of the server")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     get_settings().check_auth()
@@ -108,12 +121,14 @@ async def lifespan(app: FastAPI):
     get_settings().check_jira()
     get_settings().check_tokens()
     get_settings().check_mail()
+    get_settings().check_metrics()
     tls_context()  # a root certificate that cannot be used is better noticed now than at a login
     check_mounted()
     app.state.storage = get_storage()
     stop = threading.Event()
     if get_settings().job_backend == "thread":
         threading.Thread(target=_development_loop, args=(stop,), daemon=True).start()
+    threading.Thread(target=_watch_loop, args=(stop,), daemon=True).start()
     if runner.here():
         threading.Thread(target=runner.run, args=(stop,), daemon=True).start()
     if get_settings().local_dir:
@@ -127,9 +142,11 @@ app = FastAPI(
     title="Meadas API",
     version="0.1.0",
     lifespan=lifespan,
-    docs_url="/api/docs",
-    openapi_url="/api/openapi.json",
+    docs_url=None,  # below, for people who have signed in
+    redoc_url=None,
+    openapi_url=None,
 )
+app.add_middleware(Tracing)
 
 
 @app.exception_handler(ServiceError)
@@ -138,6 +155,7 @@ def service_error(_request: Request, error: ServiceError) -> JSONResponse:
 
 
 for module in (
+    access_keys,
     admin,
     ai,
     uploads,
@@ -188,6 +206,19 @@ for module in (
         dependencies=[Depends(same_origin), Depends(current_user)],
     )
 app.include_router(auth.router, prefix="/api/v1", dependencies=[Depends(same_origin)])
+
+
+app.include_router(metrics.router)  # has a token of its own
+
+
+@app.get("/api/openapi.json", include_in_schema=False, dependencies=[Depends(current_user)])
+def list_of_endpoints() -> dict:
+    return app.openapi()
+
+
+@app.get("/api/docs", include_in_schema=False, dependencies=[Depends(current_user)])
+def docs() -> HTMLResponse:
+    return get_swagger_ui_html(openapi_url="/api/openapi.json", title=app.title)
 
 
 @app.get("/api/health")

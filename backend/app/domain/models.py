@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, date, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, ClassVar
 
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import (
@@ -206,6 +206,8 @@ class User(Base):
     last_login_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     # No column: that of the browser that asks now, see api/deps.py. It opens the own token.
     cookie = ""
+    # No column: with an access key, the only workspace that this request can use
+    only_in: ClassVar[str | None] = None
 
 
 class MembershipRequest(Base):
@@ -448,6 +450,31 @@ class UserSession(Base):
     expires_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
     user: Mapped[User] = relationship()
+
+
+class AccessKey(Base):
+    """With it, a program can upload to one workspace, see services/access_keys.py."""
+
+    __tablename__ = "access_keys"
+    __table_args__ = (UniqueConstraint("key_hash", name="uq_access_key_hash"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    key_hash: Mapped[str] = mapped_column(String(64))
+    ending: Mapped[str] = mapped_column(String(8))  # of the key, so that people recognize it
+    name: Mapped[str] = mapped_column(String(80))
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE", name="fk_access_key_workspace"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_access_key_user"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    used_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    told: Mapped[bool] = mapped_column(default=False)  # its person knows that it ends soon
+
+    user: Mapped[User] = relationship()
+    workspace: Mapped[Workspace] = relationship()
 
 
 class LoginNonce(Base):
@@ -1523,6 +1550,28 @@ class Job(Base):
     dispatched_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     heartbeat_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class ServerSign(Base):
+    """The last sign of life of a part of the server that the API cannot ask, see
+    services/server_state.py. infra/backup.sh writes the one of the backup with SQL."""
+
+    __tablename__ = "server_signs"
+
+    part: Mapped[str] = mapped_column(String(20), primary_key=True)
+    at: Mapped[datetime] = mapped_column(UtcDateTime)
+    error: Mapped[str] = mapped_column(Text, default="", server_default="")  # empty: it went well
+    next_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # when the next one is due
+
+
+class ServerProblem(Base):
+    """A part of the server that does not work now. The row goes when it works again."""
+
+    __tablename__ = "server_problems"
+
+    part: Mapped[str] = mapped_column(String(20), primary_key=True)
+    since: Mapped[datetime] = mapped_column(UtcDateTime)
+    told_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # to the administrators
 
 
 class HubPolicy(Base):

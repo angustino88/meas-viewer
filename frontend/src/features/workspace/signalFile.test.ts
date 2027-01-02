@@ -88,7 +88,7 @@ it('takes formulas with it, but only the owner can create them', async () => {
 it('forgets the letter of a compared recording', () => {
   const [one, two] = [recording('1'), recording('2')]
   open('one', one)
-  state().compare({ id: 'two', filename: 'b.mf4', start_time_ns: null, canLog: false, duration: 1000 }, 0)
+  state().compare({ id: 'two', filename: 'b.mf4', start_time_ns: null, canLog: false, frames: false, duration: 1000 }, 0)
   state().add(two[0]!.signals[0]!, two[0]!, undefined, 'two')
   const saved = JSON.parse(writeSignals(['2a'], one, [{ recording: 'two', letter: 'B', groups: two }]))
   expect(saved.panes[0].signals).toMatchObject([{ name: 'Speed', group: 'Engine' }])

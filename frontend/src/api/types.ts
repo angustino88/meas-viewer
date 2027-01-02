@@ -161,7 +161,7 @@ export interface VideoState {
 export interface AuthConfig { authority: string; client_id: string; authors: string[] }
 export type UserRole = 'admin' | 'member' | 'visitor'
 /** What not everybody can use, see services/roles.py. The browser asks for these and never for the role. */
-export type Feature = 'workspaces' | 'share' | 'keep' | 'ai'
+export type Feature = 'workspaces' | 'share' | 'keep' | 'ai' | 'keys'
 export interface User { id: string; name: string; username: string; role: UserRole; features: Feature[]; signals: number | null } // null: as many signals at once as the graph can show
 /** Of a visitor who wants to be a member. `answer` can be empty. */
 export interface MembershipRequest { state: 'waiting' | 'approved' | 'declined'; reason: string; answer: string; unseen: boolean; created_at: string; decided_at: string | null }
@@ -170,11 +170,16 @@ export interface Membership { role: UserRole; visitor_bytes: number; member_byte
 export interface MembershipRow { id: string; user_id: string; name: string; username: string; reason: string; created_at: string; before: { state: 'approved' | 'declined'; answer: string; at: string; by: string } | null }
 /** Behind the bell. `link` is an address in the tool, such as #/admin. */
 export interface Notification { id: string; topic: Topic; title: string; text: string; link: string; at: string; read: boolean }
-export type Topic = 'membership' | 'workspaces' | 'feedback'
+export type Topic = 'membership' | 'workspaces' | 'feedback' | 'server'
 /** `address` is null when this person gets no e-mails from this server. */
-export interface Notifications { unread: number; items: Notification[]; mail: { address: string | null; topics: Record<Topic, boolean> } }
+export interface Notifications { unread: number; items: Notification[]; mail: { address: string | null; topics: Partial<Record<Topic, boolean>> } }
 /** For administrators. Without a sender, the server is not set up for e-mails. */
 export interface MailReport { sender: string | null; problems: number }
+export type PartState = 'good' | 'warning' | 'bad' | 'off'
+/** `at`: the last sign of life. `since`: when it stopped working. */
+export interface ServerPart { part: string; state: PartState; text: string; at: string | null; since: string | null }
+export interface FailedJob { id: string; kind: string; error: string; at: string; measurement_id: string; filename: string }
+export interface ServerReport { parts: ServerPart[]; failed: FailedJob[] }
 export interface RoleChange { at: string; name: string; username: string; before: string; after: string; by: string }
 
 /** A place for recordings with their DBC files, displays and names of counters. */
@@ -285,6 +290,10 @@ export type FeedbackChange = Partial<Pick<BoardRow, 'kind' | 'state' | 'priority
 export interface FeedbackNews { answers: number; board: number | null }
 
 export interface Member { user_id: string; name: string; username: string; can_edit: boolean }
+
+/** With it, a program uploads to one workspace. */
+export interface AccessKey { id: string; name: string; ending: string; by: string; mine: boolean; created_at: string; expires_at: string; used_at: string | null; works: boolean }
+export interface NewAccessKey extends AccessKey { key: string } // only in the answer when it is made
 
 export interface UploadState {
   status: 'uploading'
@@ -1192,7 +1201,7 @@ export interface TraceFilter {
 }
 
 /** `rows`: the first and last one of each part, as the trace shows them. null: all */
-export interface FramesExport { format: 'csv' | 'blf' | 'asc'; rows: [number, number][] | null; start_ns: number | null; end_ns: number | null }
+export interface FramesExport { format: 'csv' | 'blf' | 'asc'; rows: [number, number][] | null; start_ns: number | null; end_ns: number | null; zone_minutes: number }
 
 /** Only these messages, or all but these. The keys are those of `Identifier`. */
 export type MessageChoice = { hide: boolean; keys: string[] } | null

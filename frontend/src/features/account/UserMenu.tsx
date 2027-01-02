@@ -121,7 +121,7 @@ function Mails() {
   return (
     <fieldset className="account-mail">
       <legend>E-mails to {mail.address}</legend>
-      {(Object.keys(TOPICS) as Topic[]).map((topic) => (
+      {(Object.keys(mail.topics) as Topic[]).map((topic) => (
         <label key={topic} className="check">
           <input type="checkbox" disabled={choose.isPending} checked={choose.isPending && choose.variables.topic === topic ? choose.variables.wanted : mail.topics[topic]} onChange={(e) => choose.mutate({ topic, wanted: e.target.checked })} />{TOPICS[topic]}
         </label>

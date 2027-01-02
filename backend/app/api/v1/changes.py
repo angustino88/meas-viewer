@@ -31,7 +31,9 @@ def change(
     """Makes a new recording. This one stays as it is."""
     m = ready_measurement(s, measurement_id, user)
     wanted = [Change(**x.model_dump()) for x in body.changes]
-    new, job = changes.create(s, m, user, wanted, body.name, body.format, body.repair, storage)
+    new, job = changes.create(
+        s, m, user, wanted, body.name, body.format, body.repair, body.zone_minutes, storage
+    )
     s.commit()
     jobs.dispatch(job)
     return MeasurementOut.of(new, Access(s, user))

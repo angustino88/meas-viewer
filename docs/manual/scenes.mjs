@@ -7,7 +7,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { requests } from './requests.mjs'
-import { manyPeople, membershipRequests, notifications, ownUsage, report } from './report.mjs'
+import { manyPeople, membershipRequests, notifications, ownUsage, report, serverState } from './report.mjs'
 import { BUILD, WEB, WORK } from './app.mjs'
 import { PLACE_QUESTION, QUESTION, signIn, SOFTWARE, TEST_QUESTION } from './setup.mjs'
 
@@ -39,6 +39,21 @@ const condition = (signal, operator, value) => ({ signal, pattern: null, operato
 const pattern = (pattern, operator, value) => ({ signal: null, pattern, operator, value: String(value) })
 const events = (conditions, least = '0', match = 'all') => ({ events: { conditions, match, least, searched: true } })
 const layout = ({ inside }, state) => inside('features/workspace/shortcuts', ({ useLayout }, state) => useLayout.setState(state), state)
+
+/** The window with the keys for test benches. The keys are invented. */
+async function accessKeys({ page, files, button }) {
+  const day = 86_400_000, at = (days) => new Date(Date.now() + days * day).toISOString()
+  const key = { ending: 'x7Qe', by: 'Ann Example', mine: true, works: true, used_at: null }
+  const keys = [
+    { ...key, id: '2', name: 'Brake bench 3', ending: 'k4Tz', created_at: at(-20), expires_at: at(70), used_at: at(-0.01) },
+    { ...key, id: '3', name: 'Climate chamber', ending: 'Wm2c', by: 'Jonas Brandt', mine: false, created_at: at(-80), expires_at: at(9), used_at: at(-1.2) },
+  ]
+  const made = { ...key, id: '1', name: 'Engine bench 1', created_at: at(0), expires_at: at(90), key: 'meadas_an-example-and-not-a-real-key-x7Qe' }
+  await page.route('**/workspaces/*/keys', (route) => route.fulfill(route.request().method() === 'POST' ? { status: 201, json: made } : { json: keys }))
+  await files('drives')
+  await button('Shared with 1').click()
+  await page.getByRole('button', { name: 'Access keys' }).click()
+}
 
 /** The dialog that makes a new recording, with some changes in it. */
 async function changing(t) {
@@ -335,6 +350,19 @@ export const SCENES = {
     await page.fill('dialog[open] [aria-label="Name of the person"]', 'carla')
     await page.waitForSelector('dialog[open] .people li')
     return dialog()
+  },
+  'access-keys': async (t) => {
+    await accessKeys(t)
+    await t.page.locator('.keys-dialog .access-keys li').nth(1).waitFor()
+    return t.around('.keys-dialog', 0)
+  },
+  'new-access-key': async (t) => {
+    await accessKeys(t)
+    await t.page.getByLabel('Name of the key').fill('Engine bench 1')
+    await t.page.getByRole('button', { name: 'Make key' }).click()
+    await t.page.getByRole('button', { name: 'Windows' }).click()
+    await t.page.locator('.key-command code').last().evaluate((x) => { x.textContent = x.textContent.replace(location.origin, 'https://meadas.example.com') })
+    return t.around('.keys-dialog', 0)
   },
   'filter-files': async ({ files, size, page, around }) => {
     await size(1240, 760)
@@ -771,6 +799,10 @@ export const SCENES = {
     await higher(t, 330)
     await t.settle()
     await t.page.locator('.trace-row:has-text("VehicleMotion") button[aria-label="Show details"]').nth(0).click()
+  },
+  'mf4-frames': async (t) => {
+    await t.size(1240, 780)
+    await t.open('logger', { lanes: ['EngineSpeed', 'KnockSensor'], bottom: 'trace', list: true, p1: 11.2, view: [0, 40] })
   },
   'trace-window': async (t) => {
     // Two windows cannot be in one picture, so both are taken and put next to each other.
@@ -2050,6 +2082,15 @@ export const SCENES = {
     await page.route('**/admin/report?*', (route) => route.fulfill({ json: report() }))
     await page.goto(`${WEB}/#/admin`)
     await page.waitForSelector('.tiles')
+  },
+  'server-state': async ({ page, size, around, settle }) => {
+    await size(1240, 1000)
+    await page.route('**/admin/report?*', (route) => route.fulfill({ json: report() }))
+    await page.route('**/admin/server', (route) => route.fulfill({ json: serverState() }))
+    await page.goto(`${WEB}/#/admin`)
+    await page.getByRole('button', { name: 'Show all parts' }).click()
+    await settle()
+    return around('.server-state', 16)
   },
   'developer-page': async ({ page, size, settle }) => {
     await size(1240, 900)

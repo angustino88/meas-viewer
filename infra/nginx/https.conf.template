@@ -2,10 +2,6 @@
 limit_req_zone $binary_remote_addr zone=login:1m rate=20r/m;
 limit_req_zone $binary_remote_addr zone=aitoken:1m rate=10r/m;
 
-# Room for the longest domain name, which is 253 letters, twice: see $other_name. Without it, nginx does not start with
-# a name of more than 22 letters. It has to be before the first map.
-map_hash_bucket_size 1024;
-
 # The address of the tool: SERVER_NAME, or without it the name that somebody has used.
 map "${MEADAS_SERVER_NAME}" $public_name {
     default "${MEADAS_SERVER_NAME}";
@@ -15,6 +11,7 @@ map "${MEADAS_HTTPS_PORT}" $public_port {
     default ":${MEADAS_HTTPS_PORT}";
     443 "";
 }
+# The names can be long: see map_hash_bucket_size in backend.conf.
 # An old name or the IP address. The login only works with the address that Entra ID knows.
 map "${MEADAS_SERVER_NAME}|$host" $other_name {
     default 1;

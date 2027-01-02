@@ -29,6 +29,11 @@ _DRIVER_ERROR, _DRIVER_ERROR_EXT = 31, 74
 _SJA_TYPES = 4  # kinds of errors that the older register can tell
 
 
+def local_start(start_time_ns: int | None, zone_minutes: int) -> int | None:
+    """These files hold local time without a zone. That of an MF4 file is UTC."""
+    return None if start_time_ns is None else start_time_ns + zone_minutes * 60_000_000_000
+
+
 def _registers(kind: int, place: int) -> tuple[int, int, int]:
     """Flags, code and extended code, from which `can_errors.from_registers` reads the same."""
     if not kind:

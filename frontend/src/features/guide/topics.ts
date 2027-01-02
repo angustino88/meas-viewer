@@ -33,7 +33,7 @@ export const TOPICS: Topic[] = [
       'Is there a video of the drive? Give it the same name as the recording, and upload it too. It is then in the tab **Video** of the recording.',
       'When the file was read, click its name to open the recording. It gets a tab at the top, and **All files** goes back to the list.',
       'The pencil renames a recording, and the pin keeps it. Others are deleted some time after they were last opened, see **Deleted on**.',
-      'Click the name above the list to choose a workspace or to create one, for example for each project. **Share** opens it for chosen people, or for everybody with a link.',
+      'Click the name above the list to choose a workspace or to create one, for example for each project. **Share** opens it for chosen people, or for everybody with a link, and **Access keys** there lets a test bench upload by itself.',
     ],
     tips: [
       'No recording at hand? **Examples**, always the first folder, has sample recordings with videos. Everyone can open them, and nobody can change or delete them.',
@@ -52,7 +52,7 @@ export const TOPICS: Topic[] = [
   {
     id: 'signals', title: 'Draw and measure signals', picture: signals, manual: 'graph',
     steps: [
-      'For a BLF or ASC file, the files of the library that fit are above the signals: click **Attach**, or **Attach all** for several files. For a new file, click **Attach file**. It goes to the channel where it fits. A DBC describes CAN, an ARXML file also LIN, FlexRay and Ethernet. Without one there are no signal names. Later recordings with the same messages get the same file automatically. When a newer version of it fits better, **Replace** is below its name.',
+      'For a BLF or ASC file, or an MF4 file with frames of a bus, the files of the library that fit are above the signals: click **Attach**, or **Attach all** for several files. For a new file, click **Attach file**. It goes to the channel where it fits. A DBC describes CAN, an ARXML file also LIN, FlexRay and Ethernet. Without one there are no signal names. Later recordings with the same messages get the same file automatically. When a newer version of it fits better, **Replace** is below its name.',
       'When an ARXML file describes container PDUs, each PDU in them has its own entry in the list, for example **CAN 1 container**.',
       'Search for a signal. `*alive*` finds every name with “alive” in it.',
       'Double-click a signal to draw it. Ctrl or Shift selects several.',

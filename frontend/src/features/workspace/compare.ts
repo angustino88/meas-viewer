@@ -1,7 +1,7 @@
 import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
 import type { Aligned, Group, Measurement, SignalInfo } from '../../api/types'
-import { formatSeconds } from '../../shared/format'
+import { formatSeconds, zoneAt } from '../../shared/format'
 import { nameOnly } from '../files/archive'
 import { useLayout } from './shortcuts'
 import { useWorkspace } from './store'
@@ -40,11 +40,18 @@ export function findSignal(ref: SignalRef, groups: Group[]): Found | null {
   return inGroup.find((x) => x.group.source === ref.source) ?? inGroup[0] ?? (same.length === 1 ? same[0]! : null)
 }
 
+/** A file of a bus logger, with local time. An MF4 file can have frames too, see `frame_count`, but its time is UTC. */
 export const isCanLog = (m: Pick<Measurement, 'format'>) => m.format === 'blf' || m.format === 'asc'
 
+/** Minutes that are missing in the start of a recording until it is local time, as in a bus log. */
+export const zoneOf = (m: Pick<Measurement, 'format' | 'start_time_ns'>) => (isCanLog(m) || !m.start_time_ns ? 0 : zoneAt(m.start_time_ns))
+
+/** When it began, as a bus log would say it: the trace shows this time as it is. */
+export const localStart = (m: Pick<Measurement, 'format' | 'start_time_ns'>) => m.start_time_ns && String(BigInt(m.start_time_ns) + BigInt(zoneOf(m)) * 60_000_000_000n)
+
 /** Which file is opened when several are put into one window: a bus log, because the trace, the bus health and the diagnostics are of the open file. */
-export function mainFirst<T extends Pick<Measurement, 'format'>>(files: T[]): T[] {
-  const main = files.find(isCanLog)
+export function mainFirst<T extends Pick<Measurement, 'format'> & Partial<Pick<Measurement, 'frame_count'>>>(files: T[]): T[] {
+  const main = files.find(isCanLog) ?? files.find((f) => f.frame_count)
   return main ? [main, ...files.filter((f) => f !== main)] : files
 }
 
@@ -63,7 +70,7 @@ export function partners(files: Measurement[]): Map<string, Measurement> {
 export async function addRecording(id: string, offset = 0, letter?: string, stopped = () => false) {
   const [m] = await Promise.all([api.open(id), readGroups(id)])
   if (stopped()) return // another recording is open by now
-  useWorkspace.getState().compare({ id, filename: m.filename, start_time_ns: m.start_time_ns, canLog: isCanLog(m), duration: m.duration_ns }, offset, letter)
+  useWorkspace.getState().compare({ id, filename: m.filename, start_time_ns: m.start_time_ns, canLog: isCanLog(m), frames: !!m.frame_count, duration: m.duration_ns }, offset, letter)
   readBegin(id).then((first) => useWorkspace.getState().setFirst(id, first), () => {}) // without it, the graph also shows the time before
 }
 

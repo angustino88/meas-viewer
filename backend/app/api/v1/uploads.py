@@ -5,7 +5,14 @@ from typing import Annotated
 from fastapi import APIRouter, Header, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
-from app.api.deps import CurrentUser, Db, Storage, editable_measurement, require_ready
+from app.api.deps import (
+    CurrentUser,
+    Db,
+    Storage,
+    editable_measurement,
+    require_ready,
+    with_key,
+)
 from app.api.schemas import ChunkOut, Duplicate, MeasurementOut, UploadRequest, UploadState
 from app.core.db import give_back
 from app.domain.models import Measurement, Status
@@ -28,6 +35,7 @@ def _state(s, m: Measurement) -> UploadState:
 
 
 @router.post("", status_code=201)
+@with_key
 def start_upload(
     body: UploadRequest, response: Response, s: Db, user: CurrentUser, storage: Storage
 ) -> UploadState | Duplicate:
@@ -39,7 +47,7 @@ def start_upload(
             raise ServiceError(400, "This file is not a video.")
         m = require_ready(editable_measurement(s, body.video_of, user))
         space, folder_id = m.workspace_id, m.folder_id
-    w = workspaces.find(s, user, space or user.id, Role.EDIT)
+    w = workspaces.find(s, user, space or user.only_in or user.id, Role.EDIT)
     mark, size = body.fingerprint, body.size_bytes
     folder = folders.in_workspace(s, w.id, folder_id).id if folder_id else None
     if mark and not body.allow_duplicate and (m := uploads.find_duplicate(s, w.id, mark, size)):
@@ -58,6 +66,7 @@ def start_upload(
 
 
 @router.get("/{measurement_id}")
+@with_key
 def upload_state(measurement_id: str, s: Db, user: CurrentUser) -> UploadState:
     """Used to continue after a dropped connection."""
     m = editable_measurement(s, measurement_id, user)
@@ -67,6 +76,7 @@ def upload_state(measurement_id: str, s: Db, user: CurrentUser) -> UploadState:
 
 
 @router.put("/{measurement_id}/chunks/{index}", status_code=204)
+@with_key
 async def put_chunk(
     measurement_id: str,
     index: int,
@@ -100,6 +110,7 @@ async def put_chunk(
 
 
 @router.post("/{measurement_id}/complete", status_code=202)
+@with_key
 def complete_upload(
     measurement_id: str, s: Db, user: CurrentUser, storage: Storage
 ) -> MeasurementOut:

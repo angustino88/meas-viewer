@@ -3,7 +3,7 @@ import type {
   Graph, GraphPoint, GraphRelated, KnowledgeConflict, TicketCase, TicketCases, AccessRequest, AiFoundList, AiOwnUsage, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, FitReason, KnownProblems, OpenQuestion, Skills, StandardInput, StandardQuestion, StatusChoices, StatusMeaning, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, Change, ChangeableMessage, Changes, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, FittingDatabases, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, FixPart, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, AccessTokens, TokenInput, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, FramesExport, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, Ticket, TicketIssue, VideoState, SkillDraft, WrongAnswer,
-  OthersWorkspaces,
+  OthersWorkspaces, ServerReport, AccessKey, NewAccessKey,
 } from './types'
 
 const BASE = '/api/v1'
@@ -154,6 +154,7 @@ export const api = {
   readNotifications: (ids: string[] | null) => send<void>('PUT', '/notifications/read', { ids }),
   chooseMail: (topic: Topic, wanted: boolean) => send<void>('PUT', '/notifications/mail', { topic, wanted }),
   mailReport: () => request<MailReport>('/admin/mail'),
+  serverState: () => request<ServerReport>('/admin/server'),
   testMail: () => send<void>('POST', '/admin/mail/test'),
   seenMembership: () => send<void>('PUT', '/membership/seen'),
   feedbackBoard: () => request<Board>('/admin/feedback'),
@@ -178,6 +179,9 @@ export const api = {
   shareWorkspace: (id: string, username: string, can_edit: boolean) => send<Member[]>('PUT', `/workspaces/${id}/members`, { username, can_edit }),
   removeMember: (id: string, user: string) => send<void>('DELETE', `/workspaces/${id}/members/${user}`),
   setLink: (id: string, access: LinkAccess) => send<Workspace>('PUT', `/workspaces/${id}/link`, { access }),
+  accessKeys: (id: string) => request<AccessKey[]>(`/workspaces/${id}/keys`),
+  makeAccessKey: (id: string, name: string, days: number) => send<NewAccessKey>('POST', `/workspaces/${id}/keys`, { name, days }),
+  removeAccessKey: (id: string, key: string) => send<void>('DELETE', `/workspaces/${id}/keys/${key}`),
   joinWorkspace: (id: string, key: string) => send<Workspace>('POST', `/workspaces/${id}/join`, { key }),
   seenWorkspace: (id: string) => send<void>('PUT', `/workspaces/${id}/seen`),
   people: (q: string) => request<FoundPerson[]>(`/people?${new URLSearchParams({ q })}`),
@@ -270,7 +274,7 @@ export const api = {
   },
   measurement: (id: string) => request<Measurement>(m(id)),
   /** A new recording with changes. This one stays as it is. */
-  makeChanged: (id: string, body: { name: string; format: 'blf' | 'asc'; repair: boolean; changes: Change[] }) => send<Measurement>('POST', `${m(id)}/changes`, body),
+  makeChanged: (id: string, body: { name: string; format: 'blf' | 'asc'; repair: boolean; changes: Change[]; zone_minutes: number }) => send<Measurement>('POST', `${m(id)}/changes`, body),
   changes: (id: string) => request<Changes>(`${m(id)}/changes`),
   changeable: (id: string, { channel, can_id, extended }: Pick<Identifier, 'channel' | 'can_id' | 'extended'>) =>
     request<ChangeableMessage>(`${m(id)}/changes/message?${new URLSearchParams({ channel: String(channel), can_id: String(can_id), extended: String(extended) })}`),

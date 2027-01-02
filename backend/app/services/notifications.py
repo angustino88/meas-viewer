@@ -31,6 +31,7 @@ class Topic(StrEnum):
     MEMBERSHIP = "membership"
     WORKSPACES = "workspaces"
     FEEDBACK = "feedback"
+    SERVER = "server"  # only for administrators
 
 
 MOST = 50  # in the list

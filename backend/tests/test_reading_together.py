@@ -19,6 +19,7 @@ from app.processing import ingest, scan, series
 from app.query import frames
 from app.query.frames import Together, Wanted, payloads
 from app.services import cleanup, conversion, jobs
+from app.storage import series_file
 from app.storage.local import get_storage
 from app.workers import runner
 
@@ -173,7 +174,7 @@ def _decoded(ids: list[str]) -> dict[str, pa.Table]:
             group = s.get_one(ChannelGroup, s.get_one(Job, i).payload["group_id"])
             for x in group.signals:
                 path = get_storage().processed_dir(group.measurement_id) / x.file
-                found[f"{group.id} {x.name}"] = pq.read_table(path, columns=["t_ns", x.column])
+                found[f"{group.id} {x.name}"] = series_file.read(path, ["t_ns", x.column])
         return found
 
 

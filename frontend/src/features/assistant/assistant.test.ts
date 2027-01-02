@@ -51,7 +51,7 @@ it('starts with what the user looks at', () => {
   expect(lookingAt()).toEqual({ signals: ['a', 'c'] })
   rescale({ view: { start: 0, end: 2.5e9 } })
   expect(lookingAt()).toEqual({ signals: ['a', 'c'], start_ns: 0, end_ns: 2.5e9 })
-  useWorkspace.getState().compare({ id: 'other', filename: 'b.mf4', start_time_ns: null, canLog: false, duration: 1e9 }, -3e9)
+  useWorkspace.getState().compare({ id: 'other', filename: 'b.mf4', start_time_ns: null, canLog: false, frames: false, duration: 1e9 }, -3e9)
   expect(lookingAt().beside).toEqual([{ id: 'other', letter: 'B', offset_ns: -3e9 }])
 })
 

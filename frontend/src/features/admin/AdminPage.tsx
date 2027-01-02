@@ -20,6 +20,7 @@ import { MailState } from './MailState'
 import { MembershipRequests } from './MembershipRequests'
 import { Pager, usePages } from './Pager'
 import { People } from './People'
+import { ServerState } from './ServerState'
 import { Times } from './Times'
 import { Together } from './Together'
 import { date, save } from './save'
@@ -56,6 +57,7 @@ export function AdminPage() {
           <button type="button" disabled={!report.data} title="On paper, or as a PDF file" onClick={() => printPage()}><Icon name="download" /> Print or save as PDF</button>
         </div>
         <MembershipRequests />
+        <ServerState />
         <MailState late={false} />
         {report.error && <Notice tone="error">{report.error.message}</Notice>}
         {report.data ? <Content report={report.data} /> : !report.error && <Spinner label="Loading" />}

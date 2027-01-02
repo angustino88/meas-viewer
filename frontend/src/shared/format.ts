@@ -87,6 +87,9 @@ export function formatStart(ns: string, local: boolean): string {
   })
 }
 
+/** Minutes from UTC to the clock on the wall at this time. */
+export const zoneAt = (ns: string) => -new Date(Number(BigInt(ns) / 1_000_000n)).getTimezoneOffset() || 0
+
 /** "2026-12-22 08:01:10.022000", as written in the file. */
 export function formatClock(start: string, t_ns: number): string {
   const us = (BigInt(start) + BigInt(t_ns)) / 1000n

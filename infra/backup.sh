@@ -22,6 +22,24 @@ NAME_FORMAT='+%Y-%m-%dT%H%M%SZ' # in UTC, so the order is right when the clocks 
 log() { echo "$(date '+%F %T') $*"; }
 fail() { log "ERROR: $*" >&2; exit 1; }
 
+# Tells the administrators in the tool how the last backup went, see backend/app/services/server_state.py. An empty
+# text says that it is complete. The backup itself never fails because of this, for example before the first update
+# with this table.
+report() {
+  local from next=NULL
+  if [[ -z "$1" ]] && (read_schedule) 2> /dev/null; then # "now" also works with a wrong schedule
+    read_schedule
+    from="$(minute)"
+    if find_time "$from" $((from + 31 * 86400)); then next="to_timestamp($FOUND)"; fi
+  fi
+  # A failure leaves the time of the last complete backup as it was.
+  PGCONNECT_TIMEOUT=10 psql -q -v ON_ERROR_STOP=1 -v error="$1" > /dev/null <<SQL || log "The result was not saved for the administrators." >&2
+INSERT INTO server_signs (part, at, error, next_at) VALUES ('backup', now(), :'error', $next)
+ON CONFLICT (part) DO UPDATE SET at = CASE WHEN excluded.error = '' THEN excluded.at ELSE server_signs.at END,
+  error = excluded.error, next_at = excluded.next_at;
+SQL
+}
+
 setup() {
   local name
   for name in BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY BACKUP_S3_SECRET_KEY; do
@@ -99,10 +117,11 @@ now() {
   exec 9> /tmp/backup.lock
   flock -n 9 || fail "Another backup is running."
   # Not "if backup": bash would then go on after an error inside.
-  trap 'touch "$FAILED"; log "ERROR: The backup is not complete." >&2' EXIT
+  trap 'touch "$FAILED"; log "ERROR: The backup is not complete." >&2; report "The last backup is not complete."' EXIT
   backup
   trap - EXIT
   rm -f "$FAILED"
+  report ""
 }
 
 # One field of a cron expression: expand <array> <text> <lowest> <highest>. Sets array[x]=1 for each x that is meant.
@@ -178,6 +197,7 @@ schedule() {
   until names="$(backups)"; do
     touch "$FAILED"
     log "ERROR: The bucket cannot be read. Next try in 15 minutes." >&2
+    report "The bucket for the backups cannot be read."
     sleep 900 & wait $!
   done
   last="$(tail -n 1 <<< "$names")"
