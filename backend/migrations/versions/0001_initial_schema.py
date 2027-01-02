@@ -1294,9 +1294,53 @@ def upgrade() -> None:
         sa.Column("at", sa.DateTime(timezone=True), primary_key=True),
         sa.Column("user_id", sa.String(32), primary_key=True),
     )
+    op.create_table(
+        "server_problems",
+        sa.Column("part", sa.String(length=20), nullable=False),
+        sa.Column("since", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("told_at", sa.DateTime(timezone=True), nullable=True),
+        sa.PrimaryKeyConstraint("part"),
+    )
+    op.create_table(
+        "server_signs",
+        sa.Column("part", sa.String(length=20), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("error", sa.Text(), server_default="", nullable=False),
+        sa.Column("next_at", sa.DateTime(timezone=True), nullable=True),
+        sa.PrimaryKeyConstraint("part"),
+    )
+    op.create_table(
+        "access_keys",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("key_hash", sa.String(length=64), nullable=False),
+        sa.Column("ending", sa.String(length=8), nullable=False),
+        sa.Column("name", sa.String(length=80), nullable=False),
+        sa.Column("workspace_id", sa.String(length=32), nullable=False),
+        sa.Column("user_id", sa.String(length=32), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("used_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("told", sa.Boolean(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["user_id"], ["users.id"], name="fk_access_key_user", ondelete="CASCADE"
+        ),
+        sa.ForeignKeyConstraint(
+            ["workspace_id"],
+            ["workspaces.id"],
+            name="fk_access_key_workspace",
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("key_hash", name="uq_access_key_hash"),
+    )
+    op.create_index("ix_access_keys_user_id", "access_keys", ["user_id"])
+    op.create_index("ix_access_keys_workspace_id", "access_keys", ["workspace_id"])
 
 
 def downgrade() -> None:
+    op.drop_table("access_keys")
+    op.drop_table("server_signs")
+    op.drop_table("server_problems")
     op.drop_table("active_people")
     op.drop_table("people_days")
     op.drop_index(op.f("ix_experience_cases_case_id"), table_name="experience_cases")

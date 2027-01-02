@@ -27,8 +27,10 @@ def same(a: pa.ChunkedArray, b: pa.Array) -> bool:
     return x.tobytes() == y.tobytes()
 
 
-def stored(path) -> list[str]:
-    return pq.read_schema(path).names
+def whole(path) -> set[str]:
+    """The columns that have whole numbers instead of their values"""
+    notes = {x.name: x.metadata or {} for x in pq.read_schema(path)}
+    return {name for name, about in notes.items() if series_file.STEPS in about}
 
 
 def encodings(path, name: str) -> tuple:
@@ -38,7 +40,7 @@ def encodings(path, name: str) -> tuple:
 
 @pytest.fixture
 def recorded(tmp_path):
-    """The same signals as Meadas writes them, and as it did before"""
+    """The same signals as Meadas writes them, and with nothing done to them"""
     rng = np.random.default_rng(5)
     t = np.sort(rng.integers(0, N // 2, N)) * 1000
     raw, none = np.cumsum(rng.integers(-3, 4, N)), rng.random(N) < 0.01
@@ -56,35 +58,33 @@ def recorded(tmp_path):
         "falling": Steps(-0.1, 7.3),
         "celsius": Steps(0.5, -40),
     }
-    new, old = tmp_path / "new.parquet", tmp_path / "old.parquet"
+    new, plain = tmp_path / "new.parquet", tmp_path / "plain.parquet"
     series_file.write(new, t, columns, steps)
-    pq.write_table(pa.table({"t_ns": t, **columns}), old, row_group_size=100_000)
-    return new, old, t, columns
+    pq.write_table(pa.table({"t_ns": t, **columns}), plain, row_group_size=100_000)
+    return new, plain, t, columns
 
 
 def test_every_sample_comes_back(recorded):
-    new, old, t, columns = recorded
-    for path in (new, old):  # one from before is read as it is
+    new, plain, t, columns = recorded
+    for path in (new, plain):
         found = series_file.read(path, ["t_ns", *columns])
         assert np.array_equal(found["t_ns"].to_numpy(), t)
         for name, values in columns.items():
             assert same(found[name], values), name
             assert series_file.type_of(path, pq.read_schema(path), name) == values.type
-    assert new.stat().st_size < old.stat().st_size / 2
+    assert new.stat().st_size < plain.stat().st_size / 2
 
 
-def test_whole_numbers_have_another_name_so_nobody_reads_them_without_their_factor(recorded):
+def test_only_what_was_recorded_in_steps_is_stored_so(recorded):
     new, *_ = recorded
-    names = stored(new)
-    assert {"hundredths", "falling", "celsius"}.isdisjoint(names)
-    assert {"noise", "count", "state", "yes"} <= set(names)
-    assert pq.read_schema(new).field("celsius in steps").type == pa.int16()
+    assert whole(new) == {"hundredths", "falling", "celsius"}
+    assert pq.read_schema(new).field("celsius").type == pa.int16()
 
 
 def test_each_column_gets_what_makes_it_small(recorded):
     new, *_ = recorded
     assert "DELTA_BINARY_PACKED" in encodings(new, "t_ns")
-    assert "DELTA_BINARY_PACKED" in encodings(new, "hundredths in steps")
+    assert "DELTA_BINARY_PACKED" in encodings(new, "hundredths")
     assert "BYTE_STREAM_SPLIT" in encodings(new, "noise")
     assert "RLE_DICTIONARY" in encodings(new, "state")
 
@@ -100,7 +100,7 @@ def test_one_sample_that_does_not_fit_leaves_the_column_as_it_is(tmp_path, odd, 
     values[at] = odd
     path = tmp_path / "x.parquet"
     series_file.write(path, np.arange(N), {"v": values}, {"v": Steps(0.01, 0.0)})
-    assert stored(path) == ["t_ns", "v"]
+    assert whole(path) == set()
     assert same(series_file.read(path, ["v"])["v"], pa.array(values))
 
 
@@ -119,19 +119,19 @@ def test_numbers_of_a_file_that_are_no_factor(a, b):
     assert steps_of(a, b) is None
 
 
-def test_all_answers_are_the_same_as_before(recorded, tmp_path):
-    new, old, t, columns = recorded
+def test_all_answers_are_the_same_as_without_it(recorded, tmp_path):
+    new, plain, t, columns = recorded
     numbers, end = list(columns), int(t[-1])
     low, high = end // 3, end // 2
     for a, b in ((0, end), (low, high), (low, low), (-9, -5)):
-        for x, y in zip(*(series.view(p, numbers, a, b, 900) for p in (new, old)), strict=True):
+        for x, y in zip(*(series.view(p, numbers, a, b, 900) for p in (new, plain)), strict=True):
             assert x.values.tobytes() == y.values.tobytes() and np.array_equal(x.index, y.index)
         for name in numbers:
-            x, y = (read_series(p, name, a, b, neighbours=True) for p in (new, old))
+            x, y = (read_series(p, name, a, b, neighbours=True) for p in (new, plain))
             assert np.array_equal(x.v, y.v, equal_nan=True) and np.array_equal(x.t, y.t)
-            assert series.extremes(new, name, a, b) == series.extremes(old, name, a, b)
-            assert series.shares(new, name, a, b, 5) == series.shares(old, name, a, b, 5)
-        for x, y in zip(*(series.statistics(p, numbers, a, b) for p in (new, old)), strict=True):
+            assert series.extremes(new, name, a, b) == series.extremes(plain, name, a, b)
+            assert series.shares(new, name, a, b, 5) == series.shares(plain, name, a, b, 5)
+        for x, y in zip(*(series.statistics(p, numbers, a, b) for p in (new, plain)), strict=True):
             # DuckDB adds in several threads, so the last digits of a sum are never the same.
             assert [v is None for v in x.values()] == [v is None for v in y.values()]
             x, y = ({k: v for k, v in z.items() if v is not None} for z in (x, y))
@@ -139,25 +139,26 @@ def test_all_answers_are_the_same_as_before(recorded, tmp_path):
     for name in numbers:
         for time in (0, low, low + 1, high, end, end + 1):
             for how in ("previous", "nearest", "linear", "exact"):
-                assert series.probe(new, name, time, how) == series.probe(old, name, time, how)
+                assert series.probe(new, name, time, how) == series.probe(plain, name, time, how)
             for forward in (True, False):
-                x, y = (series.step(p, name, time, forward) for p in (new, old))
+                x, y = (series.step(p, name, time, forward) for p in (new, plain))
                 assert x == y
         for operator in ("<", "<=", "=", "!=", ">=", ">", "invalid"):
             x, y = (
-                events.find([[events.Condition(p, name, operator, 1.5)]], True) for p in (new, old)
+                events.find([[events.Condition(p, name, operator, 1.5)]], True)
+                for p in (new, plain)
             )
             assert np.array_equal(x.starts, y.starts) and np.array_equal(x.ends, y.ends)
-        x, y = (hits.measure(p, name, np.array([low]), np.array([high])) for p in (new, old))
+        x, y = (hits.measure(p, name, np.array([low]), np.array([high])) for p in (new, plain))
         assert repr(x) == repr(y)
         for changes in (True, False):
-            x, y = (table.page(p, name, changes, [(p, "celsius")], 5, 40) for p in (new, old))
+            x, y = (table.page(p, name, changes, [(p, "celsius")], 5, 40) for p in (new, plain))
             assert np.array_equal(x[0], y[0]) and x[1][0].values == y[1][0].values
-    x, y = (read_columns(p, numbers, low, high) for p in (new, old))
+    x, y = (read_columns(p, numbers, low, high) for p in (new, plain))
     assert all(np.array_equal(x[k].v, y[k].v, equal_nan=True) for k in numbers)
     of = [x for x in numbers if x != "yes"]
-    assert _ranges(new, of) == _ranges(old, of)
-    x, y = (with_offset(p, numbers, -low, tmp_path / f"{p.stem}-moved") for p in (new, old))
+    assert _ranges(new, of) == _ranges(plain, of)
+    x, y = (with_offset(p, numbers, -low, tmp_path / f"{p.stem}-moved") for p in (new, plain))
     assert pq.read_table(x).equals(pq.read_table(y))
 
 
@@ -178,10 +179,10 @@ def test_the_unpacked_samples_are_the_same(recorded, tmp_path):
 
 
 def in_steps(mid: str) -> set[str]:
-    """Columns of all files of a recording that have whole numbers instead of their values"""
+    """Of all files of a recording"""
     folder = get_storage().processed_dir(mid)
     files = [x for x in folder.rglob("*.parquet") if x.parent != folder]
-    return {name for x in files for name in stored(x) if name.endswith(" in steps")}
+    return {name for x in files for name in whole(x)}
 
 
 def test_an_mf4_file_is_converted_to_them(client, tmp_path):

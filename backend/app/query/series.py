@@ -271,7 +271,7 @@ def step(path: Path, column: str, t: int, forward: bool) -> int | None:
         cursor()
         .execute(
             f"SELECT {pick}(t_ns) FROM read_parquet($p) WHERE t_ns {sign} $t "
-            f'AND "{series_file.stored_name(path, column)}" IS NOT NULL',
+            f'AND "{column}" IS NOT NULL',
             {"p": str(path), "t": t},
         )
         .fetchone()[0]

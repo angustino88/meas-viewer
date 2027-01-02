@@ -133,10 +133,7 @@ def _ranges(path: Path, columns: list[str]) -> dict[str, float]:
     at = {meta.schema.column(i).name: i for i in range(meta.num_columns)}
     found = {}
     for name in columns:
-        stored = series_file.stored_name(path, name)
-        parts = [
-            meta.row_group(i).column(at[stored]).statistics for i in range(meta.num_row_groups)
-        ]
+        parts = [meta.row_group(i).column(at[name]).statistics for i in range(meta.num_row_groups)]
         known = [x for x in parts if x is not None and x.has_min_max]
         if known and len(known) == len(parts):
             low, high = min(x.min for x in known), max(x.max for x in known)

@@ -3,9 +3,8 @@
 - Many signals were recorded as whole numbers, such as 2215 for 22.15 °C. Those are far smaller than
   the decimals. So a column can have the whole numbers, and its factor and offset are in the file.
   This is only done where every sample comes back exactly, down to the last bit.
-- Such a column has another name in the file. A program that does not know about it, such as an
-  older version of Meadas, then finds no column, instead of numbers without their factor.
-- Files that were written before this have none of it, and are read as they are.
+- Who reads such a file in another way gets numbers without their factor. tests/test_borders.py has
+  the list of those that read Parquet files themselves.
 """
 
 import json
@@ -22,7 +21,6 @@ import pyarrow.parquet as pq
 ROW_GROUP = 100_000
 TIME = "t_ns"
 STEPS = b"meadas_steps"  # factor and offset, in the notes of a column
-_STORED = " in steps"  # at the end of the name of such a column
 _MOST = 2**53  # a larger whole number is not exact as a decimal
 _TRIED = 20_000  # samples, to find out which encoding is the smallest
 _FEW = 500  # samples. A file with less is small however it is packed
@@ -58,8 +56,7 @@ def write(path: Path, t_ns: np.ndarray, columns: dict, steps: dict[str, Steps] |
         values = values if isinstance(values, pa.Array) else pa.array(values)
         about, x = None, (steps or {}).get(name)
         if x and (whole := _in_steps(values, x)) is not None:
-            name, values = name + _STORED, whole
-            about = {STEPS: json.dumps([x.factor, x.offset]).encode()}
+            values, about = whole, {STEPS: json.dumps([x.factor, x.offset]).encode()}
         fields.append(pa.field(name, values.type, metadata=about))
         arrays.append(values)
     table = pa.table(arrays, schema=pa.schema(fields))
@@ -138,33 +135,27 @@ class SeriesFile:
         self.metadata = self._file.metadata
 
     def read_row_group(self, i: int, columns: list[str], use_threads: bool = True) -> pa.Table:
-        names = [stored_name(self.path, x) for x in columns]
-        found = self._file.read_row_group(i, columns=names, use_threads=use_threads)
-        return _restored(self.path, found, columns)
+        found = self._file.read_row_group(i, columns=columns, use_threads=use_threads)
+        return _restored(self.path, found)
 
     def batches(self, rows: int, columns: list[str]):
         """Tables with at most so many rows"""
-        names = [stored_name(self.path, x) for x in columns]
-        for batch in self._file.iter_batches(rows, columns=names):
-            yield _restored(self.path, pa.Table.from_batches([batch]), columns)
+        for batch in self._file.iter_batches(rows, columns=columns):
+            yield _restored(self.path, pa.Table.from_batches([batch]))
 
 
 def read(path: Path, columns: list[str], filters=None) -> pa.Table:
     """`filters` can only be on the time."""
-    names = [stored_name(path, x) for x in columns]
-    return _restored(path, pq.read_table(path, columns=names, filters=filters), columns)
+    return _restored(path, pq.read_table(path, columns=columns, filters=filters))
 
 
-def _restored(path: Path, found: pa.Table, columns: list[str]) -> pa.Table:
+def _restored(path: Path, found: pa.Table) -> pa.Table:
     steps = _steps(path)
-    data = []
-    for name in columns:
+    for i, name in enumerate(found.column_names):
         if x := steps.get(name):
-            whole = pc.cast(found[name + _STORED], pa.float64())
-            data.append(pc.add(pc.multiply(whole, x.factor), x.offset))
-        else:
-            data.append(found[name])
-    return pa.table(data, names=columns)
+            whole = pc.cast(found[name], pa.float64())
+            found = found.set_column(i, name, pc.add(pc.multiply(whole, x.factor), x.offset))
+    return found
 
 
 @lru_cache(maxsize=1024)
@@ -173,12 +164,8 @@ def _steps(path: Path) -> dict[str, Steps]:
     found = {}
     for field in pq.read_schema(path, memory_map=True):
         if field.metadata and (about := field.metadata.get(STEPS)):
-            found[field.name.removesuffix(_STORED)] = Steps(*json.loads(about))
+            found[field.name] = Steps(*json.loads(about))
     return found
-
-
-def stored_name(path: Path, column: str) -> str:
-    return column + _STORED if column in _steps(path) else column
 
 
 def type_of(path: Path, schema: pa.Schema, column: str) -> pa.DataType:
@@ -190,7 +177,7 @@ def sql(path: Path, column: str) -> str:
     """The samples as DOUBLE, for DuckDB. NULL where there is none."""
     if x := _steps(path).get(column):
         # As texts: DuckDB would take 0.01 for a DECIMAL.
-        return f"(\"{column}{_STORED}\"::DOUBLE * '{x.factor!r}'::DOUBLE + '{x.offset!r}'::DOUBLE)"
+        return f"(\"{column}\"::DOUBLE * '{x.factor!r}'::DOUBLE + '{x.offset!r}'::DOUBLE)"
     return f'"{column}"::DOUBLE'
 
 

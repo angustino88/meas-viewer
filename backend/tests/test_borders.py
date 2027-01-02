@@ -3,6 +3,7 @@ the code, no part could ever become a program of its own. It reads the source, s
 import inside of a function."""
 
 import ast
+import re
 from functools import cache
 from pathlib import Path
 
@@ -183,3 +184,23 @@ def test_the_code_in_answers_is_from_these_tools():
     """services/code_in_answers.py cannot ask the agent for them."""
     of_code = [x.name for x in tools.EVERY if x.needs == Needs.CODE]
     assert of_code == list(code_in_answers.STEPS)
+
+
+# They open Parquet files themselves. Nearly all of them read frames or messages. `query.series` and
+# `agent.context` have samples, and take the values from `storage.series_file`.
+READ_PARQUET = {
+    "app.agent.context",
+    *(f"app.processing.{x}" for x in ("bus", "changes", "checks", "diagnostics", "doip", "scan")),
+    *(f"app.query.{x}" for x in ("frames", "frames_export", "pdus", "series", "trace_order")),
+    *(f"{SERVICES}.{x}" for x in (
+        "bus_health", "database_fit", "database_values", "diagnostics", "uds_signals",
+    )),
+    "app.storage.series_file",
+}  # fmt: skip
+
+
+def test_samples_are_only_read_with_their_factor():
+    """Most are stored as whole numbers. Read them with `storage.series_file`, or they are wrong."""
+    opens = re.compile(r"read_parquet|\bpq\.(read_table|ParquetFile|ParquetDataset)\b")
+    paths = (ROOT / "app").rglob("*.py")
+    assert {_name(x) for x in paths if opens.search(x.read_text("utf-8"))} == READ_PARQUET
