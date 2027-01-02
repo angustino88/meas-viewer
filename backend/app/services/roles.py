@@ -48,6 +48,7 @@ class Feature(StrEnum):
     SHARE = "share"  # a workspace or a recording
     KEEP = "keep"  # recordings that do not expire
     AI = "ai"
+    KEYS = "keys"  # with which programs upload, see services/access_keys.py
 
 
 # A role that is missing here can do nothing.
@@ -61,6 +62,7 @@ _WHAT = {
     Feature.SHARE: "share with others",
     Feature.KEEP: "keep recordings",
     Feature.AI: "ask the AI",
+    Feature.KEYS: "use access keys",
 }
 
 

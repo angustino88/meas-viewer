@@ -161,7 +161,7 @@ export interface VideoState {
 export interface AuthConfig { authority: string; client_id: string; authors: string[] }
 export type UserRole = 'admin' | 'member' | 'visitor'
 /** What not everybody can use, see services/roles.py. The browser asks for these and never for the role. */
-export type Feature = 'workspaces' | 'share' | 'keep' | 'ai'
+export type Feature = 'workspaces' | 'share' | 'keep' | 'ai' | 'keys'
 export interface User { id: string; name: string; username: string; role: UserRole; features: Feature[]; signals: number | null } // null: as many signals at once as the graph can show
 /** Of a visitor who wants to be a member. `answer` can be empty. */
 export interface MembershipRequest { state: 'waiting' | 'approved' | 'declined'; reason: string; answer: string; unseen: boolean; created_at: string; decided_at: string | null }
@@ -290,6 +290,10 @@ export type FeedbackChange = Partial<Pick<BoardRow, 'kind' | 'state' | 'priority
 export interface FeedbackNews { answers: number; board: number | null }
 
 export interface Member { user_id: string; name: string; username: string; can_edit: boolean }
+
+/** With it, a program uploads to one workspace. */
+export interface AccessKey { id: string; name: string; ending: string; by: string; mine: boolean; created_at: string; expires_at: string; used_at: string | null; works: boolean }
+export interface NewAccessKey extends AccessKey { key: string } // only in the answer when it is made
 
 export interface UploadState {
   status: 'uploading'

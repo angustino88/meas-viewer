@@ -14,6 +14,7 @@ from app.api.deps import (
     find_measurement,
     ready_measurement,
     require_ready,
+    with_key,
 )
 from app.api.schemas import (
     Bulk,
@@ -96,6 +97,7 @@ def _working(a: Analysis) -> WorkingOut:
 
 
 @router.get("/measurements/{measurement_id}")
+@with_key
 def get_measurement(measurement_id: str, s: Db, user: CurrentUser) -> MeasurementOut:
     return MeasurementOut.of(find_measurement(s, measurement_id, user), Access(s, user))
 

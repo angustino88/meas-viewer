@@ -10,6 +10,7 @@ import { useMe } from '../login/Login'
 import { MembersOnly } from '../membership/Membership'
 import { useMay } from '../membership/state'
 import { KnowledgeDialog } from '../assistant/KnowledgeDialog'
+import { AccessKeysDialog } from './AccessKeys'
 import { LearnedDialog } from './LearnedDialog'
 import { canEdit, choose, joinAddress, linkTo, placeAddress, useChosen } from './spaces'
 
@@ -35,6 +36,7 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
   const [listing, setListing] = useState(false)
   const [knowing, setKnowing] = useState(false)
   const [center, setCenter] = useState(false)
+  const [keys, setKeys] = useState(false)
   const members = useQuery({ queryKey: ['members', space.id], queryFn: () => api.members(space.id), staleTime: 0 })
   const refreshAll = (...kinds: string[]) => Promise.all(kinds.map((kind) => client.invalidateQueries({ queryKey: [kind] })))
   const refresh = () => refreshAll('members', 'workspaces', 'report')
@@ -135,6 +137,8 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
         <KnowledgeDialog space={space} edit={canEdit(space)} open={knowing} onClose={() => setKnowing(false)} />
         <button type="button" title="What people here have confirmed about signals, and what is suggested to everybody" onClick={() => setListing(true)}>Learned signals</button>
         <LearnedDialog space={space} open={listing} onClose={() => setListing(false)} />
+        {canEdit(space) && <button type="button" title="With a key, a program can upload recordings, for example a test bench" onClick={() => setKeys(true)}>Access keys</button>}
+        <AccessKeysDialog space={space} open={keys} onClose={() => setKeys(false)} />
       </div>
       {error && <Notice tone="error">{error.message}</Notice>}
       <footer>

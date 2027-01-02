@@ -569,6 +569,7 @@ Some values are only in `backend/app/core/config.py`, because nearly nobody has 
 - **Rights:** a recording belongs to a workspace, and only the people of this workspace see it, until its owner shares it with everyone. An administrator can open every workspace.
 - **Other websites** cannot change anything in the name of a person. The server compares the address, and the page may only load its own scripts.
 - **Tokens** of people for the AI, Jira, GitHub and Bitbucket are encrypted, and the database has no key for them. So a copy of it opens no token.
+- **Access keys** let a program upload to one workspace, and nothing else. The database only has their hash. An endpoint refuses them until it is marked with `with_key`, see [Access keys](../../README.md#access-keys).
 - **The AI** gets names of signals, values that were calculated, and texts. It gets no frames, no names of files, and of a curve only a few points. It gets source code only when `AI_SOURCE_CODE` allows it. [The assistant](../../README.md#the-assistant) says exactly what is sent. Its answer is a suggestion: the server checks it, and a person confirms it.
 - **Files of people are never trusted.** Names in a ZIP file never become paths on the disk, and description files of ECUs are read in a process of their own with limits for time and memory.
 

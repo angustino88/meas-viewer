@@ -33,7 +33,7 @@ export const TOPICS: Topic[] = [
       'Is there a video of the drive? Give it the same name as the recording, and upload it too. It is then in the tab **Video** of the recording.',
       'When the file was read, click its name to open the recording. It gets a tab at the top, and **All files** goes back to the list.',
       'The pencil renames a recording, and the pin keeps it. Others are deleted some time after they were last opened, see **Deleted on**.',
-      'Click the name above the list to choose a workspace or to create one, for example for each project. **Share** opens it for chosen people, or for everybody with a link.',
+      'Click the name above the list to choose a workspace or to create one, for example for each project. **Share** opens it for chosen people, or for everybody with a link, and **Access keys** there lets a test bench upload by itself.',
     ],
     tips: [
       'No recording at hand? **Examples**, always the first folder, has sample recordings with videos. Everyone can open them, and nobody can change or delete them.',

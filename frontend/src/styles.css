@@ -1203,6 +1203,24 @@ button.tag.changed { height: auto; flex: none; background: var(--warning-soft); 
 .archived details > summary { cursor: pointer; }
 .answer-outcome { padding-bottom: 5px; }
 .space-lists { display: flex; gap: 6px; }
+.keys-dialog { width: 620px; }
+.access-keys .block { display: block; }
+.new-key { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--raised); }
+.new-key > div { display: flex; gap: 6px; }
+.new-key input { flex: 1; min-width: 0; font-family: var(--mono, monospace); }
+.key-help > summary { cursor: pointer; font-weight: 500; }
+.key-help[open] > summary { margin-bottom: 12px; }
+.key-setup { display: grid; gap: 12px; }
+.key-setup header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.key-setup ol { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.space-settings .key-setup li { display: flex; align-items: flex-start; gap: 12px; min-height: 0; padding: 0; border: 0; counter-increment: step; }
+.key-setup li::before { content: counter(step); flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--line); border-radius: 50%; background: var(--raised); font-weight: 600; font-size: 13px; }
+.key-setup li > div { display: grid; flex: 1; gap: 4px; min-width: 0; padding-top: 2px; }
+.key-setup a.button { justify-self: start; margin-top: 4px; }
+.key-setup .small code { font-family: var(--mono); font-variant-ligatures: none; }
+.space-settings .key-done { display: flex; justify-content: flex-end; }
+.key-command { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 3px 3px 3px 10px; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; }
+.key-command code { flex: 1; min-width: 0; font: 13px/1.5 var(--mono); overflow-wrap: anywhere; }
 .names-dialog { width: 520px; }
 .names-dialog form { display: grid; gap: 12px; }
 .names-dialog label { display: grid; gap: 3px; }

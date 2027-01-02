@@ -10,6 +10,7 @@ from app.agent import runner
 from app.api import metrics
 from app.api.deps import current_user, same_origin
 from app.api.v1 import (
+    access_keys,
     admin,
     ai,
     analyses,
@@ -154,6 +155,7 @@ def service_error(_request: Request, error: ServiceError) -> JSONResponse:
 
 
 for module in (
+    access_keys,
     admin,
     ai,
     uploads,

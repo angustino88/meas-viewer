@@ -403,7 +403,7 @@ There are three roles in the whole system:
 | Role | Can do | Storage |
 |---|---|---|
 | **Visitor** | Everyone from the first sign-in on. Uploads, analyzes, compares and exports recordings in one own workspace, and works in those that others share. Sees 10 signals at once in the graph | 5 GB |
-| **Member** | Also sees 500 signals at once, has several workspaces, shares them and single recordings, keeps recordings with a pin, and asks the [AI](#ai-suggestions) and the [assistant](#the-assistant) | 50 GB |
+| **Member** | Also sees 500 signals at once, has several workspaces, shares them and single recordings, keeps recordings with a pin, makes [access keys](#access-keys) for programs, and asks the [AI](#ai-suggestions) and the [assistant](#the-assistant) | 50 GB |
 | **Administrator** | Also answers who asks for the membership, sees the [report](#administration), answers the [feedback](#feedback) of everyone, gives roles, changes the owner of a workspace, and can do everything in every workspace: open, change, delete and restore | 100 GB |
 
 In each workspace, a person is **Owner**, **Can edit** or **Can view**, see [Workspaces](#workspaces). Both roles have to allow something: a member who can only view a
@@ -618,6 +618,7 @@ one. Click its name above the list of files to go to another one or to create on
 | Action | How |
 |---|---|
 | Share it | **Share**, then a part of the name of the person. They must have signed in here once |
+| Let a program upload into it | **Share**, **Access keys**, see [Access keys](#access-keys) |
 | Share it with a link | **Share**, **Link**. Choose if the link only leads there, or also lets everybody in who signs in, to view or to edit |
 | Find a recording among many | The line above the list: **Type**, the date of the upload or the recording, what the **Checks** have found, and **Sort by**. Filters go through all folders, or stay in the open one. The dates are those that the list shows: the days of bus logs are as in the file. The browser remembers the order, and the filters stay until the page is loaded again or another workspace is chosen |
 | Put recordings into a folder | **New folder**, then drag them there, or tick them and use **Move to** |
@@ -747,6 +748,7 @@ The **bell** at the top of every page has a number when there is something new. 
 | | The person | The answer, and every other change of the role |
 | Workspaces and sharing | The person | A workspace was shared with them, or they are the owner now |
 | | The owner | Somebody asks for access |
+| | Who made an [access key](#access-keys) | It ends in 14 days, or the owner has deleted it |
 | Feedback | Administrators | A new request, or an answer of the person. When it is assigned to somebody, only this administrator |
 | | The person | An answer, or another state |
 | Problems of the server | Administrators | A [part of the server](#monitoring) does not work |
@@ -828,6 +830,39 @@ open other recordings meanwhile; the button at the top shows the progress on eve
 Checksums need HTTPS or `localhost`, because browsers only offer them there. Without them,
 uploads work and survive a lost connection, but parts are not verified, duplicates are not noticed, and an upload cannot
 be continued after the page was closed.
+
+### Access keys
+
+With an access key, a program uploads without a sign-in, for example on a test bench. A member who can edit a workspace makes one there under **Share**, **Access keys**.
+
+```bash
+curl -O https://meadas.example.com/meadas_upload.py   # needs Python 3.9 or newer, and no packages
+export MEADAS_KEY="meadas_..."                        # PowerShell: $env:MEADAS_KEY = "meadas_..."
+python meadas_upload.py https://meadas.example.com drive.mf4 city.blf --wait
+```
+
+- **The program** sends the parts of a file with their checksums, tries again when the connection breaks, goes on with an upload that was interrupted, and does not
+  upload a file that is there already. `--wait` waits until the files are ready, at most `--minutes` (60) for each. `--ca` names the root certificate of your company.
+  The exit code is 0, or 1 when a file has failed, or 2 when it was started in a wrong way.
+- **What a key can do:** upload to its one workspace, and read the state of a recording there. It cannot list, download, change or delete anything, and does not open what is
+  shared with everyone. That also holds when an administrator has made it.
+- **When it stops:** after 30, 90 or 365 days, when it is deleted, when the person who made it is not a member any more or cannot edit the workspace, and while the workspace is deleted. Each
+  request is checked, so it stops at once, also in the middle of an upload. Meadas does not notice when somebody leaves the company: the owner of the workspace or an administrator has to delete the keys of this person.
+- **Who sees it:** everybody their own keys, and the owner of the workspace and administrators all of them, with the time of the last use. A workspace can have 50. Keys that have ended stay in the list for 30 days.
+- **The key itself** is only shown once. The database has its SHA-256 hash, so a copy of it opens nothing. Who makes, uses and deletes a key is in the log of the server, with the ID of the key.
+- **Use HTTPS.** Without it, others in the network can read the key. The program warns about it.
+
+Other programs use the API in the same way, with the header `Authorization: Bearer <key>`. All addresses begin with `/api/v1/measurements`:
+
+| Request | What it does |
+|---|---|
+| `POST /uploads` with `filename`, `size_bytes` and, if you want, `fingerprint` | Answers with `id`, `chunk_bytes`, `total_chunks`, and the parts in `received`. Or with `"status": "duplicate"` and the recording that is there |
+| `PUT /uploads/{id}/chunks/{index}` | One part, counted from 0. With `Content-Digest: sha-256=:<Base64>:`, the server checks it |
+| `POST /uploads/{id}/complete` | When all parts are there |
+| `GET /uploads/{id}` | Which parts are there |
+| `GET /{id}` | The recording. Its `status` goes from `QUEUED` and `INDEXING` to `READY` or `FAILED`, with the reason in `error` |
+
+A new endpoint refuses keys until it is marked with `with_key`, see `backend/app/api/deps.py`. The rules are in `backend/app/services/access_keys.py`.
 
 ### ZIP files
 

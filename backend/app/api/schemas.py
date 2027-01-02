@@ -37,6 +37,7 @@ from app.processing.changes import Kind as ChangeKind
 from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
 from app.query.events import Operator
+from app.services.access_keys import Days
 from app.services.cleanup import expires_at
 from app.services.notifications import Topic
 from app.services.workspaces import Access, FolderColor, Role
@@ -48,7 +49,8 @@ class UploadRequest(BaseModel):
     # Missing when the page was not opened with HTTPS: browsers then offer no SHA-256.
     fingerprint: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
     allow_duplicate: bool = False
-    workspace_id: str | None = None  # None: the first one of the user
+    # None: the first one of the user, or the one of the access key
+    workspace_id: str | None = None
     folder_id: str | None = None  # in this workspace
     video_of: str | None = None  # the recording that gets this video. None: found by its name
 
@@ -906,6 +908,29 @@ class MemberOut(BaseModel):
     name: str
     username: str
     can_edit: bool
+
+
+class KeyIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    days: Days
+
+
+class KeyOut(BaseModel):
+    """An access key for programs, without the key itself"""
+
+    id: str
+    name: str
+    ending: str
+    by: str
+    mine: bool
+    created_at: datetime
+    expires_at: datetime
+    used_at: datetime | None  # None: never
+    works: bool
+
+
+class NewKey(KeyOut):
+    key: str  # only now
 
 
 class SignalOut(BaseModel):

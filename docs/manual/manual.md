@@ -78,6 +78,7 @@ Everybody who signs in for the first time is a **Visitor**. A visitor can upload
 | Own workspaces | 1 | Up to 100 |
 | [Share](#share) workspaces and recordings with others | No | Yes |
 | [Keep](#expiry) recordings with a pin | No | Yes |
+| [Access keys](#access-keys), with which programs upload recordings | No | Yes |
 | Suggestions of the [AI](#ai), and questions to the [assistant](#assistant) | No | Yes |
 
 To become a member:
@@ -336,6 +337,46 @@ When you choose the first one again, the old link never works again. The people 
 | **Owner** | Also share, rename and delete the workspace, choose its standard display, and share a single recording with everyone |
 
 Files count for the storage of the owner of the workspace, whoever has uploaded them.
+
+## Upload from a test bench {#access-keys}
+
+With an access key, a program can upload recordings by itself, for example on a test bench. Nobody has to sign in there. Only [members](#membership) who can edit the workspace can make one.
+
+**Make a key:**
+
+1. Click **Share** above the list. When the workspace is shared already, the button says with how many people. Then click **Access keys**.
+2. Type where the key is used, for example the name of the test bench, and choose how long it works: **30 days**, **90 days** or **1 year**.
+3. Click **Make key**, then **Copy key**. Do this at once: the key is never shown again.
+
+![A new key, and the steps on the test bench](new-access-key.png)
+
+**Set up the test bench.** The steps are below the new key. Later, you find them under the list of keys, in **How to set up a test bench**. Choose **Windows** or **Linux, macOS** first.
+
+1. **Get the program:** click **Download meadas_upload.py**, and copy the file to the test bench. It needs Python 3.9 or newer, and nothing else.
+2. **Enter the key:** copy the line, and put your key between the quotation marks. On Windows, use PowerShell.
+3. **Upload:** copy the line, and write the names of your files at the end. For example: `python meadas_upload.py https://meadas.example.com drive.mf4`
+
+The button beside each line copies it. The key is only entered for this window of the test bench. To keep it, set the variable `MEADAS_KEY` in the settings of its system.
+
+| What you want | How |
+|---|---|
+| Wait until Meadas has read the files | Add `--wait` |
+| Go on with an upload that was interrupted | Start the program again with the same file |
+| Know if it has worked | The exit code is 0 when all files were uploaded, and 1 when one has failed. The reason is in the output |
+| The PC does not know the certificate of Meadas | Add `--ca` and the file with the root certificate of your company |
+
+::: note
+Who has the key can upload in your name, so treat it like a password. Use another key for each test bench. Then you can delete one without stopping the others.
+:::
+
+- A key can only upload to its workspace, and ask if its recordings are ready. It cannot list, download, change or delete anything.
+- The recordings show your name, and count for the storage of the owner of the workspace.
+- Click **Done** to see the list of keys, or open **Access keys** again. It shows when each key was last used. You see your own keys. The owner of the workspace sees the keys of all people.
+- To stop a key, click the bin in its row. It stops at once.
+- 14 days before the end of a key, you find a message behind the [bell](#notifications). A key cannot be made longer: make a new one, and replace the old one on the test bench.
+- A key also stops when you cannot edit the workspace any more, when you are not a member any more, or when the workspace is deleted.
+
+![The access keys of a workspace. One of them ends soon](access-keys.png)
 
 ## Automatic checks {#checks}
 
