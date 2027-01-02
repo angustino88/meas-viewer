@@ -120,7 +120,7 @@ export function BusPanel({ measurementId, filename, groups, mine }: { measuremen
   )
 }
 
-const SHOW: TableColumn = { title: 'Show', name: 'Show and draw', always: true, width: '88px', hint: 'Trace: only this message in the trace, at this time. Draw: adds the signal to the graph and goes to the fault, as a double-click on the row does' }
+const SHOW: TableColumn = { title: 'Show', name: 'Show and draw', always: true, width: '88px', hint: 'Trace: only this message in the trace, at this time. Draw: adds the signal to the graph and moves to the fault, like a double-click on the row' }
 
 const Channel = ({ of }: { of: number }) => <span title={channelName(of)}>{channelShort(of)}</span>
 
@@ -142,7 +142,7 @@ function Findings({ all, groups, duration }: { all: Finding[]; groups: Group[]; 
   const { rows, sorting } = useSortedBy(FINDINGS, useMemo(() => chosenFindings(all, bus), [all, bus]),
     { duration: (f) => f.end_ns - f.start_ns, id: (f) => f.id || null, message: (f) => (f.id && f.name) || null, kind: (f) => KINDS[f.kind] })
   const found = useMemo(() => foundFindings(all, bus), [all, bus])
-  if (!all.length) return <Empty icon="check" action={<button type="button" onClick={() => useBus.setState({ view: 'messages' })}>Show the messages</button>}>Nothing unusual was found in what could be checked. <b>Messages</b> shows what that is.</Empty>
+  if (!all.length) return <Empty icon="check" action={<button type="button" onClick={() => useBus.setState({ view: 'messages' })}>Show the messages</button>}>No irregularities were found in the checked data. <b>Messages</b> shows what that is.</Empty>
   const go = (f: Finding) => { setPicked(f); goTo(f.messages, f) }
   const line = (
     <CountsLine>
@@ -268,10 +268,10 @@ const MESSAGES = listTable('bus-messages', {
   planned: { title: 'Planned', width: '52px', right: true, hint: 'Cycle time that the DBC (GenMsgCycleTime) or the ARXML file gives' },
   jitter: { title: 'Jitter', width: '56px', right: true, hint: 'Standard deviation of the cycle' },
   shortest: { title: 'Shortest', width: '58px', right: true, hint: 'Shortest distance of two frames' },
-  longest: { title: 'Longest', width: '58px', right: true, hint: 'Longest distance of two frames. Click a row to go there' },
+  longest: { title: 'Longest', width: '58px', right: true, hint: 'Longest interval between two frames. Click a row to go to it' },
   gaps: { title: 'Gaps', width: '40px', right: true, hint: 'How often at least the chosen number of frames was missing, while the bus was active' },
-  counter: { title: 'Counter', width: '60px', right: true, hint: 'Frames in which the live counter of the database stands still or jumps. “lost”: it is only wrong where frames are missing' },
-  checksum: { title: 'Checksum', width: '64px', right: true, hint: 'Frames in which the checksum of the database is wrong' },
+  counter: { title: 'Counter', width: '60px', right: true, hint: 'Frames in which the live counter of the database stands still or jumps. “lost”: only incorrect where frames are missing' },
+  checksum: { title: 'Checksum', width: '64px', right: true, hint: 'Frames in which the checksum of the database is incorrect' },
   invalid: { title: 'Invalid', width: '46px', right: true, hint: 'Signals with invalid values. This needs a DBC or ARXML file' },
 })
 
@@ -368,7 +368,7 @@ function Loads({ bus }: { bus: BusHealth }) {
     <div className="loads">
       <p className="muted small">
         {unknown && 'This log does not contain every bit rate, so please check those that can be chosen. '}
-        The load is computed for every {formatLength(bus.window_ns)}. {lengthText(channels)}{channels.length < bus.channels.length && ' Only CAN is shown: the logs do not say enough about the other buses.'}
+        The load is computed for every {formatLength(bus.window_ns)}. {lengthText(channels)}{channels.length < bus.channels.length && ' Only CAN is shown: the logs do not contain enough information about the other buses.'}
       </p>
       {rows.map(({ c, nominal, data, load }) => (
         <div key={c.channel} className="load">

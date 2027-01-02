@@ -60,7 +60,7 @@ function Content() {
     <li key={id}>
       {badge}
       <div><b className="name" title={name}>{name}</b><div className="muted small">{about}</div></div>
-      <span className="muted small" title="Then it is deleted for good">until {date(gone)}</span>
+      <span className="muted small" title="Permanently deleted after this date">until {date(gone)}</span>
       <button type="button" disabled={act.isPending} onClick={() => act.mutate(back)}>Restore</button>
       <button type="button" className="danger" disabled={act.isPending} onClick={() => { if (confirm(`Delete “${name}” for good? This cannot be undone.`)) act.mutate(remove) }}>Delete now</button>
     </li>
@@ -68,7 +68,7 @@ function Content() {
   return (
     <div className="trash">
       <p>What is deleted can be restored for {days} days, or shorter when the disk is almost full. It does not count for the storage limit.</p>
-      {!workspaces.length && !files.length && <p className="empty">Nothing was deleted in the last {days} days.</p>}
+      {!workspaces.length && !files.length && <p className="empty">No deletions in the last {days} days.</p>}
       <ul>
         {workspaces.map((w) => row(w.id, <span className="format"><Icon name="layout" size={15} /> Workspace</span>, w.name,
           `${recordings(w.recordings)}, ${formatBytes(w.size_bytes)}, deleted ${date(w.trashed_at)}`, w.gone_at, () => api.restoreWorkspace(w.id), () => api.purgeWorkspace(w.id)))}
@@ -77,7 +77,7 @@ function Content() {
       </ul>
       {act.error && <Notice tone="error">{act.error.message}</Notice>}
       {workspaces.length + files.length > 1 && (
-        <footer><button type="button" className="danger" disabled={act.isPending} onClick={() => { if (confirm('Delete everything in this list for good? This cannot be undone.')) act.mutate(removeAll) }}>Delete all now</button></footer>
+        <footer><button type="button" className="danger" disabled={act.isPending} onClick={() => { if (confirm('Permanently delete all items in this list? This cannot be undone.')) act.mutate(removeAll) }}>Delete all now</button></footer>
       )}
     </div>
   )

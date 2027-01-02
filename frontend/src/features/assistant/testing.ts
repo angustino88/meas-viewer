@@ -4,7 +4,7 @@ import { queryClient } from '../../api/queryClient'
 import type { StandardTest, StandardTestRow, Verdict } from '../../api/types'
 
 /** Tests of the assistant with standard questions. This page asks for each step, also when the window with the results is closed. */
-export const VERDICTS: Record<Verdict, string> = { right: 'Right', named: 'Among the causes', wrong: 'Not found', none: 'Skipped' }
+export const VERDICTS: Record<Verdict, string> = { right: 'Correct', named: 'Among the causes', wrong: 'Not found', none: 'Skipped' }
 /** Better verdicts are higher. */
 const RANK: Record<Verdict, number> = { right: 2, named: 1, wrong: 0, none: 0 }
 
@@ -15,7 +15,7 @@ export const answered = (x: StandardTestRow) => Object.values(x.verdicts).reduce
 /** Of the questions that had an answer. A skipped one says nothing about the assistant. */
 export function scoreOf(x: StandardTestRow): string {
   const { right, named, wrong } = x.verdicts, all = right + named + wrong
-  return all ? `${right} of ${all} right (${Math.round((100 * right) / all)} %)` : 'No answer yet'
+  return all ? `${right} of ${all} correct (${Math.round((100 * right) / all)} %)` : 'No answer yet'
 }
 /** What has changed since the test before. */
 export function changeOf(now: Verdict | null, before: Verdict | null): 'better' | 'worse' | null {

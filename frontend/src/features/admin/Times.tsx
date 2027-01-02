@@ -12,7 +12,7 @@ const speed = (bytes: number, seconds: number) => {
   const found = speedOf(bytes, seconds)
   return found === null ? '–' : formatSpeed(found)
 }
-const CATALOG = 'At first, only the list of signals is read from these files, so there is no speed. The signals are prepared when somebody opens them.'
+const CATALOG = 'At first, only the list of signals is read from these files, so there is no speed. The signals are prepared when they are first opened.'
 
 /** How long files need until people can work with them. */
 export function Times({ report: { times, days } }: { report: Report }) {
@@ -38,7 +38,7 @@ export function Times({ report: { times, days } }: { report: Report }) {
             <section className="card">
               <h3>Upload speed per day</h3>
               <p className="muted small">Bytes per second, from the browser to the server.{times.since && ` Measured since ${formatDay(times.since)}.`}</p>
-              {chart('Upload speed per day', 'upload_bytes', 'upload_seconds', 'Nothing was uploaded')}
+              {chart('Upload speed per day', 'upload_bytes', 'upload_seconds', 'No uploads')}
             </section>
             <section className="card">
               <h3>Reading speed of bus logs per day</h3>
@@ -51,7 +51,7 @@ export function Times({ report: { times, days } }: { report: Report }) {
               <tr>
                 <th>Format</th><th className="right">Files</th><th className="right">Size</th><th className="right">Upload</th><th className="right">Upload speed</th>
                 <th className="right" title="Until the server had time for the file">Waiting</th><th className="right">Reading</th><th className="right">Longest reading</th><th className="right">Reading speed</th>
-                <th className="right" title="For a group of signals, when somebody looks at them for the first time">Preparing signals</th>
+                <th className="right" title="For a group of signals, when it is first opened">Preparing signals</th>
               </tr>
             </thead>
             <tbody>

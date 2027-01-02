@@ -28,7 +28,7 @@ export function FunctionList({ functions, sourcesFor }: { functions: Does[]; sou
   return (
     <section className="road-users functions" aria-label="Functions of the car">
       <h3>Functions of the car</h3>
-      {!functions.length ? <p className="muted">They say nothing at P1.</p>
+      {!functions.length ? <p className="muted">No data at P1.</p>
         : <ul>{functions.map((x) => <li key={x.key} title={x.title}><Item facts={x.facts} sources={() => sourcesFor('function', x.key, '')}><b>{x.short}</b><span className={`function-state ${x.tone}`}>{x.status || '–'}</span></Item></li>)}</ul>}
     </section>
   )
@@ -49,7 +49,7 @@ export function AroundList({ scene, sensors, sourcesFor }: { scene: Scene | null
     <section className="road-users" aria-label="Around the car">
       <h3>Around the car</h3>
       {limits.map(({ sensor, text, from }) => (
-        <div key={sensor} className="speed-limit" title="As the sensor or the map says. It is not the same as a sign that is seen."><Icon kind="limit" label={text} /><span><b>Speed limit {text}</b><span className="muted">{dot(sensor)}{from}</span></span></div>
+        <div key={sensor} className="speed-limit" title="As reported by the sensor or the map. This is not a detected traffic sign."><Icon kind="limit" label={text} /><span><b>Speed limit {text}</b><span className="muted">{dot(sensor)}{from}</span></span></div>
       ))}
       {(several || health.length > 0) && (
         <div className="sensors" role="group" aria-label="Sensors">
@@ -96,7 +96,7 @@ export function AroundList({ scene, sensors, sourcesFor }: { scene: Scene | null
       <Part title="Traffic signs" all={signs}>{(x) => <Item facts={x.facts} sources={() => sourcesFor('sign', x.slot, x.sensor)}><b className="with-icon"><Icon kind={x.kind} label={x.label} />{dot(x.sensor)}{x.name}{x.label && ` ${x.label}`}</b><span>{whereText(x)}</span></Item>}</Part>
       <Part title="Lines" all={lines}>{(x) => <Item facts={x.facts} sources={() => sourcesFor('lane', x.side, x.sensor)}><b>{dot(x.sensor)}{SIDES[x.side]}</b><span>{lineText(x)}</span></Item>}</Part>
       {lines.some((x) => x.guessed) && (
-        <p className="muted small">Lines with an unknown type are drawn solid, also when they are dashed. If the camera sends the type, choose it under <b>Signals</b>, Lane lines, <b>Type</b>. The pencil next to it says which number is dashed.</p>
+        <p className="muted small">Lines of unknown type are drawn solid, even if they are dashed. If the camera sends the type, select it under <b>Signals</b>, Lane lines, <b>Type</b>. Use the pencil next to it to specify which number means dashed.</p>
       )}
       <Part title="Road" all={roads}>{(x) => <><b>{dot(x.sensor)}Road</b><Facts facts={x.facts} /></>}</Part>
     </section>

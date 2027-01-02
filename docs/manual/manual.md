@@ -65,40 +65,191 @@ At the bottom of the page, **Developed by** says who made Meadas, when your admi
 
 You stay signed in for 12 hours. Your recordings are private until you share them. Only administrators can also open them.
 
-## Visitors and members {#membership}
+## Teams {#teams}
 
-Everybody who signs in for the first time is a **Visitor**. A visitor can upload and analyze own recordings. An administrator can make you a **Member**, who can do more:
+Everyone can use Meadas immediately and free of charge. A team offers more:
 
-| What | Visitor | Member |
+| Feature | Without a team | With a team |
 |---|---|---|
-| Storage for all own workspaces together | 5 GB | 50 GB |
-| [Signals](#signal-limit) at once in the graph | 10 | 500 |
+| Storage in [My workspace](#workspaces), which is private | 5 GB | 5 GB |
+| Storage of the team, for all its workspaces together | No | 200 GB |
+| [Signals](#signal-limit) per graph | 10 | 500 |
 | Upload, analyze, compare and export recordings | Yes | Yes |
-| Work in workspaces that others share | Yes | Yes |
-| Own workspaces | 1 | Up to 100 |
-| [Share](#share) workspaces and recordings with others | No | Yes |
-| [Keep](#expiry) recordings with a pin | No | Yes |
-| [Access keys](#access-keys), with which programs upload recordings | No | Yes |
-| Suggestions of the [AI](#ai), and questions to the [assistant](#assistant) | No | Yes |
+| Work in shared workspaces | Yes | Yes |
+| Team workspaces | No | Yes |
+| [Share](#share) workspaces and recordings | No | Yes |
+| [Keep](#expiry) recordings permanently | No | Yes |
+| [Access keys](#access-keys) for automatic uploads | No | Yes |
+| [AI](#ai) suggestions and [AI Assistant](#assistant) | No | Yes |
 
-To become a member:
+When your server has [prices](#team-costs), the team pays for its members each month. The note in the window shows the price, and **View the price list** shows all prices. Without a team, Meadas remains free of charge.
 
-1. Click **Become a member** on the page with all files. The button is also behind your name at the top right.
-2. Write what you need it for, for example your project and how much data you have.
-3. Click **Ask for the membership**. The window now shows how far your request is.
+You can be a member of one team at a time. The workspaces of a team belong to the team and remain there when a member leaves.
 
-![A visitor asks for the membership](membership.png)
+![Without a team, and with a team](team.png)
 
-- An administrator reads it and answers. You find the answer behind the [bell](#notifications) and on the page with all files.
-- When you are a member, everything works at once. You do not have to sign in again.
-- Click your name at the top right, then **Show the request**, to read your request again, or to take it back with **Withdraw the request**.
-- When it was declined, you see the reason if the administrator has written one, and you can ask again.
-- You can close the box with the button. It comes back after a month, or when your storage is nearly full.
-- When somebody is made a visitor again, nothing is deleted: workspaces, pins and what is shared stay. When more is stored than the limit, everything can still be opened and downloaded, but nothing new can be uploaded.
+## Join a team {#join-team}
 
-## How many signals a visitor sees {#signal-limit}
+1. Click **Join a team** on the page with all files. The button is also in the menu behind your name. Then click **Join a team** in the window.
+2. Select the team. The list shows what each team does and who its managers are.
+3. Enter the **Reason for joining**, and click **Send request**.
 
-Below the list of signals, visitors see how many signals they have in the graph, for example **8 of 10 signals**.
+![Select a team and send the request](join-team.png)
+
+The managers of the team review your request. The window shows its status.
+
+![A request under review](team-request.png)
+
+- You find the decision behind the [bell](#notifications) and on the page with all files. After approval, all features are available immediately. You do not have to sign in again.
+- To withdraw your request, click your name at the top right, **View request**, then **Withdraw request**.
+- If your request was declined, you see the reason if the manager has entered one. You can send a new request.
+- You can hide the note about teams. It is shown again after one month.
+
+## Create a team {#create-team}
+
+1. Click **Join a team**, then **Create a team**.
+2. Enter the name of the team and its cost center. The **Description** helps others find the right team.
+3. Click **Create team**.
+
+![A new team with its cost center](create-team.png)
+
+An administrator of Meadas must approve the team. You are then its manager. Add members and create the first workspace.
+
+## The page of your team {#team-page}
+
+Click the name of your team above the list of files. The page shows the storage, the members and the number of workspaces.
+
+![The page of a team, as a manager sees it](team-page.png)
+
+| Role | Permissions |
+|---|---|
+| **Member** | Work in the workspaces of the team, create new ones, and leave the team |
+| **Manager** | Also decide on requests and services, add and remove members, assign roles, manage all workspaces of the team, change its settings, and view its costs and bills |
+
+**As a manager:**
+
+- **Pending requests** lists requests to join, requests for an [additional AI budget](#ai-limit), and [services](#team-services) of the development team. Click **Approve** or **Decline**. You can enter a reason for declining, which is visible to the requester. **Show request history**, at the end of the page, lists earlier requests and who has decided on them.
+- To add a person yourself, enter a part of the name, and click the person in the list. This works for people without a team. Members of other teams must request to join. Your approval ends their current membership.
+- Select **Manager** or **Member** next to a name. A team can have several managers, and always has at least one.
+- The cross at the end of a row removes the person. All recordings remain with the team.
+
+**To change to another team**, click **Join another team**. You remain in your team until the new team approves your request. **Leave team** ends your membership immediately. **My workspace** is not affected in either case.
+
+## The name and the cost center {#team-settings}
+
+A manager can change them at any time.
+
+1. Open the page of the team, and click **Settings**.
+2. Change the **Name**, the **Cost center** or the **Description** under **General**.
+3. Click **Save**.
+
+- Changes take effect immediately, also on bills that have not been charged. Administrators are notified when the cost center changes.
+- **Change history** shows who changed the name, the cost center, the AI token or a limit, and when.
+- **Close team** ends all memberships. The team must not have any workspaces. Delete them first, or ask an administrator to transfer them to another team.
+
+![Who changed the settings of a team, and when](team-settings.png)
+
+## The AI token of your team {#team-token}
+
+A manager selects which token the members use for the [AI](#ai-token).
+
+1. On the page of the team, click **Settings**, then **AI token**.
+2. Select one of the three options.
+3. For a **Team token**, select the **AI** and enter the **Token**. The **Model** is optional.
+4. Click **Save**. Meadas tests a team token with a short question before it is saved.
+
+![The three options, with a token for the whole team](team-token.png)
+
+| Option | Use it when | Costs |
+|---|---|---|
+| **Personal tokens** | Each member has a token, or uses [GitHub Copilot](#ai-copilot) | Not billed by Meadas |
+| **Team token** | Your team has a contract with an AI provider | Not billed by Meadas |
+| **Meadas token** | Your team has no token | Each question is on the [bill](#team-bills) of your team |
+
+- Members can always use a [personal token](#ai-token) instead.
+- A team token is stored encrypted. Meadas only shows its last characters, and nobody can read it there. A person who controls the server could decrypt it.
+- When the AI provider refuses the team token, for example because it has expired, the managers are notified. Meadas does not change to another token by itself, so there are no unexpected costs.
+- An option can be unavailable. The reason is then shown next to it.
+
+## What your team costs {#team-costs}
+
+When your server has prices, managers see the costs of the current month on the page of the team.
+
+![The costs of a month, and the bills](team-costs.png)
+
+- **Cost this month** shows the total, the monthly limit and a **Forecast**.
+- **Costs** lists each item with its calculation: **Subscriptions**, **AI**, **Storage** and **Services**.
+- **AI costs per day** shows the questions with the **Meadas token**. Point at a column to see its value.
+- **AI this month**, in the list of members, shows the amount and the limit of each person. Nobody can see what a person has asked.
+
+**Price list** shows all prices and how they are calculated. Members find it on the page of the team under **View the price list**.
+
+![The price list](price-list.png)
+
+| Item | Calculation |
+|---|---|
+| **Subscription** | For each person who is in the team during the month, also for a part of it. A person who changes the team is billed to the first team of this month |
+| **Additional storage** | The day with the highest usage, above the storage that the subscriptions include |
+| **AI with the Meadas token** | The tokens of each question, at the price of the model at that time |
+| **Services** | The amount that a manager has approved |
+
+New prices always begin with a month. Managers are notified in advance. Prices of AI models can change at any time, but never for questions that have already been asked.
+
+## Limits {#team-limits}
+
+A manager can limit the costs of a month.
+
+1. On the page of the team, click **Settings**, then **Limits**.
+2. Enter the **Monthly limit of the team**, the **AI limit per person and month**, or both. An empty field means that there is no limit.
+3. Click **Save**.
+
+![The limits of a team](team-limits.png)
+
+- Managers are notified at 80% and at 100% of the monthly limit.
+- At 100%, nothing new can cause costs until the next month: questions with the **Meadas token**, uploads that need additional storage, new members and services are blocked. All existing recordings remain available, and personal tokens and team tokens still work.
+- A question that has already started is completed. The total can therefore be slightly above the limit.
+
+## Services {#team-services}
+
+The development team can offer work that the subscription does not include, for example an import or a training. The offer is listed under **Pending requests** with its price. If it belongs to your [feedback](#feedback), the number is a link.
+
+Click **Approve** to order the service, or **Decline**. Only approved services are billed, once, in the month of the approval. A **Credit** reduces the costs and does not need an approval.
+
+## The monthly bill {#team-bills}
+
+On the first day of each month, the managers receive the bill for the month before. All bills are listed on the page of the team.
+
+1. Under **Bills**, click **View** next to a month.
+2. Check the items.
+3. If an item is incorrect, describe the reason under **Objection**, and click **Submit objection**. This is possible for five working days.
+
+![A bill, and an objection to it](team-bill.png)
+
+- The administrators respond to each objection, and correct the bill if necessary. You are notified.
+- A bill is not charged before all objections have a response.
+- Afterwards, the administrators charge the bill to your cost center. A charged bill does not change any more.
+- **Save as CSV** saves one bill, or all bills of the team.
+
+Meadas does not transfer any money. Your finance department books the amounts between the cost centers.
+
+## A proxy for a manager {#team-proxy}
+
+A manager who is absent can assign a member as proxy.
+
+1. On the page of the team, click **Assign proxy** in your row.
+2. Select the person and the first day. The last day is optional.
+3. Click **Save**.
+
+![A manager assigns a proxy](team-proxy.png)
+
+- A proxy can decide on requests to join the team, on requests for an additional AI budget, and on services. **Not permitted** in the window lists what is reserved for managers.
+- The proxy and the other managers are notified. You are notified about each decision.
+- Another manager can also assign a proxy for you.
+- The proxy ends automatically after the last day. **Remove proxy** ends it earlier.
+
+## How many signals you see without a team {#signal-limit}
+
+Below the list of signals, you see how many signals you have in the graph, for example **8 of 10 signals**. In a team, there is no such line.
 
 ![The number of signals below the list, and signals that are locked](signal-limit.png)
 
@@ -114,9 +265,11 @@ The **bell** at the top right of every page has a number when there is something
 
 You hear when
 
-- somebody shares a workspace with you, or makes you its owner,
-- somebody asks you for access to your workspace,
-- an administrator answers your request for the membership, or changes your role,
+- somebody shares a workspace with you,
+- somebody asks for access to a workspace that you can share,
+- somebody wants to join your team or needs more AI budget, or the development team offers a service, if you are a manager or a proxy,
+- your team has a new bill, new prices apply soon, your team reaches 80% or 100% of its monthly limit, or more than 80% of its storage is used, if you are a manager,
+- your request for a team has an answer, or something changes for you in your team,
 - your [feedback](#feedback-requests) has an answer or another state,
 - a part of the server [does not work](#server-state), if you are an administrator.
 
@@ -126,12 +279,12 @@ Click your **name** next to the bell for your account:
 
 ![Your account](account.png)
 
-- You see your role, and how much of your storage is used.
-- Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. If you have used your own token, you see [how many tokens](#token-usage) it has used. **Enter** lets you enter your [own token](#ai-token), and **Change** another one. This is only there for members, and when your administrator has connected an AI.
+- You see how much of the storage of your team and of **My workspace** is used. **Open team** shows its [page](#team-page).
+- Next to **AI**, you see with which [token](#ai-token) the AI is asked. With the **Meadas token**, a bar shows how much of your [limit](#ai-limit) you have used. If you have used a personal token, you see [how many tokens](#token-usage) it has used. **Enter** or **Change** lets you select another token. This is only there in a team, and when your administrator has connected an AI.
 - Next to **My tokens**, you see how many tokens you have entered for [Jira, GitHub and Bitbucket](#my-tokens). This is only there when your administrator has allowed one of these servers.
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute, and at most one in an hour about the same thing. The subject of each e-mail starts with `[MEADAS]`.
 - **About Meadas** names everybody who made the tool, says which **Version** it is, and opens this manual. The version is the day and time when it was built. This is only there when your administrator has entered who made it.
-- **Sign out** ends your work on this PC. Your open files and displays are kept, but not your own token for the AI. Of [your other tokens](#my-tokens), only those stay that you keep for all your browsers.
+- **Sign out** ends your work on this PC. Your open files and displays are kept, but not your personal token for the AI. Of [your other tokens](#my-tokens), only those stay that you keep for all your browsers.
 
 ![Who made Meadas, and which version it is](about.png)
 
@@ -177,9 +330,9 @@ The tab of your browser says what is open: first **Meadas**, and then the name o
 | Color | Meaning | For example |
 |---|---|---|
 | **Teal** | The main button of a page or a window, your initials and news, and what is switched on, chosen, or on its way | **Upload**, the number at the bell, **Lanes** or **One lane** in the toolbar, the pin of a recording that is kept, the bar of an upload |
-| **Violet** | The [membership](#membership) | The card **You use Meadas as a visitor**, and **Member** |
+| **Violet** | The offer to be in a [team](#teams) | The card **You are not a member of a team** |
 | **Green** | Ready, or without a problem | **Ready**, **OK** in **Bus health** |
-| **Amber** | Look at this | A note about a recording, **You are working alone** |
+| **Amber** | Look at this | A note about a recording, **You are working independently** |
 | **Red** | A problem, or something is deleted | **Wrong in 4 frames**, **Delete** |
 | **Red**, with the word **Collaborate** or **Collaborating** | Others work on this now. This is no problem, and you can join | **Collaborating** and a name next to a file |
 | Any color of a request in the [feedback](#feedback) | Its state, and what kind of request it is | **Planned**, **New feature** |
@@ -233,10 +386,10 @@ When something in a file could not be read, the list says for example **Ready, 1
 Meadas is not an archive, so **keep your original files**.
 
 - A recording is deleted when nobody has opened it for **14 days**. The column **Deleted on** says when.
-- The **pin** in its row keeps it. Only [members](#membership) can set it.
+- The **pin** in its row keeps it. Only people in a [team](#teams) can set it.
 - What you delete yourself can be brought back for **7 days**: with **Undo** right away, or later with **Recently deleted** in the menu with the workspaces.
 - The answers of the [assistant](#assistant) stay as text, also when the recording is gone. They are in the [archive](#knowledge-archive). Your [cases](#knowledge-case) stay too.
-- A visitor has **5 GB** for all own workspaces together, and a member **50 GB**. The bar at the top right shows how much is used.
+- **My workspace** has **5 GB**, and all workspaces of a team together have **200 GB**. The bar at the top right shows how much is used where you are.
 
 ![Recently deleted recordings can be restored](deleted-files.png)
 
@@ -297,22 +450,36 @@ Folders cannot be in other folders. People who can only view the workspace see t
 
 ## Workspaces {#workspaces}
 
-A workspace holds recordings together with their DBC and ARXML files, displays, checks, and the names of counters and checksums. Make one for each project or vehicle. [Visitors](#membership) have one workspace.
+A workspace holds recordings together with their DBC and ARXML files, displays, checks, and the names of counters and checksums. Make one for each project or vehicle.
+
+- **My workspace** is only for you. Everybody has one, also without a team. It cannot be shared or deleted.
+- All others belong to a [team](#teams), and stay there when somebody leaves.
 
 ![The menu with the workspaces](workspaces.png)
 
 1. Click the name of the workspace above the list.
-2. Choose another one, or type a name and click **Create**.
+2. Choose another one. Those of your team are first, then those that others share with you.
+3. Or type a name for a new one, choose who in the team can open it, and click **Create**.
+
+| Option | Access |
+|---|---|
+| **Whole team can edit** | All members of the team can view and change the content |
+| **Whole team can view** | All members of the team can view the content. Only selected people can change it |
+| **Selected people** | Only the people that you add |
+
+Managers of the team and the creator of the workspace always have full access.
 
 **New** marks a workspace that somebody has shared with you, until you open it. The name above the list also says how many are new.
 
 ## Share a workspace {#share}
 
-Only [members](#membership) can share. Visitors can open and use what others share with them.
+Only people in a [team](#teams) can share. Without a team, you can open and use what others share with you.
 
-1. Click **Share** above the list. If the workspace is shared already, the button says with how many people.
-2. Choose **Can view** or **Can edit**.
+1. Click **Share** above the list. In a wide window, the button also says who can open the workspace, for example **Whole team**.
+2. Choose what your team can do. To add single people, also of other teams, choose **Can view** or **Can edit** below.
 3. Type a part of the name of the person, and click the person in the list. The person must have signed in to Meadas once.
+
+To share something from **My workspace**, move the recording to a workspace of your team first.
 
 ![Who can open a workspace](share.png)
 
@@ -320,13 +487,13 @@ Only [members](#membership) can share. Visitors can open and use what others sha
 
 | Choice | What happens when somebody opens the link |
 |---|---|
-| **Only the people above can open it** | Others see **Ask for access** |
-| **Everybody who signs in with it can view** | The person can view the workspace from now on, and is in the list of people |
-| **Everybody who signs in with it can edit** | The same, but the person can also change things |
+| **Only people with access** | Others see **Request access** |
+| **Anyone who signs in with the link can view** | The person can view the workspace from now on, and is in the list of people |
+| **Anyone who signs in with the link can edit** | The same, but the person can also change things |
 
 When you choose the first one again, the old link never works again. The people who have used it stay, until you remove them.
 
-**When somebody asks.** Who opens a link to something that is not shared can click **Ask for access**. This also works with a link to a recording or a comparison. The owner of the workspace then sees the question above the list of files, and clicks **Can view**, **Can edit** or **No**. The page of the other person opens by itself.
+**When somebody asks.** Who opens a link to something that is not shared can click **Request access**. This also works with a link to a recording or a comparison. Who can share the workspace then sees the question above the list of files, and clicks **Can view**, **Can edit** or **Decline**. The page of the other person opens by itself.
 
 ![Somebody asks to open a recording](access.png)
 
@@ -334,25 +501,25 @@ When you choose the first one again, the old link never works again. The people 
 |---|---|
 | **Can view** | Open and download recordings, open displays, see the results of the checks |
 | **Can edit** | Also upload, change, move, delete and restore recordings, folders, DBC and ARXML files, displays and checks |
-| **Owner** | Also share, rename and delete the workspace, choose its standard display, and share a single recording with everyone |
+| **Owner**: who has created it, and the managers of the team | Also share, rename and delete the workspace, choose its standard display, and share a single recording with everyone |
 
-Files count for the storage of the owner of the workspace, whoever has uploaded them.
+Files count for the storage of the team, whoever has uploaded them. Those in **My workspace** count for you.
 
 ## Upload from a test bench {#access-keys}
 
-With an access key, a program can upload recordings by itself, for example on a test bench. Nobody has to sign in there. Only [members](#membership) who can edit the workspace can make one.
+With an access key, a program can upload recordings by itself, for example on a test bench. Nobody has to sign in there. Only people in a [team](#teams) who can edit the workspace can make one.
 
 **Make a key:**
 
-1. Click **Share** above the list. When the workspace is shared already, the button says with how many people. Then click **Access keys**.
+1. Click **Share** above the list, then **Access keys**.
 2. Type where the key is used, for example the name of the test bench, and choose how long it works: **30 days**, **90 days** or **1 year**.
-3. Click **Make key**, then **Copy key**. Do this at once: the key is never shown again.
+3. Click **Create key**, then **Copy key**. Do this at once: the key is never shown again.
 
 ![A new key, and the steps on the test bench](new-access-key.png)
 
 **Set up the test bench.** The steps are below the new key. Later, you find them under the list of keys, in **How to set up a test bench**. Choose **Windows** or **Linux, macOS** first.
 
-1. **Get the program:** click **Download meadas_upload.py**, and copy the file to the test bench. It needs Python 3.9 or newer, and nothing else.
+1. **Download the program:** click **Download meadas_upload.py**, and copy the file to the test bench. It requires only Python 3.9 or newer.
 2. **Enter the key:** copy the line, and put your key between the quotation marks. On Windows, use PowerShell.
 3. **Upload:** copy the line, and write the names of your files at the end. For example: `python meadas_upload.py https://meadas.example.com drive.mf4`
 
@@ -370,11 +537,11 @@ Who has the key can upload in your name, so treat it like a password. Use anothe
 :::
 
 - A key can only upload to its workspace, and ask if its recordings are ready. It cannot list, download, change or delete anything.
-- The recordings show your name, and count for the storage of the owner of the workspace.
-- Click **Done** to see the list of keys, or open **Access keys** again. It shows when each key was last used. You see your own keys. The owner of the workspace sees the keys of all people.
+- The recordings show your name, and count for the storage of the team.
+- Click **Done** to see the list of keys, or open **Access keys** again. It shows when each key was last used. You see your own keys. Who can share the workspace sees the keys of all people.
 - To stop a key, click the bin in its row. It stops at once.
 - 14 days before the end of a key, you find a message behind the [bell](#notifications). A key cannot be made longer: make a new one, and replace the old one on the test bench.
-- A key also stops when you cannot edit the workspace any more, when you are not a member any more, or when the workspace is deleted.
+- A key also stops when you cannot edit the workspace any more, when you are not in a team any more, or when the workspace is deleted.
 
 ![The access keys of a workspace. One of them ends soon](access-keys.png)
 
@@ -750,7 +917,7 @@ The bus log is A, and the measurement file is B. Click A or B above the list of 
 
 **The time.** Meadas puts the measurement file at the right place by itself. It uses the start times of both files, or, when they do not help, the signals that are in both. Is it not right? Click B, then **Automatic** or **By hand**, see [Match the time of two files](#move).
 
-**Ask the assistant.** Open **AI Assistant** and ask your question. It finds signals in both files, and it can compare them: does the control unit say the same as the bus, how late is the bus, and where are they different? For example, ask “Do both files say the same, and what is the reason for a difference?”. The answer says which files it could read.
+**Ask the assistant.** Open **AI Assistant** and ask your question. It finds signals in both files, and it can compare them: does the control unit say the same as the bus, how late is the bus, and where are they different? For example, ask “Do both files match, and what explains any difference?”. The answer says which files it could read.
 
 ![The assistant has compared both files](two-files-answer.png)
 
@@ -813,7 +980,7 @@ A **display** keeps the arrangement of the graph under a name: signals, lanes, c
 
 ![The displays of a workspace](displays.png)
 
-The **star** makes a display the standard of the workspace. It opens by itself in every recording that somebody opens for the first time. Only the owner of the workspace can choose it.
+The **star** makes a display the standard of the workspace. It opens by itself in every recording that somebody opens for the first time. Only who can share the workspace can choose it.
 
 ## Bookmarks {#bookmarks}
 
@@ -835,7 +1002,7 @@ The bar at the top shows who is there, who has control, and who works alone. Eac
 
 **Control goes from one person to the next.** Nobody can take it away by accident:
 
-1. Click **Ask for control**. The bar then says that you wait.
+1. Click **Request control**. The bar then says that you wait.
 2. The person with control sees your question, and clicks **Give control** or **Not now**.
 3. When there is no answer for 15 seconds, for example because the person is not at the desk, you can click **Take control**.
 
@@ -843,11 +1010,11 @@ The bar at the top shows who is there, who has control, and who works alone. Eac
 
 | If you want to | Do this |
 |---|---|
-| Show something yourself | **Ask for control**. When nobody has control, click **Take control** |
+| Show something yourself | **Request control**. When nobody has control, click **Take control** |
 | Let somebody else show something | **Give control**, and choose the person |
 | Look at something else for a moment | Just do it: zoom, move a probe, scroll the trace, or open another panel. You then work alone, and the others do not see it |
 | See the same as the others again | **Follow** and the name of the person who has control |
-| Get everybody back to what you show | **Call everybody**. Who works alone sees your call, and clicks **Follow** or **Go on alone** |
+| Get everybody back to what you show | **Call everyone**. Who works alone sees your call, and clicks **Follow** or **Continue independently** |
 | Go back to your own view | **Leave** |
 | Leave, but keep what you see now | **Leave with this view** |
 
@@ -947,7 +1114,7 @@ Is there another version of an attached file in the library that fits better? Th
 Signals with the same names stay in the graph, and also in computed signals and events. If the new file does not have a signal, it goes from the graph, and a message says which one. The cross keeps the old file for this recording, and hides the hint.
 
 ::: note
-A file can also be **newer and fits just as well**. The frames of a log cannot show if a factor or a name has changed. So click **Compare** first.
+A file can also be **newer and matches equally well**. The frames of a log cannot show if a factor or a name has changed. So click **Compare** first.
 :::
 
 Is the new version not in the library yet? Click **Databases** above the list of files and upload it there, then open the recording. Nothing is ever replaced without your click.
@@ -1039,7 +1206,7 @@ Do you want to know how a test or a tool reacts to another speed, a missing mess
 2. Click the pencil next to **Import**, or press `Shift` `E`. In the trace, you can also right-click a row and click **Change this message**.
 3. Click **Add a change**. Choose what to change, the message, the signal, the value and the time. Then click **Add to the list**.
 4. Add more changes if you need them. Meadas makes them one after the other, from the top to the bottom. The arrow moves a change up.
-5. Enter a **Name**, choose **BLF** or **ASC**, and click **Make the new recording**.
+5. Enter a **Name**, choose **BLF** or **ASC**, and click **Create recording**.
 6. When it is ready, click **Open it**, **Compare with this one** or **Download**.
 
 ![A list with three changes. The new recording gets all of them](changes.png)
@@ -1053,7 +1220,7 @@ Do you want to know how a test or a tool reacts to another speed, a missing mess
 | **Remove the message** | Its frames are missing, for example to test a timeout |
 | **Delay the message** | Its frames come later, in the same order. When the time ends, the next frames wait until the late ones are sent |
 | **Add a message** | More frames with the data that you enter, once or again and again. The ID can be new |
-| **Make the checksum wrong** | A fault on purpose, to see if a receiver finds it |
+| **Make the checksum incorrect** | A fault on purpose, to see if a receiver finds it |
 
 ![One change: the speed is 0 for two seconds](change-form.png)
 
@@ -1061,7 +1228,7 @@ Do you want to know how a test or a tool reacts to another speed, a missing mess
 
 **Save list** saves the changes as a file. **Open list** takes them for another recording with the same messages.
 
-Everybody can see that such a recording is not real: it has the mark **Changed** in the list of files and next to its name. Click the mark next to the name to see each change, and how many frames it has reached. **Edit and make again** opens the original with the same changes.
+Everybody can see that such a recording is not real: it has the mark **Changed** in the list of files and next to its name. Click the mark next to the name to see each change, and how many frames it has reached. **Edit and create again** opens the original with the same changes.
 
 ::: note
 Only frames of CAN and CAN FD are in the new recording. LIN, FlexRay and Ethernet are left out. Messages that are protected with SecOC cannot be signed again, so a receiver rejects them after a change. Do not send a changed log to a vehicle on the road.
@@ -1116,8 +1283,8 @@ This shows what is new in the next version of a file, before you use it.
 
 | Mark | What it is |
 |---|---|
-| **Breaks decoding** | With the other file, values are wrong or missing: another ID, place, type, factor or offset, or a signal that is gone |
-| **Check it** | The values are right, but a name, unit, text, length or cycle time is not the same, or something is new |
+| **Breaks decoding** | With the other file, values are wrong or missing: another ID, place, type, factor or offset, or a removed signal |
+| **Check it** | The values are correct, but a name, unit, text, length or cycle time differs, or an element was added |
 | **Harmless** | Comments, nodes and limits |
 
 A message with several changes counts for each of them.
@@ -1141,7 +1308,7 @@ Several people can share the work on one comparison. Everyone who can open the w
 - **Comparisons** lists every comparison that somebody has reviewed, commented or worked on together. It says how many messages are reviewed, how many comments there are, and who changed something last. The trash can deletes a comparison with its review. People who can edit the workspace can do this. When others have written comments, only the owner of the workspace can.
 - Point at the number of reviewed messages below the list to see how many each person has done.
 - You can comment on a repeated change too, and on each of its messages.
-- The trash can deletes your own comment. The owner of the workspace can delete all comments.
+- The trash can deletes your own comment. Who can share the workspace can delete all comments.
 - **Export** has the names and the comments too, in the CSV file and in the report. Look at them before you send it to somebody outside.
 - People who can only view the workspace see everything, but cannot tick or comment.
 - When you join or separate two messages by hand, there is something else to look at. So the new pair is not reviewed, and has no comments. They come back when you undo it.
@@ -1162,7 +1329,7 @@ In a call, you can look at the same difference at the same time. This works as f
 
 - The initials in the list show where the person with control is, and those who work alone.
 - When somebody ticks **Reviewed** or writes a comment, all others see it at once.
-- **Ask for control**, **Give control**, **Call everybody** and **Follow** work as in a recording.
+- **Request control**, **Give control**, **Call everyone** and **Follow** work as in a recording.
 - After **Leave**, the comparison stays open. It is still in the list under **Comparisons**.
 
 ## Only one node {#database-node}
@@ -1393,7 +1560,7 @@ Some data stay as bytes. A message does not say how long the data of an identifi
 The search also finds the names of DTCs, if a [file](#diagnostic-names) has them. To see only some DTCs, click one of these above the list: **With a fault**, **Failed at the end**, **Confirmed at the end**, **Status changed**, **Cleared** or **Back after clearing**. The number next to each says how many there are.
 
 ::: note
-**not reported any more** means that the tester has asked for a status that the DTC had before, and the ECU did not name it. **later not asked for** means that the tester only asked for other status bits. Then nobody knows if the DTC is still there.
+**no longer reported** means that the tester has asked for a status that the DTC had before, and the ECU did not name it. **later not asked for** means that the tester only asked for other status bits. Then nobody knows if the DTC is still there.
 :::
 
 ## Diagnostics over Ethernet (DoIP) {#diagnostic-ethernet}
@@ -1769,7 +1936,7 @@ A part without a signal is left out. Check the signals under **Signals**, **Dash
 
 # AI suggestions {#ai}
 
-If your administrator has connected an AI, it helps to find signals whose names are hard to guess. The buttons **Ask the AI** are only there in this case, and only for [members](#membership). It only suggests, and you decide.
+If your administrator has connected an AI, it helps to find signals whose names are hard to guess. The buttons **Ask the AI** are only there in this case, and only for people in a [team](#teams). It only suggests, and you decide.
 
 ## Describe what you look for {#ai-find}
 
@@ -1800,27 +1967,35 @@ The AI can be wrong and still give a good reason. Check its suggestions, above a
 
 **What is sent to the AI for these suggestions:** your description, and the names, messages, units, comments and states of signals. **Never** samples, file names or people. With **Look only in** you limit which messages it may see: `ESP*, CAN 1` only sends these, and `-Diag*` leaves these out.
 
-## Your own token for the AI {#ai-token}
+## The token for the AI {#ai-token}
 
-You ask the AI with a token of your own. So you can use the AI that you know, and nobody else uses up your limit. You get a token from your AI provider, or from the team that is responsible for it. For [GitHub Copilot](#ai-copilot), you need no token.
+Each question to the AI uses a token. There are three kinds:
 
-Before you have entered one, Meadas asks you for it:
+| Token | Who provides it | Who pays for it |
+|---|---|---|
+| **Personal token** | You | Your account at the AI provider |
+| **Team token** | A manager of [your team](#team-token) | The contract of your team |
+| **Meadas token** | Meadas | Your team, with the [monthly bill](#team-bills). Free of charge when your server has no prices |
+
+A manager of your team selects whether the members use the team token, the Meadas token, or personal tokens. You can always use a personal token instead. You get one from your AI provider, or from the department that is responsible for it. For [GitHub Copilot](#ai-copilot), you do not need a token.
+
+If you need a personal token and have not entered one, Meadas asks you for it:
 
 ![Without a token, you cannot ask yet](ai-token-needed.png)
 
-1. Click **Enter my token**. Or click your **name** at the top right, and next to **AI**, click **Enter**.
-2. **My own token** is chosen. Under **AI**, choose the one for which you have a token. The list is only there when your administrator has connected several.
+1. Click **Enter a token**. Or click your **name** at the top right, and next to **AI**, click **Enter** or **Change**.
+2. Select **Personal token**. Under **AI**, select the provider of your token. The list is only there when your administrator has connected several.
 3. Paste your token into **Token**.
-4. You can enter another **Model**, for example a better one that your token may use. Leave it empty for the one that you see in the field.
-5. Click **Save**. Meadas tries the token with a very short question. When the AI does not take it, you see why, and nothing is kept.
+4. You can enter another **Model** that your token may use. Leave it empty to use the one that is shown in the field.
+5. Click **Save**. Meadas tests the token with a very short question. If the AI refuses it, you see the reason, and nothing is saved.
 
-![Your own token for the AI](ai-token.png)
+![A personal token for the AI](ai-token.png)
 
-From then on, all your questions use it: the assistant, and everywhere where you click **Ask the AI**. Questions of others never do. **Change** lets you take another AI, model or token. A token only works for the AI for which you have entered it, so another AI needs another token. **Delete my token** removes yours at once.
+From then on, all your questions use this token, and never the questions of others. A token only works for the AI for which you have entered it. **Delete my token** removes it immediately.
 
-With your own token, the assistant only works while you have the recording open, see [Ask a question](#assistant-ask).
+With a personal token, the assistant only works while you have the recording open, see [Ask a question](#assistant-ask).
 
-When your token does not work any more, for example because its limit is reached, Meadas tells you, and does not use the token of the server by itself.
+When your token no longer works, for example because its limit is reached, Meadas tells you. It does not change to another token by itself.
 
 ## Use GitHub Copilot {#ai-copilot}
 
@@ -1843,23 +2018,39 @@ When you have GitHub Copilot, for example for your work in VS Code, you can use 
 When Meadas says that your account may not use GitHub Copilot here, you have chosen an account without a plan, or this plan does not allow Copilot in other tools. Try **Sign in with GitHub** again with another account. If this does not help, ask the person who manages your plan.
 :::
 
-## You have no token of your own {#ai-token-server}
+## Use the team token or the Meadas token {#ai-token-server}
 
-Your server can have a token for everybody. Meadas only uses it when you choose it:
+You do not have to do anything: after you join a team, your questions use the token that its manager has selected. To return to it after you have used a personal token:
 
-1. Click your **name** at the top right. Next to **AI**, click **Enter** or **Change**.
-2. Choose **Token of the server**. You see its **AI** and its **Model**. If there is a limit for each member, a bar shows how much of it you have used today. It gets red when the limit is reached. Each day begins at 00:00 UTC. What others use does not count for you.
-3. Click **Save**. This counts in all your browsers, until you choose **My own token** again.
+1. Click your **name** at the top right. Next to **AI**, click **Change**.
+2. Select **Team token** or **Meadas token**. Only the one of your team is there. You see its **AI** and its **Model**.
+3. Click **Save**. This applies in all your browsers.
+
+If there is a daily limit for the **Meadas token**, a bar shows how much of it you have used today. Each day begins at 00:00 UTC.
 
 ::: note
-When **Token of the server** is not there, your server has none. When you cannot choose **My own token**, the AI of your server does not use HTTPS, and everybody uses the token of the server. Ask your administrator in both cases.
+If there is only **Personal token**, your team uses personal tokens. Ask a manager of your team to select another [token](#team-token). If **Personal token** cannot be selected, the AI of your server does not use HTTPS. Ask your administrator.
 :::
+
+## When your AI limit is reached {#ai-limit}
+
+Your team can have a [limit](#team-limits) for each person and month. It only applies to the **Meadas token**. Next to **AI** in your account, you see how much of it you have used **This month**.
+
+1. Click **Request more**. You also find it below your question when the limit is reached.
+2. Enter the **Additional amount** and the **Reason**.
+3. Click **Send request**.
+
+![A request for an additional AI budget](ai-limit.png)
+
+The managers of your team review the request, and you are notified of the decision. The amount applies to this month only. Until then, you can use a personal token.
+
+If your team has reached its monthly limit, only a manager can raise it.
 
 ## How many tokens you have used {#token-usage}
 
-With your own token, you pay for what you use. Meadas counts it for you.
+With a personal token, you pay for what you use. Meadas counts it for you.
 
-1. Click your **name** at the top right. Below **AI**, you see how many tokens your own token has used today, and in the last 30 days.
+1. Click your **name** at the top right. Below **AI**, you see how many tokens your personal token has used today, and in the last 30 days.
 2. Click **Show the token usage**. You also find this in the window where you enter your token.
 
 ![The tokens of the last 30 days, and what they were used for](token-usage.png)
@@ -1868,7 +2059,7 @@ With your own token, you pay for what you use. Meadas counts it for you.
 - Point at a column to see the number of this day. Each day begins at 00:00 UTC.
 - The table says what the tokens were used for, and with which model. **Tokens sent** are your question with everything that the AI needs to answer it. **Tokens received** are the answer.
 - **Requests** can be more than your questions: the assistant asks the AI several times for one answer.
-- All your own tokens count together, from all your browsers. The numbers stay when you delete a token or sign out. Questions with the token of the server are not in them.
+- All your personal tokens count together, from all your browsers. The numbers stay when you delete a token or sign out. Questions with the team token or the Meadas token are not included.
 
 Only you see this window. Administrators see how much each person uses the AI, but never your questions.
 
@@ -1898,7 +2089,7 @@ What people confirm with **Keep these signals** or in a search is remembered in 
 
 # The AI Assistant {#assistant}
 
-Ask a question about a recording, such as “Why does the front left wheel lock?”. The assistant looks at the recording step by step, reads what your team [knows](#knowledge), and proposes causes and what to do next. It is only there if your administrator has connected an AI, and only [members](#membership) can ask.
+Ask a question about a recording, such as “Why does the front left wheel lock?”. The assistant looks at the recording step by step, reads what your team [knows](#knowledge), and proposes causes and what to do next. It is only there if your administrator has connected an AI, and only people in a [team](#teams) can ask.
 
 ![An example: the assistant has answered a question. What it answers depends on the AI that is connected](assistant.png)
 
@@ -1911,12 +2102,12 @@ Ask a question about a recording, such as “Why does the front left wheel lock?
 
 ![A new question](assistant-ask.png)
 
-At the top, **It can look into** shows where the assistant can search for the answer. **Source code** is only there when you have chosen some. The questions below the field are examples: click one to write it into the field.
+At the top, **Sources** shows where the assistant can search for the answer. **Source code** is only there when you have chosen some. The questions below the field are examples: click one to write it into the field.
 
 You see each step as it happens, and how many there can be at most. When Meadas finds something wrong in the first answer, the assistant looks again and corrects it, see [Tested causes](#assistant-tested). This can take some minutes, and you can go on working. Leave the recording open until the answer is there. **Stop** ends the work, and **Continue** goes on.
 
 ::: note
-Only your browser can open [your own token](#ai-token), so the assistant waits when you close the recording. It goes on when you open it again. With the [token of the server](#ai-token-server), you can close the recording or the browser: the assistant goes on, and the answer is there when you come back.
+Only your browser can open [your personal token](#ai-token), so the assistant waits when you close the recording. It goes on when you open it again. With the [team token or the Meadas token](#ai-token-server), you can close the recording or the browser: the assistant goes on, and the answer is there when you come back.
 :::
 
 All questions about this recording are in the list on the left, with the date and time when somebody asked. For a conversation, this is the time of its last question. When a long question does not fit, drag the line between the list and the question to make the list wider, or hold the mouse on the question to read all of it.
@@ -1931,7 +2122,7 @@ The assistant finds signals by their names and comments. When the names say litt
 
 With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your vehicle and its version. The assistant then only uses knowledge that has all of them, and what has no tag at all. This choice stays for your next questions in this workspace. You only see it if the knowledge has tags.
 
-With **Skill** you say how the assistant works. A [skill](#knowledge-skills) is a method for one kind of problem, such as **Faults in the communication on the bus**. You do not have to choose one: with **The assistant chooses**, it takes the skills that fit to your question. Choose one yourself when you know which method is right, or to try a new one. The assistant then only uses this one. **What it says** shows its text, and the cross next to it goes back to **The assistant chooses**. A skill for source code is only in the list when you have chosen a version under **Source code**.
+With **Skill** you say how the assistant works. A [skill](#knowledge-skills) is a method for one kind of problem, such as **Faults in the communication on the bus**. You do not have to choose one: with **The assistant chooses**, it takes the skills that fit to your question. Choose one yourself when you know which method is right, or to try a new one. The assistant then only uses this one. **Content** shows its text, and the cross next to it goes back to **The assistant chooses**. A skill for source code is only in the list when you have chosen a version under **Source code**.
 
 ![The list of the skills](assistant-skill.png)
 
@@ -1939,7 +2130,7 @@ The skills of **Your team** are at the top. Point to a skill, or go to it with `
 
 The lists of **Skill**, **Source code** and **Add a linked ticket** work in the same way: you see what each entry is, and the tick shows what is chosen. When there are many entries, write a part of the name into **Search**. With the keyboard, `↑` and `↓` go through the list, `Enter` chooses, and `Esc` closes it.
 
-With **Asks you back** you say whether the assistant may ask you something, see [When the assistant asks you](#assistant-back).
+With **Clarifying questions** you say whether the assistant may ask you something, see [When the assistant asks you](#assistant-back).
 
 ## When the assistant asks you {#assistant-back}
 
@@ -1949,25 +2140,25 @@ Sometimes a question can mean different things. Or the assistant needs to know s
 
 1. Read the question. The small text below it says why the assistant wants to know this.
 2. Click an answer, or write your own into the field. You can also do both: click an answer, and write more about it.
-3. You do not know it? Click **I don’t know**.
+3. You do not know it? Click **Unknown**.
 4. Click **Answer**. The assistant goes on.
 
-You do not want to answer? Click **Go on without**. The assistant then takes what is most likely, and the answer says so under **What it has assumed**.
+You do not want to answer? Click **Continue without an answer**. The assistant then takes what is most likely, and the answer says so under **Assumptions**.
 
-**When you do not answer**, the assistant goes on by itself after 10 minutes. The time is next to **Go on without**. With [your own token](#ai-token), the 10 minutes only count while the recording is open.
+**When you do not answer**, the assistant goes on by itself after 10 minutes. The time is next to **Continue without an answer**. With [your personal token](#ai-token), the 10 minutes only count while the recording is open.
 
-Before you ask, choose under **Asks you back** how you want it:
+Before you ask, choose under **Clarifying questions** how you want it:
 
 | Choice | What the assistant does |
 |---|---|
 | **When needed** | It asks only when your question is not clear, or when something important is missing. It asks once, with up to 3 questions. This is the usual choice |
-| **Ask me first** | It asks one question after the other, up to 6, until the problem is clear. Only then does it look for the cause. Good for a difficult problem, or when you do not know yet how to describe it |
-| **Do not ask** | It never asks. Good when you want to go away and read the answer later |
+| **Always ask first** | It asks one question after the other, up to 6, until the problem is clear. Only then does it look for the cause. Good for a difficult problem, or when you do not know yet how to describe it |
+| **Never ask** | It never asks. Good when you want to go away and read the answer later |
 
 Meadas remembers your choice for the next questions.
 
 ::: note
-The assistant uses your answer to know where to look. It is no proof for a cause: this has to come from the recording. In the list of steps, your answer has the color and the sign of **Said by a person**. Everybody in the workspace can read it, and it goes to the AI.
+The assistant uses your answer to know where to look. It is no proof for a cause: this has to come from the recording. In the list of steps, your answer has the color and the sign of **Provided by a person**. Everybody in the workspace can read it, and it goes to the AI.
 :::
 
 ::: tip
@@ -1976,11 +2167,11 @@ You are asked less often when your question says what happened, when, and what s
 
 ## Answer what is still open {#assistant-open}
 
-At the end of an answer, **What it has assumed** and **What is still open** say what the assistant did not know. When you know more, tell it:
+At the end of an answer, **Assumptions** and **Open points** say what the assistant did not know. When you know more, tell it:
 
 1. Click **Answer** next to an open point, or **Correct** next to something that it has assumed.
 2. Write what you know. You can do this for several points.
-3. Click **Go on with my answers**.
+3. Click **Continue with my answers**.
 
 ![Two points are still open, and one of them gets an answer](assistant-open.png)
 
@@ -1990,13 +2181,13 @@ The assistant goes on with this as the next question of the [conversation](#assi
 
 Is there a ticket for the problem? Then you do not have to write it again. The assistant reads the ticket first: the description, the history and the comments. Then it looks in your recording for what people have noticed, and checks their ideas.
 
-You only see **Jira ticket** if your administrator has connected a Jira, and you are a [member](#membership).
+You only see **Jira ticket** if your administrator has connected a Jira, and you are in a [team](#teams).
 
 1. Open the recording that belongs to the ticket, and click **AI Assistant**.
-2. If you have no token yet, click **Enter your token for Jira, to ask about a ticket**, see [below](#my-tokens).
+2. If you have no token yet, click **Enter your Jira token to use tickets**, see [below](#my-tokens).
 3. Write the key of the ticket into **Jira ticket**, such as `BRAKE-147`, or paste its link. If you have tokens for more than one Jira, always paste the whole link.
 4. Click **Read the ticket**. You see its number, its title, its status in Jira, and how many comments and changes the AI gets. If you have not written a question yet, Meadas proposes one. You can change it.
-5. Click **What the AI gets** to read the text of the ticket, as it goes to the AI.
+5. Click **Content sent to the AI** to read the text of the ticket, as it goes to the AI.
 6. Click **Ask the assistant**.
 
 ![A question about a ticket](assistant-ticket.png)
@@ -2041,7 +2232,7 @@ The assistant should say for each issue of the question whether this recording s
 Good to know:
 
 - **Choose only a few.** The number of steps is limited, and all issues share them. For the others, [ask more](#assistant-talk) afterwards. The assistant still knows the ticket.
-- **The AI can miss an issue**, or understand one wrong. Click **What the AI gets** to compare the list with the ticket. You can also write an issue into the question yourself.
+- **The AI can miss an issue**, or understand one wrong. Click **Content sent to the AI** to compare the list with the ticket. You can also write an issue into the question yourself.
 - **Your own text stays.** If you have written a question already, the issues are added below it.
 - **With another ticket**, the list goes away. Click **Find the issues** again.
 - **You do not have to use it.** Without a list, the assistant should look for all issues of the ticket itself.
@@ -2052,7 +2243,7 @@ A question can have up to 3 tickets, for example when you think that they have t
 
 1. Read the first ticket, as above.
 2. Click **Add a linked ticket**, and choose a ticket that Jira links with it, or that is named in its text. For any other one, write its key into **Another ticket**, and click **Read the ticket**.
-3. Click **What the AI gets** next to each ticket, and read the texts. To remove a ticket, click the cross next to it.
+3. Click **Content sent to the AI** next to each ticket, and read the texts. To remove a ticket, click the cross next to it.
 4. Click **Ask the assistant**.
 
 ![A question about two tickets](assistant-tickets.png)
@@ -2123,7 +2314,7 @@ A token for Jira Data Center can do everything that you can do there, also chang
 1. In **My tokens**, click **Enter** next to your Jira.
 2. Choose **For all my browsers, until I delete it**. At first, the other choice is ticked, because it is safer.
 3. Paste the token, and read **What you agree to**.
-4. Tick **I know that this token can also change tickets** and **I agree that this server keeps my token**.
+4. Tick **I understand that this token can also change tickets** and **I agree that this server keeps my token**.
 5. Click **Save**.
 
 ![A token for Jira Data Center that Meadas keeps](jira-token-kept.png)
@@ -2133,11 +2324,11 @@ Meadas only reads with this token. But somebody who controls the whole server co
 ## How your tokens are protected {#my-tokens-safe}
 
 - **Encrypted:** the server keeps no token as plain text. The key is not in the database, so a backup of the database opens no token.
-- **Nobody can read it in Meadas,** also no administrator and not you. You only see its last 4 characters. But somebody who controls the whole server could get it.
+- **Not visible in Meadas,** also no administrator and not you. You only see its last 4 characters. But somebody who controls the whole server could get it.
 - **Only for you:** Meadas uses it when you read a ticket or import source code. It goes only to its own server, never to the AI. For a Jira token with scopes, this is the address `api.atlassian.com` of Atlassian.
 - **It does not stay forever:** Meadas deletes a token that you have not used for 90 days, and all your tokens when your account is switched off.
 
-**Enter it again** next to a server means that Meadas cannot open the token any more, for example because your administrator has changed the key, or there is a new text that you have to agree to. **Not used any more** means that your administrator has removed the server. Then click **Delete**.
+**Enter it again** next to a server means that Meadas cannot open the token any more, for example because your administrator has changed the key, or there is a new text that you have to agree to. **No longer used** means that your administrator has removed the server. Then click **Delete**.
 
 ## See how far it is {#assistant-progress}
 
@@ -2146,14 +2337,14 @@ The list of files shows where the assistant works, for everybody in the workspac
 ![The assistant works on one recording, and waits in another one](assistant-working.png)
 
 - **AI Assistant: step 4, Bob Example** means that Bob has asked, and that the assistant is at its fourth step. Click it to open the recording with this question and its steps. Hold the mouse on it to read the question.
-- **AI Assistant: paused** means that this person uses an own token, and has closed the recording. It goes on when this person opens it again.
+- **AI Assistant: paused** means that this person uses a personal token, and has closed the recording. It goes on when this person opens it again.
 - **AI Assistant asks Bob Example** means that the assistant [waits for an answer](#assistant-back) of Bob. Only Bob can give it.
 
 Everybody in the workspace can read the steps and the answer. Only the person who asked can click **Stop** and **Continue**.
 
 ## Ask more {#assistant-talk}
 
-You can go on as in a chat, for example “How do you know that?”, “What about the rear wheels?” or “Are you sure?”.
+You can go on as in a chat, for example “What evidence supports this?”, “What about the rear wheels?” or “Are you sure?”.
 
 1. Write into the field below the answer.
 2. Press `Enter`, or click **Ask**. `Shift` `Enter` begins a new line.
@@ -2187,15 +2378,15 @@ An answer is often longer than the panel. Click **More room for this panel** at 
 | **Possible causes** | The most likely one first: **Likely**, **Possible** or **Less likely**. The label is before each cause: the more bars it has and the stronger its color, the more likely the cause is. This is what the AI believes, not a calculated number |
 | **Next steps** | What you can do in Meadas with one click: **Show in graph**, **Search events**, **Add bookmark** or **Create signal** |
 | **Logic in the code** | Only with [source code](#assistant-code): which of its conditions were true |
-| **Who has set it** | Only with source code: which of all places in the software can have set a state |
+| **Origin of the value** | Only with source code: which of all places in the software can have set a state |
 | **Requirements** | Only when it has checked [requirements](#assistant-requirements): which of them this recording meets |
 | **Rule and recording** | Only with source code: every time when the car did not follow a rule from the software or its requirement |
 | **Fixes** | What to change on the vehicle, in the software or in the DBC file |
 | **Further tests** | What to measure or check next |
-| **What it has assumed** | Only when it has taken something for granted that your question does not say. You can [correct it](#assistant-open) |
-| **What is still open** | What the assistant could not check. When you know it, you can [answer it](#assistant-open) |
+| **Assumptions** | Only when it has taken something for granted that your question does not say. You can [correct it](#assistant-open) |
+| **Open points** | What the assistant could not check. When you know it, you can [answer it](#assistant-open) |
 | **For the next time** | Rules and terms that the assistant proposes: what others should know from this answer, see [Keep what you have learned](#knowledge-learn) |
-| **What the assistant did** | Every step with its result |
+| **Steps of the assistant** | Every step with its result |
 
 **The colors say where something comes from.** They are the same for the steps and for numbers such as `E4`:
 
@@ -2210,17 +2401,17 @@ So you see at once what a cause stands on. A cause with only a violet number com
 
 1. Click a number such as `E4` next to a cause. The step opens that the cause relies on.
 2. Click a time in this step to see it in the graph, or a source such as a document to read the passage.
-3. Below the answer there are questions that you can ask next, such as **What else can be the cause?**. Click one to write it into the field. You can change it before you click **Ask**.
+3. Below the answer there are questions that you can ask next, such as **What other causes are possible?**. Click one to write it into the field. You can change it before you click **Ask**.
 4. When you know what it really was, say so, see [Confirm the cause](#assistant-confirm).
 5. When a cause is wrong, tell the assistant, see [When a cause is wrong](#assistant-wrong).
 
-Next to the question, you see whether people have checked the answer: **Not confirmed**, **Confirmed**, **All causes wrong** or **No case needed**.
+Next to the question, you see whether people have checked the answer: **Not confirmed**, **Confirmed**, **All causes incorrect** or **No case needed**.
 
 ::: note
 The assistant can be wrong and still sound sure. Check the steps before you change something on a vehicle.
 :::
 
-Everybody who can open the workspace can read the questions and answers of a recording. Every member can go on with a conversation. Only the person who asked can stop or continue a question.
+Everybody who can open the workspace can read the questions and answers of a recording. Everybody in a team can go on with a conversation. Only the person who asked can stop or continue a question.
 
 ## Tested causes {#assistant-tested}
 
@@ -2236,7 +2427,7 @@ A cause can sound right and still be wrong. So the assistant tests its causes wi
 | **Begins later** | It was there each time, but it began clearly after the problem. So it is rather another effect than the cause |
 | **Can have started it** | It was there each time when the problem began, but the problem went on without it |
 | **Fits only partly** | The problem was also there without it. So it is not the cause, or not the only one, or the test has also found another problem. Click the label to see the times without it |
-| **Says little** | It was there nearly the whole time, also without the problem. It can still be the cause, but this test cannot show it |
+| **Not conclusive** | It was there nearly the whole time, also without the problem. It can still be the cause, but this test cannot show it |
 | **Does not fit** | It was missing nearly every time. The answer can only call it **Less likely** |
 | **Not tested** | The problem was not in the part of the recording that was tested |
 
@@ -2267,8 +2458,8 @@ The report has everything on one page: for a ticket, an e-mail, a meeting or pap
 | At the top | The recording, who asked, and whether people have confirmed the cause |
 | The colored field and **Possible causes** | The answer and its causes, with the same labels and colors as in the tool. What was the real cause is first, what was ruled out is last |
 | **Curves** | The signals that the assistant wants to show, and the events that its causes rely on. Found events are shaded. The table below has the lowest and highest values of this part |
-| **Fixes**, **Further tests**, **What is still open** | The same as in the answer |
-| **What the assistant did** | Where the assistant has looked, then every step with its result. A click on `E4` next to a cause goes to this step |
+| **Fixes**, **Further tests**, **Open points** | The same as in the answer |
+| **Steps of the assistant** | Where the assistant has looked, then every step with its result. A click on `E4` next to a cause goes to this step |
 
 There are up to 4 pictures with up to 8 signals each. **Open the recording in Meadas** only works for people who can open the recording. An answer in the [archive](#knowledge-archive) has a report too, but without curves, because its recording is gone.
 
@@ -2285,16 +2476,16 @@ The assistant only learns from what people have confirmed. One click is enough, 
 
 **Undo** next to the name of the case takes it back.
 
-**It was something else?** Write a few words into **It was something else** below the causes, for example “the tire was worn, a new one has helped”, and click **Save**. When you have already told the assistant in the conversation what it was, your words are in the field.
+**It was something else?** Write a few words into **Other cause** below the causes, for example “the tire was worn, a new one has helped”, and click **Save**. When you have already told the assistant in the conversation what it was, your words are in the field.
 
 Now the cause says **This was it**, with a link to the case. The next question finds this case. When it has a pattern, Meadas searches your 100 newest recordings for it at once, and later every new one. So you see whether the problem was there before.
 
-**When you have a minute, read the case.** You have said what the cause was, but nobody has read the text yet. So the case says **Not checked**, and the assistant knows this too.
+**When you have a minute, read the case.** You have said what the cause was, but nobody has read the text yet. So the case says **Not reviewed**, and the assistant knows this too.
 
 ![A case that one click has made](case-click.png)
 
-- Click **The text is right** when it is. The mark goes away.
-- Or click **Correct it**, change what is wrong, and click **Save**.
+- Click **Confirm text** when it is. The mark goes away.
+- Or click **Edit text**, change what is wrong, and click **Save**.
 
 **In the form,** you can change everything:
 
@@ -2303,7 +2494,7 @@ Now the cause says **This was it**, with a link to the case. The next question f
 1. **Write it with AI** lets the AI read the conversation again. What you have typed counts more than what the assistant has said. So write down first what you know better, for example what the workshop has found. **Undo** brings back what was there before.
 2. **What proves it** has the steps that stay with the case. Take out what does not matter, or click **Choose from all 3 steps of the conversation** to add others. **Result** shows what a step has found.
 3. Check the pattern, and enter tags.
-4. Below **Also worth keeping**, the AI proposes rules and terms. Tick those that are right. They are saved together with the case.
+4. Below **Related knowledge to save**, the AI proposes rules and terms. Tick those that are right. They are saved together with the case.
 
 ![Below the case, the AI proposes rules and terms](case-more.png)
 
@@ -2327,9 +2518,9 @@ Often you only know the cause days later, when the car was in the workshop. So M
 | Click | What happens |
 |---|---|
 | One of the causes | It is saved as a case, as with **This was it** |
-| **Save**, after a few words in **It was something else** | The same, with your words as the cause |
-| **Not known yet** | Meadas asks again in a week |
-| **There is nothing to say** | It was not about a problem. Meadas does not ask about it again |
+| **Save**, after a few words in **Other cause** | The same, with your words as the cause |
+| **Still unknown** | You will be reminded again in one week |
+| **Not applicable** | It was not about a problem. Meadas does not ask about it again |
 | The cross | Closes it for now |
 
 Meadas only asks who has asked the assistant, and for one answer at a time. Then it leaves you alone for 12 hours. It asks from 12 hours after the answer on, for 90 days, also when the recording was deleted meanwhile.
@@ -2381,7 +2572,7 @@ The AI has turned the text into these conditions, and it can misunderstand it. A
 - Each check of a requirement is one of the 12 steps of a question. Ask about 5 at a time, then ask the next ones below the answer.
 - This does not replace a test of your project. It shows quickly where to look.
 
-**You do not have to ask for requirements.** Meadas searches them at the beginning of every question, also of “Why does the front left wheel lock?”. So the assistant knows what the vehicle has to do, and can say whether something is a fault, or meant to be like this. You see it under **What the assistant did**, as the step **Search the requirements** with the IDs that were found:
+**You do not have to ask for requirements.** Meadas searches them at the beginning of every question, also of “Why does the front left wheel lock?”. So the assistant knows what the vehicle has to do, and can say whether something is a fault, or meant to be like this. You see it under **Steps of the assistant**, as the step **Search the requirements** with the IDs that were found:
 
 ![Meadas has searched the requirements before the first step of the assistant](assistant-requirements-searched.png)
 
@@ -2510,7 +2701,7 @@ The answer has two more things:
 |---|---|
 | **True**, **False** | The condition at this moment, with the values of its signals. Click a time to see it in the graph |
 | **Unclear** | It changes right at this moment. The control unit can have seen the value before or after |
-| **Not known** | The recording does not have this variable. Record it the next time, for example with XCP |
+| **Unknown** | The recording does not have this variable. Record it the next time, for example with XCP |
 
 ::: note
 Check the lines before you change the software. The values of constants are from the code: a calibration in the vehicle can be different. The assistant can also translate a condition in a wrong way, so compare the line with the signals below it.
@@ -2530,16 +2721,16 @@ When a step compares two versions, new lines are green and have a **+**. Lines o
 
 ![All places that can have set the state](assistant-setters.png)
 
-Meadas looks up all places that set it, so the assistant cannot stop at the first one that looks right. **Who has set it** shows each of them, with the conditions to get there:
+Meadas looks up all places that set it, so the assistant cannot stop at the first one that looks right. **Origin of the value** shows each of them, with the conditions to get there:
 
 | Word | What it says |
 |---|---|
 | **Can have set it** | Nothing in the recording speaks against this place |
-| **Not known** | The recording does not have all of its variables, and the others fit. The line says which one to record |
+| **Unknown** | The recording does not have all of its variables, and the others fit. The line says which one to record |
 | **Ruled out** | At least one of its conditions was false at this moment, or they were not true together |
 | **Not checked** | The assistant has not checked this place. Ask again, and name it |
 
-The line above says how many are left. When only one **Can have set it** and all others are **Ruled out**, it is very probably this place. Otherwise record what is **Not known**, and ask again. Places that set another value are in the last line.
+The line above says how many are left. When only one **Can have set it** and all others are **Ruled out**, it is very probably this place. Otherwise record what is **Unknown**, and ask again. Places that set another value are in the last line.
 
 ::: note
 Meadas does not see everything that sets a variable: a value that is written through a pointer, or copied together with others, is not in the list. When all places are **Ruled out**, look for such a line, and check the version of the software.
@@ -2617,7 +2808,7 @@ For this, Meadas must know which signal a variable is. A click on the variable s
 
 | Text | How Meadas knows the signal |
 |---|---|
-| **The code says it** | The software sends or receives the signal with this variable. The place is next to it |
+| **Defined in the code** | The software sends or receives the signal with this variable. The place is next to it |
 | **The recording has a signal with this name** | For example a variable that was recorded with XCP |
 | **Confirmed by** | Somebody of your team has chosen it |
 
@@ -2653,14 +2844,14 @@ The bin deletes a version. The answers stay, but without the code in them.
 | What you see | What to do |
 |---|---|
 | **On this server, the assistant may not read source code** | Ask your administrator to allow it. Nobody can choose software before that |
-| **Source code is only sent with the token of the server** | You use [your own token](#ai-token). Choose the [one of the server](#ai-token-server) next to **AI** |
+| **Source code is only sent with the Meadas token** | You use a [personal token](#ai-token) or the token of your team. If your team uses the [Meadas token](#ai-token-server), select it next to **AI**. Otherwise ask a manager of your team |
 | **This is sample software** | You are in **Examples**, where nobody can import. Open a recording in your own workspace |
 | Your software is not in the list | Click **Import other software** at the end of the list. The list also has the software of your other workspaces, if you can edit them |
-| The line is not there | You can only view this workspace. Ask its owner for the right to edit |
+| The line is not there | You can only view this workspace. Ask somebody who can share it for the right to edit |
 
 ## What the assistant can do {#assistant-steps}
 
-First, Meadas looks at the places where everybody looks first: what has changed at the time that your question names, the trouble codes, and the health of the bus. These steps say **Meadas always looks here first**, and do not count. So name the time in your question if you know it, such as “at 60 s” or “from 70 to 80 s”. Without one, a part of up to 30 s that you see in the graph counts.
+First, Meadas looks at the places where everybody looks first: what has changed at the time that your question names, the trouble codes, and the health of the bus. These steps say **Always checked first**, and do not count. So name the time in your question if you know it, such as “at 60 s” or “from 70 to 80 s”. Without one, a part of up to 30 s that you see in the graph counts.
 
 Then the assistant chooses from these steps, at most 12 for a question. If its answer needs a correction, it can take up to 3 more:
 
@@ -2693,7 +2884,7 @@ In this picture, the question was what else is different whenever the car brakes
 
 After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the text of the [tickets](#assistant-ticket) if you have chosen some, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, how a value goes there in a few words, such as “rises to 52 at 66.31 s, falls to 39.8 at 66.51 s”, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of other recordings, the results are sent, how long each is, and whether it is in the same folder or has the same tags, but never the names of folders and their tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. When you click **Propose a skill**, the conversations of the chosen answers are sent, with the cases that belong to them. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. Such a text has at most 8 points of a curve, from a time of up to 30 s. **Never** whole curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the text of the [tickets](#assistant-ticket) if you have chosen some, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, how a value goes there in a few words, such as “rises to 52 at 66.31 s, falls to 39.8 at 66.51 s”, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles, domains and tags. Of other recordings, the results are sent, how long each is, and whether it is in the same folder or has the same tags, but never the names of folders and their tags. Of a solved case, these are also the steps that prove it. Of your [skills](#knowledge-skills), the titles are sent with their tags, their domains and **When to use it**, and the whole text of those that it uses. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. When you click **Propose a skill**, the conversations of the chosen answers are sent, with the cases that belong to them. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. Such a text has at most 8 points of a curve, from a time of up to 30 s. **Never** whole curves, single frames, names of recordings, or who you are. Under **Steps of the assistant** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
 
@@ -2708,23 +2899,23 @@ Open it with **Knowledge** in **AI Assistant**, or with **Knowledge** under **Sh
 | Click | To add |
 |---|---|
 | **Add documents** | Specifications, test procedures or manuals as PDF, Word (.docx), Markdown or text. [Requirements](#knowledge-requirements) as Excel (.xlsx) or CSV |
-| **Add a folder** | All documents in a folder of your computer, also in the folders inside of it |
+| **Add a folder** | All documents in a folder on your computer, including subfolders |
 | **New case** | A solved problem: what happened, why, and how you know it, see [A good case](#knowledge-case) |
 | **New rule** | A limit or something that is good to know, such as “The supply voltage must stay above 11 V” |
-| **New term** | An abbreviation or a word that a new colleague does not know, such as “EBA” |
+| **New term** | An abbreviation or a technical term, such as “EBA” |
 | **Skills**, then **New skill** | How your team looks for the reason of a kind of problem, see [Skills](#knowledge-skills) |
 
 Not sure which one? See [Case, rule or skill](#knowledge-which).
 
 - Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. The search can also find passages with a similar meaning, even in another language. While the server prepares new passages, you can already find them by their words. **All entries** goes back to the list.
-- Click **Documents**, **Cases**, **Rules**, **Terms** or **Skills** in the row with the numbers to see only these. The first row has the [domains](#knowledge-domains), such as **Chassis and brakes**. **Not checked** shows the cases whose text nobody has read yet.
+- Click **Documents**, **Cases**, **Rules**, **Terms** or **Skills** in the row with the numbers to see only these. The first row has the [domains](#knowledge-domains), such as **Chassis and brakes**. **Not reviewed** shows the cases whose text nobody has read yet.
 - **Connections** shows [what belongs together](#knowledge-graph), and **Contradictions** the entries that [do not fit together](#knowledge-conflicts).
 - The pencil in an entry changes it, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
 - While you write, **Cancel** goes back without saving. Meadas asks before something that you have typed is lost.
 
 ## Knowledge Center {#knowledge-center}
 
-1. Open **Share** in a workspace and click **Knowledge Center**. Members and administrators can also open it from **Knowledge**.
+1. Open **Share** in a workspace and click **Knowledge Center**. People in a team can also open it from **Knowledge**.
 2. Choose **Organization** for contributions across projects. Search by words or meaning, or select a label. **This workspace** also shows local entries. The totals count entries, cases, confirmed causes and votes for the selected scope and label, before text search.
 3. Open a result to read its passages and follow **Related knowledge**. Mark **Useful** or **Did not help**. Each person has one vote per revision and can change it. A vote does not prove a diagnosis. How sure an entry is counts more than votes, see [How sure is it?](#knowledge-evidence).
 4. Check the vehicle and software version before applying a solution. The assistant can include up to three organization passages alongside the knowledge of this workspace, and it can read all that is shared of a case.
@@ -2753,21 +2944,21 @@ Below the title of each entry you see how well it is proved. The search shows en
 
 **Have you tried the fix of a case?** Then [say what became of it](#knowledge-attempts). This makes the case worth more, or less.
 
-**Are you an expert?** Administrators choose the experts. Then you see **You are an expert. Is this right?** in each shared entry that somebody else has written:
+**Are you an expert?** Administrators choose the experts. Then you see **Expert review** in each shared entry that somebody else has written:
 
 1. Write for which vehicles and versions it is right, or what is wrong.
-2. Click **Right** or **Wrong**. Everybody can read what you have written. **Take back** deletes it.
+2. Click **Correct** or **Incorrect**. Everybody can read what you have written. **Withdraw** deletes it.
 
 When somebody changes the text of the entry, the results of the fix and the checks of the experts do not count any more, because they were about the old text.
 
-## What became of the fix? {#knowledge-attempts}
+## Results of the fix {#knowledge-attempts}
 
 A cause can be right, and its fix still not enough. So say below each case whether the fix has worked. You can do this for the cases of your team, and for those of other teams.
 
 ![A case of another team, with what became of its fix](knowledge-tried.png)
 
 1. Open the case in **Knowledge**, or in the **Knowledge Center** when it is from another team.
-2. Go to **What became of the fix**.
+2. Go to **Results of the fix**.
 3. Write the vehicle, the version and the conditions into the first field, for example “Release 4, below 0 °C”. A fix can work in one version and not in another, so this helps most.
 4. Have you done something else than the case says? Write it into the second field. If not, leave it empty.
 5. Click one of these:
@@ -2778,7 +2969,7 @@ A cause can be right, and its fix still not enough. So say below each case wheth
 | **It did not work** | The problem was still there |
 | **The problem came back** | It seemed to work at first, and then the problem was there again |
 
-- You can say it several times, for example once for each version. **Take back** deletes what your workspace has said.
+- You can say it several times, for example once for each version. **Withdraw** deletes what your workspace has said.
 - Other teams see the result and the conditions of a shared case, but never who has written them. When there is a [confidential word](#knowledge-policy) in them, others only see the result.
 - The assistant reads this too. It does not propose what has not worked under the same conditions.
 
@@ -2816,7 +3007,7 @@ One case says what it was once. Three cases about the same problem say more: wha
 2. Choose a problem with at least 3 cases. It must be confirmed: click **All of these are the same problem** first, if that is true.
 3. Click **Propose an experience**. The AI reads the cases, and what people have said about [their fixes](#knowledge-attempts). This can take a minute.
 4. Compare each point with the cases that are named below it. Correct the text, or take a point out with the cross.
-5. Click **It is right**. Or click **Delete the experience** when it does not help.
+5. Click **Confirm**. Or click **Delete the experience** when it does not help.
 
 **For everybody**
 
@@ -2860,7 +3051,7 @@ Meadas only knows how such texts look. It does not know that a sentence is a sec
 
 ## Rules for the organization {#knowledge-policy}
 
-Under **Workspace context and sharing**, enter labels separated by commas. For example, use `product=Commercial/Truck` and `component=Gateway`. The settings apply to all contributions from this workspace. The choice beside the labels is the most that its entries can be shared. It shares nothing by itself.
+Under **Workspace context and sharing**, enter labels separated by commas. For example, use `product=Commercial/Truck` and `component=Gateway`. The settings apply to all contributions from this workspace. The choice beside the labels is the most that its entries can be shared. It does not share anything automatically.
 
 Administrators can lock the context and set rules under **Organization policy**. Each rule matches all its labels, including descendants. An empty rule applies to everyone in the organization. The strictest limit wins. In **Awaiting review**, open an entry and read all its passages before clicking **Approve** or **Reject**. Approval permits sharing. It does not certify the technical content. Before **Reject**, you can write a reason for the people of the workspace.
 
@@ -2885,7 +3076,7 @@ Under **Experts**, administrators enter the user names of people who can [check 
 | **You write** | One solved problem: what happened, why, and how you know it | One fact, such as a limit | A method: the steps in their order, and how to decide |
 | **Example** | “One front wheel locks before the other: the tire was worn” | “The supply voltage must stay above 11 V” | “Find out who brakes the car: look at the pedal, the ACC and the AEB, and which of them begins first” |
 | **The assistant** | Searches for it, and names it as a source | Searches for it, and names it as a source | Works as it says, but never takes it as proof |
-| **Used from** | The moment when you save it | The moment when you save it | The click on **Use it for everybody**. Before, it is a **Draft** |
+| **Used from** | The moment when you save it | The moment when you save it | The click on **Release for everyone**. Before, it is a **Draft** |
 
 **Which one do you write?**
 
@@ -2908,11 +3099,11 @@ Are you new in the team, or new to a vehicle? Click **Overview** above the entri
 | Part | What it shows |
 |---|---|
 | **Start here** | What your colleagues have chosen for you to read first |
-| **Came back** | Cases whose fix was not enough: somebody has seen the problem again, see [What became of the fix?](#knowledge-attempts) Without such a case, this part is not there |
+| **Came back** | Cases whose fix was not enough: somebody has seen the problem again, see [Results of the fix](#knowledge-attempts) Without such a case, this part is not there |
 | **Frequent problems** | Solved cases whose [pattern](#knowledge-pattern) was found in the most recordings. Recordings that are deleted now count too |
 | **Lessons learned** | What to do better the next time, from the newest cases |
 | **Proposed by the assistant** | Rules and terms from its answers that nobody has decided on. **Keep** saves one, **No** takes it off the list |
-| **Not checked yet** | Cases that were made with one click, and whose text nobody has read. Open one, and click **The text is right** or **Correct it** |
+| **Not checked yet** | Cases created with one click whose text has not been reviewed. Open one, and click **Confirm text** or **Edit text** |
 | **Not confirmed yet** | Answers of the assistant for which nobody has said [what it was](#assistant-confirm). Those whose recording is deleted soonest come first |
 | **What is saved** | How full the knowledge is, and how many conversations with the assistant are kept, see [What is saved, and what the assistant learns from](#knowledge-saved) |
 
@@ -2939,12 +3130,12 @@ A case helps most when it also says how you know it. Then others can trust it, a
 | Field | What to write |
 |---|---|
 | **Title** | The problem and its cause in a few words |
-| **Symptom** | What somebody notices, and in which signals, messages or trouble codes |
-| **Cause** | What was really wrong, and how it led to the symptom |
+| **Symptom** | Observable symptoms, and the affected signals, messages or trouble codes |
+| **Cause** | The actual fault and how it led to the symptom |
 | **How it was proved** | The measurement or test that shows it, with values |
 | **What it was not** | What else you checked, and why it was not the cause |
 | **Fix** | What has helped. Later, say below the case [what became of it](#knowledge-attempts) |
-| **Lesson learned** | What to look at first the next time, or how to avoid the problem |
+| **Lesson learned** | What to check first next time, or how to prevent the problem |
 
 Only the title, the symptom and the cause are needed. You can add the other fields later with the pencil. The fields grow with your text.
 
@@ -3003,7 +3194,7 @@ Click **Skills** above the entries of **Knowledge**. **All skills** at the end o
 - Write a word into **Search in the skills** to find one. **Your team** shows only those that your team has written, and **Meadas** only those that come with it. The numbers say how many there are.
 - **Comes with Meadas** is the same in every workspace. The others are from your team, with their domain, who has written them, and the date and time of the last change.
 - The text below the title says when the assistant uses it. Click a skill to read all of it.
-- Under **What the assistant did** you see which skills an answer has used, and why. Click the step to read the text, and click the name of the skill to open it.
+- Under **Steps of the assistant** you see which skills an answer has used, and why. Click the step to read the text, and click the name of the skill to open it.
 
 ![A skill of a team](skill.png)
 
@@ -3021,7 +3212,7 @@ Everybody who can edit the workspace can do this.
 4. Fill in the fields. Only **When to use it** and **How to do it** are needed.
 5. Click **Save**. The skill is a **Draft** at first: the assistant only uses it when somebody chooses it for a question.
 6. Open a recording whose cause you know. Open the skill there, and click **Try it in this recording**. Write your question, and click **Ask the assistant**. Does it do the right steps, and find the cause? If not, correct the skill with the pencil.
-7. Click **Use it for everybody**. From now on, the assistant chooses it when it fits. **Back to draft** takes this back.
+7. Click **Release for everyone**. From now on, the assistant chooses it when it fits. **Back to draft** takes this back.
 
 ![The form of a skill](skill-form.png)
 
@@ -3037,16 +3228,16 @@ Everybody who can edit the workspace can do this.
 Keep it short. The AI reads all of it again with each step, so 1,000 to 2,000 letters work better than a long text. 6,000 are the limit, and the bar next to **Save** shows how many you have. Names of your signals and your limits help most.
 :::
 
-**Learn from wrong answers**
+**Learn from incorrect answers**
 
 When the assistant was wrong and you know the real cause, the AI can write a skill from it, so that the assistant looks at the right place the next time. Everybody who can edit the workspace can do this, if your server has an AI.
 
-1. Below the wrong answer, click **This was not it** at each wrong cause and say why. Then write what it really was into **It was something else**.
-2. In **Knowledge**, click **Skills**, and then **Learn from wrong answers**. The list has all answers that did not name the cause, or named a wrong one too, and whose real cause is known.
+1. Below the wrong answer, click **This was not it** at each wrong cause and say why. Then write what it really was into **Other cause**.
+2. In **Knowledge**, click **Skills**, and then **Learn from incorrect answers**. The list has all answers that did not name the cause, or named a wrong one too, and whose real cause is known.
 3. Choose 1 to 5 answers about the same kind of problem. With several answers, the skill fits better to new problems than with one.
 4. Click **Propose a skill**. This can take a minute or two.
 5. The form of a skill opens, with the texts of the AI. **What went wrong** at the top says what the assistant did wrong. Read all of it, and correct it. Is a cause of today written there as if it was always the cause? Then change it: a skill says how to look, and not what comes out.
-6. Click **Save**. It is a draft, as every new skill. Try it in the recording of the wrong answer and in another one, and then click **Use it for everybody**.
+6. Click **Save**. It is a draft, as every new skill. Try it in the recording of the wrong answer and in another one, and then click **Release for everyone**.
 
 ![Answers that were wrong, with the real cause](skills-wrong.png)
 
@@ -3059,7 +3250,7 @@ You can also write a skill in an editor, without Meadas. This helps colleagues w
 1. Click **Skills**, and then **Download template**. You get a Markdown file (.md) with all parts of a skill, what to write into each, and the names of all steps of the assistant.
 2. Open it in any text editor, and replace the texts. Keep the headings. The lines at the top that begin with `#` are only for you: Meadas leaves them out.
 3. Click **Skills**, then **Import files**, and choose the file. You can choose several at once.
-4. Each one is a **Draft**. Read it, try it as above, and click **Use it for everybody**.
+4. Each one is a **Draft**. Read it, try it as above, and click **Release for everyone**.
 
 Files with the name `SKILL.md` from other AI tools work too. Only their text is taken, not the scripts that some of them have.
 
@@ -3067,9 +3258,9 @@ Files with the name `SKILL.md` from other AI tools work too. Only their text is 
 
 You cannot change it, but you can have your own version, for example with the names of your signals.
 
-1. Open the skill, and click **Make an own version**.
+1. Open the skill, and click **Create your own version**.
 2. Change the texts, and click **Save**. It is a draft, so nothing is different yet.
-3. Try it, and click **Use it for everybody**. The assistant now uses your version, and the other one is **Replaced**. When you delete your version, or set it **Back to draft**, the other one is used again.
+3. Try it, and click **Release for everyone**. The assistant now uses your version, and the other one is **Replaced**. When you delete your version, or set it **Back to draft**, the other one is used again.
 
 A skill does not fit to your work at all? Open it and click **Switch off**. This is for the whole workspace. **Switch on** takes it back.
 
@@ -3077,7 +3268,7 @@ A skill does not fit to your work at all? Open it and click **Switch off**. This
 
 1. Open the skill, and click **Save as file**. You get a Markdown file (.md).
 2. In the other workspace, click **Skills**, then **Import files**, and choose one or more files.
-3. Each one is a draft there. Read it before you click **Use it for everybody**.
+3. Each one is a draft there. Read it before you click **Release for everyone**.
 
 **Good to know**
 
@@ -3086,7 +3277,7 @@ A skill does not fit to your work at all? Open it and click **Switch off**. This
 - A skill only says how to look. It is no proof: each cause must still name the steps that show it in your recording. And a skill cannot do more than [the steps of the assistant](#assistant-steps). It changes nothing.
 
 ::: note
-The assistant follows a skill in every question that it fits to. So a wrong limit in a skill gives wrong answers to everybody. Let a colleague read it before you click **Use it for everybody**, and test it with [standard questions](#knowledge-standard).
+The assistant follows a skill in every question that it fits to. So a wrong limit in a skill gives wrong answers to everybody. Let a colleague read it before you click **Release for everyone**, and test it with [standard questions](#knowledge-standard).
 :::
 
 ## What is saved, and what the assistant learns from {#knowledge-saved}
@@ -3125,7 +3316,7 @@ If the [assistant](#assistant-answer) has found the cause, click **This was it**
 
 - The list of files says **1 known problem**. When you open the recording, the case is above the graph.
 - **Show** finds the places in **Events**. **Read case** opens the whole case. **Ask the assistant** writes a question for you: does the same cause fit here?
-- **Does it fit?** says in one line whether the case is about the same vehicle, control unit, version, signals and trouble codes, see [below](#knowledge-fit).
+- **Match** says in one line whether the case is about the same vehicle, control unit, version, signals and trouble codes, see [below](#knowledge-fit).
 - The cross hides the known problems of this recording, and **Show a known problem** brings them back.
 
 ::: note
@@ -3225,12 +3416,12 @@ You still find all of them with the search. They are marked with **Rejected** or
 
 **Is there no status in your file,** for example because you have only exported the agreed requirements? Then you have nothing to do: all of them count as agreed.
 
-**Your project has other names?** When a column looks like a status, the file has the mark **Status not clear** in the list. Until you have said what the status means, the assistant uses these requirements. You need the right to edit the workspace:
+**Your project has other names?** When a column looks like a status, the file has the mark **Status unclear** in the list. Until you have said what the status means, the assistant uses these requirements. You need the right to edit the workspace:
 
 1. Click the file in **Knowledge**.
-2. Click **Choose the column** or **Say what they mean** in the yellow box.
+2. Click **Choose the column** or **Define the meaning** in the yellow box.
 3. Choose the **Column with the status**. If there is none, choose **None: use all requirements**.
-4. For each value, choose **Use it**, **Draft: approved ones come first** or **Leave it out**. Look at those with the mark **Not known** first.
+4. For each value, choose **Use it**, **Draft: approved ones come first** or **Leave it out**. Look at those with the mark **Unknown** first.
 5. Click **Save**.
 
 ![Meadas does not know three of the values yet. One of them was just chosen](requirement-status.png)
@@ -3273,7 +3464,7 @@ Everybody in the workspace can read the tickets, also people who cannot open the
 
 Thousands of tickets are too many to read. Most of them teach nothing: they are open, they are there twice, or nobody has written what the cause was. The AI can make a short list of solved cases from them, and you choose the good ones.
 
-You need to be a [member](#membership) who can edit the workspace.
+You need to be in a [team](#teams), and able to edit the workspace.
 
 1. Open **Knowledge**, and click the entry with your tickets.
 2. Click **Find cases in tickets**. The first lines say how many problems there are, and which tickets were left out.
@@ -3350,7 +3541,7 @@ A limit of one vehicle or version can be wrong for another one. Tags keep them a
 
 - Give an entry tags for its project, vehicle and version, with commas between them: `Model A, Release 4`. Without a tag, it is for everything.
 - Click tags above the list to see only the entries that have all of them. This works for the search too.
-- To change many entries, set the check marks on the left, or **Select all**. Then type a tag and click **Add tag**, or click a tag under **Take a tag away**.
+- To change many entries, set the check marks on the left, or **Select all**. Then type a tag and click **Add tag**, or click a tag under **Remove a tag**.
 - **Mark as outdated** is for old versions. You still find them, but the [assistant](#assistant) does not use them any more. **Not outdated** takes this back.
 
 ## Domains: the part of the vehicle {#knowledge-domains}
@@ -3369,7 +3560,7 @@ When it is not clear, the domain is **General**: for all parts of the vehicle.
 - To change many entries, set the check marks on the left, then choose **Set the domain**.
 - The [assistant](#assistant) first looks into the domain in which the problem is noticed. It still finds the entries of the others, because the cause is often somewhere else: a weak battery can make a radar report a fault.
 
-**When entries have no domain yet,** for example documents that you have added while you use [your own token](#ai-token), Meadas says so above the list:
+**When entries have no domain yet,** for example documents that you have added while you use [your personal token](#ai-token), Meadas says so above the list:
 
 1. Click **Sort with AI**. The AI proposes a domain for each of them.
 2. Look at the list, and choose another domain where it is wrong.
@@ -3400,17 +3591,17 @@ Which causes had this trouble code before? Which signals show a worn tire? **Con
 1. Click **Connections** above the entries.
 2. Search for a cause, a signal or a trouble code, or choose a kind such as **Causes** or **Signals**. Then click a line of the list.
 3. The picture shows what you have chosen in the middle. On the left is what you see: symptoms, signals, trouble codes, requirements, tickets, and the methods that have shown the cause. On the right is what it means: causes, fixes, versions of the software, domains and tags. Each box says how it belongs to the middle, such as **is solved by** or **is seen in**. A thicker line was seen more often, and in fewer other places.
-4. Click another box to put it in the middle. **Choose something else** goes back to the list.
-5. **Who says it** lists the entries and answers behind the picture. Click one to open it. **Contradicted** means that another entry says something else, and nobody has [settled it](#knowledge-conflicts).
+4. Click another box to put it in the middle. **Select another topic** goes back to the list.
+5. **Source** lists the entries and answers behind the picture. Click one to open it. **Contradicted** means that another entry says something else, and nobody has [settled it](#knowledge-conflicts).
 
 The lines and marks say how sure it is:
 
 | Mark | What it means |
 |---|---|
-| **Confirmed** | People have said that this was the cause |
-| **Written down** | An entry of the knowledge says it |
-| **Only proposed** | Only the assistant has said it, and nobody has confirmed it. Check it before you rely on it |
-| **Ruled out** | People have said that it was not this |
+| **Confirmed** | Confirmed by a person |
+| **Written down** | Documented in the knowledge |
+| **Only proposed** | Stated only by the assistant, not confirmed. Check it before you rely on it |
+| **Ruled out** | Ruled out by a person |
 
 You do not have to do anything for it. Meadas reads each new entry and each finished answer by itself within a few minutes, also those whose recording was deleted. Questions that go on with a conversation count once. Below an entry, **Connected with** shows others about the same things.
 
@@ -3434,7 +3625,7 @@ For each of them, do one of these:
 
 - Click the title of the wrong entry, and correct it with the pencil. Meadas then compares it again.
 - Click **This one is outdated**. People still find the entry, but the assistant does not use it any more.
-- Are both right? Click **Both are right…**, write why, and click **Save**. The assistant reads this too, so write the condition, for example “9 V is only for the start of the engine”.
+- Are both right? Click **Both are correct…**, write why, and click **Save**. The assistant reads this too, so write the condition, for example “9 V is only for the start of the engine”.
 
 Until somebody decides, the assistant knows that the two entries do not fit, and does not take one of them for a fact. Entries with different [tags](#knowledge-tags) are for different vehicles or versions, so they do not contradict each other.
 
@@ -3457,8 +3648,8 @@ A question to the assistant gets on this list by itself when:
 
 1. Click **Open questions**.
 2. Find out what the answer is, for example from a colleague. Click the name of the recording to open it.
-3. Write a few words into **Do you know what it was?**, and click **Save**. This makes a case, and the question leaves the list.
-4. Or click **Write a case** to fill in all fields yourself, or **Write a rule** for a limit.
+3. Write a few words into **Cause known?**, and click **Save**. This makes a case, and the question leaves the list.
+4. Or click **Create case** to fill in all fields yourself, or **Create rule** for a limit.
 
 **Close question** takes a question off the list without an entry, for example when it was only a test. The answer stays in the recording.
 
@@ -3480,7 +3671,7 @@ Recordings are large, so they are [deleted](#expiry) after some time. What the a
 
 You see the question, the causes with what people have said about them, all steps with their results, and the names of the signals. The recording itself, its curves and its frames are gone. If somebody uploads the same file again, there is a link to it.
 
-- Did you find out later what it was? Click **This was it**, or write a few words into **It was something else**, see [Confirm the cause](#assistant-confirm).
+- Did you find out later what it was? Click **This was it**, or write a few words into **Other cause**, see [Confirm the cause](#assistant-confirm).
 - **For the next time** and **Find rules and terms** propose what is also useful for other recordings, see [Keep what you have learned](#knowledge-learn).
 - **No case needed** is for an answer that is not about a problem.
 - **Mark as outdated** puts an answer at the end of the list.
@@ -3520,7 +3711,7 @@ A test asks the AI many times, which costs tokens. The number is there before yo
 
 | Verdict | What it means |
 |---|---|
-| **Right** | The first cause of the assistant, or its summary, is the confirmed answer |
+| **Correct** | The first cause of the assistant, or its summary, is the confirmed answer |
 | **Among the causes** | Another cause in its list is the confirmed answer |
 | **Not found** | The assistant did not name it |
 | **Skipped** | There was a problem, and you clicked **Skip this question**. It does not count |
@@ -3551,7 +3742,7 @@ Something is wrong, you miss something, or you do not know how to go on? Tell th
 
 | Choose | When |
 |---|---|
-| **Bug** | Something is wrong, or does not work |
+| **Bug** | Something does not work as expected |
 | **New feature** | Meadas cannot do something that you need |
 | **Improvement** | Meadas can do it, but could do it better |
 | **Support** | You have a question, or need help |
@@ -3577,19 +3768,20 @@ Each request has a number, such as **#12**. Name it when you talk to an administ
 
 # Administration {#administration}
 
-Administrators have **Administration** at the top of the list of files. A number on it says how many people ask for the membership. The page shows the disk, recordings, workspaces and people for the last 7 to 365 days, and what needs a look. Choose the days under **Time**.
+Administrators have **Administration** at the top of the list of files. A number on it says how many people want to create a team. The page shows the disk, recordings, workspaces, teams and people for the last 7 to 365 days, and what needs a look. Choose the days under **Time**. **Costs** and **Prices** next to the title open the pages for [what the teams pay](#admin-costs).
 
 ![The report for administrators](report.png)
 
-- **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody uses.
+- **Needs attention:** a disk, a team or a person near the limit, teams whose managers have not signed in for 90 days, and workspaces that nobody uses.
 - **People at the same time:** how many people used Meadas in the same 10 minutes. Each column is the highest number of one day. Point at it to see when this was. Only the number is kept, not who the people were.
 - **Upload and reading times:** how long files take, see [below](#file-times).
 - **AI usage:** questions and tokens per day, person and use, and how many suggestions people kept. It never says what was asked.
-- **Workspaces:** open, rename, share or delete each one, or give it a new owner. Click the number under **Databases** to open its DBC and ARXML files.
-- **People and roles:** the role of everybody, and who stores how much. Click the number under **Own workspaces** to see only the workspaces of this person.
+- **Teams:** their cost centers, managers and storage, see [below](#give-roles).
+- **Workspaces:** open, rename, share or delete each one, or give it to another team. **Team or person** says whose it is. Click the number under **Databases** to open its DBC and ARXML files.
+- **People:** the team of everybody, who is an administrator, and how much is in **My workspace** of each person.
 - **Print or save as PDF**, or save the lists as CSV. Of a long list, only the rows on the page are printed. The CSV file has all of them.
 
-![Workspaces and people](report-lists.png)
+![Teams, workspaces and people](report-lists.png)
 
 ## See if the server works {#server-state}
 
@@ -3599,12 +3791,12 @@ Administrators have **Administration** at the top of the list of files. A number
 
 1. Read the sentence next to **State of the server**. Parts that need a look are below it, with what is known and what to do.
 2. Click **Show all parts** to see the others too, and the jobs that have failed in the last 7 days.
-3. Give the text under **What is known** to the person who runs the server. It often names the command that says more.
+3. Give the text under **Details** to the person who runs the server. It often names the command that says more.
 
 | State | What it means |
 |---|---|
 | **Works** | All is well |
-| **To look at** | It still works, but not for long. For example, the disk is nearly full, or there is too much to do |
+| **Needs attention** | It still works, but not for long. For example, the disk is nearly full, or there is too much to do |
 | **Does not work** | Somebody has to do something. All administrators are told |
 | **Not set up** | This server does not use it. Without a **Backup**, all recordings are lost when the disk breaks |
 
@@ -3614,24 +3806,24 @@ When a part does not work for a few minutes, all administrators get a notificati
 A job that has failed is mostly no problem of the server: the file is damaged, or it is in a format that Meadas cannot read.
 :::
 
-Sometimes a message says **Something went wrong on the server** and has a number. Send this number to the person who runs the server. It is also in the log, next to the reason.
+Sometimes a message says **An error occurred on the server** and has a number. Send this number to the person who runs the server. It is also in the log, next to the reason.
 
 ## Open the workspaces and databases of others {#others-workspaces}
 
-As an administrator, you can open everything in all workspaces. But your own lists only show your own workspaces and those that others share with you. This is why **Databases** can be empty although your colleagues have many files there: each workspace has its own library.
+As an administrator, you can open everything in all workspaces. But your own lists only show the workspaces of your team, your own one, and those that others share with you. This is why **Databases** can be empty although your colleagues have many files there: each workspace has its own library.
 
 ![An administrator chooses the databases of somebody else](others-workspaces.png)
 
 1. Click the name of the workspace above the list of files. Or, under **Databases**, click **Library of “…”**.
-2. Type a part of the name of the workspace, or the name of its owner. This searches your own workspaces and those of everybody.
+2. Type a part of the name of the workspace, or the name of its team or person. This searches your workspaces and those of everybody.
 3. Click the workspace under **Workspaces of others**. Now you see its recordings or its databases.
 
 Without a search, **Workspaces of others** lists those that were used last, and leaves out the empty ones.
 
-At the top, **You see this workspace as an administrator** reminds you that it belongs to somebody else. You can change and delete everything in it, so be careful. **My recordings** or **My databases** goes back to your own workspace.
+At the top, **You are viewing this workspace as an administrator** reminds you that it belongs to somebody else. You can change and delete everything in it, so be careful. **My recordings** or **My databases** goes back to your own workspace.
 
 ::: note
-Do you need a workspace often? Ask its owner to share it with you. Then it is always in your list under **Shared with me**.
+Do you need a workspace often? Ask a manager of its team to share it with you. Then it is always in your list under **Shared with me**.
 :::
 
 ## How long files take {#file-times}
@@ -3658,40 +3850,80 @@ MF4 files have no **Reading speed**. At first, only the list of their signals is
 
 The times are measured from the day when the server got this feature, and stay when a recording is deleted. Then its name is gone. Videos and the examples are not counted.
 
-## Visitors, members and administrators {#give-roles}
+## Approve new teams {#give-roles}
 
-When a visitor [asks for the membership](#membership), the request is at the top of **Administration**.
+Requests to [create a team](#create-team) are listed at the top of **Administration**, under **Requests for new teams**.
 
-1. Read what the person needs it for. When the person has asked before, the last answer is below.
-2. Click **Make a member**. Or click **Decline**, write why, and click **Decline** again. The person sees what you write.
+1. Check the name, the cost center and the description.
+2. Click **Approve**. The requester becomes the manager of the team. Or click **Decline**. You can enter a reason, which is visible to the requester.
 
-![Two visitors ask for the membership](membership-requests.png)
+![Two requests for new teams](new-teams.png)
 
-You can also choose the role of each person in the list **People and roles**, without a request:
+The list **Teams** below shows all teams with their cost centers and managers.
 
-- **Visitor:** has less storage and only one workspace, and cannot share, keep recordings or ask the AI. Nothing is deleted when you make a member a visitor again. What this person has shared stays shared: open the workspace with **Manage** to end that.
-- **Member:** can use everything. An administrator who is made a member loses access to the workspaces of others.
-- **Administrator:** can also open, change and delete everything in all workspaces, see [where the assistant works](#assistant-progress) there, and give roles. Give this role to few people. An administrator has 100 GB.
+- **Open** shows the page of the team. Administrators have the same permissions there as its managers. For example, they can assign another manager when all managers are absent.
+- **Storage** changes the storage limit of the team. If the limit is below the current usage, nothing is deleted, but new uploads are blocked.
+- **Save as CSV** saves the teams with their cost centers and storage.
 
-**What the roles can do** shows all of this in a table. **Changes of roles** lists who has given which role to whom, and when.
+## Set the prices {#admin-prices}
 
-## Find people, and change many roles {#many-people}
+Without prices, Meadas does not bill anything. To bill the teams, open **Administration**, **Prices**.
+
+![The prices, as an administrator sees them](admin-prices.png)
+
+1. Under **AI models**, click **Add model**. Enter the name of the model exactly as in the settings of the server, and the price for 1 million tokens **sent** and **received**. Click **Save**.
+2. Click **Set prices from**. Enter the subscription per person, the storage that it includes, and the price of additional storage.
+3. Click **Save and notify**. The managers of all teams are notified.
+
+- These prices begin on the first day of the next month. Until then, you can **Change** or **Withdraw** them.
+- The price of an AI model takes effect immediately, for new questions only.
+- Once Meadas has prices, a model without a price cannot be used with the **Meadas token**. A notice reminds you.
+- To stop billing, set all prices to 0, including those of the AI models.
+
+## Costs and bills of all teams {#admin-costs}
+
+Open **Administration**, **Costs**. The page shows what each team costs in this month, and all bills.
+
+![The costs of all teams, their bills, and the pending tasks](admin-costs.png)
+
+Meadas creates the bills on the first day of each month and notifies the managers, who can object for five working days. Then **Pending tasks** reminds you:
+
+1. Click **Respond** next to an objection. Enter a **Response**. To correct the bill, enter a **Correction** and its amount. A negative amount reduces the bill. Click **Send response**.
+2. When the bills are ready, click **Charge** and the month, and confirm. Charged bills cannot be changed.
+3. Under **Bills**, select the **Month**, and click **Export for finance (CSV)**. The file has one line for each item, with the team, the cost center and the amount.
+
+![A response to an objection, with a correction](admin-objection.png)
+
+- Only bills without an open objection are charged. The others follow later.
+- **View** shows a bill. Before it is charged, you can also add a correction without an objection.
+- After a bill is charged, correct a mistake with a **Credit** or a service in the next bill.
+
+## Offer a service, or give a credit {#admin-service}
+
+1. Under **Administration**, **Costs**, click **Add service or credit**.
+2. Select **Service** for work that the team pays for, or **Credit** for an amount that the team gets back.
+3. Select the **Team**. Enter the **Description** and the **Amount**. The **Feedback number** is optional, and links the service to a request.
+4. Click **Send to the managers** or **Add credit**.
+
+![An offer for a team](admin-service.png)
+
+A manager of the team must approve a service. Until then, it is listed under **Pending tasks**, and you can **Withdraw** it. A credit applies immediately.
+
+## Find people, and make administrators {#many-people}
 
 ![A long list of people](people.png)
 
 The list has pages, so it also works with thousands of people.
 
-- **Search a name** finds people by their name or user name. You can type several words.
-- **Visitors**, **Members** and **Administrators** show only these people. The numbers say how many there are.
+- **Search** finds people by their name, their user name or their team. You can type several words.
+- **With a team**, **Without a team** and **Administrators** show only these people. The numbers say how many there are.
 - **Show** finds people who are **Near or above the limit**, who have **Not signed in for 90 days**, or who are **Disabled**.
 - Click the head of a column to sort the list. Click it again to turn the order around.
+- Click the name of a team to open its page. There you change who is in it.
 
-To give many people the same role:
+To make somebody an administrator, tick the box under **Administrator**, and confirm. Administrators can open, change and delete everything in all workspaces and teams, and see [where the assistant works](#assistant-progress). Give this role to few people. It cannot be taken away here from people who have it by the settings of the server.
 
-1. Find them, and tick them. The tick at the top of the list selects everybody on the page, and **Select all** also those on the other pages.
-2. Click **Make members** or **Make visitors**, and confirm.
-
-You make administrators one at a time, with the list next to the name. You cannot tick yourself, or people who are administrators by the settings of the server. Changing the search or a filter leaves out those who are not in the list any more.
+**What the roles can do** shows all of this in a table. **Changes of administrators** lists who has made whom an administrator, and when.
 
 **Save as CSV** saves the people who match.
 
@@ -3789,10 +4021,11 @@ The installation and the login are described in the file `README.md` of the proj
 | Size of a recording or video, and of each file in a ZIP | 10 GB |
 | Videos of a recording | 1 |
 | Files in a ZIP | 500 |
-| Storage of a person | 5 GB for a visitor, 50 GB for a member, 100 GB for an administrator, unless your server has other limits |
-| Own workspaces | 1 for a visitor, 100 for a member |
+| Storage of **My workspace** | 5 GB, unless your server has another limit |
+| Storage of a team | 200 GB, unless your server has another limit, or an administrator has changed it |
+| Workspaces of a team | 200 |
 | Recordings that nobody opens | Deleted after 14 days, unless they have a pin |
-| Signals in the graph | 10 for a visitor, 500 for a member, unless your server has another limit |
+| Signals in the graph | 10 without a team, 500 in a team, unless your server has another limit |
 | Files as tabs | 20 |
 | Folders of a workspace | 500, each with up to 10 tags |
 | Recordings in one graph | 4 |
@@ -3843,22 +4076,22 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 : It was probably deleted because nobody had opened it for 14 days. Upload it again, and set the pin. If somebody deleted it by hand, look into **Recently deleted**.
 
 **Nobody can join when I collaborate.**
-: The others must be able to open the recording. Share its workspace with them, see [Share a workspace](#share). **Can view** is enough. They can also open your link and click **Ask for access**. You see the question on the page with all files.
+: The others must be able to open the recording. Share its workspace with them, see [Share a workspace](#share). **Can view** is enough. They can also open your link and click **Request access**. You see the question on the page with all files.
 
 **I do not see what the others see any more.**
-: You have changed something yourself, so the bar at the top says **You are working alone**. Click **Follow** there.
+: You have changed something yourself, so the bar at the top says **You are working independently**. Click **Follow** there.
 
 **I cannot share, keep a recording or create a workspace.**
-: You are a visitor. Click **Become a member**, see [Visitors and members](#membership).
+: You are in no [team](#teams) yet. Click **Join a team**. **My workspace** can never be shared: move the recording to a workspace of your team.
 
 **Some signals in the graph have a lock.**
-: You are a visitor and see a limited number of signals at once, see [How many signals a visitor sees](#signal-limit). Remove a signal to see the next one, or ask for the membership.
+: Without a team, you see a limited number of signals at once, see [How many signals you see without a team](#signal-limit). Remove a signal to see the next one, or [join a team](#join-team).
 
 **I get no e-mails.**
 : Click your name at the top right. When **E-mails to** is missing there, your server does not send any. Else tick what you want to hear about. You get none when you have read the notification in the tool already, or when somebody else has answered the request. Look into the folder for junk e-mails too: the subject starts with `[MEADAS]`.
 
 **I cannot upload any more.**
-: Your storage is full. Delete recordings that you do not need any more. What is under **Recently deleted** does not count. In the workspace of somebody else, the storage of its owner counts. A visitor can also [become a member](#membership).
+: Your storage is full. Delete recordings that you do not need any more. What is under **Recently deleted** does not count. In a workspace of a team, the storage of this team counts. An administrator can give it more.
 
 **I cannot find a recording.**
 : It can be in a [folder](#folders) or in another [workspace](#workspaces). The search looks in all folders of the workspace that is open.
@@ -3882,10 +4115,10 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 : The message above it says why, for example that the signal for the speed has no numbers, only texts. Choose another one under **Signals**.
 
 **I do not see “AI Assistant”.**
-: It needs an AI that your administrator has connected, and you must be a [member](#membership). The [knowledge](#knowledge) works without it, under **Share** of the workspace.
+: It needs an AI that your administrator has connected, and you must be in a [team](#teams). The [knowledge](#knowledge) works without it, under **Share** of the workspace.
 
 **Can I close the browser while the assistant works?**
-: Only with the [token of the server](#ai-token-server). The answer is in the recording when you come back. With [your own token](#ai-token), leave the recording open: the assistant waits when you close it, and goes on when you open it again.
+: Only with the [team token or the Meadas token](#ai-token-server). The answer is in the recording when you come back. With [your personal token](#ai-token), leave the recording open: the assistant waits when you close it, and goes on when you open it again.
 
 **Meadas says “There is no such ticket, or your account in Jira may not read it”.**
 : Open the ticket in Jira with the same account. If this does not work, ask for access there. If it works, check the key, see [Ask about a Jira ticket](#assistant-ticket).
@@ -3910,7 +4143,7 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 # Sample recordings {#samples}
 
-Meadas has recordings to try everything. They are invented, so you can use them for training and demonstrations. Everyone can open them, also visitors.
+Meadas has recordings to try everything. They are invented, so you can use them for training and demonstrations. Everyone can open them, also without a team.
 
 1. Click **Examples** above your recordings. It is always the first folder, and the first line in the menu with the workspaces.
 2. Click a recording. The DBC file and the names of the diagnostics are there already.

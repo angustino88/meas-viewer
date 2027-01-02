@@ -33,9 +33,9 @@ export function AiFind({ measurementId, recording, text, items }: { measurementI
             <b title={ask.variables}>AI: {ask.variables.trim()}</b>
             {!ask.isPending && <IconButton icon="close" label="Close the answer of the AI" onClick={ask.reset} />}
           </div>
-          {ask.isPending && <AiWaiting>The AI looks for signals</AiWaiting>}
+          {ask.isPending && <AiWaiting>The AI is searching for signals</AiWaiting>}
           {ask.error && <p className="error-text">{ask.error.message}</p>}
-          {found && !found.length && !!ask.data.of && <p className="muted small">The AI has found nothing that fits. Try other words.</p>}
+          {found && !found.length && !!ask.data.of && <p className="muted small">The AI found no matching signals. Try other words.</p>}
           {!!found?.length && (
             <ul>
               {found.map(({ item: { signal, group }, why, alike }) => {
@@ -50,7 +50,7 @@ export function AiFind({ measurementId, recording, text, items }: { measurementI
               })}
             </ul>
           )}
-          {!!found?.length && <p className="muted small">The AI can be wrong, so please check them.</p>}
+          {!!found?.length && <p className="muted small">Suggestions can be incorrect, so please check them.</p>}
           {missed && <p className="muted small">{missed}</p>}
         </div>
       )}

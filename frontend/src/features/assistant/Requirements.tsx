@@ -5,7 +5,7 @@ import { draw, goTo, timeOf } from './assistant'
 import { allowed, inOrder, requirementSays, STATE_ICONS, STATES } from './requirements'
 import type { OpenKnowledge } from './Step'
 
-const STANDINGS = { rejected: ['Rejected', 'It does not count any more, as its status in the file says'], draft: ['Draft', 'Nobody has approved it yet, as its status in the file says'] } as const
+const STANDINGS = { rejected: ['Rejected', 'No longer valid according to its status in the file'], draft: ['Draft', 'Not approved yet according to its status in the file'] } as const
 export const StandingTag = ({ of }: { of?: Standing }) => (of ? <span className="tag" title={STANDINGS[of][1]}>{STANDINGS[of][0]}</span> : null)
 
 /** Requirements of the knowledge next to what the AI has checked for them, so that people can compare both */
@@ -36,6 +36,6 @@ export const Requirements = ({ checks, groups, know, gone = false, evidence }: {
         </li>
       ))}
     </ul>
-    {checks.some((x) => x.must) && <p className="muted small">The AI has turned the texts into conditions. Please check that they say the same.</p>}
+    {checks.some((x) => x.must) && <p className="muted small">The AI converted the texts into conditions. Please verify that they match.</p>}
   </div>
 )

@@ -1,26 +1,25 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, type Ref, useRef, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../../api/client'
-import type { AiReport, PersonRow, Report, UserRole, WorkspaceRow } from '../../api/types'
+import type { AiReport, Report, WorkspaceRow } from '../../api/types'
 import { formatBytes, formatCount } from '../../shared/format'
 import { printPage } from '../../shared/print'
-import { useTitle } from '../../shared/title'
-import { Icon, Notice, Spinner, ThemeButton } from '../../shared/ui'
-import { FeedbackButton } from '../feedback/FeedbackButton'
-import { refreshFiles, UndoBar, useUndo } from '../files/Trash'
-import { UserMenu } from '../account/UserMenu'
+import { Icon, Notice, Spinner, Tile } from '../../shared/ui'
+import { TOKENS } from '../account/tokens'
+import { refreshFiles, useUndo } from '../files/Trash'
 import { useMe } from '../login/Login'
-import { Brand } from '../spaces/Brand'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { databases } from '../spaces/SpaceMenu'
-import { choose, libraryAddress, placeAddress } from '../spaces/spaces'
+import { choose, libraryAddress, openTo, placeAddress } from '../spaces/spaces'
+import { teamAddress } from '../teams/state'
+import { AdminFrame, NewTeams } from './AdminFrame'
 import { AiBars, DayChart, SizeBars, UploadBars } from './charts'
-import { aiTable, calendar, diskPercent, eachDay, formatDay, hints, inUse, isEmptyFirst, largest, mostAi, mostUploads, type SortBy, sortSpaces, spacesTable, suggestionRows, tokensOf, totalOf, USES } from './report'
+import { aiTable, calendar, diskPercent, eachDay, formatDay, hints, inUse, isEmptyOwn, largest, mostAi, mostUploads, type SortBy, sortSpaces, spacesTable, suggestionRows, tokensOf, totalOf, USES } from './report'
 import { MailState } from './MailState'
-import { MembershipRequests } from './MembershipRequests'
 import { Pager, usePages } from './Pager'
 import { People } from './People'
 import { ServerState } from './ServerState'
+import { Teams } from './Teams'
 import { Times } from './Times'
 import { Together } from './Together'
 import { date, save } from './save'
@@ -28,25 +27,14 @@ import { date, save } from './save'
 const PERIODS = [7, 30, 90, 365]
 const FEW = 6 // to look at
 
-/** For administrators: a report about all workspaces and people, and the roles. */
+/** The overview for administrators: a report about all workspaces, teams and people. */
 export function AdminPage() {
   const [days, setDays] = useState(30)
   const report = useQuery({ queryKey: ['report', days], queryFn: () => api.report(days), refetchInterval: 60_000, placeholderData: keepPreviousData, staleTime: 0 })
   const admin = useMe().data?.user?.role === 'admin' // others can type the address of this page too
-  useTitle('Administration')
   return (
-    <div className="files admin">
-      <header className="appbar">
-        <Brand />
-        <span className="spacer" />
-        <FeedbackButton />
-        <ThemeButton />
-        <UserMenu />
-      </header>
-      <main className={report.isPlaceholderData ? 'old' : ''}>
-        <div className="files-head">
-          <button type="button" onClick={() => { location.hash = '#/' }}><Icon name="back" /> All files</button>
-          <h2>Administration</h2>
+    <AdminFrame page="overview" old={report.isPlaceholderData} tools={(
+        <>
           <label className="inline">Time
             <select value={days} onChange={(e) => setDays(Number(e.target.value))}>{PERIODS.map((n) => <option key={n} value={n}>Last {n} days</option>)}</select>
           </label>
@@ -55,25 +43,21 @@ export function AdminPage() {
           <span className="spacer" />
           <span className="muted small printed">{new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
           <button type="button" disabled={!report.data} title="On paper, or as a PDF file" onClick={() => printPage()}><Icon name="download" /> Print or save as PDF</button>
-        </div>
-        <MembershipRequests />
+        </>
+      )}>
+        {admin && <NewTeams />}
         <ServerState />
         <MailState late={false} />
         {report.error && <Notice tone="error">{report.error.message}</Notice>}
         {report.data ? <Content report={report.data} /> : !report.error && <Spinner label="Loading" />}
         <MailState late />
-      </main>
-      <UndoBar />
-    </div>
+    </AdminFrame>
   )
 }
 
 function Content({ report }: { report: Report }) {
   const [managed, setManaged] = useState<string | null>(null)
   const [more, setMore] = useState(false)
-  const [search, setSearch] = useState('') // in the workspaces
-  const list = useRef<HTMLElement>(null)
-  const showOwn = (person: PersonRow) => { setSearch(person.username); list.current?.scrollIntoView({ block: 'start' }) }
   const spaces = inUse(report)
   const points = calendar(report)
   const manage = (w: WorkspaceRow) => setManaged(w.id)
@@ -85,12 +69,13 @@ function Content({ report }: { report: Report }) {
       <Tiles report={report} />
       {found.length > 0 && (
         <section className="card hints">
-          <h3>To look at</h3>
+          <h3>Needs attention</h3>
           <ul>
             {(more ? found : found.slice(0, FEW)).map((x) => (
               <li key={x.text} className={x.tone}>
                 <Icon name="warning" /><span>{x.text}</span>
                 {x.workspace && <button type="button" onClick={() => manage(x.workspace!)}>Manage</button>}
+                {x.team && <a className="button" href={teamAddress(x.team)}>Open team</a>}
               </li>
             ))}
           </ul>
@@ -136,26 +121,20 @@ function Content({ report }: { report: Report }) {
       </details>
       <Times report={report} />
       {report.ai && <AiUsage ai={report.ai} report={report} />}
-      <Spaces report={report} manage={manage} search={search} setSearch={setSearch} box={list} />
-      <People report={report} showOwn={showOwn} />
-      {space && <SpaceDialog space={space} open onClose={() => setManaged(null)} people={report.people} />}
+      <Teams report={report} />
+      <Spaces report={report} manage={manage} />
+      <People report={report} />
+      {space && <SpaceDialog space={space} open onClose={() => setManaged(null)} />}
     </>
   )
 }
-
-const Tile = ({ label, value, about, children }: { label: string; value: string; about: string; children?: ReactNode }) => (
-  <div className="card tile"><span>{label}</span><b>{value}</b>{children}<span className="muted small">{about}</span></div>
-)
 
 function Tiles({ report }: { report: Report }) {
   const spaces = inUse(report)
   const sum = (key: 'recordings' | 'size_bytes') => spaces.reduce((n, w) => n + w[key], 0)
   const used = diskPercent(report)
   const tone = used > report.disk_block_percent ? 'critical' : used > report.disk_warn_percent ? 'warning' : ''
-  const plural = (role: UserRole) => {
-    const n = report.people.filter((p) => p.role === role).length
-    return `${formatCount(n)} ${role}${n === 1 ? '' : 's'}`
-  }
+  const inTeam = report.people.filter((p) => p.team_id).length, teams = report.teams.length
   const recent = report.people.filter((p) => Date.now() - Date.parse(p.last_login_at) < report.days * 86_400_000).length
   return (
     <div className="tiles">
@@ -163,8 +142,8 @@ function Tiles({ report }: { report: Report }) {
         <span className={`meter ${tone}`}><i style={{ width: `${used}%` }} /></span>
       </Tile>
       <Tile label="Recordings" value={formatCount(sum('recordings'))} about={formatBytes(sum('size_bytes')) + (report.trash_bytes ? `, and ${formatBytes(report.trash_bytes)} deleted that can be restored` : '')} />
-      <Tile label="Workspaces" value={formatCount(spaces.length)} about={`${formatCount(spaces.filter((w) => w.members).length)} shared`} />
-      <Tile label="People" value={formatCount(report.people.length)} about={`${plural('visitor')}, ${plural('member')}. ${formatCount(recent)} signed in within ${report.days} days`} />
+      <Tile label="Workspaces" value={formatCount(spaces.length)} about={`${formatCount(spaces.filter((w) => w.team_id).length)} of teams`} />
+      <Tile label="People" value={formatCount(report.people.length)} about={`${formatCount(inTeam)} in ${formatCount(teams)} team${teams === 1 ? '' : 's'}. ${formatCount(recent)} signed in within ${report.days} days`} />
     </div>
   )
 }
@@ -182,7 +161,7 @@ function AiUsage({ ai, report }: { ai: AiReport; report: Report }) {
         <span className="spacer" />
         <button type="button" onClick={() => save('ai_usage', aiTable(ai))}><Icon name="download" /> Save as CSV</button>
       </div>
-      {all.uncounted > 0 && <p className="muted small">The AI endpoint has not said the tokens of {formatCount(all.uncounted)} questions, so {known ? 'more were used than these numbers say' : 'only the questions are shown'}.</p>}
+      {all.uncounted > 0 && <p className="muted small">The AI endpoint did not report the tokens of {formatCount(all.uncounted)} questions, so {known ? 'the actual usage is higher' : 'only the questions are shown'}.</p>}
       <div className="cards">
         <section className="card">
           <h3>{what} per day</h3>
@@ -197,11 +176,11 @@ function AiUsage({ ai, report }: { ai: AiReport; report: Report }) {
       </div>
       {ai.uses.length > 0 && (
         <table className="report-table ai-uses">
-          <thead><tr><th>Used for</th><th>Model</th><th className="right">Questions</th><th className="right">Without a useful answer</th><th className="right">Tokens sent</th><th className="right">Tokens received</th><th className="right">Average time</th></tr></thead>
+          <thead><tr><th>Used for</th><th>Model</th><th>Token</th><th className="right">Questions</th><th className="right">Without a useful answer</th><th className="right">Tokens sent</th><th className="right">Tokens received</th><th className="right">Average time</th></tr></thead>
           <tbody>
             {ai.uses.map((x) => (
-              <tr key={`${x.kind} ${x.model}`}>
-                <td>{USES[x.kind]}</td><td>{x.model}</td><td className="right">{formatCount(x.questions)}</td><td className="right">{formatCount(x.failed)}</td>
+              <tr key={`${x.kind} ${x.model} ${x.token}`}>
+                <td>{USES[x.kind]}</td><td>{x.model}</td><td>{TOKENS[x.token]}</td><td className="right">{formatCount(x.questions)}</td><td className="right">{formatCount(x.failed)}</td>
                 <td className="right">{formatCount(x.prompt_tokens)}</td><td className="right">{formatCount(x.answer_tokens)}</td><td className="right">{(x.seconds / x.questions).toFixed(1)} s</td>
               </tr>
             ))}
@@ -218,8 +197,9 @@ function AiUsage({ ai, report }: { ai: AiReport; report: Report }) {
   )
 }
 
-function Spaces({ report, manage, search, setSearch, box }: { report: Report; manage: (w: WorkspaceRow) => void; search: string; setSearch: (to: string) => void; box: Ref<HTMLElement> }) {
+function Spaces({ report, manage }: { report: Report; manage: (w: WorkspaceRow) => void }) {
   const client = useQueryClient()
+  const [search, setSearch] = useState('')
   const [all, setAll] = useState(false)
   const [sorting, setSorting] = useState<{ by: SortBy; down: boolean }>({ by: 'size_bytes', down: true })
   const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSettled: refreshFiles })
@@ -229,9 +209,9 @@ function Spaces({ report, manage, search, setSearch, box }: { report: Report; ma
     await Promise.all(['workspaces', 'measurements'].map((key) => client.invalidateQueries({ queryKey: [key], refetchType: 'all' })))
     location.hash = placeAddress(w.id)
   })
-  const empty = report.workspaces.filter(isEmptyFirst).length
+  const empty = report.workspaces.filter(isEmptyOwn).length
   const restore = (w: WorkspaceRow) => act.mutate(() => api.restoreWorkspace(w.id), { onSuccess: () => useUndo.setState({ undo: null }) })
-  const rows = sortSpaces(report.workspaces.filter((w) => (all || search.trim() || !isEmptyFirst(w)) && `${w.name} ${w.owner} ${w.owner_username}`.toLowerCase().includes(search.trim().toLowerCase())), sorting.by, sorting.down)
+  const rows = sortSpaces(report.workspaces.filter((w) => (all || search.trim() || !isEmptyOwn(w)) && `${w.name} ${w.owner} ${w.owner_username}`.toLowerCase().includes(search.trim().toLowerCase())), sorting.by, sorting.down)
   const pages = usePages(rows, `${search} ${all} ${sorting.by} ${sorting.down}`)
   const head = (by: SortBy, label: string, right = true) => {
     const on = sorting.by === by
@@ -242,23 +222,23 @@ function Spaces({ report, manage, search, setSearch, box }: { report: Report; ma
     )
   }
   return (
-    <section ref={box}>
+    <section>
       <div className="files-head">
         <h3>Workspaces</h3>
         <label className="search"><Icon name="search" /><input type="search" aria-label="Search workspaces" placeholder="Search workspaces" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
-        {empty > 0 && <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Also first workspaces that are empty ({empty})</label>}
+        {empty > 0 && <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Also My workspaces that are empty ({empty})</label>}
         <span className="spacer" />
         <button type="button" onClick={() => save('workspaces', spacesTable(report))}><Icon name="download" /> Save as CSV</button>
       </div>
       {act.error && <Notice tone="error">{act.error.message}</Notice>}
       <table className="report-table">
-        <thead><tr>{head('name', 'Workspace', false)}{head('owner', 'Owner', false)}{head('members', 'People')}{head('recordings', 'Recordings')}{head('databases', 'Databases')}{head('size_bytes', 'Size')}{head('uploads', `Uploads, ${report.days} days`)}{head('last_used_at', 'Last used')}<th><span className="sr-only">Actions</span></th></tr></thead>
+        <thead><tr>{head('name', 'Workspace', false)}{head('owner', 'Team or person', false)}<th>Open to</th>{head('recordings', 'Recordings')}{head('databases', 'Databases')}{head('size_bytes', 'Size')}{head('uploads', `Uploads, ${report.days} days`)}{head('last_used_at', 'Last used')}<th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {pages.shown.map((w) => (
             <tr key={w.id} className={w.trashed_at ? 'gone' : ''}>
               <td><b>{w.name}</b>{w.gone_at && <div className="small">Deleted, can be restored until {date(w.gone_at)}</div>}</td>
               <td title={w.owner_username}>{w.owner}</td>
-              <td className="right">{w.members + 1}</td>
+              <td>{openTo(w)}</td>
               <td className="right">{formatCount(w.recordings)}</td>
               <td className="right">{w.databases && !w.trashed_at ? <button type="button" className="link" title="Open the library with these files" aria-label={`Open the ${databases(w.databases)} of ${w.name} of ${w.owner}`} onClick={() => { location.hash = libraryAddress(w.id) }}>{formatCount(w.databases)}</button> : formatCount(w.databases)}</td>
               <td className="right">{formatBytes(w.size_bytes)}</td>

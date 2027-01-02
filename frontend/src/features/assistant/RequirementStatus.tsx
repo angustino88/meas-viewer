@@ -23,7 +23,7 @@ export function StatusNote({ of, change }: { of: KnowledgeEntry; change: (() => 
   return (
     <>
       {(from || leftOut(of.details)) && <p className="muted small">{[from, leftOut(of.details)].filter(Boolean).join(' ')} {!problem && link(status?.column ? 'Change' : 'Choose a column')}</p>}
-      {problem && <Notice tone="warning">{problem} {link(status!.column ? 'Say what they mean' : 'Choose the column')}{change && !status!.column && <> · <button type="button" className="link" title="Only requirements that count are in this file" disabled={none.isPending} onClick={() => none.mutate()}>It has no status</button></>}{none.error && <> {none.error.message}</>}</Notice>}
+      {problem && <Notice tone="warning">{problem} {link(status!.column ? 'Define the meaning' : 'Choose the column')}{change && !status!.column && <> · <button type="button" className="link" title="Only requirements that count are in this file" disabled={none.isPending} onClick={() => none.mutate()}>It has no status</button></>}{none.error && <> {none.error.message}</>}</Notice>}
     </>
   )
 }
@@ -52,7 +52,7 @@ function Form({ id, of, touched, leave, done }: { id: string; of: StatusChoices;
   return (
     <form className="knowledge-form requirement-status" onSubmit={submit}>
       <h3>Status of the requirements</h3>
-      <p className="muted small">The assistant should not use requirements that do not count any more. Say once how your project marks them. Meadas remembers it for this workspace, and uses it for all files with these columns.</p>
+      <p className="muted small">The assistant should not use requirements that are no longer valid. Define once how your project marks them. The setting applies to all files with these columns in this workspace.</p>
       <label>Column with the status
         <select value={name ?? ''} onChange={(e) => { setName(e.target.value || null); touched(true) }}>
           <option value="">None: use all requirements</option>
@@ -65,7 +65,7 @@ function Form({ id, of, touched, leave, done }: { id: string; of: StatusChoices;
           <tbody>
             {column.values.map((x) => (
               <tr key={x.value}>
-                <td>{x.value} {!x.known && !mine[x.value] && <span className="tag" title="Nobody has said yet what this means">Not known</span>}</td>
+                <td>{x.value} {!x.known && !mine[x.value] && <span className="tag" title="The meaning is not defined yet">Unknown</span>}</td>
                 <td className="right">{formatCount(x.count)}</td>
                 <td>
                   <select aria-label={`What the assistant does with ${x.value}`} value={mine[x.value] ?? x.meaning} onChange={(e) => { setSaid({ ...said, [column.name]: { ...mine, [x.value]: e.target.value as StatusMeaning } }); touched(true) }}>

@@ -1,40 +1,46 @@
 import { describe, expect, it } from 'vitest'
-import type { AiNumbers, FileTimesFormat, FileTimesRow, PersonRow, Report, WorkspaceRow } from '../../api/types'
-import { aiTable, busiest, calendar, eachDay, findPeople, formatSpeed, formatTook, hints, largest, mostAi, mostUploads, type PeopleFilter, peopleTable, sortPeople, sortSpaces, spacesTable, speedOf, suggestionRows, ticks, timesTable, timesTotal, totalOf } from './report'
+import type { AiNumbers, FileTimesFormat, FileTimesRow, PersonRow, Report, TeamRow, WorkspaceRow } from '../../api/types'
+import { aiTable, busiest, calendar, eachDay, findPeople, findTeamRows, formatSpeed, formatTook, hints, largest, mostAi, mostUploads, type PeopleFilter, peopleTable, sortPeople, sortSpaces, spacesTable, speedOf, suggestionRows, teamsTable, ticks, timesTable, timesTotal, totalOf } from './report'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
 const ago = (days: number) => new Date(NOW - days * 86_400_000).toISOString()
 const space = (x: Partial<WorkspaceRow>): WorkspaceRow => ({
-  id: x.name ?? 'w', name: 'W', role: 'owner', mine: false, owner: 'Ann', owner_id: 'ann', owner_username: 'ann@example.com', first: false, examples: false,
+  id: x.name ?? 'w', name: 'W', role: 'owner', mine: false, owner: 'Brakes', owner_username: '', team_id: 'brakes', team_access: 'none', examples: false,
   recordings: 1, databases: 2, as_admin: false, size_bytes: 10, members: 0, uploads: 0, created_at: ago(200), last_used_at: ago(1), trashed_at: null, gone_at: null, is_new: false, link_key: null, link_edit: false, ...x,
 })
-const person = (x: Partial<PersonRow>): PersonRow => ({ id: 'ann', name: 'Ann', username: 'ann@example.com', role: 'member', fixed: false, active: true, workspaces: 1, used_bytes: 0, quota_bytes: 1000, last_login_at: ago(1), ...x })
+const person = (x: Partial<PersonRow>): PersonRow => ({ id: 'ann', name: 'Ann', username: 'ann@example.com', role: 'member', fixed: false, active: true, team_id: null, team: null, manager: false, used_bytes: 0, quota_bytes: 1000, last_login_at: ago(1), ...x })
 const report = (x: Partial<Report>): Report => ({
   days: 30, ai: null, times: { since: null, history: [], formats: [], latest: [], slowest: [] }, since: '2026-12-01', history: [], together: { since: null, history: [] }, disk_total: 100, disk_free: 50, disk_warn_percent: 80, disk_block_percent: 90,
-  trash_bytes: 0, nobody_recordings: 0, nobody_bytes: 0, workspaces: [], people: [person({})], ...x,
+  trash_bytes: 0, nobody_recordings: 0, nobody_bytes: 0, workspaces: [], teams: [], people: [person({})], ...x,
 })
+const own = { team_id: null, owner: 'Ann', owner_username: 'ann@example.com' }
+const team = (x: Partial<TeamRow>): TeamRow => ({ id: 'brakes', name: 'Brakes', about: 'ABS', cost_center: '4711', managers: ['Ann'], people: 2, workspaces: 1, used_bytes: 0, quota_bytes: 1000, created_at: ago(100), ...x })
 const texts = (x: Partial<Report>) => hints(report(x), NOW).map((h) => h.text)
 
-describe('what to look at', () => {
+describe('what needs attention', () => {
   it('says nothing when all is well', () => {
-    expect(texts({ workspaces: [space({}), space({ first: true, recordings: 0, last_used_at: ago(300) })] })).toEqual([])
+    expect(texts({ workspaces: [space({}), space({ ...own, recordings: 0, last_used_at: ago(300) })] })).toEqual([])
   })
-  it('warns about the disk and the limits of people', () => {
+  it('warns about the disk and the limits of teams and people', () => {
     expect(texts({ disk_free: 15 })).toEqual(['The disk is 85% full.'])
     expect(hints(report({ disk_free: 5 }), NOW)[0]).toMatchObject({ tone: 'error', text: 'The disk is 95% full, so new uploads are blocked.' })
     expect(texts({ people: [person({ used_bytes: 799 }), person({ name: 'Bob', used_bytes: 800 }), person({ name: 'Cat', used_bytes: 1000 })] }))
-      .toEqual(['Bob uses 800 B of 1.0 kB.', 'Cat uses 1.0 kB of 1.0 kB and cannot upload any more.'])
+      .toEqual(['Bob uses 800 B of 1.0 kB.', 'Cat uses 1.0 kB of 1.0 kB and can no longer upload.'])
+    expect(texts({ teams: [team({ used_bytes: 900 }), team({ quota_bytes: 0 })], people: [person({ team_id: 'brakes', manager: true })] })).toEqual(['Brakes uses 900 B of 1.0 kB.'])
   })
-  it('finds owners who are away, and workspaces that nobody uses', () => {
-    const people = [person({ last_login_at: ago(120) }), person({ id: 'bob', name: 'Bob' })]
-    const bob = { owner: 'Bob', owner_id: 'bob' }
-    const found = texts({ people, workspaces: [space({ name: 'A' }), space({ name: 'B', first: true, recordings: 0 }), space({ name: 'C', ...bob, last_used_at: ago(70) }), space({ name: 'D', ...bob, last_used_at: ago(70), trashed_at: ago(1) })] })
-    expect(found).toHaveLength(2)
-    expect(found[0]).toContain('Ann, who owns “A”, has not signed in for 120 days')
-    expect(found[1]).toBe('“C” of Bob was not used for 70 days.')
+  it('finds people who are away, and workspaces that nobody uses', () => {
+    const away = person({ last_login_at: ago(120) })
+    const found = texts({ people: [away], workspaces: [space({ ...own, name: 'My workspace' }), space({ ...own, recordings: 0 }), space({ name: 'C', last_used_at: ago(70) }), space({ name: 'D', last_used_at: ago(70), trashed_at: ago(1) })] })
+    expect(found).toEqual(['Ann has not signed in for 120 days. You can give the recordings in “My workspace” to a team.', '“C” of Brakes was not used for 70 days.'])
+  })
+  it('finds teams whose managers are all away', () => {
+    const manager = (x: Partial<PersonRow>) => person({ team_id: 'brakes', manager: true, last_login_at: ago(100), ...x })
+    expect(texts({ teams: [team({})], people: [manager({}), manager({ last_login_at: ago(95) }), manager({ manager: false, last_login_at: ago(1) })] })).toEqual(['No manager of Brakes has signed in for 95 days. Consider assigning another manager.'])
+    expect(texts({ teams: [team({})], people: [manager({ active: false })] })[0]).toContain('No manager of Brakes can sign in')
+    expect(texts({ teams: [team({})], people: [manager({}), manager({ last_login_at: ago(2) })] })).toEqual([])
   })
   it('tells about recordings of nobody', () => {
-    expect(texts({ nobody_recordings: 1, nobody_bytes: 5 })[0]).toContain('1 recording (5 B) from the time without login belongs to nobody')
+    expect(texts({ nobody_recordings: 1, nobody_bytes: 5 })[0]).toContain('1 recording (5 B) from before sign-in was enabled has no owner')
   })
 })
 
@@ -96,7 +102,7 @@ it('sorts, with deleted ones at the end', () => {
 
 it('writes no formulas into a CSV file', () => {
   const r = report({ workspaces: [space({ name: '=HYPERLINK("x")', size_bytes: 5 })], people: [person({ name: '@Ann', role: 'admin' })] })
-  expect(spacesTable(r)[1]!.slice(0, 7)).toEqual(['\'=HYPERLINK("x")', 'Ann', 'ann@example.com', 1, 1, 2, 5])
+  expect(spacesTable(r)[1]!.slice(0, 7)).toEqual(['\'=HYPERLINK("x")', 'Brakes', '', 'Selected people', 1, 2, 5])
   expect(peopleTable(r)[1]!.slice(0, 3)).toEqual(["'@Ann", 'ann@example.com', 'Administrator'])
 })
 
@@ -117,30 +123,31 @@ describe('the use of the AI', () => {
   it('is in the tables', () => {
     expect(aiTable(ai)).toEqual([['Day', 'Questions', 'Without a useful answer', 'Tokens not known', 'Tokens of the questions', 'Tokens of the answers'], ['2026-12-20', 2, 1, 0, 100, 5]])
     const table = peopleTable(report({ ai, people }))
-    expect(table.map((row) => row.length)).toEqual([12, 12, 12, 12])
-    expect(table[2]!.slice(7)).toEqual([0, 0, 0, 0, 0])
-    expect(peopleTable(report({ people }))[0]).toHaveLength(7) // no AI on this server
+    expect(table.map((row) => row.length)).toEqual([13, 13, 13, 13])
+    expect(table[2]!.slice(8)).toEqual([0, 0, 0, 0, 0])
+    expect(peopleTable(report({ people }))[0]).toHaveLength(8) // no AI on this server
   })
 })
 
 describe('the list of people', () => {
   const people = [
     person({ id: '1', name: 'Zoe Ant', username: 'zoe@example.com', role: 'visitor', used_bytes: 900 }),
-    person({ id: '2', name: 'Bob', username: 'bob@example.com', role: 'admin', last_login_at: ago(95) }),
-    person({ id: '3', name: 'Ann', username: 'zz@example.com', active: false, used_bytes: 5 }),
+    person({ id: '2', name: 'Bob', username: 'bob@example.com', role: 'admin', team_id: 'a', team: 'Axles', last_login_at: ago(95) }),
+    person({ id: '3', name: 'Ann', username: 'zz@example.com', team_id: 'b', team: 'Brakes', active: false, used_bytes: 5 }),
   ]
-  const find = (x: Partial<PeopleFilter>) => findPeople(people, { search: '', role: 'all', state: 'all', ...x }, NOW).map((p) => p.id)
-  it('is filtered by words, role and what needs a look', () => {
+  const find = (x: Partial<PeopleFilter>) => findPeople(people, { search: '', kind: 'all', state: 'all', ...x }, NOW).map((p) => p.id)
+  it('is filtered by words, team and what needs a look', () => {
     expect(find({})).toEqual(['1', '2', '3'])
     expect(find({ search: ' ant ZOE ' })).toEqual(['1'])
     expect(find({ search: 'zz' })).toEqual(['3'])
-    expect(find({ role: 'admin' })).toEqual(['2'])
+    expect(find({ search: 'brakes' })).toEqual(['3'])
+    expect([find({ kind: 'admin' }), find({ kind: 'team' }), find({ kind: 'none' })]).toEqual([['2'], ['2', '3'], ['1']])
     expect([find({ state: 'full' }), find({ state: 'away' }), find({ state: 'disabled' })]).toEqual([['1'], ['2'], ['3']])
-    expect(find({ role: 'admin', state: 'full' })).toEqual([])
+    expect(find({ kind: 'admin', state: 'full' })).toEqual([])
   })
   it('is sorted', () => {
     const sort = (...x: [Parameters<typeof sortPeople>[1], boolean]) => sortPeople(people, ...x).map((p) => p.id).join('')
-    expect([sort('name', false), sort('name', true), sort('role', true), sort('used_bytes', true), sort('last_login_at', false)]).toEqual(['321', '123', '231', '132', '231'])
+    expect([sort('name', false), sort('name', true), sort('team', true), sort('used_bytes', true), sort('last_login_at', false)]).toEqual(['321', '123', '321', '132', '231'])
   })
   it('is saved as it is filtered', () => {
     expect(peopleTable(report({ people }), [people[1]!])).toHaveLength(2)
@@ -162,4 +169,10 @@ describe('the times of files', () => {
     expect(table).toHaveLength(3)
     expect(table[1]![1]).toBe("'=a.blf")
   })
+})
+
+it('finds teams, and saves them', () => {
+  const teams = [team({}), team({ id: 'axles', name: 'Axles', about: '', cost_center: '4812', managers: ['Bob'] })]
+  expect([findTeamRows(teams, ''), findTeamRows(teams, '471 abs'), findTeamRows(teams, 'bob')].map((x) => x.map((y) => y.name))).toEqual([['Brakes', 'Axles'], ['Brakes'], ['Axles']])
+  expect(teamsTable(teams)[1]).toEqual(['Brakes', '4711', 'ABS', 'Ann', 2, 1, 0, 1000, ago(100)])
 })

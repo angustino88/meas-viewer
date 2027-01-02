@@ -69,6 +69,7 @@ def list_measurements(s: Db, access: Listed) -> list[MeasurementOut]:
         )
         .options(
             joinedload(Measurement.workspace).joinedload(Workspace.owner),
+            joinedload(Measurement.workspace).joinedload(Workspace.team),
             joinedload(Measurement.uploaded_by),
             joinedload(Measurement.check),
             joinedload(Measurement.video),
@@ -244,7 +245,7 @@ def _keep(m: Measurement, keep: bool, user: User) -> None:
 def cancel(measurement_id: str, s: Db, user: CurrentUser) -> MeasurementOut:
     m = editable_measurement(s, measurement_id, user)
     if m.status not in (Status.QUEUED, Status.INDEXING):
-        raise HTTPException(409, "There is nothing to cancel.")
+        raise HTTPException(409, "No process to cancel.")
     m.status = Status.CANCELED
     s.execute(
         update(Job)
@@ -292,7 +293,7 @@ def channels(measurement_id: str, s: Db, user: CurrentUser) -> list[GroupOut]:
 
 @router.get("/storage/usage")
 def usage(s: Db, user: CurrentUser, storage: Storage) -> dict:
-    settings = get_settings()
+    settings, team = get_settings(), user.in_team and user.in_team.team
     total, free = storage.disk_usage()
     percent = 100 * (1 - free / total)
     return {
@@ -305,5 +306,12 @@ def usage(s: Db, user: CurrentUser, storage: Storage) -> dict:
         "trash_days": settings.trash_days,
         "max_upload_bytes": settings.max_upload_bytes,
         "own_bytes": cleanup.used_by(s, user),
-        "quota_bytes": roles.quota_of(user),
+        "quota_bytes": cleanup.quota_of(user),
+        "team": team
+        and {
+            "id": team.id,
+            "name": team.name,
+            "used": cleanup.used_by(s, team),
+            "quota": team.quota_bytes,
+        },
     }

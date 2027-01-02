@@ -17,7 +17,9 @@ from pydantic import (
 from app.agent.asking import Mode as AskingMode
 from app.domain import buses
 from app.domain.models import (
+    AiWay,
     AnalysisState,
+    BillState,
     ChangedRecording,
     CheckState,
     FeedbackKind,
@@ -30,6 +32,8 @@ from app.domain.models import (
     Outcome,
     RequestState,
     SystemRole,
+    TeamAccess,
+    TeamRole,
     Verdict,
 )
 from app.knowledge.skill_texts import State as SkillState
@@ -37,6 +41,7 @@ from app.processing.changes import Kind as ChangeKind
 from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
 from app.query.events import Operator
+from app.services import money
 from app.services.access_keys import Days
 from app.services.cleanup import expires_at
 from app.services.notifications import Topic
@@ -223,7 +228,7 @@ class MeasurementOut(BaseModel):
                 "mine": access.can_edit(m.workspace_id),
                 "workspace_id": m.workspace_id if inside else None,
                 "folder_id": m.folder_id if inside else None,
-                "owner": m.workspace.owner.display_name if m.workspace else None,
+                "owner": m.workspace.owner_name if m.workspace else None,
                 "uploaded_by": m.uploaded_by.display_name if inside else None,
                 "checks": CheckResultOut.model_validate(m.check, from_attributes=True)
                 if inside and m.check
@@ -333,11 +338,29 @@ class AiToday(BaseModel):
     limit: int
 
 
-class AiOfServer(BaseModel):
-    """The AI that the server asks with its own key"""
+class AiShared(BaseModel):
+    """What somebody can use without a personal token"""
 
-    host: str
+    kind: Literal["team", "server"]  # the token of the team, or that of Meadas
+    host: str  # empty: this AI is not in the settings any more
     model: str
+
+
+class AiMonth(BaseModel):
+    """What the person has spent in this month with the token of Meadas, in millionths. Only when it
+    has a price"""
+
+    currency: str
+    used: int
+    limit: int | None
+    left: int | None  # for the whole team. None: no limit
+    request: AiRequestOut | None  # the last one of this month
+
+
+class AiRequestOut(BaseModel):
+    amount: int
+    state: RequestState
+    answer: str
 
 
 class AiProviderOut(BaseModel):
@@ -353,14 +376,15 @@ class AiProviderOut(BaseModel):
 class AiState(BaseModel):
     available: bool
     # Whose token is used. “own” without an own token: the person has to enter one first, or to
-    # choose that of the server.
-    uses: Literal["own", "server"] = "own"
+    # choose the shared one.
+    uses: Literal["own", "team", "server"] = "own"
     source_code: Literal["off", "server", "all"] = "off"  # whether it may read source code
-    server: AiOfServer | None = None  # None: there are only own tokens
+    shared: AiShared | None = None  # None: only a personal token is possible
     providers: list[AiProviderOut] = []  # that of the server is the first one
     hours: int = 0  # that a sign-in lasts at most, and with it the own token
     own: AiOwnToken | None = None
     day: AiToday | None = None  # without a limit, nothing
+    month: AiMonth | None = None
 
 
 class OwnAccessToken(BaseModel):
@@ -477,7 +501,7 @@ class AiSignInAnswer(BaseModel):
 
 
 class AiTokenUse(BaseModel):
-    used: bool  # the own one. False: that of the server
+    used: bool  # the own one. False: that of the team or of Meadas
 
 
 class SettingIn(BaseModel):
@@ -552,22 +576,31 @@ class LiveOut(BaseModel):
     changes: dict[str, str]
 
 
-class WorkspaceIn(BaseModel):
+class WorkspaceName(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+
+
+class WorkspaceIn(WorkspaceName):
+    team_access: TeamAccess = TeamAccess.NONE
+
+
+class TeamAccessIn(BaseModel):
+    access: TeamAccess
 
 
 class WorkspaceOut(BaseModel):
     id: str
     name: str
     role: Role  # what the user can do. An administrator can do everything, as an owner
-    mine: bool  # the user is the owner
-    owner: str
-    first: bool  # cannot be deleted
+    mine: bool  # My workspace of the user, which cannot be shared or deleted
+    owner: str  # the name of the team, or of the person whose My workspace it is
+    team_id: str | None  # None: it is My workspace of somebody
+    team_access: TeamAccess  # what everybody in the team can do
     examples: bool = False  # the sample recordings: everyone can view them, nobody can change them
     recordings: int
     size_bytes: int  # with the converted data
     databases: int = 0  # DBC, ARXML, KCD and SYM files in its library
-    members: int  # besides the owner
+    members: int  # the people who are chosen
     as_admin: bool = False  # not shared with the user, who only sees it as an administrator
     is_new: bool = False  # shared with the user, who has not opened it yet
     link_key: str | None = None  # only for owners. None: there is no link
@@ -579,8 +612,8 @@ class OthersWorkspace(BaseModel):
 
     id: str
     name: str
-    owner: str
-    owner_username: str
+    owner: str  # a team or a person
+    owner_username: str  # empty for a team
     recordings: int
     size_bytes: int
     databases: int
@@ -624,8 +657,7 @@ class AccessRequestOut(BaseModel):
 class WorkspaceRow(WorkspaceOut):
     """In the report for administrators"""
 
-    owner_id: str
-    owner_username: str
+    owner_username: str  # empty for a team
     uploads: int  # in the chosen time
     created_at: datetime
     last_used_at: datetime
@@ -640,10 +672,27 @@ class PersonRow(BaseModel):
     role: SystemRole
     fixed: bool  # an administrator by ADMINS, which cannot be changed in the tool
     active: bool
-    workspaces: int  # own ones
-    used_bytes: int
+    team_id: str | None
+    team: str | None
+    manager: bool  # of this team
+    used_bytes: int  # in My workspace
     quota_bytes: int
     last_login_at: datetime
+
+
+class TeamRow(BaseModel):
+    """In the report"""
+
+    id: str
+    name: str
+    about: str
+    cost_center: str
+    managers: list[str]
+    people: int
+    workspaces: int
+    used_bytes: int
+    quota_bytes: int
+    created_at: datetime
 
 
 class ReportDay(BaseModel):
@@ -682,6 +731,7 @@ class AiDay(AiNumbers):
 class AiUse(AiNumbers):
     kind: Literal["search", "vehicle", "find", "assistant"]
     model: str
+    token: Literal["own", "team", "server"]
 
 
 class AiOwnUsage(BaseModel):
@@ -764,75 +814,367 @@ class Report(BaseModel):
     nobody_recordings: int
     nobody_bytes: int
     workspaces: list[WorkspaceRow]
+    teams: list[TeamRow]
     people: list[PersonRow]
 
 
-class PersonRowRole(BaseModel):
-    role: SystemRole
-
-
-class PeopleRole(BaseModel):
-    """Administrators are only made one at a time."""
-
-    ids: list[str] = Field(min_length=1, max_length=10_000)
-    role: Literal[SystemRole.VISITOR, SystemRole.MEMBER]
+class AdminIn(BaseModel):
+    admin: bool
 
 
 class RoleChangeRow(BaseModel):
     at: datetime
     name: str
     username: str
-    before: str
-    after: str
+    admin: bool  # afterwards
     by: str
 
 
-class MembershipAsk(BaseModel):
-    reason: str = Field(max_length=1000)
+class TeamQuota(BaseModel):
+    quota_bytes: int = Field(ge=0, le=2**53)
 
 
-class MembershipRequestOut(BaseModel):
+# ---------------------------------------------------------------- teams
+
+
+class TeamListed(BaseModel):
+    """What everybody can see of a team, to choose the right one"""
+
+    id: str
+    name: str
+    about: str
+    managers: list[str]
+    people: int
+
+
+class OwnTeam(BaseModel):
+    id: str
+    name: str
+    role: TeamRole
+    waiting: int  # requests that the user can answer
+
+
+class TeamRequestOut(BaseModel):
     """What the person sees of the own request"""
 
-    state: RequestState
+    team: str  # the name
+    new: bool  # to create it, and not to join it
+    cost_center: str  # of a new one
     reason: str
+    state: RequestState
     answer: str
     unseen: bool
     created_at: datetime
     decided_at: datetime | None
+    decided_by: str | None
 
 
-class MembershipOut(BaseModel):
+class MyTeam(BaseModel):
     role: SystemRole  # so that the browser notices when it has changed
-    visitor_bytes: int
-    member_bytes: int
-    admin_bytes: int
-    visitor_signals: int  # at once in the graph
-    request: MembershipRequestOut | None  # the last one
+    team: OwnTeam | None
+    person_bytes: int  # limit of My workspace
+    team_bytes: int  # of a new team
+    visitor_signals: int  # at once in the graph, without a team
+    request: TeamRequestOut | None  # the last one
 
 
-class MembershipBefore(BaseModel):
+class JoinTeam(BaseModel):
+    team_id: str = Field(max_length=32)
+    reason: str = Field(max_length=1000)
+
+
+class TeamIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    about: str = Field(default="", max_length=200)
+    cost_center: str = Field(min_length=1, max_length=40)
+
+
+class TeamProxyOut(BaseModel):
+    user_id: str
+    name: str
+    first_day: date
+    last_day: date | None
+
+
+class TeamPerson(BaseModel):
+    user_id: str
+    name: str
+    username: str
+    role: TeamRole
+    since: datetime
+    last_login_at: datetime | None  # only for managers
+    proxy: TeamProxyOut | None  # who answers for this manager
+
+
+class TeamWaiting(BaseModel):
+    """Somebody who wants to join a team, or to create one"""
+
+    id: str
+    name: str
+    username: str
+    from_team: str | None  # which this person would leave
+    reason: str
+    team: TeamIn | None  # the new one
+    amount: int | None = None  # this much more for the AI in this month
+    created_at: datetime
+
+
+class TeamAnswered(BaseModel):
+    id: str
+    name: str
+    amount: int | None  # None: to join
     state: RequestState
     answer: str
     at: datetime
     by: str
+    for_: str | None  # the manager for whom a proxy has answered
 
 
-class MembershipRow(BaseModel):
-    """For the administrators"""
+class TeamChangeOut(BaseModel):
+    what: Literal["name", "cost_center", "ai_way", "most", "most_ai"]
+    before: str
+    after: str
+    at: datetime
+    by: str
+
+
+Amount = Annotated[int, Field(ge=0, le=money.MOST)]  # in millionths, see services/money.py
+Change = Annotated[int, Field(ge=-money.MOST, le=money.MOST)]  # also a negative one
+
+
+class CostLine(BaseModel):
+    part: Literal["people", "ai", "storage", "service", "correction"]
+    text: str
+    amount: int
+
+
+class AiCostDay(BaseModel):
+    day: date
+    cost: int
+
+
+class AiCostPerson(BaseModel):
+    used: int
+    limit: int | None  # with what was added for this month
+
+
+class TeamCosts(BaseModel):
+    """What this month costs until now, in millionths of the currency"""
+
+    month: date
+    lines: list[CostLine]
+    total: int
+    forecast: int  # at the end of the month
+    ai_days: list[AiCostDay]  # those with a cost
+    people: dict[str, AiCostPerson] | None  # None: the server does not show them
+
+
+class AiChoice(BaseModel):
+    """An AI for which a team can have a token"""
+
+    name: str
+    model: str
+
+
+class TeamAi(BaseModel):
+    way: AiWay | None  # None: nobody has chosen yet
+    used: AiWay  # without a choice, what counts
+    provider: str  # of the token of the team. Empty: none, or not in the settings any more
+    model: str
+    ending: str
+    refused_at: datetime | None
+    choices: list[AiChoice]
+    can_keep: bool  # False: the server has no TOKEN_KEY
+    own: bool  # whether personal tokens are possible
+    server: AiChoice | None  # the AI of Meadas
+
+
+class TeamAiIn(AiModel):
+    way: AiWay
+    provider: str = Field(default="", max_length=300)
+    token: SecretStr = SecretStr("")  # empty: that of before
+
+
+class TeamLimits(BaseModel):
+    most: Amount | None
+    most_ai: Amount | None
+
+
+class AiRequestIn(BaseModel):
+    amount: Annotated[int, Field(gt=0, le=money.MOST)]
+    reason: str = Field(max_length=1000)
+
+
+class ServiceOut(BaseModel):
+    id: str
+    text: str
+    amount: int  # negative: a credit
+    feedback: int | None
+    state: RequestState
+    answer: str
+    created_at: datetime
+    decided_at: datetime | None
+    decided_by: str | None
+    decided_for: str | None
+
+
+class ServiceIn(BaseModel):
+    text: str = Field(max_length=300)
+    amount: Change
+    feedback: Annotated[int, Field(ge=1, le=2**31 - 1)] | None = None
+
+
+class ObjectionOut(BaseModel):
+    text: str
+    by: str
+    at: datetime
+    answer: str
+    answered_by: str | None
+    answered_at: datetime | None
+
+
+class BillOut(BaseModel):
+    id: str
+    month: date
+    name: str
+    cost_center: str
+    lines: list[CostLine]
+    total: int
+    state: BillState
+    object_until: date
+    can_object: bool
+    can_charge: bool
+    created_at: datetime
+    charged_at: datetime | None
+    charged_by: str | None
+    objections: list[ObjectionOut]
+
+
+class ObjectionIn(BaseModel):
+    text: str = Field(max_length=2000)
+
+
+class CorrectionIn(BaseModel):
+    text: str = Field(default="", max_length=300)
+    amount: Change = 0
+
+
+class ObjectionAnswer(CorrectionIn):
+    answer: str = Field(max_length=2000)
+
+
+class PricesIn(BaseModel):
+    """From the next month on"""
+
+    person: Amount
+    person_bytes: int = Field(ge=0, le=2**53)
+    storage: Amount
+
+
+class PricesOut(PricesIn):
+    month: date  # the first one
+
+
+class ModelPriceIn(BaseModel):
+    """For 1 million tokens"""
+
+    model: str = Field(min_length=1, max_length=200)
+    sent: Amount
+    received: Amount
+
+
+class Prices(BaseModel):
+    currency: str
+    active: bool  # False: nothing costs anything
+    now: PricesOut | None
+    next: PricesOut | None
+    next_month: date
+    models: list[ModelPriceIn]
+    unpriced: str | None  # the model of Meadas, which cannot be used without a price
+
+
+class TeamCostRow(BaseModel):
+    """What one team costs in this month, for administrators"""
 
     id: str
-    user_id: str
     name: str
-    username: str
-    reason: str
+    cost_center: str
+    used: AiWay
+    people: int
+    costs: dict[str, int]  # by part
+    total: int
+    most: int | None
+
+
+class AllCosts(BaseModel):
+    currency: str
+    month: date
+    teams: list[TeamCostRow]
+    billed: list[date]  # months with bills, the last one first
+    services: list[ServiceWaiting]
+
+
+class ServiceWaiting(BaseModel):
+    id: str
+    team_id: str
+    team: str
+    text: str
+    amount: int
     created_at: datetime
-    before: MembershipBefore | None
 
 
-class MembershipAnswer(BaseModel):
+class MonthIn(BaseModel):
+    month: date
+
+
+class TeamOut(BaseModel):
+    id: str
+    name: str
+    about: str
+    manages: bool
+    answers: bool  # as a manager or a proxy
+    proxy_for: list[str]
+    used_bytes: int
+    quota_bytes: int
+    recordings: int
+    workspaces: int
+    people: list[TeamPerson]
+    currency: str
+    # Only for those who answer
+    waiting: list[TeamWaiting] = []
+    answered: list[TeamAnswered] = []
+    services: list[ServiceOut] = []  # a proxy only sees those that wait
+    # Only for the managers
+    cost_center: str | None = None
+    changes: list[TeamChangeOut] = []
+    ai: TeamAi | None = None
+    costs: TeamCosts | None = None  # None: nothing has a price
+    most: int | None = None  # for the whole month, in millionths. None: no limit
+    most_ai: int | None = None  # for the AI of one person
+    bills: list[BillOut] = []
+
+
+class TeamPersonIn(BaseModel):
+    username: str = Field(min_length=1, max_length=255)
+
+
+class TeamRoleIn(BaseModel):
+    role: TeamRole
+
+
+class TeamProxyIn(BaseModel):
+    user_id: str = Field(max_length=32)
+    first_day: date
+    last_day: date | None = None
+
+
+class TeamAnswer(BaseModel):
     approve: bool
     answer: str = Field(default="", max_length=1000)
+
+
+class TeamTarget(BaseModel):
+    team_id: str = Field(max_length=32)
 
 
 class NotificationOut(BaseModel):
@@ -894,10 +1236,6 @@ class FailedJob(BaseModel):
 class ServerReport(BaseModel):
     parts: list[ServerPart]
     failed: list[FailedJob]  # of the last 7 days, the last ones first
-
-
-class NewOwner(BaseModel):
-    username: str = Field(min_length=1, max_length=255)
 
 
 class MemberIn(BaseModel):

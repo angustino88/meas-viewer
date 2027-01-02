@@ -45,7 +45,7 @@ export const useCode = (workspace: string, enabled = true) => useQuery({ queryKe
 export const useElsewhere = (workspace: string, enabled: boolean) => useQuery({ queryKey: [...codeKey(workspace), 'elsewhere'], queryFn: () => api.codeElsewhere(workspace), staleTime: 0, enabled })
 /** Its project can be used here too, after a question: more people can read it then. The assistant takes this version next, `instead` of another one if there is one. */
 export async function bringCode(x: CodeVersion, space: { id: string; name: string }, instead?: string) {
-  if (!confirm(`Use ${nameOf(x)} from “${x.home.name}” in “${space.name}” too? Everybody who can edit “${space.name}” can then read all versions of ${x.project}, also later ones.`)) return
+  if (!confirm(`Use ${nameOf(x)} from “${x.home.name}” in “${space.name}” too? Everyone who can edit “${space.name}” will be able to read all versions of ${x.project}, including future ones.`)) return
   await api.shareCode(x.id, space.id)
   await queryClient.invalidateQueries({ queryKey: ['code'] })
   chooseCode(space.id, x, instead)
@@ -63,9 +63,9 @@ export function placeIn(code: Used, path: string): { id: string; name: string; p
 }
 
 export const AREAS: Record<CauseArea, string> = { software: 'Software', calibration: 'Calibration', vehicle: 'Vehicle or wiring', bus: 'Bus or database', design: 'Works as designed' }
-export const LOGIC: Record<LogicCheck['state'], string> = { true: 'True', false: 'False', unclear: 'Unclear', unknown: 'Not known' }
+export const LOGIC: Record<LogicCheck['state'], string> = { true: 'True', false: 'False', unclear: 'Unclear', unknown: 'Unknown' }
 export const LOGIC_ICONS: Record<LogicCheck['state'], IconName> = { true: 'check', false: 'close', unclear: 'question', unknown: 'question' }
-export const SETTERS: Record<SetterState, string> = { can: 'Can have set it', unknown: 'Not known', unchecked: 'Not checked', out: 'Ruled out', other: 'Another value' }
+export const SETTERS: Record<SetterState, string> = { can: 'Can have set it', unknown: 'Unknown', unchecked: 'Not checked', out: 'Ruled out', other: 'Another value' }
 /** Fcw_State_en = ASSIST_ACTIVE */
 export const setName = (x: Setters) => (x.value ? `${x.name} = ${x.value}` : x.name)
 /** What the checks of all places mean together */
@@ -73,10 +73,10 @@ export function left(x: Setters): string {
   const count = (...states: SetterState[]) => x.places.filter((p) => states.includes(p.state)).length
   const can = count('can'), open = count('unknown', 'unchecked')
   const total = can + open + count('out') + x.more, all = `${total} ${total === 1 ? 'place' : 'places'} can set it.`
-  if (x.more) return `${all} ${x.more} of them were not looked at, so this is not complete.`
-  if (!can && !open) return `${all} None of them fits, so a condition, the moment or the version of the software can be wrong, or it is set in a way that the search does not see.`
+  if (x.more) return `${all} ${x.more} of them were not checked, so this list is incomplete.`
+  if (!can && !open) return `${all} None of them matches. A condition, the moment or the software version may be incorrect, or the value is set in a way that the search cannot detect.`
   if (can + open === 1) return `${all} ${can ? 'Only one can have done it.' : 'Only one is left, but not all of its conditions are in the recording.'}`
-  return `${all} ${can + open} are left. To tell them apart, record what is not known.`
+  return `${all} ${can + open} remain. To distinguish them, record the missing signals.`
 }
 export const whyUnknown = (x: LogicCheck) => (x.state === 'unclear' ? 'It changes at this moment, so the control unit can have seen the value before or after.' : x.state === 'unknown' ? x.why && !x.why.includes(' ') ? `The recording does not have ${x.why}.` : x.why || 'The recording does not have it.' : '')
 
@@ -85,9 +85,9 @@ export const ORIGINS: Record<Rule['origin'], string> = { code: 'The code', requi
 /** What the comparison of a rule and the whole recording means */
 export function ruleSays(x: Rule): string {
   const s = (ns: number) => `${formatSeconds(ns, 1)} s`
-  const missing = x.unknown_ns > x.delay_ns ? ` Not known for ${s(x.unknown_ns)}, because something was not recorded then.` : ''
+  const missing = x.unknown_ns > x.delay_ns ? ` Unknown for ${s(x.unknown_ns)}, because required data was not recorded.` : ''
   if (x.state === 'unknown') return 'This cannot be compared, because the recording does not have what decides.'
-  if (x.state === 'untested') return `Neither of them was ever true, so this recording does not say whether the software is right.${missing}`
+  if (x.state === 'untested') return `Neither condition was ever true, so this recording does not allow a conclusion about the software.${missing}`
   if (x.state === 'fits') return `The recording always follows the rule.${missing}`
   return `The recording does not follow the rule ${x.total === 1 ? 'once' : `${x.total} times`}, for ${s(x.different_ns)} in total.${x.different_ns > x.same_ns ? ' That is most of the time, so a condition is probably missing.' : ''}${missing}`
 }
@@ -95,8 +95,8 @@ export function ruleSays(x: Rule): string {
 /** Why the assistant cannot use source code here, or nothing */
 export const whyNoCode = (ai: AiState | undefined) =>
   (!ai?.available ? 'The assistant needs an AI, which is not set up on this server or not available to you.'
-    : ai.source_code === 'off' || (ai.source_code === 'server' && !ai.server) ? 'On this server, the assistant may not read source code. An administrator can allow it.'
-      : ai.source_code === 'server' && ai.uses === 'own' ? 'Source code is only sent with the token of the server, and you use your own token.' : '')
+    : ai.source_code === 'off' ? 'On this server, the assistant may not read source code. An administrator can allow it.'
+      : ai.source_code === 'server' && ai.uses !== 'server' ? `Source code is only sent with the Meadas token, and you use ${ai.uses === 'own' ? 'a personal token' : 'the token of your team'}.` : '')
 
 /** Two workspaces can have a project with the same name, which is not the same project. */
 export const projectOf = (x: CodeVersion) => `${x.home.id}:${x.project}`
@@ -150,7 +150,7 @@ export function linkOf(links: CodeLink[], name: string, path: string, inside: st
   const worth = (x: CodeLink) => (x.how === 'people' ? 4 : 0) + (x.function ? 2 : 0) + (x.path ? 1 : 0)
   return links.filter((x) => x.name === name && (!x.path || x.path === path) && (!x.function || x.function === inside)).sort((a, b) => worth(b) - worth(a))[0]
 }
-export const howKnown = (x: CodeLink) => (x.how === 'people' ? `Confirmed by ${x.by}` : x.how === 'code' ? `The code says it, at ${x.place}` : 'The recording has a signal with this name')
+export const howKnown = (x: CodeLink) => (x.how === 'people' ? `Confirmed by ${x.by}` : x.how === 'code' ? `Defined in the code, at ${x.place}` : 'The recording has a signal with this name')
 
 /** Where to begin for a signal: its variable, or a search for its name */
 export async function showInCode(version: CodeVersion, recording: string, signal: { id: string; name: string }) {

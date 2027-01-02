@@ -62,7 +62,7 @@ function Settings({ data, edit, save, busy }: { data: Page; edit: boolean; save:
   const [rules, setRules] = useState(() => data.policy?.rules.map(x => ({ mode: x.mode, text: x.labels.join(', ') })) ?? [])
   return <>
     {edit && <details><summary>Workspace context and sharing</summary>
-      <p>Use comma-separated labels such as product=Commercial/Truck, component=Gateway, collection=Network. These apply to every contribution from this workspace. The choice beside them is the most that its entries can be shared. It shares nothing by itself.</p>
+      <p>Use comma-separated labels such as product=Commercial/Truck, component=Gateway, collection=Network. These apply to every contribution from this workspace. The choice beside them is the most that its entries can be shared. It does not share anything automatically.</p>
       {data.context.locked && !data.admin ? <p>Administrator managed · {modes[data.context.mode]} · {data.context.labels.join(', ')}</p> : <div className="hub-row">
         <input aria-label="Workspace labels" placeholder="Add labels" value={labels} onChange={e => setLabels(e.target.value)} />
         <SharingSelect value={mode} set={setMode} />
@@ -71,7 +71,7 @@ function Settings({ data, edit, save, busy }: { data: Page; edit: boolean; save:
       </div>}
     </details>}
     {data.policy && <details><summary>Organization policy</summary>
-      <p>Each rule matches all listed labels and their descendants. An empty field matches everything. The most restrictive rule wins. Documents and unchecked AI text always need review.</p>
+      <p>Each rule matches all listed labels and their descendants. An empty field matches everything. The most restrictive rule applies. Documents and AI texts that have not been reviewed always require a review.</p>
       {rules.map((rule, i) => {
         const change = (update: Partial<typeof rule>) => setRules(rules.map((x, j) => i === j ? { ...x, ...update } : x))
         return <div className="hub-row" key={i}>
@@ -82,7 +82,7 @@ function Settings({ data, edit, save, busy }: { data: Page; edit: boolean; save:
       })}
       <button onClick={() => setRules([...rules, { mode: 'review', text: '' }])}>Add rule</button>
       <h4>Confidential words</h4>
-      <p>An entry with one of these words is not shared by itself: names of customers, code names of projects, or signals of a supplier. * stands for any letters and digits, such as PRJ-*. Meadas always looks for keys, passwords, e-mail addresses, vehicle identification numbers, internal addresses, and marks such as “confidential”.</p>
+      <p>An entry with one of these words is not shared automatically: names of customers, code names of projects, or signals of a supplier. * stands for any letters and digits, such as PRJ-*. Meadas always checks for keys, passwords, e-mail addresses, vehicle identification numbers, internal addresses, and marks such as “confidential”.</p>
       {terms.map((term, i) => {
         const change = (update: Partial<Term>) => setTerms(terms.map((x, j) => i === j ? { ...x, ...update } : x))
         return <div className="hub-row" key={i}>
@@ -100,7 +100,7 @@ function Settings({ data, edit, save, busy }: { data: Page; edit: boolean; save:
         }}>Save policy</button>
       </div>
       <h4>Experts</h4>
-      <p>They can check an entry, and say for which vehicles and versions it is right. They can also say which cases are the same problem. Enter their user names, with commas between them. This changes no approval.</p>
+      <p>Experts can review entries, define the vehicles and versions to which they apply, and group cases with the same problem. Enter their user names, separated by commas. Approvals are not affected.</p>
       <div className="hub-row">
         <input aria-label="Experts" placeholder="User names" value={experts} onChange={e => setExperts(e.target.value)} />
         <button disabled={busy} onClick={() => save({ path: '/experts', body: { names: split(experts) } })}>Save experts</button>
@@ -113,9 +113,9 @@ function Settings({ data, edit, save, busy }: { data: Page; edit: boolean; save:
 function Findings({ of, state, show }: { of: Finding[]; state: string; show: (part: number) => void }) {
   const kept = of.some(x => x.mode === 'local')
   return <Notice tone="warning">
-    <b>{kept ? 'This entry stays in its workspace.' : state === 'published' ? 'Approved with this in it:' : 'Somebody has to look at this before others can read it:'}</b>
+    <b>{kept ? 'This entry stays in its workspace.' : state === 'published' ? 'Approved with this in it:' : 'Review required before other teams can read it:'}</b>
     <ul className="hub-findings">{of.map((x, i) => <li key={i}>{x.kind}{x.text && <>: <q>{x.text}</q></>}{partOf(x) !== null && <> · <button className="link" onClick={() => show(partOf(x)!)}>Passage {x.part! + 1}</button></>}</li>)}</ul>
-    {kept && 'Take it out of the text to share the entry.'}
+    {kept && 'Remove it from the text to share the entry.'}
   </Notice>
 }
 
@@ -123,14 +123,14 @@ function Findings({ of, state, show }: { of: Finding[]; state: string; show: (pa
 function Said({ of: x, busy, act }: { of: Detail; busy: boolean; act: (path: string, value: boolean | null, why?: string) => void }) {
   const [why, setWhy] = useState(x.checked === null ? '' : x.scope)
   return <>
-    {x.right === false && <Notice tone="warning"><b>An expert says that this is wrong:</b> {x.scope}</Notice>}
-    {x.right && <p className="hub-said"><b>An expert has checked this. It is right for:</b> {x.scope}</p>}
+    {x.right === false && <Notice tone="warning"><b>Rejected by an expert:</b> {x.scope}</Notice>}
+    {x.right && <p className="hub-said"><b>Verified by an expert for:</b> {x.scope}</p>}
     {x.expert && <div className="hub-said hub-row">
-      <span>You are an expert. Is this right?</span>
-      <input aria-label="For which vehicles and versions it is right, or what is wrong" placeholder="For which vehicles and versions, or what is wrong" maxLength={500} value={why} onChange={e => setWhy(e.target.value)} />
-      <button aria-pressed={x.checked === true} disabled={busy || !why.trim()} onClick={() => act('opinion', true, why)}>Right</button>
-      <button aria-pressed={x.checked === false} disabled={busy || !why.trim()} onClick={() => act('opinion', false, why)}>Wrong</button>
-      {x.checked !== null && <button disabled={busy} onClick={() => act('opinion', null)}>Take back</button>}
+      <span>Expert review</span>
+      <input aria-label="Applicable vehicles and versions, or the error" placeholder="Applicable vehicles and versions, or the error" maxLength={500} value={why} onChange={e => setWhy(e.target.value)} />
+      <button aria-pressed={x.checked === true} disabled={busy || !why.trim()} onClick={() => act('opinion', true, why)}>Correct</button>
+      <button aria-pressed={x.checked === false} disabled={busy || !why.trim()} onClick={() => act('opinion', false, why)}>Incorrect</button>
+      {x.checked !== null && <button disabled={busy} onClick={() => act('opinion', null)}>Withdraw</button>}
     </div>}
   </>
 }

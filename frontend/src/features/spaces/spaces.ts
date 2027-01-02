@@ -54,12 +54,19 @@ export const inSpace = (m: Measurement, current: Workspace | typeof EVERYONE, sp
 /** The sample recordings that come with Meadas. Not there when the server is set up without them. */
 export const examplesOf = (spaces: Workspace[]) => spaces.find((w) => w.examples)
 
-/** For the browser tab. My first workspace has the same name for everybody until I rename it, which says nothing, so it is left out. */
+/** For the browser tab. My own workspace has the same name for everybody until I rename it, which says nothing, so it is left out. */
 export const titleOfSpace = (current: Workspace | typeof EVERYONE | undefined) =>
-  current === EVERYONE ? 'Shared with everyone' : current?.mine && current.first && current.name === 'My workspace' ? null : current?.name
+  current === EVERYONE ? 'Shared with everyone' : current?.mine && current.name === 'My workspace' ? null : current?.name
 
 /** All words of the search have to be in the text, as in the search of the server. */
 export const hasWords = (text: string, search: string) => search.toLowerCase().split(/\s+/).every((x) => text.toLowerCase().includes(x))
+
+/** Who can open a workspace, in a few words. */
+export const openTo = ({ team_id, team_access, members }: Pick<Workspace, 'team_id' | 'team_access' | 'members'>): string => {
+  if (!team_id) return 'Only one person'
+  if (team_access === 'none') return `Selected people${members ? `, ${members}` : ''}`
+  return `Whole team${team_access === 'view' ? ', view only' : ''}${members ? ` and ${members} more` : ''}`
+}
 
 export const canEdit = (w: Workspace) => w.role !== 'view'
 

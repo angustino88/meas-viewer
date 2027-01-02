@@ -26,7 +26,6 @@ from app.domain.models import (
     KnowledgeState,
     Measurement,
     Outcome,
-    User,
     Workspace,
     utcnow,
 )
@@ -55,8 +54,7 @@ def language(text: str) -> str:
 def spaces_of(s: Session, tenant: str) -> list[str]:
     """All workspaces of the organization"""
     w = Workspace
-    rows = select(w.id).join(User, User.id == w.owner_id)
-    return list(s.scalars(rows.where(User.tenant_id == tenant, w.trashed_at.is_(None))))
+    return list(s.scalars(select(w.id).where(w.tenant_id == tenant, w.trashed_at.is_(None))))
 
 
 def of(s: Session, spaces: Collection[str]) -> dict:

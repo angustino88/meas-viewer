@@ -111,7 +111,7 @@ def test_recordings_in_folders(team, samples):
     assert bulk(action="folder", folder_id=x["id"])["done"] == [key]
     assert where() == x["id"]
     assert bulk(action="folder", folder_id="gone")["problems"][0]["detail"].startswith(
-        "This folder does not exist"
+        "This folder no longer exists"
     )
 
     # Not one of another workspace, and it does not go along to one.

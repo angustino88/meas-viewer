@@ -60,7 +60,7 @@ export function AssistantPanel(place: Place) {
             {error && <Notice tone="error">{error.message}</Notice>}
             <ul>{all.map((x) => <Row key={x[0]!.thread} all={x} shown={x === talk} show={() => show(x.at(-1)!.id)} measurementId={measurementId} mine={mine} />)}</ul>
             {workspace && <button type="button" title="Documents, solved cases, rules, terms and skills of this workspace, which the assistant can use" onClick={() => setKnowing({ show: 'list' })}><Icon name="book" /> Knowledge</button>}
-            {workspace && reads && <button type="button" title="The software of the control units, which the assistant can read to find out why something has happened" onClick={() => openCode({ show: 'last' })}><Icon name="code" /> Source code</button>}
+            {workspace && reads && <button type="button" title="The software of the control units, which the assistant can use to determine causes" onClick={() => openCode({ show: 'last' })}><Icon name="code" /> Source code</button>}
           </div>
         </Panel>
         <Separator className="separator vertical" />
@@ -103,10 +103,10 @@ function Row({ all, shown, show, measurementId, mine }: { all: AnalysisRow[]; sh
   )
 }
 
-const EXAMPLES: [Source, string][] = [['recording', 'What is unusual in this recording?'], ['others', 'Did this happen in other recordings too?']]
-const OF_LOGS = 'Are there problems on the bus, and what can cause them?'
-const OF_FILES = 'Do both files say the same, and what is the reason for a difference?'
-const OF_CODE = ['Does the software always do what it should in this recording?', 'Is this a fault in the software, and in which lines?', 'Which condition in the code has decided this?']
+const EXAMPLES: [Source, string][] = [['recording', 'What is unusual in this recording?'], ['others', 'Did this also occur in other recordings?']]
+const OF_LOGS = 'Are there problems on the bus, and what are possible causes?'
+const OF_FILES = 'Do both files match, and what explains any difference?'
+const OF_CODE = ['Does the software always behave as specified in this recording?', 'Is this a software fault, and which lines are affected?', 'Which condition in the code determined this?']
 
 function Question({ measurementId, canLog, workspace, mine, reads, read, know }: Place & { reads: boolean; read: (view: CodeView) => void; know: (view: KnowledgeView) => void }) {
   const question = useAssistant((s) => s.question)
@@ -134,15 +134,15 @@ function Question({ measurementId, canLog, workspace, mine, reads, read, know }:
     <form className="assistant-ask" onSubmit={submit}>
       <div className="ask-title">
         <span className="ask-mark"><Icon name="spark" size={20} /></span>
-        <label htmlFor="assistant-question">What do you want to know about this recording?</label>
-        <p className="ask-sources"><span className="muted">It can look into</span>{sources.map((x) => <span key={x} title={SOURCES[x].about}><SourceIcon source={x} /> {SOURCES[x].label}</span>)}</p>
+        <label htmlFor="assistant-question">Enter a question about this recording</label>
+        <p className="ask-sources"><span className="muted">Sources</span>{sources.map((x) => <span key={x} title={SOURCES[x].about}><SourceIcon source={x} /> {SOURCES[x].label}</span>)}</p>
         <TokenNeeded />
       </div>
       <div className="composer">
         <textarea id="assistant-question" rows={3} maxLength={2000} value={question} placeholder="Why does the engine stall after 12 s?" onChange={(e) => set(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
         <div className="ask-row">
-          <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.{beside && ` It can read all files in this window: A and ${files.map((x) => x.letter).join(', ')}, as long as they are in the same workspace.`}{code.length > 0 && <b> Parts of the source code go to the AI.</b>}{tickets.length > 0 && <b> {tickets.length > 1 ? 'The tickets go' : 'The ticket goes'} to the AI, and everybody in this workspace can read {tickets.length > 1 ? 'them' : 'it'} with the answer.</b>}</p>
+          <p className="muted small">Starting point: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.{beside && ` It can read all files in this window: A and ${files.map((x) => x.letter).join(', ')}, as long as they are in the same workspace.`}{code.length > 0 && <b> Parts of the source code are sent to the AI.</b>}{tickets.length > 0 && <b> {tickets.length > 1 ? 'The tickets go' : 'The ticket goes'} to the AI, and everyone in this workspace can read {tickets.length > 1 ? 'them' : 'it'} with the answer.</b>}</p>
           <button type="submit" className="primary" disabled={blocked}>Ask the assistant</button>
         </div>
       </div>
@@ -156,7 +156,7 @@ function Question({ measurementId, canLog, workspace, mine, reads, read, know }:
         <AskBackChoice disabled={ask.isPending} />
       </div>
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
-      <p className="muted small">The AI gets your question, the names of signals, passages of the knowledge with their titles and tags, skills, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.{code.length > 0 && <> <b>It also gets parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}{tickets.length > 0 && <> <b>It also gets the text of the ticket{tickets.length > 1 && 's'}</b> with the history and comments. The people in it are only called Reporter, Assignee or Person 1.</>}</p>
+      <p className="muted small">The AI receives your question, the names of signals, passages of the knowledge with their titles and tags, skills, and results calculated by Meadas, such as the maximum value or the time of an event. Samples, frames and file names are not sent.{code.length > 0 && <> <b>It also receives parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}{tickets.length > 0 && <> <b>It also receives the text of the ticket{tickets.length > 1 && 's'}</b> with the history and comments. The people in it are only called Reporter, Assignee or Person 1.</>}</p>
     </form>
   )
 }
@@ -199,13 +199,13 @@ function CodeChoice({ workspace, chosen, mine, read }: { workspace: string; chos
           <>
             {some && (chosen.length ? chosen : [undefined]).map((x, i) => (
               <div key={x?.id ?? ''} className="ask-field">
-                <Choice label={i ? `Source code ${i + 1}` : 'Source code'} title="The assistant looks for the reason in this software, and checks its conditions with the recording" empty="Choose the software" disabled={bring.isPending}
+                <Choice label={i ? `Source code ${i + 1}` : 'Source code'} title="The assistant searches for the cause in this software, and checks its conditions with the recording" empty="Choose the software" disabled={bring.isPending}
                   options={options(x)} chosen={x?.id} now={x && { title: x.project, about: x.version }} actions={add} onPick={(id) => pick(id, x?.id)} />
                 {x && <IconButton icon="close" label={`Ask without ${nameOf(x)}`} disabled={bring.isPending} onClick={() => leaveCode(workspace, x.id)} />}
               </div>
             ))}
             {more.length > 0 && <Choice adds icon="plus" label="Add another project" title="For a problem between several control units, or when the code is in several repositories" empty="Add another project" disabled={bring.isPending} options={more} actions={add} onPick={(id) => pick(id)} />}
-            {mine ? !some && <button type="button" onClick={() => read({ show: 'list' })}><Icon name="upload" /> Import the software, to look for the reason in it</button>
+            {mine ? !some && <button type="button" onClick={() => read({ show: 'list' })}><Icon name="upload" /> Import the software to search for the cause in it</button>
               : <span className="muted small">This is sample software. For your own, open a recording in a workspace that you can edit.</span>}
           </>
         )}
@@ -224,7 +224,7 @@ function KnowledgeTags({ workspace }: { workspace: string }) {
   if (!chosen.length && !sets.some((x) => x.tags.length && x.count)) return null
   const general = sets.find((x) => !x.tags.length)?.count ?? 0
   return (
-    <div className="ask-setting" role="group" aria-label="Tags of the knowledge that is used" title="With tags, the assistant only uses knowledge that has all of them, and what has no tag at all">
+    <div className="ask-setting" role="group" aria-label="Tags of the knowledge that is used" title="With tags, the assistant uses only knowledge with all of these tags, and knowledge without tags">
       <span className="ask-label"><Icon name="book" /> Knowledge for</span>
       <div className="folder-tags">
         <button type="button" className="tag" aria-pressed={!chosen.length} onClick={() => setAssistantTags(workspace, [])}>Everything</button>
@@ -267,8 +267,8 @@ function NextQuestion({ last, measurementId }: { last: AnalysisRow; measurementI
       <TokenNeeded />
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
       <div className="composer">
-        <textarea aria-label="Next question" rows={1} maxLength={2000} value={question} placeholder={asking ? 'First, answer what the assistant has asked above, or let it go on without' : running ? 'You can ask the next question when the answer is there' : 'Ask more about this, for example “How do you know that?”'}
-        title="The assistant knows the questions and answers above, and uses the same knowledge and source code. It also sees which signals and which time you look at now"
+        <textarea aria-label="Next question" rows={1} maxLength={2000} value={question} placeholder={asking ? 'First answer the question of the assistant above, or continue without an answer' : running ? 'You can ask the next question once the answer is complete' : 'Ask a follow-up question, for example “What evidence supports this?”'}
+        title="The assistant considers the questions and answers above and uses the same knowledge and source code, as well as the signals and time range currently shown"
         onChange={(e) => useAssistant.setState(({ next }) => ({ next: { ...next, [last.thread]: e.target.value } }))}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
         <button type="submit" className="primary" disabled={blocked}>Ask</button>
@@ -338,7 +338,7 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
       {!x.begins && <>
       {!!x.tickets?.length && <div className="answer-tags"><TicketLinks tickets={x.tickets} /></div>}
       {x.tags.length > 0 && <p className="muted small answer-tags">Knowledge for {x.tags.join(', ')}</p>}
-      {!!x.beside?.length && <p className="muted small answer-tags">It could read this recording, A, and {x.beside.map((b) => `${b.letter}: ${b.filename ?? 'a file that is not there any more'}`).join(', ')}</p>}
+      {!!x.beside?.length && <p className="muted small answer-tags">It could read this recording, A, and {x.beside.map((b) => `${b.letter}: ${b.filename ?? 'a file that is no longer available'}`).join(', ')}</p>}
       {x.code && <p className="muted small answer-tags">Source code {namesOf(x.code)}{x.code.hidden && `. ${x.code.hidden}`}</p>}
       {x.where && <p className="muted small answer-tags" title="The assistant did not see signals of other messages and channels">Look only in {x.where}</p>}
       </>}
@@ -347,16 +347,16 @@ function Answer({ id, place, know, read, last, whole, unfold }: { id: string; pl
       {busy && trouble && <Notice tone="warning">{trouble} It is tried again.</Notice>}
       {!whole ? <p className="answer-short"><span className="lines">{x.result?.summary ?? 'No answer.'}</span> <button type="button" className="link" onClick={unfold}>Show the whole answer</button></p> : <div className={`answer-body ${x.result ? '' : 'alone'}`}>
         {x.result && <Report x={x} place={place} evidence={evidence} tested={(c) => <Tested of={c.tested} order={c.order} show={() => showStep(c.test!)} />} more={last && available && !running} know={know} read={x.code?.hidden ? null : read} />}
-        <section className="answer-steps" aria-label="What the assistant did">
-          <Head>What the assistant did</Head>
+        <section className="answer-steps" aria-label="Steps of the assistant">
+          <Head>Steps of the assistant</Head>
           {x.steps.length > 0 && <SourceCounts steps={x.steps} />}
           <div ref={list} className="steps">
             {x.steps.map((s) => <Step key={s.id} step={s} used={used.has(s.id)} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={know} code={x.code} read={x.code?.hidden ? null : read} />)}
-            {x.paused && !x.mine && <p className="muted">Paused. It goes on when {x.by} opens this recording.</p>}
+            {x.paused && !x.mine && <p className="muted">Paused. It continues when {x.by} opens this recording.</p>}
             {back && <AskedBack key={back.id} x={x} step={back} measurementId={measurementId} />}
-            {running && (x.mine || !x.paused) && <div className="next-step"><AiWaiting timed={false}>{waiting ? `Step ${own} of ${x.most_steps} at most: reading the recording` : own >= x.most_steps ? (x.corrects ? 'Correcting the report' : 'Writing the report') : x.corrects ? `Step ${own + 1} of ${x.most_steps} at most: the AI looks again, because something in its answer was not shown` : `Step ${own + 1} of ${x.most_steps} at most: the AI thinks about it`}</AiWaiting></div>}
-            {running && x.mine && <p className="muted small">{x.background ? 'You can close Meadas meanwhile. The answer will be here.' : 'Leave this recording open until the answer is there. When you close it, the assistant waits for you.'}</p>}
-            {!busy && !x.steps.length && <p className="muted">Nothing yet.</p>}
+            {running && (x.mine || !x.paused) && <div className="next-step"><AiWaiting timed={false}>{waiting ? `Step ${own} of ${x.most_steps} at most: reading the recording` : own >= x.most_steps ? (x.corrects ? 'Correcting the report' : 'Writing the report') : x.corrects ? `Step ${own + 1} of ${x.most_steps} at most: the AI is checking its answer again, because a statement was not supported` : `Step ${own + 1} of ${x.most_steps} at most: the AI thinks about it`}</AiWaiting></div>}
+            {running && x.mine && <p className="muted small">{x.background ? 'You can close Meadas in the meantime. The answer will be available here.' : 'Leave this recording open until the answer is there. When you close it, the assistant waits for you.'}</p>}
+            {!busy && !x.steps.length && <p className="muted">No steps yet.</p>}
           </div>
         </section>
       </div>}
@@ -398,7 +398,7 @@ function Report({ x, place, evidence, tested, more, know, read }: { x: Analysis;
       {!!causes.length && (
         <section>
           <Head>Possible causes</Head>
-          {edit && x.outcome === 'open' && <p className="answer-outcome">Do you know which one it was? One click is enough, and everybody learns from it. <button type="button" className="link" title="For an answer that is not about a problem. It is not shown as “Not confirmed” any more" disabled={settle.isPending || solve.isPending} onClick={() => settle.mutate(true)}>No case needed</button></p>}
+          {edit && x.outcome === 'open' && <p className="answer-outcome">Confirm the actual cause to improve future analyses for everyone. <button type="button" className="link" title="For answers that are not about a problem. They are no longer shown as “Not confirmed”" disabled={settle.isPending || solve.isPending} onClick={() => settle.mutate(true)}>No case needed</button></p>}
           {x.outcome === 'settled' && <p className="answer-outcome muted">No case is needed for this answer. {mine && <button type="button" className="link" disabled={settle.isPending} onClick={() => settle.mutate(false)}>Undo</button>}</p>}
           {(settle.error ?? solve.error) && <Notice tone="error">{(settle.error ?? solve.error)!.message}</Notice>}
           <ul className="causes">
@@ -407,14 +407,14 @@ function Report({ x, place, evidence, tested, more, know, read }: { x: Analysis;
                 was={confirmed && x.cause === i ? (seeCase ?? true) : false} busy={solve.isPending} save={edit && !confirmed ? () => solve.mutate({ cause: i, said }) : null} />
             ))}
           </ul>
-          {x.outcome === 'wrong' && <p>None of these was it. Until somebody says what it was, the question is under <b>Open questions</b> in the knowledge.</p>}
-          {confirmed && x.cause === null && <p className="answer-outcome"><Icon name="check" size={14} /> <b>It was something else.</b> {seeCase}</p>}
-          {edit && (x.outcome === 'open' || x.outcome === 'wrong') && <SomethingElse label="It was something else" said={said} busy={solve.isPending} save={(text) => solve.mutate({ cause: null, said: text })} />}
+          {x.outcome === 'wrong' && <p>None of these causes applies. Until the actual cause is confirmed, the question is listed under <b>Open questions</b> in the knowledge.</p>}
+          {confirmed && x.cause === null && <p className="answer-outcome"><Icon name="check" size={14} /> <b>Other cause.</b> {seeCase}</p>}
+          {edit && (x.outcome === 'open' || x.outcome === 'wrong') && <SomethingElse label="Other cause" said={said} busy={solve.isPending} save={(text) => solve.mutate({ cause: null, said: text })} />}
         </section>
       )}
       {!!requirements?.length && <section><Head>Requirements</Head><Requirements checks={requirements} groups={groups} know={know} evidence={evidence} /></section>}
       {rule && <section><Head>Rule and recording</Head><RuleCheck rule={rule} code={x.code} read={read} groups={groups} /></section>}
-      {setters && <section><Head>Who has set it</Head><WhoSet setters={setters} code={x.code} read={read} groups={groups} /></section>}
+      {setters && <section><Head>Origin of the value</Head><WhoSet setters={setters} code={x.code} read={read} groups={groups} /></section>}
       {!!logic?.length && <section><Head>Logic in the code</Head><Logic checks={logic} code={x.code} read={read} groups={groups} /></section>}
       {!!offers.length && <section><Head>Next steps</Head><ul className="offers">{offers.map((o, i) => <OfferRow key={i} offer={o} groups={groups} mine={mine} measurementId={measurementId} />)}</ul></section>}
       {list('Fixes', texts('fix'))}
@@ -423,22 +423,22 @@ function Report({ x, place, evidence, tested, more, know, read }: { x: Analysis;
       {(learned.length > 0 || (edit && ai && x.steps.length > 0)) && workspace && (
         <section>
           <Head>For the next time</Head>
-          {learned.length > 0 && <p>The assistant proposes this for the knowledge. It only uses what somebody keeps.</p>}
+          {learned.length > 0 && <p>The assistant proposes this for the knowledge. Only saved proposals are used.</p>}
           <Lessons workspace={workspace} x={x} edit={!!edit} open={know && readEntry} />
-          {edit && ai && <p>{learned.length > 0 ? 'Is there more in this conversation?' : 'Has this shown a limit, a normal value or a name that others should know?'} <button type="button" className="link" title="The AI proposes them from the whole conversation. You choose what is saved in the knowledge" onClick={() => know({ show: 'learn', from: { analysis_id: x.id, measurement_id: measurementId }, tags: x.tags })}>Find rules and terms</button></p>}
+          {edit && ai && <p>{learned.length > 0 ? 'More proposals from this conversation' : 'Limits, normal values or terms that are useful for others'} <button type="button" className="link" title="The AI derives proposals from the whole conversation. You decide what is saved in the knowledge" onClick={() => know({ show: 'learn', from: { analysis_id: x.id, measurement_id: measurementId }, tags: x.tags })}>Find rules and terms</button></p>}
         </section>
       )}
       {more && <Suggestions thread={x.thread} code={!!x.code} causes={causes.length > 0} />}
-      <p className="muted small">The AI can be wrong. Please check the steps that it relies on.</p>
+      <p className="muted small">AI answers can be incorrect. Please verify the steps that they are based on.</p>
     </div>
   )
 }
 
 /** What people often ask next. A click only writes it into the field, so that they can change it. */
 function Suggestions({ thread, code, causes }: { thread: string; code: boolean; causes: boolean }) {
-  const ask = ['How do you know that?', causes ? 'What else can be the cause?' : 'Is there anything else that is unusual?', code ? 'Which lines of the code decide this?' : 'What should I measure next?']
+  const ask = ['What evidence supports this?', causes ? 'What other causes are possible?' : 'Are there other irregularities?', code ? 'Which lines of code determine this?' : 'What should I measure next?']
   return (
-    <div className="suggestions" role="group" aria-label="Ask more">
+    <div className="suggestions" role="group" aria-label="Ask a follow-up question">
       {ask.map((q) => <button key={q} type="button" onClick={(e) => {
         const field = e.currentTarget.closest('.conversation')?.querySelector<HTMLTextAreaElement>('.ask-next textarea')
         useAssistant.setState(({ next }) => ({ next: { ...next, [thread]: q } }))
@@ -463,16 +463,16 @@ function CauseRow({ cause: c, words, number, x, measurementId, evidence, test, w
         <Likelihood of={c.likelihood} was={!!was} out={!!out} /> <b>{words(c.title)}</b> {evidence}{test}
         {out && <p className="lines">{ruledOut(out)}</p>}
         {c.why && <p className="lines">{words(c.why)}</p>}
-        {!c.evidence.length && <p className="muted small">Nothing in this recording shows it.</p>}
+        {!c.evidence.length && <p className="muted small">This recording contains no evidence for it.</p>}
         {was && was !== true && <p className="see-case">{was}</p>}
         {save && (out ? <button type="button" className="link small" disabled={say.isPending} onClick={() => say.mutate(false)}>Undo</button> : note === null ? (
           <span className="cause-links">
-            <button type="button" title="Saves a case with everything that the assistant has found, so that the next analysis finds it" disabled={busy} onClick={save}><Icon name="check" size={14} /> This was it</button>
-            <button type="button" title="The next question about this recording looks for other causes" onClick={() => setNote('')}><Icon name="close" size={14} /> This was not it</button>
+            <button type="button" title="Saves a case with all findings of the assistant for use in future analyses" disabled={busy} onClick={save}><Icon name="check" size={14} /> This was it</button>
+            <button type="button" title="The next question about this recording searches for other causes" onClick={() => setNote('')}><Icon name="close" size={14} /> This was not it</button>
           </span>
         ) : (
           <form className="cause-wrong" onSubmit={(e) => { e.preventDefault(); say.mutate(true) }}>
-            <input autoFocus aria-label="How do you know?" placeholder="How do you know? For example: the tire is new" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNote(null) } }} />
+            <input autoFocus aria-label="Evidence" placeholder="Evidence, for example: the tire is new" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNote(null) } }} />
             <button type="submit" className="primary" disabled={say.isPending}>Rule out</button>
             <button type="button" onClick={() => setNote(null)}>Cancel</button>
           </form>

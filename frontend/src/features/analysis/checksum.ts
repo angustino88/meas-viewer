@@ -8,7 +8,7 @@ export const PARTS: [title: string, part: string, meaning: string][] = [
   ['bytes', 'bytes(1, 7)', 'Byte 1 to 7. The checksum in it counts as 0'],
   ['id', 'id', 'The ID of the message. id & 0xFF is its lowest byte'],
   ['length', 'length', 'How many bytes the frame has'],
-  ['DataID', 'DataID', 'Any name of your own, such as DataID, gets a field below. Its value can be different for every message'],
+  ['DataID', 'DataID', 'For each custom name, such as DataID, a field is shown below. Its value can be different for every message'],
   ['crc8', 'crc8(0x1D, 0xFF, 0xFF, data)', 'Polynomial, start value, final XOR, then the bytes in their order. Also crc16, crc32 and crc64.\nWith an r at the end, such as crc8r, the bits are reflected'],
   ['sum', 'sum(data)', 'Adds bytes and numbers'],
   ['xor', 'xor(data)', 'XOR of bytes and numbers'],

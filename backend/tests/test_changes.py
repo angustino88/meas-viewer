@@ -335,7 +335,7 @@ def test_an_unknown_checksum_is_told(tmp_path):
     path = log(tmp_path / "f", (0x100, np.arange(300) * MS, rng.integers(0, 256, (300, 8))))
     dbc = dbc_of(LAST_BYTE, signal("X", 2))
     _, written = changed(tmp_path, path, [{"kind": "set", "signal": "X", "value": 1}], dbc)
-    assert "wrong checksum Checksum" in written.notes[0]
+    assert "incorrect checksum Checksum" in written.notes[0]
 
 
 def test_other_buses_are_left_out(tmp_path):

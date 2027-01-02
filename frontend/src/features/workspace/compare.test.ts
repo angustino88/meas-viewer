@@ -109,7 +109,7 @@ it('keeps the recording of each signal in a display', () => {
 it('knows the real distance only for start times that can be compared', () => {
   const at = (ns: string | null, canLog = false) => ({ start_time_ns: ns, canLog })
   expect(realOffset(at('1700000000000000001'), at('1700000010000000003'))).toBe(10_000_000_002)
-  expect(realOffset(at('1700000000000000000'), at(null))).toMatch(/does not say/)
+  expect(realOffset(at('1700000000000000000'), at(null))).toMatch(/does not contain/)
   expect(realOffset(at('1700000000000000000'), at('1800000000000000000'))).toMatch(/more than a day/)
 })
 

@@ -21,7 +21,7 @@ from test_known_problems import with_dbc
 from test_workspaces import create, person, share
 
 from app.core.db import session_scope
-from app.domain.models import Knowledge, SystemRole, User, Workspace
+from app.domain.models import Knowledge, User, Workspace
 from app.knowledge import entries, hybrid
 
 KNOWLEDGE = f"{API}/knowledge"
@@ -140,11 +140,10 @@ def test_the_assistant_reads_a_whole_case(client, blf, talk, endpoint):
 def test_a_case_of_another_team_is_read_by_its_id(client, blf, endpoint):
     """The people see its title in the step, and not its ID."""
     with session_scope() as s:
-        other = User(tenant_id="t", object_id="other", username="o@example.com", display_name="O",
-                     role=SystemRole.MEMBER)  # fmt: skip
+        other = User(tenant_id="t", object_id="other", username="o@example.com", display_name="O")
         s.add(other)
         s.flush()
-        space = Workspace(owner_id=other.id, name="Other team")
+        space = Workspace(tenant_id="t", owner_id=other.id, name="Other team")
         s.add(space)
         s.flush()
         texts = {k: x for k, x in CASE.items() if k not in ("kind", "title")}

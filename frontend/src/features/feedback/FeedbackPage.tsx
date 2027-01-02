@@ -62,7 +62,7 @@ function Own({ open }: { open: (number: number) => void }) {
               <td className="right">{date(x.updated_at)}</td>
             </tr>
           ))}
-          {!data.length && <tr><td colSpan={7} className="empty">You have not sent anything yet. Click <b>New request</b> to report a bug, to ask for a feature, or to get help.</td></tr>}
+          {!data.length && <tr><td colSpan={7} className="empty">You have not submitted any requests yet. Click <b>New request</b> to report a bug, request a feature or get help.</td></tr>}
         </tbody>
       </table>
       <p className="muted hint">Only you and the administrators can see your requests.</p>

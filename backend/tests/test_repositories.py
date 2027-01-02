@@ -170,7 +170,10 @@ def test_limits_and_mistakes(client, server, monkeypatch):
     for wrong in (["nothing.c"], secret, [*one, "../x.c"]):
         assert "Show the folders again" in load(client, x, wrong).json()["detail"]
     assert "not in this folder" in load(client, x, one, "projects").json()["detail"]
-    assert "commit any more" in load(client, x | {"commit": "c" * 40}, one).json()["detail"]
+    assert (
+        "no longer contains this commit"
+        in load(client, x | {"commit": "c" * 40}, one).json()["detail"]
+    )
     assert load(client, x | {"commit": "--help"}, one).status_code == 422
     assert "no branch" in listed(client, GITHUB, "nothing", status=400)["detail"]
     assert "whole commit" in listed(client, GITHUB, "abcdef12", status=400)["detail"]
@@ -427,7 +430,7 @@ def test_submodules_are_in_the_tree(client, modules):
     assert found["libs/common/ext/deep"]["why"] == found["libs/common"]["why"] == ""
     assert "token" in found["libs/gone"]["why"] or "cannot be read" in found["libs/gone"]["why"]
     assert "Only repositories on" in found["libs/inside"]["why"]
-    assert "commit any more" in found["libs/old"]["why"]
+    assert "no longer contains this commit" in found["libs/old"]["why"]
     asked = sorted(modules["github.com/owner/common.git"])  # for two submodules
     assert asked == ["", "", "secret", "secret"], "with the token, and then without"
     assert modules["bitbucket.org/team/deep.git"] == [""], "the token is not for this server"

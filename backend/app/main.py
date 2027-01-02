@@ -22,6 +22,7 @@ from app.api.v1 import (
     check_names,
     checks,
     comparisons,
+    costs,
     databases,
     diagnostics,
     displays,
@@ -37,7 +38,6 @@ from app.api.v1 import (
     learned,
     live,
     measurements,
-    membership,
     names,
     notifications,
     personal,
@@ -47,6 +47,7 @@ from app.api.v1 import (
     skills,
     source_code,
     standard,
+    teams,
     tokens,
     trash,
     uploads,
@@ -57,7 +58,7 @@ from app.api.v1 import (
 from app.core.config import get_settings
 from app.core.tls import tls_context
 from app.core.tracing import Tracing, set_up_log
-from app.services import ready, server_state
+from app.services import ai_payer, ready, server_state  # noqa: F401, ai_payer: who pays
 from app.services.errors import ServiceError
 from app.storage.check import check_mounted
 from app.storage.local import get_storage
@@ -172,6 +173,7 @@ for module in (
     check_names,
     checks,
     comparisons,
+    costs,
     databases,
     diagnostics,
     displays,
@@ -185,7 +187,6 @@ for module in (
     knowledge,
     learned,
     live,
-    membership,
     names,
     notifications,
     personal,
@@ -193,6 +194,7 @@ for module in (
     search,
     skills,
     skills,
+    teams,
     tokens,
     trash,
     vehicle,
@@ -205,6 +207,11 @@ for module in (
         prefix="/api/v1",
         dependencies=[Depends(same_origin), Depends(current_user)],
     )
+app.include_router(
+    costs.for_admins,
+    prefix="/api/v1",
+    dependencies=[Depends(same_origin), Depends(current_user)],
+)
 app.include_router(auth.router, prefix="/api/v1", dependencies=[Depends(same_origin)])
 
 

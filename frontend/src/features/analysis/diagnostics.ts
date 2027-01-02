@@ -136,7 +136,7 @@ export const DTC_LIST = listTable('dtcs', {
   ecu: { title: 'ECU', width: '126px', hint: 'CAN identifier of the ECU that has the DTC. On Ethernet its address' },
   dtc: { title: 'DTC', width: 'minmax(100px, 2fr)', always: true },
   first: { title: 'First status', width: 'minmax(110px, 1.5fr)', hint: 'When the DTC was read for the first time' },
-  last: { title: 'Last status', width: 'minmax(110px, 1.5fr)', hint: 'What the recording says at its end' },
+  last: { title: 'Last status', width: 'minmax(110px, 1.5fr)', hint: 'State at the end of the recording' },
   changes: { title: 'Changes', width: '56px', right: true, hint: 'How often the status was another one than before' },
   cleared: { title: 'Cleared (s)', width: '76px', right: true, hint: 'The last time that the ECU has cleared the DTC' },
   back: { title: 'Back (s)', width: '64px', right: true, hint: 'When it had a fault again after that' },
@@ -213,18 +213,18 @@ export function shortStatus(status: number, names: string[]): string {
 
 /** What is known about it at the end. */
 export function lastText({ last, unasked }: DtcRow, names: string[], short = false): string {
-  const text = last.kind === 'cleared' ? 'cleared' : last.kind === 'missing' ? 'not reported any more' : (short ? shortStatus : statusText)(last.status!, names)
+  const text = last.kind === 'cleared' ? 'cleared' : last.kind === 'missing' ? 'no longer reported' : (short ? shortStatus : statusText)(last.status!, names)
   return unasked ? `${text}, later not asked for` : text
 }
 
 /** One line of the history. `before`: the last status that was read, if nothing else has come since. */
 export function entryText({ kind, status, group }: DtcEntry, before: number | null, names: string[]): string {
   if (kind === 'cleared') return 'Cleared (service 0x14)'
-  if (kind === 'group') return `${group ? `The group “${group}” was cleared` : 'DTCs were cleared, but the request was not recorded'}. It is not known whether this DTC was one of them.`
-  if (kind === 'missing') return status === 0xff ? 'Not reported any more, although all DTCs were asked for' : `Not reported any more, when asked for: ${bitsOf(status!, names).join(', ')}`
+  if (kind === 'group') return `${group ? `The group “${group}” was cleared` : 'DTCs were cleared, but the request was not recorded'}. It is unknown whether this DTC was included.`
+  if (kind === 'missing') return status === 0xff ? 'No longer reported, although all DTCs were requested' : `No longer reported when requested: ${bitsOf(status!, names).join(', ')}`
   if (before === null || before === status) return statusText(status!, names)
   const now = bitsOf(status! & ~before, names), gone = bitsOf(before & ~status!, names)
-  return `${hexText(status!, 2)} ${[now.length && `now set: ${now.join(', ')}`, gone.length && `not set any more: ${gone.join(', ')}`].filter(Boolean).join('; ')}`
+  return `${hexText(status!, 2)} ${[now.length && `now set: ${now.join(', ')}`, gone.length && `no longer set: ${gone.join(', ')}`].filter(Boolean).join('; ')}`
 }
 
 /** The history with the text of each line. */
@@ -243,7 +243,7 @@ export const dtcsTable = (rows: DtcRow[], names: string[]): Cell[][] => [
   ['Channel', 'ECU', 'Memory', 'DTC', 'Number', 'Name', 'First read (s)', 'First status', 'First status bits', 'Last change (s)', 'Last status', 'Last status bits', 'Changes', 'Cleared (times)', 'Last cleared (s)', 'Back after clearing (s)'],
   ...rows.map((d) => [
     channelCell(d.id.channel), idText(d.id), d.memory, d.text, hexText(d.number, 6), d.name, seconds(d.history[0]!.at_ns), hexText(d.first_status, 2), bitsOf(d.first_status, names).join(' '),
-    seconds(d.last.at_ns), d.last.kind === 'read' ? hexText(d.last.status!, 2) : d.last.kind === 'cleared' ? 'cleared' : 'not reported any more', d.last.kind === 'read' ? bitsOf(d.last.status!, names).join(' ') : null,
+    seconds(d.last.at_ns), d.last.kind === 'read' ? hexText(d.last.status!, 2) : d.last.kind === 'cleared' ? 'cleared' : 'no longer reported', d.last.kind === 'read' ? bitsOf(d.last.status!, names).join(' ') : null,
     d.changes, d.clears, seconds(d.cleared_ns), seconds(d.back_ns),
   ]),
 ]
@@ -293,7 +293,7 @@ export function layerNotice(layers: NamesLayer[], ecu: Ecu, choice: string | und
   }
   if (layers.some((x) => x.ids.some((id) => ecu.ids.includes(id)))) return 'Several ECUs in the file have these identifiers. Choose one.'
   const kind = isLogical(ecu.id)
-  return layers.some((x) => !x.ids.some((id) => isLogical(id) === kind)) ? 'The file does not say all identifiers. If this ECU is in it, choose it.' : ''
+  return layers.some((x) => !x.ids.some((id) => isLogical(id) === kind)) ? 'The file does not list all identifiers. If it contains this ECU, select it.' : ''
 }
 
 export const sourcesText = (sources: NamesSource[]) =>

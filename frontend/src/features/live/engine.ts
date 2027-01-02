@@ -152,7 +152,7 @@ export function startSession<L>(shared: Shared<L>): () => void {
     called = answer.called
     useLive.setState({ room, client, leader: answer.leader, people: answer.people, connected: true, called: !mine && !following && (asked || last.called), ...((mine || led) && { following: true }) })
     if (mine && !led) { shown = null; if (before) shared.own?.(true) }
-    if (asked) toast(`${nameOf(answer.leader) ?? 'Somebody'} asks you to look`)
+    if (asked) toast(`${nameOf(answer.leader) ?? 'A participant'} invites you to the shared view`)
     // Who follows sees the mark itself. Somebody else can be anywhere.
     const marked = following ? undefined : answer.people.find((p) => p.client !== client && p.mark && JSON.stringify(p.mark) !== JSON.stringify(people.find((x) => x.client === p.client)?.mark))
     if (marked && shared.marks) toast(`${marked.name} shows ${shared.marks.name(marked.mark!)}`)

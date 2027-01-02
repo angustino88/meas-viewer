@@ -200,7 +200,7 @@ flowchart LR
 | Rules and words first, then the AI | Of thousands of tickets, most teach nothing. They cost no tokens |
 | Better two groups for one problem than two problems in one | A wrong group hides a problem. A second case is shown beside the similar one |
 | Quotes for the cause and the fix | An AI can make up a cause that sounds right |
-| The browser asks for each problem | It works with the own token of a person, and ends when the page is closed |
+| The browser asks for each problem | It works with the personal token of somebody, and ends when the page is closed |
 | Links are kept, and only opened when somebody wants it | Each server decides who may read there |
 
 **Reading the change of a fix** (`services/ticket_changes.py`):

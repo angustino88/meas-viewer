@@ -19,7 +19,7 @@ export function Similar({ workspace, title, text, open, without }: { workspace: 
   if (!data?.length || !typed.trim()) return null
   return (
     <div className="similar-entries">
-      <p><b>Similar in the knowledge.</b> <span className="muted">Is it there already, or does it say something else?</span></p>
+      <p><b>Similar in the knowledge.</b> <span className="muted">Check for duplicates and contradictions.</span></p>
       {data.map((x) => (
         <div key={x.id}>
           {open ? <button type="button" className="link" title="Read it" onClick={() => open(x.id)}>{x.title}</button> : <b>{x.title}</b>} <span className="tag">{x.kind === 'term' ? 'Term' : 'Rule'}</span> <Marks of={x} />

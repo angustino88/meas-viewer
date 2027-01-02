@@ -97,7 +97,7 @@ def test_what_a_formula_can_calculate():
         ("id[0]", "needs several numbers"),
         ("x = 1", "last line must be the result"),
         ("sum(data)\n1", "Line 1: only the last line"),
-        ("data = 1\n1", "has a meaning already"),
+        ("data = 1\n1", "is already defined"),
         ("while 1:\n    x = 1\n1", "Line 1 is not supported"),
         ("def f():\n    pass\n1", "Line 1 is not supported"),
         ("import os\n1", "Line 1 is not supported"),

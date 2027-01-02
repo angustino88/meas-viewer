@@ -19,7 +19,7 @@ def _out(x: Folder) -> FolderOut:
 def _editable(s: Db, folder_id: str, user: User) -> Folder:
     x = s.get(Folder, folder_id)
     if x is None or Access(s, user).role(x.workspace_id) is None:
-        raise ServiceError(404, "This folder does not exist any more.")
+        raise ServiceError(404, "This folder no longer exists.")
     workspaces.find(s, user, x.workspace_id, Role.EDIT)
     return x
 

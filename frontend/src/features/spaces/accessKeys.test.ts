@@ -8,7 +8,7 @@ it('says how long a key works, and why it does not', () => {
   expect(key('2026-06-01T12:00:00Z')).toEqual({ text: 'Until 1 Jun 2026', tone: 'good' })
   expect(key('2026-03-10T12:00:00Z').tone).toBe('soon')
   expect(key('2026-02-20T12:00:00Z', false)).toEqual({ text: 'Expired on 20 Feb 2026', tone: 'bad' })
-  expect(key('2026-06-01T12:00:00Z', false)).toMatchObject({ tone: 'bad', text: expect.stringContaining('Does not work') })
+  expect(key('2026-06-01T12:00:00Z', false)).toMatchObject({ tone: 'bad', text: expect.stringContaining('Inactive') })
 })
 
 it('says what to type on each system', () => {

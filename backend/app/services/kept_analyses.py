@@ -115,7 +115,7 @@ def _here(s: Session, workspace_id: str, analysis_id: str) -> Analysis | None:
 def settle(x: Analysis | KeptAnalysis, on: bool) -> None:
     """Not every answer is about a problem that is worth a case."""
     if x.outcome not in (Outcome.OPEN, Outcome.SETTLED):
-        raise ServiceError(409, "People have already said what it was.")
+        raise ServiceError(409, "The cause has already been confirmed.")
     x.outcome = Outcome.SETTLED if on else Outcome.OPEN
 
 

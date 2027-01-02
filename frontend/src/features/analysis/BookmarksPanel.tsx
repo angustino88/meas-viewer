@@ -48,7 +48,7 @@ export function BookmarksPanel({ measurementId, mine }: { measurementId: string;
           <ListHead columns={columns} resizing={resizing} onMenu={onHeadMenu} />
           {shown.map((b) => {
             const cells = {
-              start: <button type="button" className="link" title="Go there" onClick={() => showBookmark(b)}>{formatSeconds(b.start_ns, 6)}</button>,
+              start: <button type="button" className="link" title="Go to this time" onClick={() => showBookmark(b)}>{formatSeconds(b.start_ns, 6)}</button>,
               length: b.end_ns > b.start_ns ? formatLength(b.end_ns - b.start_ns) : '–',
               comment: <span className="comment">{b.text}</span>,
               change: mine && (

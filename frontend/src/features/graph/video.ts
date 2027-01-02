@@ -129,7 +129,7 @@ export async function film(range: Range, speed: number, withPanel: boolean) {
       useLayout.setState({ toast: 'The video is saved.' })
     }
   } catch (error) {
-    useLayout.setState({ notice: `The video could not be made: ${(error as Error).message}` })
+    useLayout.setState({ notice: `The video could not be created: ${(error as Error).message}` })
   } finally {
     document.removeEventListener('visibilitychange', onHide)
     stopPlay()

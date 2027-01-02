@@ -59,7 +59,7 @@ flowchart TB
 
 | Part | It does | It never |
 |---|---|---|
-| `llm` | One question to the AI and a checked answer. Counts tokens, knows own tokens | knows what a recording, a case or an agent is |
+| `llm` | One question to the AI and a checked answer. Counts tokens, and knows whose token is used | knows what a recording, a case or an agent is |
 | `models` | Vectors of texts, and how well a passage answers a question | sees users, rights or the database |
 | `knowledge` | Keeps, finds, shares and compares what people know | uses the agent. The agent asks it, never the other way |
 | `agent` | Works on a question: chooses steps, carries them out, writes and checks the report | writes into tables of the knowledge |
@@ -173,7 +173,7 @@ The test also has a short list of imports (`KNOWN`) that still go back, such as 
 | Reason | Questions must not make recordings slow, and more questions at once |
 | How | The same image with another command, `python -m app.agent.runner`, as the service `assistant`. `ASSISTANT_CONTAINERS` says how many of it there are, 2 if not set. With it, the API only writes questions down |
 | Queue | The table `analyses`, as before. Each container looks for new questions once a second. `busy_until` makes sure that only one of them does a step |
-| Stays in the API | Questions with an **own token**: only the browser of this person can open the token |
+| Stays in the API | Questions with a **personal token**: only the browser of this person can open the token |
 | Memory and CPU | Its memory comes from the `backend`. When all cores are busy, it gets half as much as the others |
 | Back | `ASSISTANT_CONTAINERS=0`: the processes of the API do it, as before |
 
@@ -365,7 +365,7 @@ The rule of today stays: **rights are checked where the data is, with each call,
 - The API and the agent send **who** asks, in a token that they sign, which is valid for some minutes: person, organization, workspace, and the role there.
 - The knowledge checks the signature, and then decides by its own rules: sharing, policy, approval, confidential text. The caller cannot make these wider.
 - A step of the agent gets a new token each time, after the rights were checked again, as `runner._allowed` does it now. So who loses access loses it with the next step.
-- The own token for the AI is never sent to another part. What needs the AI in the name of a person stays where the browser asks.
+- The personal token for the AI is never sent to another part. What needs the AI in the name of a person stays where the browser asks.
 - One test tries every call with a person of another workspace and of another organization, as `test_no_way_to_what_is_not_published` does now. It then runs against the program, too.
 
 ## Several agents

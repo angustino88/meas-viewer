@@ -70,7 +70,7 @@ TITLES = {
     Part.REDIS: "The queue of the server is away",
     Part.DATABASE: "The database has no free connections",
     Part.DISK: "The disk of the server is full",
-    Part.BACKUP: "The backup does not work",
+    Part.BACKUP: "The backup is not working",
     Part.ASSISTANT: "The AI Assistant has stopped",
     Part.MODELS: "The search in the knowledge only finds exact words",
 }
@@ -178,7 +178,7 @@ def _worker(part: Part, q: Queue, container: str) -> Look:
     waits = f"A job has been waiting for {_minutes(q.oldest)}"
     if q.running:
         return Look(part, State.WARNING, f"{waits}, because the worker is busy: {now}.")
-    return Look(part, State.BAD, f"{waits}, and nobody works on it. {_see(container)}")
+    return Look(part, State.BAD, f"{waits} and is not being processed. {_see(container)}")
 
 
 def _clock(x: ServerSign | None, light: Queue) -> Look:
@@ -187,7 +187,7 @@ def _clock(x: ServerSign | None, light: Queue) -> Look:
     if x and x.at > utcnow() - limit:
         return Look(Part.CLOCK, State.GOOD, "Cleanup and e-mails start in time.", x.at)
     when = f"for {_minutes(x.at)}" if x else "since the start"
-    said = f"Nothing has been started {when}: no cleanup, and lost jobs stay lost."
+    said = f"No jobs have been started {when}, so cleanup and the recovery of jobs do not run."
     return Look(Part.CLOCK, State.BAD, f"{said} {_see('beat worker-light')}", x and x.at)
 
 
@@ -237,13 +237,13 @@ def _disk() -> Look:
     if used > settings.disk_block_percent:
         return Look(Part.DISK, State.BAD, f"{said} New uploads are refused.")
     if used > settings.disk_warn_percent:
-        return Look(Part.DISK, State.WARNING, f"{said} Deleted recordings go at once.")
+        return Look(Part.DISK, State.WARNING, f"{said} Deleted recordings are removed immediately.")
     return Look(Part.DISK, State.GOOD, said)
 
 
 def _backup(x: ServerSign | None) -> Look:
     if x is None:
-        said = "This server has never made one. “Backup” in README.md says how to set it up."
+        said = "No backup has been created yet. See “Backup” in README.md for the setup."
         return Look(Part.BACKUP, State.OFF, said)
     if x.error:
         return Look(Part.BACKUP, State.BAD, f"{x.error} {_see('backup')}", x.at)
@@ -261,7 +261,7 @@ def _assistant(x: ServerSign | None) -> Look:
         return _inside(Part.ASSISTANT)
     if x and x.at > utcnow() - SILENT:
         return Look(Part.ASSISTANT, State.GOOD, "Works on questions.", x.at)
-    said = f"Questions wait until their browser asks. {_see('assistant')}"
+    said = f"Questions are processed only while their browser is open. {_see('assistant')}"
     return Look(Part.ASSISTANT, State.BAD, said, x and x.at)
 
 

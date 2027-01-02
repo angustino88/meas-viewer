@@ -10,7 +10,7 @@ type Go = (view: KnowledgeView) => void
 
 const KIND: Record<KnowledgeConflict['kind'], { name: string; why: string }> = {
   contradiction: { name: 'Contradiction', why: 'Both cannot be true for the same vehicle' },
-  unclear: { name: 'Condition missing', why: 'Both can only be true under different conditions, and the texts do not say them' },
+  unclear: { name: 'Condition missing', why: 'Both can only be correct under different conditions, which the texts do not specify' },
   possible: { name: 'Possible', why: 'Found by comparing limits and words, without an AI' },
 }
 
@@ -27,12 +27,12 @@ export function Conflicts({ space, edit, go }: { space: string; edit: boolean; g
   return (
     <div className="conflicts">
       <h3>Contradictions</h3>
-      <p className="muted small">Each case, rule and term that is new or changed is compared with the others. Correct one of the two, mark it as outdated, or say why both are right. Until then, the assistant is told that nobody has decided it.</p>
+      <p className="muted small">Each new or changed case, rule and term is compared with the others. Correct one of the two, mark it as outdated, or explain why both are correct. Until then, the assistant treats the contradiction as unresolved.</p>
       {(error ?? again.error) && <Notice tone="error">{(error ?? again.error)!.message}</Notice>}
       {!data && !error && <Spinner label="Loading" />}
       {data && !open.length && <p className="empty">No entries contradict each other.</p>}
       {open.map((x) => <Conflict key={x.id} space={space} of={x} edit={edit} go={go} />)}
-      {decided.length > 0 && <details><summary>Both are right · {decided.length}</summary>{decided.map((x) => <Conflict key={x.id} space={space} of={x} edit={edit} go={go} />)}</details>}
+      {decided.length > 0 && <details><summary>Both are correct · {decided.length}</summary>{decided.map((x) => <Conflict key={x.id} space={space} of={x} edit={edit} go={go} />)}</details>}
       {comparing > 0 ? <p className="muted small" role="status">{count(comparing, 'entry is', 'entries are')} still to be compared.</p>
         : edit && <p><button type="button" className="link small" title="All cases, rules and terms. With an AI, its tokens count for you" disabled={again.isPending} onClick={() => { if (confirm('Compare all cases, rules and terms again? With an AI, it reads each of them, and the tokens count for you.')) again.mutate() }}>Compare all again</button></p>}
     </div>
@@ -55,15 +55,15 @@ function Conflict({ space, of, edit, go }: { space: string; of: KnowledgeConflic
             <button type="button" className="link" onClick={() => go({ show: 'entry', id: x.local ? x.id : `hub-${x.id}` })}>{x.title}</button>
             <span className="muted small"> {x.kind}{!x.local && ' of another team'}</span>
             <blockquote>{x.says}</blockquote>
-            {edit && of.note === null && x.local && <button type="button" className="link small" title="People still find it, but the assistant does not use it any more" disabled={busy} onClick={() => { if (confirm(`Mark “${x.title}” as outdated? The assistant does not use it any more.`)) outdate.mutate(x.id) }}>This one is outdated</button>}
+            {edit && of.note === null && x.local && <button type="button" className="link small" title="It remains searchable, but the assistant no longer uses it" disabled={busy} onClick={() => { if (confirm(`Mark “${x.title}” as outdated? The assistant will no longer use it.`)) outdate.mutate(x.id) }}>This one is outdated</button>}
           </div>
         ))}
       </div>
       {failed && <Notice tone="error">{failed.message}</Notice>}
-      {of.note !== null && <p className="small">Both are right: {of.note} <span className="muted">{[of.by, of.decided_at && date(of.decided_at)].filter(Boolean).join(' · ')}</span>{edit && <> <button type="button" className="link" disabled={busy} onClick={() => decide.mutate(null)}>Decide again</button></>}</p>}
-      {edit && of.note === null && (note === null ? <button type="button" disabled={busy} onClick={() => setNote('')}>Both are right…</button> : (
+      {of.note !== null && <p className="small">Both are correct: {of.note} <span className="muted">{[of.by, of.decided_at && date(of.decided_at)].filter(Boolean).join(' · ')}</span>{edit && <> <button type="button" className="link" disabled={busy} onClick={() => decide.mutate(null)}>Decide again</button></>}</p>}
+      {edit && of.note === null && (note === null ? <button type="button" disabled={busy} onClick={() => setNote('')}>Both are correct…</button> : (
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (note.trim()) decide.mutate(note) }}>
-          <input autoFocus aria-label="Why both are right" placeholder="Why? For example: 11 V is for the 48 V system" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+          <input autoFocus aria-label="Why both are correct" placeholder="Why? For example: 11 V is for the 48 V system" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
           <button type="submit" className="primary" disabled={busy || !note.trim()}>Save</button>
           <button type="button" disabled={busy} onClick={() => setNote(null)}>Cancel</button>
         </form>

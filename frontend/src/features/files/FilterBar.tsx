@@ -45,7 +45,7 @@ export function FilterBar({ files, found, filter, setFilter, sorting, setSorting
         </>}
       </span>
       {checked && <label>Checks
-        <select className={filter.checks ? 'on' : ''} value={filter.checks} onChange={(e) => set({ checks: e.target.value as FileFilter['checks'] })}><option value="">All</option><option value="some">Something found</option><option value="none">Nothing found</option></select>
+        <select className={filter.checks ? 'on' : ''} value={filter.checks} onChange={(e) => set({ checks: e.target.value as FileFilter['checks'] })}><option value="">All</option><option value="some">With findings</option><option value="none">No findings</option></select>
       </label>}
       {isFiltered(filter) && <span><span className="muted" role="status">{found} of {files.length}</span><button type="button" className="link" onClick={() => setFilter(NO_FILTER)}>Clear filters</button></span>}
       <span className="sorting">

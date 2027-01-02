@@ -31,13 +31,13 @@ export function TicketCases({ space, id, edit, go }: { space: string; id: string
   return (
     <div className="conflicts">
       <h3>Find cases in tickets</h3>
-      <p className="muted small">The AI reads the tickets about the same problem together, the most frequent problem first, and proposes one solved case for them. Nothing is in the knowledge before you keep it.</p>
+      <p className="muted small">The AI evaluates the tickets about the same problem together, starting with the most frequent problem, and proposes one solved case for them. Nothing is added to the knowledge without your confirmation.</p>
       <p className="small">{count(x.tickets, 'ticket')}, about {count(x.problems, 'problem')} to learn from. {x.waiting ? `${formatCount(x.waiting)} not read yet.` : 'All are read.'}{left && <span className="muted"> Left out: {left}.</span>}</p>
-      {edit && !ai && <p className="small">Only members can use the AI for this, on a server that has one.</p>}
+      {edit && !ai && <p className="small">Only people in a team can use the AI for this, on a server that has one.</p>}
       {edit && ai && x.waiting > 0 && !here?.running && (
         <p className="ticket-find">
           <label>Read the next <select value={most} onChange={(e) => setMost(Number(e.target.value))}>{HOW_MANY.map((n) => <option key={n} value={n}>{count(n, 'problem')}</option>)}</select></label>
-          {x.code && <label className="check" title="The change on GitHub or Bitbucket that a ticket has a link to is read with your token, and sent to the AI. The case says in words what was changed, and its code helps to find the case"><input type="checkbox" checked={code} onChange={(e) => setCode(e.target.checked)} /> Also read the changes in the source code</label>}
+          {x.code && <label className="check" title="Changes on GitHub or Bitbucket that are linked in a ticket are read with your token and sent to the AI. The case describes the change in words, and its code makes the case easier to find"><input type="checkbox" checked={code} onChange={(e) => setCode(e.target.checked)} /> Also read the changes in the source code</label>}
           <button type="button" className="primary" title="One question to the AI for each problem. The tokens count for you" disabled={finding?.running} onClick={() => void findCases(id, most, x.code && code)}><Icon name="spark" /> Find cases</button>
         </p>
       )}
@@ -87,7 +87,7 @@ function Proposal({ space, entry, of, edit, code, go }: { space: string; entry: 
               </div>
             ))}
           </dl>
-          {!of.case.fix && <p className="muted small">The tickets do not say what has helped.</p>}
+          {!of.case.fix && <p className="muted small">The tickets do not contain a solution.</p>}
           {of.unknown.length > 0 && <Notice tone="warning">{of.changes.some((y) => y.files) ? 'No ticket and no change has' : 'No ticket has'} {of.unknown.map((y) => `“${y}”`).join(', ')}. Check the text before you use it.</Notice>}
           {of.alike.length > 0 && <Notice tone="warning">Similar in the knowledge: {of.alike.map((y, i) => <span key={y.id}>{i > 0 && ', '}<button type="button" className="link" onClick={() => go({ show: 'entry', id: y.id })}>{y.title}</button></span>)}</Notice>}
           <Sources keys={of.keys} all={of.count} links={of.links} />
@@ -97,7 +97,7 @@ function Proposal({ space, entry, of, edit, code, go }: { space: string; entry: 
       {decide.error && <Notice tone="error">{decide.error.message}</Notice>}
       {of.state === 'kept' && of.case_id ? <p className="small">In the knowledge. <button type="button" className="link" onClick={() => go({ show: 'entry', id: of.case_id! })}>Read it</button></p>
         : done ? <p className="small">{of.state === 'kept' ? 'It was kept, and deleted later.' : 'Not kept.'} {edit && <button type="button" className="link" disabled={decide.isPending} onClick={() => decide.mutate(null)}>Undo</button>}</p>
-          : edit && <p className="question-actions"><button type="button" className="primary" title="It becomes a case of the knowledge, and the assistant uses it. You can correct it there" disabled={decide.isPending} onClick={() => decide.mutate(true)}>Keep</button> <button type="button" title="It is wrong, or does not help others" disabled={decide.isPending} onClick={() => decide.mutate(false)}>No</button></p>}
+          : edit && <p className="question-actions"><button type="button" className="primary" title="Adds it to the knowledge as a case for use by the assistant. You can edit it there" disabled={decide.isPending} onClick={() => decide.mutate(true)}>Keep</button> <button type="button" title="Incorrect, or not useful to others" disabled={decide.isPending} onClick={() => decide.mutate(false)}>No</button></p>}
     </article>
   )
 }
@@ -119,7 +119,7 @@ function Sources({ keys, all, links }: { keys: string[]; all: number; links: Tic
 export const FromTickets = ({ id, of, edit }: { id: string; of: From; edit: boolean }) => (
   <section>
     <h4 className="muted small">From old tickets</h4>
-    <p className="muted small">Somebody has read this case, but no recording in Meadas has proved it.</p>
+    <p className="muted small">This case was reviewed, but is not supported by a recording in Meadas.</p>
     <Sources keys={of.keys} all={of.count} links={of.links} />
     {edit && of.files > 0 && <Fix key={id} id={id} files={of.files} />}
   </section>
@@ -132,7 +132,7 @@ function Fix({ id, files }: { id: string; files: number }) {
   return (
     <details onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>Code of the fix · {count(files, 'file')}</summary>
-      <p className="muted small">Only people who can edit this workspace see it. Others find the case with it, but do not see the code.</p>
+      <p className="muted small">Visible only to people who can edit this workspace. Others can find the case by it, but do not see the code.</p>
       {error ? <Notice tone="error">{error.message}</Notice> : !data ? <Spinner label="Loading" /> : ofFiles(data).map((x) => (
         <div key={`${x.name} ${x.path}`}>
           <p className="small">{x.name} · {x.path || 'messages of the commits'}</p>

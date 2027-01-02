@@ -104,7 +104,7 @@ function Options({ label, options, chosen, details, onPick }: Pick<Props, 'label
           ))}
         </div>
       ))}
-      {!found.length && <p className="muted">Nothing matches “{text}”.</p>}
+      {!found.length && <p className="muted">No results for “{text}”.</p>}
     </div>
   )
   return (

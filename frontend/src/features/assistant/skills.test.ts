@@ -65,8 +65,8 @@ describe('whether a skill has helped', () => {
   const told = (answers: number, solved = 0, named = 0) => usageOf({ answers, solved, named })
   it('says it in words', () => {
     expect(told(0)).toBe('No answer has used it yet.')
-    expect(told(1)).toBe('1 answer has used it. Nobody has said yet what it was.')
-    expect(told(5, 3, 2)).toBe('5 answers have used it. People have said what it was for 3 of them. The assistant had named the cause in 2.')
+    expect(told(1)).toBe('1 answer has used it. No cause has been confirmed yet.')
+    expect(told(5, 3, 2)).toBe('5 answers have used it. The cause was confirmed for 3 of them. The assistant named it in 2.')
   })
 })
 

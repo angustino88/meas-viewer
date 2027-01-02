@@ -113,8 +113,8 @@ class Experts(BaseModel):
 
 
 def check(w, user):
-    if not hub.member(user) or w.owner.tenant_id != user.tenant_id:
-        raise HTTPException(403, "Organization membership required.")
+    if not hub.member(user) or w.tenant_id != user.tenant_id:
+        raise HTTPException(403, "The Knowledge Center requires a team.")
 
 
 @router.get("")
@@ -455,7 +455,7 @@ def opinion(entry: str, s: Db, user: CurrentUser, w: OpenWorkspace, body: Opinio
     if not is_expert(s, user):
         raise HTTPException(403, "Administrators name the experts in the organization policy.")
     if s.scalar(select(Knowledge.added_by_id).where(Knowledge.id == entry)) == user.id:
-        raise HTTPException(403, "Somebody else has to check what you have written.")
+        raise HTTPException(403, "Your own entries must be reviewed by another expert.")
     if x.revision != body.revision:
         raise HTTPException(409, "Read the new revision before you check it.")
     if body.value is None:
@@ -464,6 +464,5 @@ def opinion(entry: str, s: Db, user: CurrentUser, w: OpenWorkspace, body: Opinio
         s.merge(HubOpinion(entry_id=entry, user_id=user.id, seen=x.seen, right=body.value, why=why,
                            at=utcnow()))  # fmt: skip
     else:
-        raise HTTPException(400, "Say for which vehicles and versions it is right, or what is "
-                                 "wrong.")  # fmt: skip
+        raise HTTPException(400, "Enter the applicable vehicles and versions, or the error.")
     s.commit()

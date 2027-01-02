@@ -52,7 +52,7 @@ function Content({ state }: { state: AccessTokens }) {
   const remove = useMutation({ mutationFn: (x: TokenServer) => api.removeAccessToken(x.service, x.address), onSuccess: () => client.invalidateQueries({ queryKey: KEY }) })
   return (
     <div className="my-tokens">
-      <p>With your own token, Meadas reads tickets and source code that you can read there yourself. It never changes anything there.</p>
+      <p>With your own token, Meadas reads tickets and source code that your account can access. Access is read-only.</p>
       <ul>
         {state.servers.map((x) => (
           <li key={idOf(x)}>
@@ -78,9 +78,9 @@ function HowTo({ x, keep }: { x: TokenServer; keep: boolean }) {
     ? <>In your Atlassian account, under <Link to={ATLASSIAN}>API tokens</Link>, click <b>Create API token with scopes</b>. Choose Jira, and only the scope <b>read:jira-work</b>.</>
     : <>In your Atlassian account, under <Link to={ATLASSIAN}>API tokens</Link>, click <b>Create API token</b>.</>
   if (x.service === 'jira') return <>In Jira, click your picture, then <b>Profile</b>, <b>Personal Access Tokens</b> and <b>Create token</b>.</>
-  if (x.address === 'github.com') return <>In GitHub, make a <Link to="https://github.com/settings/personal-access-tokens/new">fine-grained token</Link>. Choose your repositories, and only the permission <b>Contents: Read-only</b>.</>
+  if (x.address === 'github.com') return <>In GitHub, create a <Link to="https://github.com/settings/personal-access-tokens/new">fine-grained token</Link>. Choose your repositories, and only the permission <b>Contents: Read-only</b>.</>
   if (x.address === 'bitbucket.org') return <>In your Atlassian account, under <Link to={ATLASSIAN}>API tokens</Link>, click <b>Create API token with scopes</b>. Choose Bitbucket, and only the scope <b>read:repository:bitbucket</b>.</>
-  return <>In GitHub Enterprise, make a fine-grained token with <b>Contents: Read-only</b>. In Bitbucket Data Center, make an HTTP access token with <b>Repository read</b>.</>
+  return <>In GitHub Enterprise, create a fine-grained token with <b>Contents: Read-only</b>. In Bitbucket Data Center, create an HTTP access token with <b>Repository read</b>.</>
 }
 
 function TokenForm({ x, hours, days }: { x: TokenServer; hours: number; days: number }) {
@@ -113,7 +113,7 @@ function TokenForm({ x, hours, days }: { x: TokenServer; hours: number; days: nu
           <label className="check"><input type="radio" name="keep" checked={!keep} onChange={() => choose(false)} /> <span>Only in this browser, until I sign out, at most {hours} hours</span></label>
         </fieldset>
       ) : <p className="muted small">Meadas keeps it only in this browser, until you sign out, at most {hours} hours.</p>}
-      <p className="small"><b>How to make one:</b> <HowTo x={x} keep={keep} /> Give it an end date.</p>
+      <p className="small"><b>How to create a token:</b> <HowTo x={x} keep={keep} /> Give it an end date.</p>
       {x.cloud && <label>E-mail address in Jira<input type="email" autoComplete="off" spellCheck={false} required maxLength={255} value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
       <label>Token<input type="password" autoComplete="new-password" spellCheck={false} required value={token} onChange={(e) => setToken(e.target.value)} /></label>
       {git && <label>A repository that it can read<input autoComplete="off" spellCheck={false} required maxLength={2000} value={repository} placeholder={`https://${x.address}/owner/name`} onChange={(e) => setRepository(e.target.value)} /></label>}
@@ -123,12 +123,12 @@ function TokenForm({ x, hours, days }: { x: TokenServer; hours: number; days: nu
           <h3>What you agree to</h3>
           <ul>
             <li>This server keeps the token <b>encrypted</b>. The key is not in the database, so a backup of the database opens no token.</li>
-            <li><b>Nobody can read it in Meadas</b>, also no administrator. Somebody who controls the whole server could.</li>
-            <li>It is <b>only used for you</b>, and only sent to {x.cloud ? 'your Jira at Atlassian' : x.host}. The AI never gets it.</li>
-            {writes && <li><b>It can also change tickets,</b> because this Jira has no tokens that can only read. Meadas only reads with it, but somebody who controls the whole server could change tickets in your name.</li>}
+            <li><b>Not visible in Meadas</b>, not even to administrators. Only a person with full control of the server could access it.</li>
+            <li>It is <b>only used for you</b>, and only sent to {x.cloud ? 'your Jira at Atlassian' : x.host}. It is never sent to the AI.</li>
+            {writes && <li><b>It can also change tickets,</b> because this Jira does not offer read-only tokens. Meadas only reads with it, but a person with full control of the server could change tickets in your name.</li>}
             <li>It is deleted when you click <b>Delete</b>, or when it was not used for {days} days.</li>
           </ul>
-          <label className="check"><input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} /> <span>{writes ? 'I know that this token can also change tickets' : 'This token can only read'}</span></label>
+          <label className="check"><input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} /> <span>{writes ? 'I understand that this token can also change tickets' : 'This token can only read'}</span></label>
           <label className="check"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /> <span>I agree that this server keeps my token</span></label>
         </div>
       )}

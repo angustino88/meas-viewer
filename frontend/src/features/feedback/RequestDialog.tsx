@@ -78,7 +78,7 @@ function Work({ x, set, busy }: { x: Feedback; set: (change: FeedbackChange) => 
     <div className="request-work">
       {choice('State', x.state, entries(STATES), (state) => set({ state }))}
       {choice('Priority', x.priority ?? 'normal', entries(PRIORITIES), (priority) => set({ priority }))}
-      {choice('Assigned to', x.assigned_to_id ?? '', [['', 'Nobody yet'], ...(gone ? [[x.assigned_to_id!, 'A former administrator'] as [string, string]] : []), ...administrators.map((a): [string, string] => [a.id, a.name])], (id) => set({ assigned_to_id: id || null }))}
+      {choice('Assigned to', x.assigned_to_id ?? '', [['', 'Not assigned'], ...(gone ? [[x.assigned_to_id!, 'A former administrator'] as [string, string]] : []), ...administrators.map((a): [string, string] => [a.id, a.name])], (id) => set({ assigned_to_id: id || null }))}
       {choice('Kind', x.kind, entries(KINDS).map(([kind, k]) => [kind, k.label]), (kind) => set({ kind }))}
     </div>
   )

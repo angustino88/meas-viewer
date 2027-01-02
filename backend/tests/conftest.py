@@ -32,7 +32,15 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app import main  # noqa: E402
 from app.core.db import get_engine, session_scope  # noqa: E402
-from app.domain.models import Base, SystemRole, User, UserSession, utcnow  # noqa: E402
+from app.domain.models import (  # noqa: E402
+    Base,
+    Team,
+    TeamMember,
+    TeamRole,
+    User,
+    UserSession,
+    utcnow,
+)
 from app.main import app  # noqa: E402
 from app.processing import embedding, reranking  # noqa: E402
 from app.samples import write_all  # noqa: E402
@@ -63,6 +71,19 @@ def samples(tmp_path_factory):
     return folder
 
 
+def give_team(s, user, role=TeamRole.MANAGER, team_id=None):
+    """A team of its own, or this one"""
+    if team_id is None:
+        name = f"Team {user.display_name}"[:80]
+        team = Team(tenant_id=user.tenant_id, name=name, cost_center="4711", quota_bytes=2**40)
+        s.add(team)
+        s.flush()
+        team_id = team.id
+    s.add(TeamMember(team_id=team_id, user_id=user.id, role=role))
+    s.flush()
+    s.expire(user, ["in_team"])
+
+
 @pytest.fixture(scope="session")
 def client():
     """Signed in as one user. The login itself is tested in test_auth.py."""
@@ -75,11 +96,11 @@ def client():
             object_id="o",
             username="test@example.com",
             display_name="Test",
-            role=SystemRole.MEMBER,
         )
         s.add(user)
         s.flush()
         workspaces.add_first(s, user)
+        give_team(s, user)
         digest = hashlib.sha256(token.encode()).hexdigest()
         expires = utcnow() + timedelta(hours=1)
         s.add(UserSession(token_hash=digest, user_id=user.id, expires_at=expires))

@@ -165,7 +165,7 @@ it('reports a counter that is only wrong where frames are missing', () => {
   const data = bus([], [message({ name: 'VFC_ObjectHdr', counters: [{ signal: 'A_AliveCtr', ...place, lost: lossy, gaps: none }, { signal: 'B_AliveCtr', ...place, lost: none, gaps: once(3e9) }] })])
   // Also when only longer gaps in time are listed.
   expect(findingsOf(data, 10).map((f) => [f.start_ns, f.text])).toEqual([
-    [3e9, 'B_AliveCtr goes on at another value after a gap in time'],
+    [3e9, 'B_AliveCtr continues with another value after a gap in time'],
     [7e9, 'A_AliveCtr skips a value: frames were lost'],
     [8e9, 'A_AliveCtr skips a value: frames were lost'],
   ])
@@ -176,7 +176,7 @@ it('lists the PDUs in containers with their own faults', () => {
   const data = fixture.bus as unknown as BusHealth
   const found = findingsOf(data, 2).filter((f) => f.pdu)
   expect(found.map((f) => [f.id, f.name, f.kind, f.text])).toEqual([
-    ['0x300, 0x301', 'SeatPdu', 'dbc', 'SeatCRC is not calculated as the ARXML file says: E2E P01 with DataID 0x0123'],
+    ['0x300, 0x301', 'SeatPdu', 'dbc', 'SeatCRC is not calculated as specified in the ARXML file: E2E P01 with DataID 0x0123'],
     ['0x300', 'MotorPdu', 'checksum', 'MotorCheck is wrong in 3 frames'],
     ['0x300', 'MotorPdu', 'counter', 'MotorSequence skips a value: PDUs were lost'],
   ])
@@ -186,7 +186,7 @@ it('lists the PDUs in containers with their own faults', () => {
   expect(checks.map((c) => [c.message, c.signal, c.how, c.result])).toEqual([
     ['MotorPdu', 'MotorCheck', 'E2E P01 (ARXML)', 'Wrong in 3 frames'],
     ['MotorPdu', 'MotorSequence', '0 to 14', 'PDUs lost at 1 place'],
-    ['SeatPdu', 'SeatCRC', 'CRC-8 0x1D', 'OK. The ARXML file says E2E P01 with DataID 0x0123, which does not fit'],
+    ['SeatPdu', 'SeatCRC', 'CRC-8 0x1D', 'OK. The ARXML file specifies E2E P01 with DataID 0x0123, which does not fit'],
   ])
   expect(checks[0]!.checksum).toMatchObject({ pdu: true, can_id: 0x300, message: 'MotorPdu', from_file: true, given: false, values: { DataID: '0x0A17' } })
 
@@ -216,14 +216,14 @@ describe('compared with the DBC', () => {
   const texts = (m: Partial<BusMessage>, c: Partial<BusChannel> = {}) => findingsOf(bus([channel(c)], [message({ name: 'A', ...m })]), 2).map((f) => f.text)
 
   it('finds another cycle time', () => {
-    expect(texts({ expected: says({ cycle_ns: 50 * MS, fixed: true }) })).toEqual(['Sent every 10 ms, the database says 50 ms'])
+    expect(texts({ expected: says({ cycle_ns: 50 * MS, fixed: true }) })).toEqual(['Sent every 10 ms, the database specifies 50 ms'])
     expect(texts({ expected: says({ cycle_ns: 10.5 * MS }) })).toEqual([])
     expect(texts({ expected: says({ cycle_ns: 50 * MS, fast_ns: 10 * MS }) })).toEqual([]) // allowed while it is active
   })
 
   it('finds a message without its cycle, if it had the time for some', () => {
     const slow = (cycle_ns: number, fixed = true) => ({ cycle_ns: null, expected: says({ cycle_ns, fixed }) })
-    expect(texts(slow(100 * MS))).toEqual(['Not sent in a fixed cycle, the database says every 100 ms'])
+    expect(texts(slow(100 * MS))).toEqual(['Not sent in a fixed cycle, the database specifies every 100 ms'])
     expect(texts(slow(100 * MS, false))).toEqual([]) // sent with an event
     expect(texts(slow(2e9))).toEqual([]) // 10 s are only five cycles
     expect(texts(slow(500 * MS), { silences: [{ start_ns: 1e9, end_ns: 9e9 }] })).toEqual(['No frames from any message'])
@@ -232,7 +232,7 @@ describe('compared with the DBC', () => {
   it('finds frames of another length', () => {
     const lengths = [{ bytes: 6, count: 3, first_ns: 2e9 }, { bytes: 8, count: 97, first_ns: 0 }]
     const [found] = findingsOf(bus([], [message({ name: 'A', lengths, expected: says({}) })]), 2)
-    expect(found).toMatchObject({ start_ns: 2e9, kind: 'dbc', text: '6 bytes in 3 frames, the database says 8', messages: ['1-100'] })
+    expect(found).toMatchObject({ start_ns: 2e9, kind: 'dbc', text: '6 bytes in 3 frames, the database specifies 8', messages: ['1-100'] })
     expect(texts({ lengths: [{ bytes: 32, count: 9, first_ns: 0 }], expected: says({ length: 27 }) })).toEqual([]) // filled up in CAN FD
     expect(texts({ lengths, expected: says({ length: null }) })).toEqual([])
   })

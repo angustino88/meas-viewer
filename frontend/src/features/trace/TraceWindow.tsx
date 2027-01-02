@@ -27,7 +27,7 @@ export function WhereUsed({ of, children }: { of: unknown; children: ReactNode }
 export const TraceIsAway = () => (
   <div className="empty trace-away">
     <p>The trace is in its own window.</p>
-    <button type="button" onClick={openTraceWindow}>Show the window</button> <button type="button" onClick={closeTraceWindow}>Bring it back here</button>
+    <button type="button" onClick={openTraceWindow}>Show the window</button> <button type="button" onClick={closeTraceWindow}>Return it to this window</button>
   </div>
 )
 
@@ -40,7 +40,7 @@ export function OutButton() {
 /** In the window. */
 export function BackButton() {
   const away = useTraceWindow((s) => !!s.win)
-  return away && <IconButton icon="inside" label="Bring the trace back into the main window" onClick={() => { useLayout.setState({ bottom: 'trace' }); closeTraceWindow() }} />
+  return away && <IconButton icon="inside" label="Return the trace to the main window" onClick={() => { useLayout.setState({ bottom: 'trace' }); closeTraceWindow() }} />
 }
 
 /** Next to “Trace” in another panel. When the window is open, “Trace” goes there by itself. */

@@ -29,27 +29,27 @@ const data = (id: string, values: (number | null)[], more: Partial<SeriesData> =
 it('makes a page in which no text is code', () => {
   const page = reportPage(analysis, about, groups)
   expect(page).not.toMatch(/<script|<b>slow|<i>pump|a<i>/)
-  for (const text of ['&lt;script&gt;', 'a&lt;i&gt;.blf', 'R1 b&amp;b.blf (9 s long)', '<li>R2: c.blf</li>', 'href="#E1" title="This recording · Statistics"', 'Nothing in this recording shows it.', 'Search events: State = Running', '<dd>100.0 s</dd>', 'ID.4, &lt;b&gt;', 'ESP*, &lt;b&gt;', 'Not it, says Bob: The &lt;i&gt;pump&lt;/i&gt; is new']) expect(page).toContain(text)
+  for (const text of ['&lt;script&gt;', 'a&lt;i&gt;.blf', 'R1 b&amp;b.blf (9 s long)', '<li>R2: c.blf</li>', 'href="#E1" title="This recording · Statistics"', 'This recording contains no evidence for it.', 'Search events: State = Running', '<dd>100.0 s</dd>', 'ID.4, &lt;b&gt;', 'ESP*, &lt;b&gt;', 'Ruled out by Bob: The &lt;i&gt;pump&lt;/i&gt; is new']) expect(page).toContain(text)
   expect(page.indexOf('Replace the hose')).toBeLessThan(page.indexOf('Further tests'))
-  for (const text of ['What is still open', '<h2>Curves', 'Open the recording', 'Measured']) expect(page).not.toContain(text)
-  expect(page).not.toContain('What it has assumed')
-  expect(reportPage({ ...analysis, result: { ...analysis.result!, assumed: ['It is the <first> stop'] } }, about, groups)).toMatch(/What it has assumed.*\s*.*It is the &lt;first&gt; stop/)
+  for (const text of ['Open points', '<h2>Curves', 'Open the recording', 'Measured']) expect(page).not.toContain(text)
+  expect(page).not.toContain('Assumptions')
+  expect(reportPage({ ...analysis, result: { ...analysis.result!, assumed: ['It is the <first> stop'] } }, about, groups)).toMatch(/Assumptions.*\s*.*It is the &lt;first&gt; stop/)
   expect(reportPage({ ...analysis, where: '' }, about, groups)).not.toContain('Look only in')
-  expect(reportPage({ ...analysis, result: null }, about, groups)).toContain('What the assistant did')
+  expect(reportPage({ ...analysis, result: null }, about, groups)).toContain('Steps of the assistant')
   expect(reportName('drive.1.blf', 'Why does it  stall? Ü!')).toBe('drive.1_why_does_it_stall_ü.html')
   expect(reportName('drive.blf', '???')).toBe('drive_report.html')
 })
 
 it('says first what people have found out, and puts the real cause on top', () => {
   const page = (x: Partial<Analysis>) => reportPage({ ...analysis, ...x }, about, groups)
-  expect(page({})).toContain('Not confirmed</span> Nobody has said yet')
+  expect(page({})).toContain('Not confirmed</span> The actual cause has not been')
   expect(page({}).indexOf('<h3>Air leak')).toBeLessThan(page({}).indexOf('<h3>Fuel')) // which is ruled out
   const found = page({ outcome: 'confirmed', cause: 0, case: { id: 'k', title: 'Old <hose>' } })
   expect(found).toContain('Confirmed</span> The cause was: Fuel. See the case “Old &lt;hose&gt;” in the knowledge.')
   expect(found.indexOf('<h3>Fuel')).toBeLessThan(found.indexOf('<h3>Air leak'))
-  expect(found).not.toContain('Not it, says Bob') // a case counts more than what was said before
-  expect(page({ outcome: 'confirmed' })).toContain('It was something else than the causes below.')
-  expect(page({ outcome: 'wrong' })).toContain('none of them was it')
+  expect(found).not.toContain('Ruled out by Bob') // a case counts more than what was said before
+  expect(page({ outcome: 'confirmed' })).toContain('The actual cause differs from the causes below.')
+  expect(page({ outcome: 'wrong' })).toContain('The causes below were reviewed and ruled out.')
   expect(page({ outcome: 'settled', result: { ...analysis.result!, causes: [] } })).not.toContain('No case needed')
 })
 
@@ -68,7 +68,7 @@ it('looks like the answer in the tool', () => {
 it('tells that the recording of an answer is gone', () => {
   const kept = { ...analysis, recording: about, start_ns: 1e9, end_ns: 2e9, signals: [], outdated: true, kept_at: '2026-12-05T10:00:00Z', again: null } as KeptAnalysis
   const page = reportPage(kept, about, groups)
-  for (const text of ['so there are no curves', 'marked this answer as outdated', '1.000 to 2.000 s']) expect(page).toContain(text)
+  for (const text of ['so there are no curves', 'This answer was marked as outdated', '1.000 to 2.000 s']) expect(page).toContain(text)
 })
 
 it('draws what the AI wants to show, and the events that a cause relies on', () => {

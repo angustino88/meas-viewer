@@ -5,7 +5,7 @@ import { BookmarkLayer } from '../analysis/BookmarkLayer'
 import { EventLayer } from '../analysis/EventLayer'
 import { findDragged } from '../workspace/compare'
 import { PointerLayer } from '../live/PointerLayer'
-import { MembersOnly } from '../membership/Membership'
+import { TeamsOnly } from '../teams/TeamWindow'
 import { useProbeValues } from '../workspace/data'
 import { isResting, lanesInOrder, lockedIn, type Pane, useWorkspace } from '../workspace/store'
 import { useAreaZoom } from './area'
@@ -142,7 +142,7 @@ export function GraphWindow({ measurementId, canLog, needsDbc, mine }: { measure
     <section className="graph" aria-label="Graph">
       <Toolbar />
       {locked.size > 0 && (
-        <MembersOnly about="signals"><b>{locked.size} {locked.size === 1 ? 'signal is' : 'signals are'} locked.</b> Visitors see the first {most} signals of a graph.</MembersOnly>
+        <TeamsOnly about="signals"><b>{locked.size} {locked.size === 1 ? 'signal is' : 'signals are'} locked.</b> Without a team you see the first {most} signals of a graph.</TeamsOnly>
       )}
       <div className="graph-stage" data-probes={probeCount} style={{ '--value': `${value}px` } as CSSProperties}>
         <div className="graph-head">

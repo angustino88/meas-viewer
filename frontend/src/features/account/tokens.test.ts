@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { AiDay, AiState, TokenServer } from '../../api/types'
-import { aboutToken, alwaysWrites, ending, howManyTokens, inLastDays, howToBegin, needsToken, savedFor, tokenBody, usedText, whichToken } from './tokens'
+import { aboutToken, alwaysWrites, ending, howManyTokens, inLastDays, howToBegin, limitReached, needsToken, savedFor, tokenBody, usedText, whichToken } from './tokens'
 
 const AIS = ['ai.example.com', 'Other AI'].map((name) => ({ name, host: name, model: 'm', takes_own: true, sign_in: false }))
 const COPILOT = { name: 'GitHub Copilot', host: 'GitHub', model: 'auto', takes_own: true, sign_in: true }
@@ -10,13 +10,14 @@ const state = (own: Partial<NonNullable<AiState['own']>> | null, uses: AiState['
 })
 
 test('says with whose token the AI is asked', () => {
-  expect(whichToken(state(null))).toBe('Enter your own token')
-  expect(whichToken(state(null, 'server'))).toBe('Token of the server')
-  expect(whichToken(state({}, 'server'))).toBe('Token of the server')
-  expect(whichToken(state({}))).toBe('Your own token …abcd')
-  expect(whichToken(state({ ending: '' }))).toBe('Your own token')
-  expect(whichToken(state({ outdated: true }))).toBe('Enter your own token again')
-  expect(whichToken(state({ provider: 'Other AI' }, 'own', AIS))).toBe('Your own token …abcd, Other AI')
+  expect(whichToken(state(null))).toBe('Enter a personal token')
+  expect(whichToken(state(null, 'server'))).toBe('Meadas token')
+  expect(whichToken(state({}, 'server'))).toBe('Meadas token')
+  expect(whichToken(state({}, 'team'))).toBe('Team token')
+  expect(whichToken(state({}))).toBe('Personal token …abcd')
+  expect(whichToken(state({ ending: '' }))).toBe('Personal token')
+  expect(whichToken(state({ outdated: true }))).toBe('Enter your personal token again')
+  expect(whichToken(state({ provider: 'Other AI' }, 'own', AIS))).toBe('Personal token …abcd, Other AI')
 })
 
 test('knows when somebody has to enter a token first', () => {
@@ -26,12 +27,18 @@ test('knows when somebody has to enter a token first', () => {
 
 test('a sign-in with GitHub has no letters of a token', () => {
   expect(whichToken(state({ provider: 'GitHub Copilot', ending: '' }, 'own', [COPILOT]))).toBe('GitHub Copilot')
-  expect(whichToken(state({ provider: 'GitHub Copilot', ending: '', outdated: true }, 'own', AIS))).toBe('Enter your own token again')
-  const server = { host: 'ai.example.com', model: 'm' }
-  expect(howToBegin({ providers: [COPILOT], server: null })).toMatchObject({ title: 'Sign in with GitHub first', button: 'Sign in with GitHub' })
-  expect(howToBegin({ providers: [...AIS, COPILOT], server })).toEqual({ title: 'Enter your own token for the AI, or sign in with GitHub, first', about: 'Your questions use it, and nobody else can. You can also choose the token of the server.', button: 'Choose my AI' })
-  expect(howToBegin({ providers: [{ ...AIS[0]!, takes_own: false }, COPILOT], server }).button).toBe('Sign in with GitHub')
-  expect(howToBegin({ providers: AIS, server: null })).toEqual({ title: 'Enter your own token for the AI first', about: 'Your questions use it, and nobody else can.', button: 'Enter my token' })
+  expect(whichToken(state({ provider: 'GitHub Copilot', ending: '', outdated: true }, 'own', AIS))).toBe('Enter your personal token again')
+  const shared = { kind: 'server' as const, host: 'ai.example.com', model: 'm' }
+  expect(howToBegin({ providers: [COPILOT], shared: null })).toMatchObject({ title: 'Sign in with GitHub first', button: 'Sign in with GitHub' })
+  expect(howToBegin({ providers: [...AIS, COPILOT], shared })).toEqual({ title: 'Enter a personal token for the AI, or sign in with GitHub, first', about: 'It is used only for your questions. You can also select the Meadas token.', button: 'Select an AI' })
+  expect(howToBegin({ providers: [{ ...AIS[0]!, takes_own: false }, COPILOT], shared }).button).toBe('Sign in with GitHub')
+  expect(howToBegin({ providers: AIS, shared: null })).toEqual({ title: 'Enter a personal token for the AI first', about: 'It is used only for your questions.', button: 'Enter a token' })
+})
+
+test('says why the Meadas token does not answer any more in this month', () => {
+  const month = (used: number, limit: number | null, left: number | null) => ({ uses: 'server' as const, month: { currency: 'EUR', used, limit, left, request: null } })
+  expect([month(9, 10, null), month(10, 10, 5), month(9, null, 0), month(9, null, null)].map(limitReached)).toEqual([null, 'person', 'team', null])
+  expect([{ ...month(10, 10, 0), uses: 'own' as const }, { uses: 'server' as const, month: null }].map(limitReached)).toEqual([null, null])
 })
 
 test('what is sent and shown of a token', () => {
@@ -66,11 +73,11 @@ test('says what there is for a server', () => {
   expect(aboutToken(server('a', {}))).toBe('…4711, in all your browsers')
   expect(aboutToken(server('a', { kept: false, ending: '' }))).toBe('Entered, until you sign out')
   expect(aboutToken(server('a', { works: false }))).toBe('Enter it again')
-  expect(aboutToken(server('a', { works: false }, { allowed: false }))).toBe('Not used any more')
+  expect(aboutToken(server('a', { works: false }, { allowed: false }))).toBe('No longer used')
   expect(aboutToken(server('a', null, { allowed: false }))).toBe('Not possible without HTTPS')
   expect(howManyTokens([server('a')])).toBe('None yet')
   expect(howManyTokens([server('a'), server('b', {})])).toBe('1 entered')
-  expect(howManyTokens([server('a', {}), server('b', { works: false })])).toBe('Look at one again')
+  expect(howManyTokens([server('a', {}), server('b', { works: false })])).toBe('Enter a token again')
 })
 
 test('knows which tokens can always write', () => {

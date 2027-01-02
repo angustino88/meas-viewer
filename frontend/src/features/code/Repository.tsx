@@ -47,7 +47,7 @@ export function Repository({ space, done }: { space: string; done: () => void })
       </HistoryField>
       <HistoryField label="Branch, tag or commit" maxLength={300} value={from.ref} placeholder="The usual branch" set={(ref) => set({ ref })} before={names} />
       <label>Token, for a private repository<input type="password" autoComplete="off" maxLength={4000} value={from.token} placeholder={saved ? `Empty: your saved token${saved.own!.ending && ` …${saved.own!.ending}`}` : ''} onChange={(e) => set({ token: e.target.value })} /></label>
-      <p className="muted small">{saved ? 'You do not have to enter one, because Meadas uses your saved token.' : 'It only needs the right to read the contents of the repository. Meadas uses it for this import, and does not keep it.'} <button type="button" className="link small" onClick={() => openTokens()}>{saved ? 'My tokens' : 'Enter it only once'}</button></p>
+      <p className="muted small">{saved ? 'You do not have to enter one, because Meadas uses your saved token.' : 'It only requires permission to read the contents of the repository. Meadas uses it for this import and does not store it.'} <button type="button" className="link small" onClick={() => openTokens()}>{saved ? 'My tokens' : 'Enter it only once'}</button></p>
       {read.error && <Notice tone="error">{read.error.message}</Notice>}
       {read.isPending && <Spinner label={`Reading the folders from ${from.address ? serviceOf(from.address) : services(hosts)}`} />}
       <footer><button type="submit" className="primary" disabled={read.isPending || !from.address.trim()}>Show the folders</button></footer>
@@ -114,7 +114,7 @@ function Choose({ space, x, token, update, change, done }: { space: string; x: C
             })}
           </div>}
           <label>Project<input required maxLength={100} value={name} onChange={(e) => setProject(e.target.value)} /></label>
-          <label>Version<input required maxLength={100} value={version} title="Use the version that was in the vehicle when it was recorded. Otherwise the code says something else than the recording" onChange={(e) => setVersion(e.target.value)} /></label>
+          <label>Version<input required maxLength={100} value={version} title="Use the version that was installed in the vehicle during the recording. Otherwise, the code does not match the recording" onChange={(e) => setVersion(e.target.value)} /></label>
           {running && <Notice tone="warning">Another version is being imported. Wait until it is finished.</Notice>}
           {files.length > MOST_FILES && <Notice tone="error">A version can have {formatCount(MOST_FILES)} files. Choose fewer.</Notice>}
           <footer>

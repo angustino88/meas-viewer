@@ -32,11 +32,13 @@ from app.services import (
     access_keys,
     access_tokens,
     active_people,
+    bills,
     cleanup,
     kept_analyses,
     live,
     notifications,
     source_code,
+    teams,
     usage,
     workspaces,
 )
@@ -83,6 +85,9 @@ def run() -> dict[str, int]:
     if full:
         result["released"] = _release_converted()
     usage.note_sizes()
+    with session_scope() as s:
+        teams.look_at_all(s)
+    bills.make()
     active_people.forget_old()
     log.info("Cleanup: %s", result)
     return result

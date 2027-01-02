@@ -27,7 +27,7 @@ export function summary(result: Pick<CheckResult, 'items'>): string {
   const { items } = result
   const { known, findings, events } = countOf(result)
   const found = [known && plural(known, 'known problem'), findings && plural(findings, 'finding'), events && plural(events, 'event')].filter(Boolean).join(', ')
-  return found || (items.some((x) => !x.problem) ? 'Nothing found' : 'Not checked')
+  return found || (items.some((x) => !x.problem) ? 'No findings' : 'Not checked')
 }
 
 /** What one check has found, in words. */
@@ -40,7 +40,7 @@ export function outcome(item: CheckItem): string {
   }
   if (item.kind === 'bus') {
     const found = Object.entries(item.counts).map(([kind, n]) => `${KINDS[kind as FindingKind]}: ${formatCount(n)}`)
-    return found.join(', ') || 'Nothing found'
+    return found.join(', ') || 'No findings'
   }
   const { total = 0, total_ns = 0, first_ns, signals = [], more = 0, checked = 0, unchecked = 0 } = item
   const lost = unchecked ? `. ${formatCount(unchecked)} of ${plural(checked, 'signal')} could not be checked` : ''

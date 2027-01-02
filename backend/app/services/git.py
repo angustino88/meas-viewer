@@ -303,7 +303,7 @@ def may(address: str, user: str, token: str, what: Literal["read", "write"]) -> 
     except (OSError, http.client.HTTPException) as e:  # also URLError
         raise explain(str(e), host, token) from e
     if kind != f"application/x-{service}-advertisement":  # a page to sign in, or of a proxy
-        raise ServiceError(502, f"{host} gave an answer that cannot be read.")
+        raise ServiceError(502, f"{host} returned an invalid response.")
     return True
 
 
@@ -355,7 +355,7 @@ def explain(text: str, host: str, token: str) -> ServiceError:
         return problem("The repository has another address now. Open it in the browser, and copy "
                        "the address from there.")  # fmt: skip
     if "not our ref" in text:
-        return problem("The repository does not have this commit any more.")
+        return problem("The repository no longer contains this commit.")
     if re.search(r"could not read Username|Authentication failed|not found|error: 40[134]", text):
         if token:
             return NoAccess(400, "There is no such repository, or the token may not read it, or "

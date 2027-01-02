@@ -21,7 +21,7 @@ def list_trash(s: Db, user: CurrentUser, listed: Listed) -> TrashOut:
     days = get_settings().trash_days
     spaces = s.scalars(
         select(Workspace)
-        .where(Workspace.owner_id == user.id, Workspace.trashed_at.is_not(None))
+        .where(workspaces.owned_by(user), Workspace.trashed_at.is_not(None))
         .order_by(Workspace.trashed_at.desc())
     ).all()
     sizes = workspaces.usage(s, [w.id for w in spaces])

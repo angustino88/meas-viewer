@@ -47,7 +47,7 @@ export function CompareDialog({ measurementId }: { measurementId: string }) {
     <Dialog title="Compare with another recording" open={open} onClose={close} className="compare-dialog">
       <p>Its signals come into this window, on the same time axis, and the assistant can read them too. Use it to compare drives, or for the bus log and the measurement file of one drive.</p>
       <Choose measurementId={measurementId} done={close} />
-      <p className="instead">Want to switch between files instead? <button type="button" className="link" title={hint('openFiles')} onClick={() => { close(); run('openFiles') }}>Open as tabs</button></p>
+      <p className="instead">To switch between files instead: <button type="button" className="link" title={hint('openFiles')} onClick={() => { close(); run('openFiles') }}>Open as tabs</button></p>
     </Dialog>
   )
 }
@@ -176,9 +176,9 @@ function Position({ open, recording: r }: { open: Measurement; recording: Compar
       <div>
         <button type="button" disabled={r.offset === start} title="The first samples of both recordings are at the same time" onClick={() => shift(r.id, start)}>Same start</button>
         <button type="button" disabled={typeof real === 'string' || real === r.offset} title={typeof real === 'string' ? real : `As far apart as they were recorded${clocks}`} onClick={() => shift(r.id, real as number)}>Real time</button>
-        <button type="button" disabled={!two} title={`${two ? '' : 'Switch on two probes first. '}Put P1 on an event in A and P2 on the same event in ${r.letter}. Then this brings them together.`} onClick={bringTogether}>P2 to P1</button>
+        <button type="button" disabled={!two} title={`${two ? '' : 'Switch on two probes first. '}Put P1 on an event in A and P2 on the same event in ${r.letter}. Then use this function to align them.`} onClick={bringTogether}>P2 to P1</button>
       </div>
-      {automatic.isPending && <Spinner label="Looking for the place where the signals fit" />}
+      {automatic.isPending && <Spinner label="Searching for the matching position of the signals" />}
       {automatic.error && <p className="error-text small" role="alert">{automatic.error.message}</p>}
       {fitting && fitting.signals.length > 0 && <p className="muted small" role="status">{namesOf(fitting)} {fitting.signals.length > 1 ? 'fit' : 'fits'} here to {Math.floor(fitting.signals[0]!.fit * 1000) / 10}%.{before !== null && before !== r.offset && <> <button type="button" className="link" onClick={() => shift(r.id, before)}>Move back</button></>}</p>}
       {byHand && <p className="muted small" role="status">Drag the curves of {r.letter} sideways in the graph.</p>}

@@ -222,7 +222,9 @@ def can_delete(s: Session, user: User, f: Feedback) -> bool:
 def delete(s: Session, user: User, f: Feedback) -> list[str]:
     """The pictures whose files have to be deleted after the transaction."""
     if not can_delete(s, user, f):
-        raise ServiceError(403, "Somebody works on it already, so only administrators delete it.")
+        raise ServiceError(
+            403, "This request is already in progress. Only administrators can delete it."
+        )
     log.info("User %s deleted the feedback #%s of user %s", user.id, f.number, f.user_id)
     pictures = [x for x, _ in picture_ids(s, f)]
     notifications.forget(s, _about(f, False), _about(f, True))

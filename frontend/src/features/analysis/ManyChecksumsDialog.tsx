@@ -116,7 +116,7 @@ function Form({ start, bus, names, workspace, measurementId, done }: Props & { n
   const some = shown.some((r) => ticked.has(r.key))
   const elsewhere = own ? names.uses.filter((u) => u.algorithm === own.name).length : 0
   const about = known ? known.about : chosen === NOTHING ? 'Choose a standard, or enter the algorithm of your customer.'
-    : chosen === AUTOMATIC ? 'Removes your choice from the selected messages. The viewer then looks for their algorithm by itself again.'
+    : chosen === AUTOMATIC ? 'Removes your choice from the selected messages. Their algorithm is then detected automatically again.'
       : chosen === NEW ? 'Write down how the checksum is calculated. The name is for finding it again.'
         : elsewhere ? `Already used for ${formatCount(elsewhere)} checksum${elsewhere > 1 ? 's' : ''}. A change holds for all of them.` : null
 
@@ -146,7 +146,7 @@ function Form({ start, bus, names, workspace, measurementId, done }: Props & { n
       <div className="many-tools">
         <label className="search"><Icon name="search" /><input type="search" placeholder="Message or signal" aria-label="Filter by message or signal" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
         <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value as keyof typeof SHOW)}>{Object.entries(SHOW).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
-        <button type="button" disabled={!fitting.length || waiting} title="Selects only the messages that this algorithm is right for" onClick={() => change(setTicked)(new Set(fitting.map((r) => r.key)))}>Select those that fit ({formatCount(fitting.length)})</button>
+        <button type="button" disabled={!fitting.length || waiting} title="Selects only the messages for which this algorithm is correct" onClick={() => change(setTicked)(new Set(fitting.map((r) => r.key)))}>Select those that fit ({formatCount(fitting.length)})</button>
         {waiting && <Spinner label="Calculating" />}
       </div>
       <div className={`many-rows ${waiting ? 'stale' : ''}`}>

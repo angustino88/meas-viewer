@@ -50,11 +50,11 @@ export function Domains({ space, edit, sort = false, touched, go }: { space: str
   return (
     <div className="knowledge-domains">
       <h3>Domains</h3>
-      <p className="muted small">The part of the vehicle that an entry is about. The assistant first looks into the domain in which a problem is noticed, and then into the others, because the cause is often somewhere else. The AI chooses the domain when it writes an entry, and after you have saved one.</p>
+      <p className="muted small">The part of the vehicle to which an entry belongs. The assistant first searches the domain in which a problem occurs and then the others, because the cause is often elsewhere. The AI assigns the domain when it creates an entry and after you save one.</p>
       {left.length > 0 && (
         <Notice tone="warning">
           {count(left.length, 'entry has', 'entries have')} no domain yet. The assistant still finds {left.length === 1 ? 'it' : 'them'}.
-          {edit && ai && <> <button type="button" className="link" title="The AI proposes a domain for each of them. Nothing is saved before you do it" onClick={() => setSorting(true)}>Sort with AI</button></>}
+          {edit && ai && <> <button type="button" className="link" title="The AI proposes a domain for each of them. Nothing is saved without your confirmation" onClick={() => setSorting(true)}>Sort with AI</button></>}
         </Notice>
       )}
       {edit ? <Names key={names.join('|')} space={space} now={summary.domains} touched={touched} go={go} />
@@ -131,7 +131,7 @@ function Sorting({ space, entries, names, atOnce, touched, leave }: { space: str
           <Spinner label={`The AI sorts ${count(all.length, 'entry', 'entries')}. Keep this window open until then`} />
           {all.length > atOnce && <progress aria-label="Sorted" max={all.length} value={asked.length} />}
         </>
-      ) : <p className="muted small">This is what the AI proposes. Correct what is wrong, and save all of them with one click. You can still change each one later.</p>}
+      ) : <p className="muted small">This is what the AI proposes. Correct them if necessary, and save all of them with one click. You can still change each one later.</p>}
       {error && !isFetching && <Notice tone="error">{error.message} <button type="button" className="link" onClick={() => void fetchNextPage()}>Try again</button></Notice>}
       {!working && groups.map(({ domain, of }) => (
         <details key={domain} open={all.length <= FEW}>

@@ -18,7 +18,7 @@ function Lists() {
   return (
     <nav aria-label="Requests">
       <a href={addressOf(false)} onClick={closeFeedback}>Your requests</a>{!!news?.answers && <span className="news-count" title={`${news.answers} updated`}>{news.answers}<span className="sr-only"> updated</span></span>}
-      {news && news.board !== null && <><a href={addressOf(true)} onClick={closeFeedback}>Board</a>{news.board > 0 && <span className="news-count" title={`${news.board} to look at`}>{news.board}<span className="sr-only"> to look at</span></span>}</>}
+      {news && news.board !== null && <><a href={addressOf(true)} onClick={closeFeedback}>Board</a>{news.board > 0 && <span className="news-count" title={`${news.board} to review`}>{news.board}<span className="sr-only"> to look at</span></span>}</>}
     </nav>
   )
 }
@@ -40,7 +40,7 @@ function Form() {
   }
   if (sent) return (
     <div className="feedback-form">
-      <p className="feedback-sent" role="status"><span className="good"><Icon name="check" /></span> <span><b>{nameOf(sent)} “{sent.title}” was sent.</b> You find it and the answer under <b>Your requests</b>. A number on the button <b>Feedback</b> says when there is something new.</span></p>
+      <p className="feedback-sent" role="status"><span className="good"><Icon name="check" /></span> <span><b>{nameOf(sent)} “{sent.title}” was sent.</b> You find it and the answer under <b>Your requests</b>. A number on the button <b>Feedback</b> notifies you about replies.</span></p>
       <footer>
         <a href={addressOf(false, sent.number)} onClick={closeFeedback}>Show it</a>
         <button type="button" className="primary" onClick={closeFeedback}>Close</button>
@@ -50,7 +50,7 @@ function Form() {
   return (
     <form className="feedback-form" onSubmit={send}>
       <fieldset className="feedback-kinds">
-        <legend className="sr-only">What is it about?</legend>
+        <legend className="sr-only">Type of request</legend>
         {entries(KINDS).map(([kind, { label, icon, about }]) => (
           <label key={kind} title={about}><input type="radio" name="kind" checked={draft.kind === kind} onChange={() => write({ kind })} /><Icon name={icon} /> {label}</label>
         ))}

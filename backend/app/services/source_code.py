@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
 from app.domain.models import (
+    AiWay,
     Analysis,
     CodeLink,
     CodeShare,
@@ -180,7 +181,7 @@ def shares(s: Session, workspace_id: str) -> dict[str, list[Workspace]]:
 def share(s: Session, user: User, x: CodeVersion, target_id: str) -> None:
     """The project, with all versions. `x` is one that the user can change."""
     if target_id == x.workspace_id:
-        raise ServiceError(400, "The source code is in this workspace already.")
+        raise ServiceError(400, "The source code is already in this workspace.")
     # Whoever can edit both could also import it there again.
     w = find_workspace(s, user, target_id, Role.EDIT)
     there = s.scalars(select(CodeShare.target_id).where(*_same_project(x))).all()
@@ -225,7 +226,7 @@ def add(s: Session, storage: LocalStorage, w: Workspace, user: User, project: st
             continue
         if x.ready:
             raise ServiceError(
-                409, f"{project} {version} is there already. Enter another version, or delete it."
+                409, f"{project} {version} already exists. Enter another version, or delete it."
             )
         _delete(s, storage, x)
     if len(there) >= MOST_VERSIONS:
@@ -252,10 +253,10 @@ def rename(s: Session, storage: LocalStorage, x: CodeVersion, project: str, vers
     old, home = x.project, x.workspace_id
     there = s.scalars(select(CodeVersion).where(CodeVersion.workspace_id == home)).all()
     if project != old and any(o.project == project and o.ready for o in there):
-        raise ServiceError(409, f"There is a project {project} already. Enter another name.")
+        raise ServiceError(409, f"The project {project} already exists. Enter another name.")
     ours = [o for o in there if o.project == old]
     if any(o is not x and o.version == version and o.ready for o in ours):
-        raise ServiceError(409, f"{project} {version} is there already. Enter another version.")
+        raise ServiceError(409, f"{project} {version} already exists. Enter another version.")
     names = {version if o is x else o.version for o in ours}
     for o in there:  # imports that were stopped, which nobody sees
         taken = {version} if o.project == old else names if o.project == project else set()
@@ -443,7 +444,7 @@ def forget_unfinished(s: Session) -> None:
 
 # ---------------------------------------------------------------- who may see it
 
-NOT_SHARED = "The source code is not shared with this workspace any more."
+NOT_SHARED = "The source code is no longer shared with this workspace."
 NOT_YOURS = "Only people who can edit the workspace can see source code."
 
 
@@ -469,13 +470,15 @@ def check_for_ai(user: User) -> None:
     allowed = get_settings().ai_source_code
     if allowed == "off" or (allowed == "server" and ai_tokens.of_server() is None):
         raise ServiceError(
-            403, "On this server, the assistant may not read source code. Ask an administrator."
+            403, "On this server, the assistant may not read source code. Contact an administrator."
         )
-    if allowed == "server" and user.cookie and not ai_tokens.server_pays(user):
+    used = ai_tokens.token_of(user) if user.cookie else ai_tokens.shared_by(user)
+    if allowed == "server" and used != AiWay.SERVER:
+        also = "Select it under your name, AI, or ask"
+        if ai_tokens.shared_by(user) != AiWay.SERVER:
+            also = "Your team does not use it. Ask"
         raise ServiceError(
-            403,
-            "Source code is only sent with the token of the server. Choose it under your name, "
-            "AI, or ask without source code.",
+            403, f"Source code is only sent with the Meadas token. {also} without source code."
         )
 
 

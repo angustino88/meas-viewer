@@ -202,7 +202,7 @@ function besideOf(id: string) {
 /** What an offer does, for people to read before they click. */
 export function offerText(offer: Offer, groups: Group[]): string {
   const known = signalsOf(groups)
-  const nameOf = (id: string) => (known.get(id) ?? besideOf(id))?.signal.name ?? 'a signal that is not there any more'
+  const nameOf = (id: string) => (known.get(id) ?? besideOf(id))?.signal.name ?? 'a signal that is no longer available'
   switch (offer.kind) {
     case 'signals': return offer.signals.map(nameOf).join(', ') + (offer.start_ns !== undefined && offer.end_ns !== undefined ? `, ${timeOf({ start: offer.start_ns, end: offer.end_ns })}` : '')
     case 'events': {
@@ -241,9 +241,9 @@ export function accept(offer: Exclude<Offer, { kind: 'bookmark' }>, groups: Grou
 }
 
 /** Why a cause was wrong, as a person has said it. */
-export const ruledOut = ({ by, note }: Analysis['ruled_out'][number]) => `Not it, says ${by}${note ? `: ${note}` : '.'}`
+export const ruledOut = ({ by, note }: Analysis['ruled_out'][number]) => `Ruled out by ${by}${note ? `: ${note}` : '.'}`
 
-export const OUTCOMES: Record<Outcome, string> = { open: 'Not confirmed', confirmed: 'Confirmed', wrong: 'All causes wrong', settled: 'No case needed' }
+export const OUTCOMES: Record<Outcome, string> = { open: 'Not confirmed', confirmed: 'Confirmed', wrong: 'All causes incorrect', settled: 'No case needed' }
 
 /** An answer of a recording that may not be open. */
 export function openAnswer(measurementId: string, id: string | null, openNow: string) {

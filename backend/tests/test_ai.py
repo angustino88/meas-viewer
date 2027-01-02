@@ -15,6 +15,7 @@ from sqlalchemy.exc import OperationalError
 from app import check_ai
 from app.core.config import Settings, get_settings
 from app.core.db import session_scope
+from app.domain.models import AiWay
 from app.llm import ai, ai_usage
 from app.services import ai_signals, usage
 from app.services.errors import ServiceError
@@ -61,7 +62,7 @@ def drive(client, tmp_path_factory):
     return mid
 
 
-SOMEBODY = ai.Asker("somebody", "search", server=True)
+SOMEBODY = ai.Asker("somebody", "search", token=AiWay.SERVER)
 
 
 def same(*found, wanted=1):
@@ -255,8 +256,8 @@ def test_a_sensor_with_a_name_is_left_to_the_user(client, drive, endpoint):
     [
         ([401], 502, "refused the key"), ([404], 502, "address or model"), ([503], 502, "(503)"),
         ([500, 500], 502, "(500)"),
-        ([302], 502, "(302)"), (["I do not know"], 502, "cannot be read"),
-        (['{"answers": 5}'], 502, "cannot be read"), ([400, 400], 502, "too long"),
+        ([302], 502, "(302)"), (["I do not know"], 502, "invalid response"),
+        (['{"answers": 5}'], 502, "invalid response"), ([400, 400], 502, "too long"),
     ],
 )  # fmt: skip
 def test_problems_are_explained(client, drive, endpoint, answers, status, text):
@@ -610,7 +611,7 @@ def test_things_of_two_sensors_are_not_mixed():
 
 def test_an_answer_that_was_cut_off(endpoint):
     endpoint.says('{"parts": ["a"]')
-    with pytest.raises(ServiceError, match="cannot be read"):
+    with pytest.raises(ServiceError, match="invalid response"):
         ai.ask("", "", ai_signals._PartsAnswer, SOMEBODY)
 
 

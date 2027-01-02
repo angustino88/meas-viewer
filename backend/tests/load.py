@@ -32,6 +32,7 @@ SECOND = 10**9
 HOUR = 3600 * SECOND
 LEVELS = (10, 25, 50, 100, 200)
 THINK = 3  # seconds between two actions of a person
+SPACE = "load"  # the workspace with the recordings
 FRAMES = 2_500_000  # a little less than the log has
 
 
@@ -64,30 +65,30 @@ def write_log(folder: Path) -> None:
 
 
 def add_people(count: int) -> list[str]:
-    """In the workspace of the first one. Returns what their browsers send to be signed in."""
+    """In one team, with one workspace. Returns what their browsers send to be signed in."""
     from app.core.db import session_scope
-    from app.domain.models import SystemRole, User, UserSession, WorkspaceMember, utcnow
+    from app.domain.models import Team, TeamMember, User, UserSession, Workspace, utcnow
     from app.services import workspaces
 
     tokens = [uuid.uuid4().hex for _ in range(count)]
     with session_scope() as s:
-        first = None
+        team = Team(tenant_id="load", name="Load", cost_center="0", quota_bytes=2**50)
+        s.add(team)
+        s.flush()
+        space = {"id": SPACE, "team_id": team.id, "team_access": "view"}
+        s.add(Workspace(tenant_id="load", name="Load", **space))
         for i, token in enumerate(tokens):
             user = User(
                 tenant_id="load",
                 object_id=str(i),
                 username=f"user{i}@example.com",
                 display_name=f"User {i}",
-                role=SystemRole.MEMBER,
             )
             s.add(user)
             s.flush()
             workspaces.add_first(s, user)
             s.flush()
-            if first is None:
-                first = user.id
-            else:
-                s.add(WorkspaceMember(workspace_id=first, user_id=user.id, can_edit=False))
+            s.add(TeamMember(team_id=team.id, user_id=user.id, role="member" if i else "manager"))
             digest = hashlib.sha256(token.encode()).hexdigest()
             expires = utcnow() + timedelta(hours=12)
             s.add(UserSession(token_hash=digest, user_id=user.id, expires_at=expires))
@@ -252,7 +253,8 @@ class Setup:
     @staticmethod
     def _upload(b: Browser, path: Path) -> str:
         data, url = path.read_bytes(), "/measurements/uploads"
-        x = b.json("POST", url, {"filename": path.name, "size_bytes": len(data)})
+        body = {"filename": path.name, "size_bytes": len(data), "workspace_id": SPACE}
+        x = b.json("POST", url, body)
         size = x["chunk_bytes"]
         for i in range(x["total_chunks"]):
             b.json("PUT", f"{url}/{x['id']}/chunks/{i}", data[i * size : (i + 1) * size])

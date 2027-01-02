@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import type { AiNumbers, PersonRow, WorkspaceRow } from '../../api/types'
 import { formatBytes, formatCount, formatShort } from '../../shared/format'
+import { formatMoney, formatRound } from '../../shared/money'
 import { formatDay, formatSpeed, type Point, ticks, tokensOf } from './report'
 
 const HEIGHT = 190
@@ -19,13 +20,13 @@ function useWidth() {
 
 const axisBytes = (n: number) => formatBytes(n).replace('.0 ', ' ')
 
-/** One value for each day, as columns for what happened on that day, or as a line for a state at its end. `speed`: bytes per second */
-export function DayChart<T>({ points, value, kind, label, about, speed = false }: { points: Point<T>[]; value: (p: Point<T>) => number | null; kind: 'line' | 'columns'; label: string; about: (p: Point<T>) => ReactNode; speed?: boolean }) {
+/** One value for each day, as columns for what happened on that day, or as a line for a state at its end. `speed`: bytes per second, `currency`: amounts of money */
+export function DayChart<T>({ points, value, kind, label, about, speed = false, currency }: { points: Point<T>[]; value: (p: Point<T>) => number | null; kind: 'line' | 'columns'; label: string; about: (p: Point<T>) => ReactNode; speed?: boolean; currency?: string }) {
   const [box, width] = useWidth()
   const [at, setAt] = useState<number | null>(null)
-  const format = speed ? formatSpeed : kind === 'line' ? formatBytes : formatCount
+  const format = currency ? (v: number) => formatMoney(v, currency) : speed ? formatSpeed : kind === 'line' ? formatBytes : formatCount
   const values = points.map(value)
-  const marks = ticks(Math.max(...values.map((v) => v ?? 0)), kind === 'columns')
+  const marks = ticks(Math.max(...values.map((v) => v ?? 0)), kind === 'columns' && !currency)
   const [w, h] = [Math.max(width - EDGE.left - EDGE.right, 10), HEIGHT - EDGE.top - EDGE.bottom]
   const slot = w / points.length
   const x = (i: number) => EDGE.left + (i + 0.5) * slot
@@ -60,7 +61,7 @@ export function DayChart<T>({ points, value, kind, label, about, speed = false }
           {marks.map((v) => (
             <g key={v}>
               <line className="grid" x1={EDGE.left} x2={width - EDGE.right} y1={y(v)} y2={y(v)} />
-              <text x={EDGE.left - 8} y={y(v) + 4} textAnchor="end">{speed || kind === 'line' ? axisBytes(v) : formatShort(v)}</text>
+              <text x={EDGE.left - 8} y={y(v) + 4} textAnchor="end">{currency ? formatRound(v, currency) : speed || kind === 'line' ? axisBytes(v) : formatShort(v)}</text>
             </g>
           ))}
           {points.map((p, i) => (points.length - 1 - i) % every === 0 && <text key={p.day} x={x(i)} y={HEIGHT - 6} textAnchor={i === points.length - 1 && slot < 44 ? 'end' : 'middle'}>{formatDay(p.day, false)}</text>)}
@@ -78,7 +79,7 @@ export function DayChart<T>({ points, value, kind, label, about, speed = false }
       )}
       {here && at !== null && (
         <div className="day-tip" role="status" style={x(at) > width / 2 ? { right: width - x(at) + 10 } : { left: x(at) + 10 }}>
-          <b>{values[at] == null ? 'Not known' : format(values[at])}</b>
+          <b>{values[at] == null ? 'Unknown' : format(values[at])}</b>
           <span>{about(here)}</span>
           <span className="muted">{formatDay(here.day)}</span>
         </div>
@@ -95,7 +96,7 @@ function column(x: number, top: number, width: number, bottom: number) {
 
 const Row = ({ w, open, children, end }: { w: WorkspaceRow; open: (w: WorkspaceRow) => void; children: ReactNode; end: string }) => (
   <li>
-    <button type="button" onClick={() => open(w)} title={`${w.name}, owner: ${w.owner}\n${w.recordings} recordings, ${formatBytes(w.size_bytes)}`}>
+    <button type="button" onClick={() => open(w)} title={`${w.name} of ${w.owner}\n${w.recordings} recordings, ${formatBytes(w.size_bytes)}`}>
       <span className="name">{w.name} <span className="muted small">{w.owner}</span></span>
       <span className="track">{children}</span>
       <span className="end">{end}</span>
@@ -116,7 +117,7 @@ export function SizeBars({ rows, others, othersBytes, open }: { rows: WorkspaceR
 }
 
 export function UploadBars({ rows, open }: { rows: WorkspaceRow[]; open: (w: WorkspaceRow) => void }) {
-  if (!rows.length) return <p className="empty">Nothing was uploaded in this time.</p>
+  if (!rows.length) return <p className="empty">No uploads in this period.</p>
   return (
     <ul className="bars">
       {rows.map((w) => <Row key={w.id} w={w} open={open} end={formatCount(w.uploads)}><i className="size" style={{ width: `${(w.uploads / rows[0]!.uploads) * 100}%` }} /></Row>)}
@@ -126,7 +127,7 @@ export function UploadBars({ rows, open }: { rows: WorkspaceRow[]; open: (w: Wor
 
 /** Tokens, or questions if the endpoint does not say the tokens */
 export function AiBars({ rows }: { rows: ({ person: PersonRow } & AiNumbers)[] }) {
-  if (!rows.length) return <p className="empty">Nobody has asked the AI in this time.</p>
+  if (!rows.length) return <p className="empty">No AI requests in this period.</p>
   const tokens = rows.some((x) => tokensOf(x) > 0)
   const of = (x: AiNumbers) => (tokens ? tokensOf(x) : x.questions)
   return (

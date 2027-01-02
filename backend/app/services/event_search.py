@@ -201,7 +201,7 @@ def _matching(s: Session, measurement_id: str, pattern: str) -> list[Signal]:
         raise ServiceError(
             400,
             f"{many} signals match “{pattern}”, but at most {MOST_SIGNALS} can be searched "
-            "at once. Write more of the name.",
+            "at once. Enter more of the name.",
         )
     signals = {}
     for part in batched(found, 5000, strict=False):

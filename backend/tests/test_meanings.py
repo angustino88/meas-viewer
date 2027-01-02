@@ -280,7 +280,7 @@ def test_a_wrong_unit_is_said(client, tmp_path):
     assert said("wheel_speed_fl", "v_Fzg", "rpm")[0] == ""
     assert "does not fit" in said("speed", "v_Fzg", "rpm")[0]
     # The file can have a unit that does not fit too.
-    assert said("yaw_rate", "v_Fzg")[0].startswith("“km/h” in the file does not fit.")
+    assert said("yaw_rate", "v_Fzg")[0].startswith("“km/h” in the file does not match.")
     assert said("engine_speed", "v_Fzg", "1/min")[0] == ""
     # Everything that is known can be the way of a pedal.
     assert said("brake", "Bremse", "bar") == said("brake", "Bremse", "%") == ("", "")

@@ -50,7 +50,7 @@ it('sends only an address that the server takes', () => {
 it('says what is new', () => {
   expect(newsText({ answers: 0, board: null })).toBe('')
   expect(newsText({ answers: 0, board: 0 })).toBe('')
-  expect(newsText({ answers: 1, board: 3 })).toBe('1 of your requests updated, 3 to look at on the board')
+  expect(newsText({ answers: 1, board: 3 })).toBe('1 of your requests updated, 3 to review on the board')
 })
 
 it('adds pictures up to the limits, and says what is missing', () => {

@@ -80,8 +80,8 @@ function List({ space, name, edit, go }: { space: string; name: string; edit: bo
   }
   return (
     <>
-      <p className="muted small">The software of your control units, mostly C and C++. Choose a version when you ask the assistant: it then looks for the reason in the code, and checks the conditions with the recording. Meadas only reads the files as text. It never builds or runs them.</p>
-      <p className="muted small">{edit ? 'Only people who can edit this workspace see the code, and those who can edit a workspace that it is shared with.' : 'This software is invented, and fits to the recordings here. Everyone can read it. Import your own software in a workspace that you can edit.'}</p>
+      <p className="muted small">The software of your control units, mostly C and C++. If you select a version for a question, the assistant searches the code for the cause and checks the conditions against the recording. Meadas reads the files as text only and never builds or runs them.</p>
+      <p className="muted small">{edit ? 'The code is visible only to people who can edit this workspace or a workspace with which it is shared.' : 'This software is invented, and fits to the recordings here. Everyone can read it. Import your own software in a workspace that you can edit.'}</p>
       {why && <Notice tone="warning">{why} You can still {edit ? 'import, search and read' : 'search and read'} the code here.</Notice>}
       {edit && <div className="learned-tools">
         <button type="button" title="The folder with the project, with all folders inside of it" disabled={running} onClick={() => pick(true)}><Icon name="folderIn" /> Import a folder</button>
@@ -124,17 +124,17 @@ function Project({ space, edit, x }: { space: string; edit: boolean; x: CodeVers
         {here && x.can_edit && !renaming && <IconButton icon="edit" label={`Rename the project ${x.project}`} onClick={() => setRenaming(true)} />}
         {!here && <span className="muted small">from the workspace “{x.home.name}”</span>}
         {here && x.can_edit && !choosing && <button type="button" title="Use it in another workspace too, without a second import" onClick={() => setChoosing(true)}><Icon name="share" size={14} /> Share</button>}
-        {!here && edit && <button type="button" disabled={busy} title="The code stays in its own workspace" onClick={() => { if (confirm(`Stop using ${x.project} in this workspace? The people here can then no longer read its code. Answers of the assistant stay, but without the code in them.`)) stop.mutate(space) }}>Stop using it here</button>}
+        {!here && edit && <button type="button" disabled={busy} title="The code stays in its own workspace" onClick={() => { if (confirm(`Stop using ${x.project} in this workspace? People in this workspace will no longer have access to its code. Answers of the assistant remain, but without code.`)) stop.mutate(space) }}>Stop using it here</button>}
       </div>
       {here && x.shared_with.length > 0 && <ul className="code-shares" aria-label={`Workspaces that also use ${x.project}`}>{x.shared_with.map((w) => (
-        <li key={w.id}>Also in <b>{w.name}</b><IconButton icon="close" label={`Stop sharing with ${w.name}`} disabled={busy} onClick={() => { if (confirm(`Stop sharing ${x.project} with “${w.name}”? The people there can then no longer read its code. Answers of the assistant stay, but without the code in them.`)) stop.mutate(w.id) }} /></li>
+        <li key={w.id}>Also in <b>{w.name}</b><IconButton icon="close" label={`Stop sharing with ${w.name}`} disabled={busy} onClick={() => { if (confirm(`Stop sharing ${x.project} with “${w.name}”? People in that workspace will no longer have access to its code. Answers of the assistant remain, but without code.`)) stop.mutate(w.id) }} /></li>
       ))}</ul>}
       {choosing && (
         <div className="code-share">
           {others.length ? <label>Share with <select autoFocus defaultValue="" disabled={busy} onChange={(e) => share.mutate(e.target.value)}><option value="" disabled>Choose a workspace</option>{others.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
             : <span>There is no other workspace that you can edit.</span>}
           <button type="button" onClick={() => setChoosing(false)}>Cancel</button>
-          <p className="muted small">Everybody who can edit that workspace can then read all versions of this project, also those that you import later. They cannot change or delete them.</p>
+          <p className="muted small">Everyone who can edit that workspace will be able to read all versions of this project, including future imports. They cannot change or delete them.</p>
         </div>
       )}
       {error && <Notice tone="error">{error.message}</Notice>}
@@ -228,7 +228,7 @@ function Add({ space, files, done }: { space: string; files: File[]; done: () =>
       {large && <Notice tone="error">A ZIP file can have {MOST_ZIP / 1e6} MB. Unpack it, and import the folder instead.</Notice>}
       <label>Project<input required maxLength={100} value={about.project} placeholder="Brake control unit" onChange={(e) => setAbout({ ...about, project: e.target.value })} /></label>
       <label>Version<input required maxLength={100} value={about.version} placeholder="2.4.1, or the commit" onChange={(e) => setAbout({ ...about, version: e.target.value })} /></label>
-      <p className="muted small">Use the version that was in the vehicle when it was recorded. Otherwise the code says something else than the recording.</p>
+      <p className="muted small">Use the version that was installed in the vehicle during the recording. Otherwise, the code does not match the recording.</p>
       <footer><button type="submit" className="primary" disabled={!ready}>Import</button></footer>
     </form>
   )

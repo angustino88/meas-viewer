@@ -12,7 +12,7 @@ export function Experience({ of: x, titles, busy, confirm: save, remove }: { of:
   const has = (k: About) => (checking ? points : x.points).some((y) => y.about === k)
   return (
     <section className={`experience ${x.checked && !x.again ? 'checked' : ''}`} aria-label={`Experience: ${x.title}`}>
-      <p className="small"><b>Experience from {x.points.length ? new Set(x.points.flatMap((y) => y.cases)).size : 0} cases</b> <span className="muted">· {x.checked ? `checked by an expert, ${date(x.at)}` : 'proposed by the AI, nobody has checked it'}{x.more > 0 && ` · ${x.more === 1 ? '1 case is' : `${x.more} cases are`} not in it yet`}</span></p>
+      <p className="small"><b>Experience from {x.points.length ? new Set(x.points.flatMap((y) => y.cases)).size : 0} cases</b> <span className="muted">· {x.checked ? `checked by an expert, ${date(x.at)}` : 'proposed by the AI, not reviewed'}{x.more > 0 && ` · ${x.more === 1 ? '1 case is' : `${x.more} cases are`} not in it yet`}</span></p>
       {x.again && <Notice tone="warning">One of its cases has changed. Only experts and administrators see this experience now. Let the AI propose it again.</Notice>}
       {checking ? <input aria-label="Title of the experience" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} /> : <h5>{x.title}</h5>}
       {(Object.keys(ABOUT) as About[]).filter(has).map((k) => (
@@ -30,9 +30,9 @@ export function Experience({ of: x, titles, busy, confirm: save, remove }: { of:
         </div>
       ))}
       {(checking || remove) && <p className="experience-act">
-        {checking && <button type="button" className="primary" disabled={busy || !title.trim() || !kept(points).length} onClick={() => save(title, kept(points))}>It is right</button>}
+        {checking && <button type="button" className="primary" disabled={busy || !title.trim() || !kept(points).length} onClick={() => save(title, kept(points))}>Confirm</button>}
         {remove && <button type="button" disabled={busy} onClick={remove}>Delete the experience</button>}
-        {checking && <span className="muted small">Compare it with the cases first. Correct what is wrong, or take it out. Then everybody who can open all of these cases sees it, and the assistant uses it.</span>}
+        {checking && <span className="muted small">Compare it with the cases first, and correct or remove incorrect content. It is then visible to everyone with access to all of these cases and used by the assistant.</span>}
       </p>}
     </section>
   )

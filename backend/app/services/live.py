@@ -190,7 +190,7 @@ def call(s: Session, live: LiveSession, user: User, client: str) -> None:
 def _leader(s: Session, live: LiveSession, user: User, client: str) -> None:
     _person(s, live, user, client)
     if live.leader != client:
-        raise ServiceError(409, "Somebody else has control now.")
+        raise ServiceError(409, "Another participant now has control.")
 
 
 def _hand_over(s: Session, live: LiveSession, person: LivePerson) -> None:

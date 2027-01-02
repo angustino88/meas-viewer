@@ -213,11 +213,11 @@ def with_changes(s: Session, user: User, x: Knowledge, group_id: str, code: Code
     _check(x)
     group = s.get(TicketGroup, group_id)
     if group is None or group.knowledge_id != x.id or group.state not in (PROPOSED, NOTHING):
-        raise ServiceError(404, "This proposal does not exist any more.")
+        raise ServiceError(404, "This proposal no longer exists.")
     if not _changes_of(group):
         raise ServiceError(400, "These tickets have no link to a change of the source code.")
     if not _take(s, group.id):
-        raise ServiceError(409, "Somebody reads this problem at the moment.")
+        raise ServiceError(409, "This problem is currently being processed by another person.")
     return _reads(s, user, x, s.get(TicketGroup, group_id, populate_existing=True), code)
 
 
@@ -317,7 +317,7 @@ def _read(s: Session, user: User, x: Knowledge, group: TicketGroup, code: Code |
     group = s.get(TicketGroup, group.id, with_for_update=True)
     x = s.get(Knowledge, x.id)
     if group is None or x is None or group.state != before:
-        raise ServiceError(409, "Somebody has changed or deleted these tickets meanwhile.")
+        raise ServiceError(409, "These tickets were changed or deleted in the meantime.")
     group.busy_until = None
     named = {int(n) - 1 for y in said.tickets for n in re.findall(r"\d+", y)}
     same = {n for n in named if n < len(tickets) + len(more)} | {0}
@@ -329,7 +329,7 @@ def _read(s: Session, user: User, x: Knowledge, group: TicketGroup, code: Code |
         why = "The AI has named a cause, but its words are not in the tickets."
         why = why if said.cause_says.strip() else said.why_not.strip()[:300]
         if before != PROPOSED:  # else the case of before stays
-            group.found = {"why_not": why or "No ticket says what the cause was."}
+            group.found = {"why_not": why or "No ticket specifies the cause."}
             group.state = NOTHING
     else:
         _set_apart(s, group, same, len(tickets) + len(more))
@@ -432,10 +432,10 @@ def decide(s: Session, user: User, x: Knowledge, group_id: str, keep: bool | Non
     """`keep`: None opens it again. Returns the case that was written."""
     group = s.get(TicketGroup, group_id, with_for_update=True)
     if group is None or group.knowledge_id != x.id or group.state in (WAITING, NOTHING):
-        raise ServiceError(404, "This proposal does not exist any more.")
+        raise ServiceError(404, "This proposal no longer exists.")
     if group.state == KEPT and group.case_id:  # two people can click at the same time
         if keep is not True:
-            raise ServiceError(409, "This case is in the knowledge already. Delete it there.")
+            raise ServiceError(409, "This case is already in the knowledge. Delete it there.")
         return group.case_id
     if group.state == KEPT and "code" not in group.found:  # deleted with the case: read it again
         group.found = group.found | {"changes": []}

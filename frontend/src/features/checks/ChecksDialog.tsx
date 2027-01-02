@@ -9,7 +9,7 @@ import { describeSearch } from './checks'
 const ABOUT: Record<FindingKind, string> = {
   timing: 'Missing frames, silence, and messages that start late or stop early',
   counter: 'Live counters that stand still or skip values',
-  checksum: 'Checksums that are wrong',
+  checksum: 'Incorrect checksums',
   invalid: 'Values outside of the range in the database, or marked as not available. Common in most recordings',
   error: 'Error frames on the bus',
   state: 'The CAN controller was error passive or off the bus',
@@ -81,12 +81,12 @@ function Content({ space, checks }: { space: Workspace; checks: Checks }) {
         </ul>
       )}
       <h3>Known problems</h3>
-      <p className="muted">{cases ? `The patterns of ${cases} solved case${cases === 1 ? '' : 's'} in the knowledge are searched too.` : 'No solved case in the knowledge has a pattern yet. With one, its cause and fix are suggested when the same is in a new recording.'}</p>
+      <p className="muted">{cases ? `The patterns of ${cases} solved case${cases === 1 ? '' : 's'} in the knowledge are searched too.` : 'No solved case in the knowledge has a pattern yet. If a case has one, its cause and fix are suggested for new recordings with the same pattern.'}</p>
       {act.error && <Notice tone="error">{act.error.message}</Notice>}
       {!editable && <p className="muted small">You can only view this workspace, so you cannot change its checks.</p>}
       {editable && recordings > 0 && (
         <footer>
-          <span className="muted small">{!something ? 'Nothing is checked.' : outdated ? `${outdated} of ${recordings} recording${recordings === 1 ? '' : 's'} not checked in this way yet.` : 'All results are up to date.'}</span>
+          <span className="muted small">{!something ? 'No checks are active.' : outdated ? `${outdated} of ${recordings} recording${recordings === 1 ? '' : 's'} not checked in this way yet.` : 'All results are up to date.'}</span>
           <button type="button" className={outdated && something ? 'primary' : ''} disabled={locked} onClick={() => act.mutate(() => api.runChecks(space.id))}>Check all recordings again</button>
         </footer>
       )}

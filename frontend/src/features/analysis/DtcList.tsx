@@ -68,7 +68,7 @@ function History({ measurementId, of, names, exchanges, open, close }: { measure
           </li>
         ))}
       </ol>
-      {of.unasked > 0 && <p className="muted small">After that, {of.unasked === 1 ? 'a list' : `${formatCount(of.unasked)} lists`} came without this DTC, but the tester had asked for other status bits. So nothing is known about it from then on.</p>}
+      {of.unasked > 0 && <p className="muted small">After that, {of.unasked === 1 ? 'a list' : `${formatCount(of.unasked)} lists`} did not contain this DTC, but the tester had requested other status bits. Its status is unknown from then on.</p>}
       {of.records.length > 0 && (
         <>
           <h4>Snapshots and extended data</h4>

@@ -94,7 +94,7 @@ def _signed_in(said: dict) -> SignedIn:
     return SignedIn(token, said.get("refresh_token") or "", time.time() + lasts if lasts else 0)
 
 
-ENDED = "Your sign-in with GitHub does not work any more. Sign in again under your name."
+ENDED = "Your sign-in with GitHub is no longer valid. Sign in again under your name."
 _PROBLEMS = {
     "bad_verification_code": "The sign-in took too long. Sign in with GitHub again.",
     "bad_refresh_token": ENDED,
@@ -107,7 +107,7 @@ def _problem(said: dict) -> ServiceError:
         return ServiceError(409, _PROBLEMS[error])
     log.warning("The sign-in with GitHub does not work: %r", error)
     return ServiceError(
-        502, "GitHub does not accept the sign-in of this server. Tell an administrator."
+        502, "GitHub does not accept the sign-in of this server. Contact an administrator."
     )
 
 
@@ -135,5 +135,5 @@ def _post(form: dict) -> dict:
         log.warning("GitHub cannot be reached for the sign-in: %s", type(e).__name__)
         raise ServiceError(502, "This server cannot reach GitHub. Try again later.") from e
     if not isinstance(said, dict):
-        raise ServiceError(502, "GitHub gave an answer that cannot be read. Try again.")
+        raise ServiceError(502, "GitHub returned an invalid response. Try again.")
     return said

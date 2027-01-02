@@ -8,7 +8,7 @@ export function withoutChoice({ text, means, alone }: MeaningOfNumber, { underst
   if (means) return `${nameOf(means)} (text)`
   if (alone) return alone === 'not reverse' ? 'Not reverse' : `${capital(alone)} (number)`
   if (!state) return 'A measured value'
-  return understood ? 'Not known' : text ? 'As it is written' : 'Only its number'
+  return understood ? 'Unknown' : text ? 'As it is written' : 'Only its number'
 }
 /** Numbers in the recording that the viewer cannot read. */
 export const unknownOf = ({ numbers, understood, state }: Meanings) => (understood && state ? numbers.filter((x) => x.here && !x.own && !x.means && !x.alone) : [])

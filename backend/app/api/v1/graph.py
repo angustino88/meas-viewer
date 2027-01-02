@@ -107,7 +107,7 @@ def things(
 @router.get("/thing")
 def thing(s: Db, user: CurrentUser, w: OpenWorkspace, kind: Thing, key: str) -> ThingWhole:
     if (x := View(s, user, w.id).thing(kind, key)) is None:
-        raise HTTPException(404, "Nothing is connected with this any more.")
+        raise HTTPException(404, "This topic no longer has any connections.")
     return ThingWhole(**x)
 
 

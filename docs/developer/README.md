@@ -55,7 +55,7 @@ npm install
 npm run dev                                        # http://localhost:5173
 ```
 
-Then open http://localhost:5173 and sign in as Ann, who is an administrator. Bob and Carla begin as visitors. The workspace **Examples** fills itself with recordings in about a minute.
+Then open http://localhost:5173 and sign in as Ann, who is an administrator. Bob and Carla begin without a team. The workspace **Examples** fills itself with recordings in about a minute.
 
 | | On your PC | On a server |
 |---|---|---|
@@ -186,7 +186,7 @@ PostgreSQL never has samples or frames. The tables are in `backend/app/domain/mo
 
 | Group | Tables |
 |---|---|
-| People and rights | `users`, `user_sessions`, `workspaces`, `workspace_members`, `access_requests`, `membership_requests`, `role_changes` |
+| People and rights | `users`, `user_sessions`, `workspaces`, `workspace_members`, `access_requests`, `teams`, `team_members`, `team_proxies`, `team_requests`, `team_changes`, `role_changes` |
 | Recordings | `measurements`, `folders`, `videos`, `upload_chunks`, `bookmarks`, `displays`, `recording_views` |
 | Signals and frames | `channel_groups`, `signals`, `frame_id_summary` |
 | Work | `jobs`, `checks`, `check_results`, `saved_searches` |
@@ -414,7 +414,7 @@ Nobody has measured a PC with less than 48 GB. Begin there with one process, `6g
 | `BACKEND_MEMORY` | Most memory of all these processes together | `24g` | `API_PROCESSES` × 6 GB. The limits of all containers together should be a few GB less than your PC has: they are 57 GB with the values of this page |
 | `SAMPLE_CACHE_BYTES` | Space on the disk for unpacked samples, so that graphs are faster | `8000000000` | 8 GB are about 30 hours of 16 signals with 1,000 Hz. More when many people look at long recordings, and the disk has space. `0` switches it off |
 | `MODELS_AT_ONCE` | Searches in the knowledge that are put in a better order at the same time. Each needs 2 CPUs | Empty | Empty is a quarter of the CPUs. Never more than `4`: the container can take 2 GB. While documents were added, 4 needed 1.9 GB, 5 needed 2.0 GB, and 10 needed 2.5 GB. Less, such as `2`, when graphs get slow while many people search. Who would wait too long still gets a result, in a simpler order |
-| `ASSISTANT_CONTAINERS` | Programs that only work on questions to the assistant, so that graphs stay fast | `2` | `0` when there is no AI, or when everybody uses an own token: they only work on questions with the **Token of the server**. Each one more needs 2.5 GB |
+| `ASSISTANT_CONTAINERS` | Programs that only work on questions to the assistant, so that graphs stay fast | `2` | `0` when there is no AI, or when everybody uses a personal token: they only work on questions with the **Team token** or the **Meadas token**. Each one more needs 2.5 GB |
 | `AI_BACKGROUND` | Questions that each of these containers works on at once, `8` at most | `4` | Containers × this number is how many questions go on at the same time, so 8. When questions wait, first set this to `8`, and only then add a container. Your AI has to allow so many at once. `0`: a question stops when its browser is closed |
 | `ASSISTANT_MEMORY` | Most memory of each of these containers | `2500m` | Keep it. Take more when `docker stats` shows that it is always full |
 | `POSTGRES_CONNECTIONS` | Connections to the database | `200` | 40 for each of `API_PROCESSES`, and 40 for all others. So `200` for 4, and `280` for 6 |
@@ -449,14 +449,15 @@ Leave all three empty when your server reaches the internet by itself. See [Prox
 
 ### People and their storage
 
-Everybody begins as a visitor. An administrator makes somebody a member, see [Membership](../../README.md#membership).
+Everybody has **My workspace**, and teams have all others, see [Teams](../../README.md#teams).
 
 | Setting | What it is | If not set | How to choose |
 |---|---|---|---|
-| `VISITOR_QUOTA_BYTES` | Storage of a visitor | `5000000000` | 5 GB: enough to try it. At least as much as one usual recording |
-| `MEMBER_QUOTA_BYTES` | Storage of a member | `50000000000` | 50 GB. Members × this number can be more than the disk has, because few people use all of it. **Administration** shows what they really use |
-| `ADMIN_QUOTA_BYTES` | Storage of an administrator | `100000000000` | 100 GB. More when administrators upload for a whole team |
-| `VISITOR_SIGNALS` | Signals that a visitor sees at once in the graph | `10` | Members can see 500. Less makes more visitors ask for the membership |
+| `PERSON_QUOTA_BYTES` | Storage of each person in **My workspace** | `5000000000` | 5 GB: enough to try it. At least as much as one usual recording |
+| `TEAM_QUOTA_BYTES` | Storage of a new team, for all its workspaces together | `200000000000` | 200 GB. Teams × this number can be more than the disk has, because few use all of it. **Administration** shows what they really use, and changes it for one team |
+| `VISITOR_SIGNALS` | Signals that somebody without a team sees at once in the graph | `10` | In a team, it is 500. Less makes more people join one |
+| `CURRENCY` | The currency of all prices and bills | `EUR` | Three letters, such as `USD` or `CHF`. Choose it before the first bill: nothing is converted. The prices are set in the tool, see [Prices and bills](../../README.md#prices-and-bills) |
+| `COST_OF_PEOPLE` | If managers see the AI costs of each person in their team | `true` | `false` until your works council has agreed, if you need this. The limits for each person still count |
 
 ### Files and cleanup
 
@@ -491,23 +492,23 @@ Meadas works without an AI. There are three ways to have one, and you can use mo
 
 | You want | Set |
 |---|---|
-| One AI for all, which the company pays | `AI_BASE_URL`, `AI_MODEL`, and `AI_API_KEY` if the AI wants a token |
-| Each person uses an own token | `AI_PROVIDERS` |
+| One AI for all, which the company pays, or each team with its [bill](../../README.md#prices-and-bills) | `AI_BASE_URL`, `AI_MODEL`, and `AI_API_KEY` if the AI wants a token |
+| People use personal tokens, or teams a token of their own | `AI_PROVIDERS`, and `TOKEN_KEY` for the tokens of teams |
 | People use their GitHub Copilot | `COPILOT_CLIENT_ID`, `COPILOT_CLIENT_SECRET`, `COMPOSE_PROFILES` |
 
 | Setting | What it is | If not set | How to choose |
 |---|---|---|---|
 | `AI_BASE_URL` | Address of your AI | Empty | Without `/chat/completions`, for example `http://ai.example.com:8000/v1`. Not `localhost`, which is the container itself |
 | `AI_MODEL` | Name of the model | Empty | As your AI calls it. Needed with `AI_BASE_URL` |
-| `AI_API_KEY` | The **Token of the server** | Empty | One that belongs to the service, not to a person. People choose in the tool if they use it or an own one |
-| `AI_PROVIDERS` | More AIs for own tokens | `[]` | Only those that may get names of signals, questions and parts of the knowledge. On one line, as in `.env.example` |
+| `AI_API_KEY` | The **Meadas token** | Empty | One that belongs to the service, not to a person. The managers of the teams choose in the tool if they use it |
+| `AI_PROVIDERS` | More AIs for personal tokens and team tokens | `[]` | Only those that may get names of signals, questions and parts of the knowledge. On one line, as in `.env.example` |
 | `COPILOT_CLIENT_ID` | GitHub Copilot | Empty | From your GitHub App, see [GitHub Copilot](../../README.md#github-copilot) |
 | `COPILOT_CLIENT_SECRET` | Its secret | Empty | The same |
 | `COPILOT_MODEL` | Model of Copilot, if a person chooses none | `auto` | Keep it: Copilot chooses |
 | `AI_LIST_CHARS` | Most letters of signals and results in one question | `40000` | These are about 15,000 tokens. Less for a model with a small context |
 | `AI_MAX_TOKENS` | Most tokens of one answer | `4000` | `16000` for a model that thinks before it answers. `0` is no limit |
 | `AI_TIMEOUT` | Seconds for one answer, 10 to 270 | `90` | More, such as `180`, when a slow model often does not finish |
-| `AI_DAY_TOKENS` | Tokens of each member in a day with the **Token of the server** | `0` | `0` is no limit. One question about a cause needs about 200,000. So `1000000` are about 5 questions a day |
+| `AI_DAY_TOKENS` | Tokens of each member in a day with the **Meadas token** | `0` | `0` is no limit. One question about a cause needs about 200,000. So `1000000` are about 5 questions a day |
 | `AI_FIRST_LOOK` | The server looks at the usual places before the assistant begins | `true` | Keep it. The server does it without the AI |
 | `AI_CORRECTIONS` | How often the assistant may correct its answer, 0 to 5 | `2` | More is better and costs more tokens. `0` when tokens are short |
 
@@ -515,10 +516,10 @@ Meadas works without an AI. There are three ways to have one, and you can use mo
 
 | Setting | What it is | If not set | How to choose |
 |---|---|---|---|
-| `AI_SOURCE_CODE` | If the assistant may read source code and send parts of it to the AI | `off` | `off` until your company has allowed it. `server`: only to the AI of `AI_BASE_URL` with its token. `all`: also to the AIs of own tokens |
+| `AI_SOURCE_CODE` | If the assistant may read source code and send parts of it to the AI | `off` | `off` until your company has allowed it. `server`: only to the AI of `AI_BASE_URL` with its token. `all`: also to the AIs of personal and team tokens |
 | `GITHUB_HOSTS` | Servers from which people can import source code | `["github.com", "bitbucket.org"]` | Add the name of your own server. `[]` switches it off |
 | `JIRA_URL` | Your Jira servers | Empty | For example `["example.atlassian.net"]`. The text of a ticket goes to the AI |
-| `TOKEN_KEY` | Lets people keep their tokens for Jira, GitHub and Bitbucket | Empty | Empty: they enter them after each sign-in. Else make one with `openssl rand -base64 32`, and keep it away from the backups. With a new key, people enter their tokens again |
+| `TOKEN_KEY` | Lets people keep their tokens for Jira, GitHub and Bitbucket, and teams a token for the AI | Empty | Empty: people enter them after each sign-in, and teams cannot have one. Else make one with `openssl rand -base64 32`, and keep it away from the backups. With a new key, people and managers enter their tokens again |
 
 ### Backups
 

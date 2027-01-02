@@ -10,7 +10,7 @@ const times = (n: number) => (n === 1 ? 'once' : `${n} times`)
 
 export function requirementSays(x: RequirementCheck): string {
   const s = (ns: number) => `${formatSeconds(ns, ns < 1e9 ? 3 : 1)} s` // a short moment counts too
-  const missing = x.unknown_ns > Math.max(x.delay_ns, 1e8) ? ` Not known for ${s(x.unknown_ns)}, because something was not recorded then.` : ''
+  const missing = x.unknown_ns > Math.max(x.delay_ns, 1e8) ? ` Unknown for ${s(x.unknown_ns)}, because required data was not recorded.` : ''
   if (x.state === 'unknown') return x.why || 'The recording does not have what decides.'
   if (x.state === 'untested') return `${x.short ? 'The situation for it never lasted long enough in this recording.' : 'The situation for it was never in this recording.'}${missing}`
   if (x.state === 'met') return `${x.when ? `It applied ${times(x.applied)}, and was always met.` : 'It was always met in this recording.'}${missing}`
@@ -29,8 +29,8 @@ export function leftOut({ rejected = 0, drafts = 0 }: { rejected?: number; draft
 /** Why a person should look at the status of the requirements in a file. Until then, the assistant uses them */
 export function statusProblem({ details: { status }, outdated }: Pick<KnowledgeEntry, 'details' | 'outdated'>): string | null {
   if (!status || outdated) return null
-  if (status.unknown) return `Meadas does not know what ${status.unknown === 1 ? 'one value' : `${formatCount(status.unknown)} values`} of “${status.column}” ${status.unknown === 1 ? 'means' : 'mean'}. The assistant uses these requirements like approved ones.`
-  if (status.proposed) return `“${status.proposed}” could be the status of these requirements. Until somebody has said it, the assistant uses all of them, also rejected ones.`
+  if (status.unknown) return `The meaning of ${status.unknown === 1 ? 'one value' : `${formatCount(status.unknown)} values`} of “${status.column}” is not defined. The assistant treats these requirements as approved.`
+  if (status.proposed) return `“${status.proposed}” may contain the status of these requirements. Until this is defined, the assistant uses all of them, including rejected ones.`
   return null
 }
 

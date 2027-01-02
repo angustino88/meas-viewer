@@ -65,7 +65,7 @@ it('says in the list how much was found, without a verdict', () => {
   const missing = search({ problem: 'This recording has no signal Speed.' })
   expect(summary({ items: [bus({ timing: 2, state: 1 }), search({ total: 1 }), search({ total: 3 }), missing] })).toBe('3 findings, 4 events')
   expect(summary({ items: [bus({ timing: 1 }), search({ total: 0 })] })).toBe('1 finding')
-  expect(summary({ items: [bus({}), missing] })).toBe('Nothing found')
+  expect(summary({ items: [bus({}), missing] })).toBe('No findings')
   expect(summary({ items: [missing] })).toBe('Not checked')
 })
 
@@ -75,6 +75,6 @@ it('counts the known problems first', () => {
   const bus = { kind: 'bus', name: 'Bus health', counts: { timing: 2 }, limit: 2 } as CheckItem
   expect(summary({ items: [bus, cases({ found })] })).toBe('1 known problem, 2 findings')
   expect(foundSomething({ items: [cases({ found })] })).toBe(true)
-  expect(summary({ items: [cases({ unchecked: 1 })] })).toBe('Nothing found')
+  expect(summary({ items: [cases({ unchecked: 1 })] })).toBe('No findings')
   expect(outcome(cases({ unchecked: 1 }))).toBe('No pattern of a solved case is here. 1 case could not be searched, because signals are missing')
 })

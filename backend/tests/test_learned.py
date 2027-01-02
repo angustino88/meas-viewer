@@ -266,18 +266,18 @@ def test_deleting_and_files(team):
         assert not learned.entries(s, None)
 
 
-def test_a_first_workspace_that_gets_another_owner(tmp_path):
+def test_what_was_learned_in_my_workspace_goes_to_a_team(tmp_path):
     from test_workspaces import WS, listed, me
 
-    (ann, _), (ben, ben_name) = person("Ann"), person("Ben")
+    (ann, _), (ben, _) = person("Ann"), person("Ben")
     mid = add_drive(ann, me(ann), tmp_path)
     keep(ann, mid, {"speed": SPEED_IS})
     with session_scope() as s:
         from app.domain.models import User, Workspace
         from app.services import workspaces
 
-        w = s.get_one(Workspace, me(ann))
-        workspaces.hand_over(s, w, ben_name, s.get_one(User, me(ann)))
+        w, team = s.get_one(Workspace, me(ann)), s.get_one(User, me(ben)).in_team.team
+        workspaces.give_to(s, w, team, s.get_one(User, me(ann)))
         s.commit()
     new = next(w for w in listed(ben).values() if "of Ann" in w["name"])
     assert ("speed", "KBI_angez") in memory(ben, new["id"]) and memory(ann, me(ann)) == {}

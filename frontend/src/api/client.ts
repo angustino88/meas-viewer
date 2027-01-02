@@ -1,9 +1,9 @@
 import type {
   Aligned, CodeChange, CodeDifferenceLine, CodeFile, CodeFound, CodeLink, CodeName, CodeRepository, CodeToken, CodeVersion,
-  Graph, GraphPoint, GraphRelated, KnowledgeConflict, TicketCase, TicketCases, AccessRequest, AiFoundList, AiOwnUsage, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, FitReason, KnownProblems, OpenQuestion, Skills, StandardInput, StandardQuestion, StatusChoices, StatusMeaning, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, Change, ChangeableMessage, Changes, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, FittingDatabases, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, FixPart, NewFeedback,
-  Frame, Group, HitList, HitQuery, Identifier, AccessTokens, TokenInput, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, FramesExport, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
+  Graph, GraphPoint, GraphRelated, KnowledgeConflict, TicketCase, TicketCases, AccessRequest, AiFoundList, AiWay, AllCosts, Bill, ModelPrice, PriceList, Prices, AiOwnUsage, AiState, Analysis, AnalysisInput, AnalysisRow, AnswerSteps, AskBack, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeSummary, KnowledgeText, Outcome, FitReason, KnownProblems, OpenQuestion, Skills, StandardInput, StandardQuestion, StatusChoices, StatusMeaning, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, Change, ChangeableMessage, Changes, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Draft, DraftInput, Duplicate, EventList, EventQuery, ExportRequest, FittingDatabases, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, FixPart, NewFeedback,
+  Frame, Group, HitList, HitQuery, Identifier, AccessTokens, TokenInput, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, FramesExport, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, Ticket, TicketIssue, VideoState, SkillDraft, WrongAnswer,
-  OthersWorkspaces, ServerReport, AccessKey, NewAccessKey,
+  OthersWorkspaces, MyTeam, Team, TeamAccess, TeamInput, TeamListed, TeamRole, TeamWaiting, ServerReport, AccessKey, NewAccessKey,
 } from './types'
 
 const BASE = '/api/v1'
@@ -141,14 +141,50 @@ export const api = {
   leaveLive: (room: Room, client: string) => request<void>(`/${room}/live/${client}`, { method: 'DELETE', keepalive: true }),
 
   report: (days: number) => request<Report>(`/admin/report?days=${days}`),
-  giveRole: (user: string, role: User['role']) => send<void>('PUT', `/admin/people/${user}/role`, { role }),
-  giveRoles: (ids: string[], role: 'visitor' | 'member') => send<void>('PUT', '/admin/people/roles', { ids, role }),
+  makeAdmin: (user: string, admin: boolean) => send<void>('PUT', `/admin/people/${user}/admin`, { admin }),
   roleChanges: () => request<RoleChange[]>('/admin/role-changes'),
-  membershipRequests: () => request<MembershipRow[]>('/admin/membership'),
-  answerMembership: (id: string, approve: boolean, answer: string) => send<void>('PUT', `/admin/membership/${id}`, { approve, answer }),
-  membership: () => request<Membership>('/membership'),
-  askForMembership: (reason: string) => send<Membership>('POST', '/membership', { reason }),
-  withdrawMembership: () => send<Membership>('DELETE', '/membership'),
+  newTeams: () => request<TeamWaiting[]>('/admin/team-requests'),
+  answerNewTeam: (id: string, approve: boolean, answer: string) => send<void>('PUT', `/admin/team-requests/${id}`, { approve, answer }),
+  setTeamQuota: (id: string, quota_bytes: number) => send<void>('PUT', `/admin/teams/${id}/quota`, { quota_bytes }),
+
+  prices: () => request<Prices>('/prices'),
+  /** From the next month on */
+  setPrices: (body: PriceList) => send<Prices>('PUT', '/admin/prices', body),
+  dropPrices: () => send<Prices>('DELETE', '/admin/prices'),
+  setModelPrice: (body: ModelPrice) => send<Prices>('PUT', '/admin/prices/models', body),
+  dropModelPrice: (model: string) => send<Prices>('DELETE', `/admin/prices/models?${new URLSearchParams({ model })}`),
+  costs: () => request<AllCosts>('/admin/costs'),
+  billsOf: (month: string) => request<Bill[]>(`/admin/bills?month=${month}`),
+  chargeBills: (month: string) => send<void>('POST', '/admin/bills/charge', { month }),
+  correctBill: (id: string, text: string, amount: number) => send<void>('POST', `/admin/bills/${id}/corrections`, { text, amount }),
+  /** With an amount, the bill also gets a correction. */
+  answerObjection: (id: string, answer: string, text: string, amount: number) => send<void>('PUT', `/admin/bills/${id}/answer`, { answer, text, amount }),
+  offerService: (team: string, body: { text: string; amount: number; feedback: number | null }) => send<{ id: string }>('POST', `/admin/teams/${team}/services`, body),
+  withdrawService: (team: string, id: string) => send<void>('DELETE', `/admin/teams/${team}/services/${id}`),
+
+  teams: () => request<TeamListed[]>('/teams'),
+  myTeam: () => request<MyTeam>('/teams/mine'),
+  askToJoin: (team_id: string, reason: string) => send<MyTeam>('POST', '/teams/requests/join', { team_id, reason }),
+  /** An administrator has the team at once. */
+  askForTeam: (team: TeamInput) => send<MyTeam>('POST', '/teams/requests/new', team),
+  withdrawRequest: () => send<MyTeam>('DELETE', '/teams/requests'),
+  seenAnswer: () => send<void>('PUT', '/teams/requests/seen'),
+  team: (id: string) => request<Team>(`/teams/${id}`),
+  changeTeam: (id: string, team: TeamInput) => send<void>('PUT', `/teams/${id}`, team),
+  closeTeam: (id: string) => send<void>('DELETE', `/teams/${id}`),
+  answerRequest: (team: string, id: string, approve: boolean, answer: string) => send<void>('PUT', `/teams/${team}/requests/${id}`, { approve, answer }),
+  /** An empty token keeps the one of before. */
+  setTeamAi: (team: string, body: { way: AiWay; provider?: string; token?: string; model?: string }) => send<void>('PUT', `/teams/${team}/ai`, body),
+  setTeamLimits: (team: string, most: number | null, most_ai: number | null) => send<void>('PUT', `/teams/${team}/limits`, { most, most_ai }),
+  answerService: (team: string, id: string, approve: boolean, answer: string) => send<void>('PUT', `/teams/${team}/services/${id}`, { approve, answer }),
+  objectTo: (team: string, bill: string, text: string) => send<void>('POST', `/teams/${team}/bills/${bill}/objections`, { text }),
+  addToTeam: (team: string, username: string) => send<void>('POST', `/teams/${team}/people`, { username }),
+  setTeamRole: (team: string, user: string, role: TeamRole) => send<void>('PUT', `/teams/${team}/people/${user}/role`, { role }),
+  /** Also to leave it. */
+  removeFromTeam: (team: string, user: string) => send<void>('DELETE', `/teams/${team}/people/${user}`),
+  setProxy: (team: string, manager: string, proxy: { user_id: string; first_day: string; last_day: string | null }) => send<void>('PUT', `/teams/${team}/people/${manager}/proxy`, proxy),
+  endProxy: (team: string, manager: string) => send<void>('DELETE', `/teams/${team}/people/${manager}/proxy`),
+
   notifications: () => request<Notifications>('/notifications'),
   /** null: all of them */
   readNotifications: (ids: string[] | null) => send<void>('PUT', '/notifications/read', { ids }),
@@ -156,7 +192,6 @@ export const api = {
   mailReport: () => request<MailReport>('/admin/mail'),
   serverState: () => request<ServerReport>('/admin/server'),
   testMail: () => send<void>('POST', '/admin/mail/test'),
-  seenMembership: () => send<void>('PUT', '/membership/seen'),
   feedbackBoard: () => request<Board>('/admin/feedback'),
   changeFeedback: (id: string, change: FeedbackChange) => send<void>('PATCH', `/admin/feedback/${id}`, change),
   feedbackNews: () => request<FeedbackNews>('/feedback/news'),
@@ -168,11 +203,12 @@ export const api = {
   seenFeedback: (id: string) => send<void>('PUT', `/feedback/${id}/seen`),
   removeFeedback: (id: string) => send<void>('DELETE', `/feedback/${id}`),
   othersWorkspaces: (text: string) => request<OthersWorkspaces>(`/admin/workspaces?q=${encodeURIComponent(text)}`),
-  changeOwner: (id: string, username: string) => send<{ id: string; name: string; owner: string }>('PUT', `/admin/workspaces/${id}/owner`, { username }),
+  giveToTeam: (id: string, team_id: string) => send<{ id: string; name: string; owner: string }>('PUT', `/admin/workspaces/${id}/team`, { team_id }),
 
   /** `also` is a workspace of somebody else, which only administrators get. */
   workspaces: (also: string | null) => request<Workspace[]>(plus('/workspaces', also)),
-  createWorkspace: (name: string) => send<Workspace>('POST', '/workspaces', { name }),
+  createWorkspace: (name: string, team_access: TeamAccess) => send<Workspace>('POST', '/workspaces', { name, team_access }),
+  setTeamAccess: (id: string, access: TeamAccess) => send<Workspace>('PUT', `/workspaces/${id}/team-access`, { access }),
   renameWorkspace: (id: string, name: string) => send<Workspace>('PATCH', `/workspaces/${id}`, { name }),
   removeWorkspace: (id: string) => send<void>('DELETE', `/workspaces/${id}`),
   members: (id: string) => request<Member[]>(`/workspaces/${id}/members`),
@@ -310,6 +346,9 @@ export const api = {
   aiUsage: (days: number) => request<AiOwnUsage>(`/ai/usage?days=${days}`),
   saveAiToken: (body: { token: string; model: string; provider: string }) => send<AiState>('PUT', '/ai/token', body),
   useAiToken: (used: boolean) => send<AiState>('PUT', '/ai/token/used', { used }),
+  /** More of the token of Meadas in this month */
+  askForMoreAi: (amount: number, reason: string) => send<AiState>('POST', '/ai/requests', { amount, reason }),
+  withdrawMoreAi: () => send<AiState>('DELETE', '/ai/requests'),
   /** Returns the page of GitHub, which leads back to /github. */
   beginGithub: (model: string) => send<{ page: string }>('POST', '/ai/copilot', { model }),
   finishGithub: (code: string, state: string) => send<AiState>('POST', '/ai/copilot/finish', { code, state }),

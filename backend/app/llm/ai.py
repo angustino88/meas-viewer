@@ -20,11 +20,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.core.tls import tls_context
-from app.domain.models import User
+from app.domain.models import AiWay, Team, User
 from app.llm import ai_tokens, ai_usage
 from app.services.errors import ServiceError
 
@@ -52,7 +53,7 @@ class Unreadable(ServiceError):
     told `why`, which has nothing of what it wrote."""
 
     def __init__(self, why: str):
-        super().__init__(502, "The AI gave an answer that cannot be read. Try again.")
+        super().__init__(502, "The AI returned an invalid response. Try again.")
         self.why = why
 
 
@@ -75,19 +76,43 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 @dataclass(frozen=True)
 class Asker:
-    """For the report of the administrators, the limit of a day, and an own token"""
+    """For the report of the administrators, the limits, and the token"""
 
     user_id: str
     kind: Literal["search", "vehicle", "find", "assistant"]
-    cookie: str = field(default="", repr=False)  # opens the own token
-    server: bool = False  # the key of the server is used. Else, without an own token, nobody is
+    cookie: str = field(default="", repr=False)  # opens the personal token
+    token: AiWay = AiWay.OWN  # whose is used. Nothing falls back to another one
+    team_id: str = ""  # of the person. It pays for the token of Meadas
+
+
+class Payer:
+    """What `llm` has to ask others about the teams, see services/ai_payer.py"""
+
+    def prices(self, db: Session, asker: Asker, model: str) -> tuple[int, int]:
+        """For 1 million tokens, sent and received. Refuses when a limit is reached."""
+        raise NotImplementedError
+
+    def paid(self, team_id: str) -> None:
+        raise NotImplementedError
+
+    def refused(self, team_id: str) -> None:
+        """The AI has not taken the token of this team."""
+        raise NotImplementedError
+
+    def accepted(self, team_id: str) -> None:
+        """It takes it again."""
+        raise NotImplementedError
+
+
+payer = Payer()  # so a program that forgets it asks nothing that nobody pays
 
 
 def asker(user: User, kind: str) -> Asker:
     # Without a cookie, this is no request of a browser but work in the background. It only begins
-    # when this person uses the token of the server, see `ai_tokens.server_pays`, and is finished
-    # with it also when the person chooses another one meanwhile.
-    return Asker(user.id, kind, user.cookie, not user.cookie or ai_tokens.server_pays(user))
+    # when this person does not use a personal token, see `ai_tokens.token_of`, and is finished with
+    # the one of the team also when the person chooses a personal one meanwhile.
+    token = ai_tokens.token_of(user) if user.cookie else ai_tokens.shared_by(user) or AiWay.OWN
+    return Asker(user.id, kind, user.cookie, token, user.in_team.team_id if user.in_team else "")
 
 
 @dataclass(frozen=True)
@@ -95,33 +120,51 @@ class _Access:
     key: str = field(repr=False)
     model: str
     address: str
-    own: bool = False  # of the person who asks
+    token: AiWay = AiWay.SERVER
     sign_in: bool = False  # with GitHub, for Copilot
+    prices: tuple[int, int] = (0, 0)  # for 1 million tokens, sent and received
+    team_id: str = ""
+    was_refused: bool = False  # the one of the team, before this question
 
 
 def _access(asker: Asker | None) -> _Access:
-    s = get_settings()
-    if asker and not asker.server:
+    if asker and asker.token == AiWay.OWN:
         own = ai_tokens.own(asker.cookie)
-        return _Access(own.token, own.model, own.address, own=True, sign_in=own.sign_in)
-    if (server := ai_tokens.of_server()) is None:
-        raise ServiceError(409, "This server has no token for the AI. Enter your own one.")
-    if asker and s.ai_day_tokens:
+        return _Access(own.token, own.model, own.address, AiWay.OWN, own.sign_in)
+    if asker and asker.token == AiWay.TEAM:
         with session_scope() as db:
-            used = ai_usage.ai_today(db, asker.user_id)
-        if used >= s.ai_day_tokens:
-            also = "enter your own token under your name, or " if ai_tokens.for_own() else ""
-            raise ServiceError(
-                429,
-                f"You have used your {s.ai_day_tokens:,} tokens for the AI of today. To go on, "
-                f"{also}wait until tomorrow (00:00 UTC).",
-            )
-    return _Access(s.ai_api_key.get_secret_value(), server.model, server.address)
+            team = db.get_one(Team, asker.team_id)
+            x, refused = ai_tokens.of_team(team), team.ai_refused_at is not None
+        return _Access(
+            x.token, x.model, x.address, AiWay.TEAM, team_id=asker.team_id, was_refused=refused
+        )
+    if (server := ai_tokens.of_server()) is None:
+        raise ServiceError(409, "The Meadas token is not available. Enter your personal token.")
+    found = (0, 0)
+    if asker:
+        with session_scope() as db:
+            _check_day(db, asker)
+            found = payer.prices(db, asker, server.model)
+    key = get_settings().ai_api_key.get_secret_value()
+    return _Access(key, server.model, server.address, prices=found)
 
 
-def check(token: str, model: str, at: ai_tokens.Endpoint) -> None:
-    """Asks a very short question, to see whether the AI takes this token and this model."""
-    access = _Access(token, model or at.model, at.address, own=True, sign_in=at.sign_in)
+def _check_day(s: Session, asker: Asker) -> None:
+    most = get_settings().ai_day_tokens
+    if not most or ai_usage.ai_today(s, asker.user_id) < most:
+        return
+    also = "enter a personal token under your name, or " if ai_tokens.for_own() else ""
+    raise ServiceError(
+        429,
+        f"You have reached the daily limit of {most:,} tokens of the Meadas token. To continue, "
+        f"{also}wait until tomorrow (00:00 UTC).",
+    )
+
+
+def check(token: str, model: str, at: ai_tokens.Endpoint, whose: AiWay = AiWay.OWN) -> None:
+    """Asks a very short question, to see whether the AI takes this token and this model. It is the
+    one of a person, or of a team."""
+    access = _Access(token, model or at.model, at.address, whose, at.sign_in)
     messages = [
         {"role": "system", "content": "You answer with one word."},
         {"role": "user", "content": "Answer only: OK"},
@@ -237,11 +280,17 @@ def _asked(body: dict, access: _Access, seconds: float = 0) -> bytes:
         return _answer_to(body, access, max(seconds, get_settings().ai_timeout))
     except _Refused as e:
         # Some endpoints repeat the key, or a part of it, in their answer.
-        text = "(not shown, because an own token was used)" if access.own else repr(e.text)
+        private = access.token != AiWay.SERVER
+        text = "(not shown, because of the token)" if private else repr(e.text)
         log.warning("The AI endpoint answered %s: %s", e.code, text)
-        reasons = _REASONS | _REASONS_OWN if access.own else _REASONS
+        reasons = _REASONS | _REASONS_OF.get(access.token, {})
         if access.sign_in:
             reasons |= _REASONS_COPILOT
+        if access.token == AiWay.TEAM and e.code in (401, 402, 403):
+            if access.team_id:
+                payer.refused(access.team_id)
+            else:  # a manager has only tried it
+                reasons = {k: x.removesuffix(f" {_IN_TEAM}") for k, x in reasons.items()}
         raise ServiceError(502, reasons.get(e.code, f"The AI reported an error ({e.code}).")) from e
     except TimeoutError as e:
         raise Slow(504, "The AI took too long to answer.") from e
@@ -253,11 +302,11 @@ def _asked(body: dict, access: _Access, seconds: float = 0) -> bytes:
 
 
 _REASONS = {
-    400: "The AI did not accept the question. Perhaps it is too long for this model. "
-    "Tell an administrator.",
-    401: "The AI refused the key of this server. Tell an administrator.",
-    403: "The AI refused the key of this server. Tell an administrator.",
-    404: "The AI does not know this address or model. Tell an administrator.",
+    400: "The AI did not accept the question. It may be too long for this model. "
+    "Contact an administrator.",
+    401: "The AI refused the key of this server. Contact an administrator.",
+    403: "The AI refused the key of this server. Contact an administrator.",
+    404: "The AI does not recognize this address or model. Contact an administrator.",
     429: "The AI has too many questions at the moment. Try again later.",
 }
 
@@ -265,23 +314,35 @@ _REASONS = {
 _CHANGE = "Change it under your name."
 _REASONS_OWN = {
     # Some AIs also say this about a wrong token.
-    400: "The AI did not accept the question. Perhaps your own token or the model is wrong, or the "
-    "question is too long for this model.",
-    401: f"The AI refused your own token. {_CHANGE}",
-    402: f"Your own token has no credit left. {_CHANGE}",
-    403: f"The AI refused your own token, or it may not use this model. {_CHANGE}",
-    404: f"The AI does not know this model, or your own token may not use it. {_CHANGE}",
-    429: "The limit of your own token is reached. Try again later.",
+    400: "The AI did not accept the question. Your personal token or the model may be wrong, "
+    "or the question may be too long for this model.",
+    401: f"The AI refused your personal token. {_CHANGE}",
+    402: f"Your personal token has no credit left. {_CHANGE}",
+    403: f"The AI refused your personal token, or it may not use this model. {_CHANGE}",
+    404: f"The AI does not recognize this model, or your personal token may not use it. {_CHANGE}",
+    429: "The limit of your personal token is reached. Try again later.",
 }
 
+_IN_TEAM = "Your managers have been notified."
+_REASONS_TEAM = {
+    400: "The AI did not accept the question. It may be too long for the model of your team.",
+    401: f"The AI refused your team token. {_IN_TEAM}",
+    402: f"Your team token has no credit left. {_IN_TEAM}",
+    403: f"The AI refused your team token, or it may not use this model. {_IN_TEAM}",
+    404: "The AI does not recognize the model of your team, or the team token may not use it. "
+    "Contact a manager of your team.",
+    429: "The limit of your team token is reached. Try again later.",
+}
+_REASONS_OF = {AiWay.OWN: _REASONS_OWN, AiWay.TEAM: _REASONS_TEAM}
+
 _REASONS_COPILOT = {
-    400: "GitHub Copilot did not accept the question. Perhaps it is too long for this model.",
-    401: "GitHub does not accept your sign-in any more. Sign in again under your name.",
-    402: "You have used up what your plan of GitHub Copilot includes. Take another AI under your "
-    "name, or look at your plan on GitHub.",
+    400: "GitHub Copilot did not accept the question. It may be too long for this model.",
+    401: "GitHub no longer accepts your sign-in. Sign in again under your name.",
+    402: "You have used up what your plan of GitHub Copilot includes. Select another AI under your "
+    "name, or check your plan on GitHub.",
     403: "Your GitHub account may not use GitHub Copilot here. It needs a plan with Copilot "
     "that also allows other tools. Try another account, or ask who manages your plan.",
-    404: f"GitHub Copilot does not know this model, or your plan does not have it. {_CHANGE}",
+    404: f"GitHub Copilot does not recognize this model, or your plan does not have it. {_CHANGE}",
     429: "GitHub Copilot has had too many of your questions. Try again later.",
 }
 
@@ -327,18 +388,26 @@ def _count(
     log.info("AI question %s: %s, %.1f s%s", name, tokens, seconds, ", failed" * failed)
     if asker is None:
         return
+    sent, received = access.prices
+    cost = (asked * sent + answered * received + 500_000) // 1_000_000
     try:
         ai_usage.count_ai(
             asker.user_id,
             asker.kind,
-            # The report has a line for each model, so that it shows what the server has paid.
-            f"{access.model[:180]}{ai_usage.OWN}" if access.own else access.model,
+            access.model,
+            access.token,
+            asker.team_id,
+            cost,
             failed=int(failed),
             uncounted=uncounted,
             prompt_tokens=asked,
             answer_tokens=answered,
             seconds=seconds,
         )
+        if access.was_refused and not failed:
+            payer.accepted(access.team_id)
+        if cost and asker.team_id:
+            payer.paid(asker.team_id)
     except SQLAlchemyError:
         log.exception("A question to the AI was not counted")  # but it is answered
 
@@ -394,7 +463,8 @@ def _read[T: Answer](said: bytes, answer: type[T]) -> T:
         if reason == "length":
             raise ServiceError(
                 502,
-                "The answer of the AI was cut off, because it was too long. Tell an administrator.",
+                "The answer of the AI was cut off, because it was too long. Contact an "
+                "administrator.",
             ) from e
         raise Unreadable(why) from e
 

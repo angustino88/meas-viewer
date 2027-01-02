@@ -130,13 +130,12 @@ def _compare(s: Session, entry: str) -> bool:
 def _near(s: Session, x: Knowledge, part: KnowledgePart) -> list[tuple[Knowledge, float]]:
     """The cases of the organization with the most similar texts"""
     k, p, w = Knowledge, KnowledgePart, Workspace
-    owner = select(User.tenant_id).join(w, w.owner_id == User.id).where(w.id == x.workspace_id)
+    tenant = select(w.tenant_id).where(w.id == x.workspace_id).scalar_subquery()
     rows = (
         select(k.id)
         .join(p, and_(p.knowledge_id == k.id, p.number == 0, p.embedding.is_not(None)))
         .join(w, w.id == k.workspace_id)
-        .join(User, User.id == w.owner_id)
-        .where(*_cases(), k.id != x.id, User.tenant_id == owner.scalar_subquery())
+        .where(*_cases(), k.id != x.id, w.tenant_id == tenant)
     )
     if s.get_bind().dialect.name == "postgresql":
         distance = p.embedding.cosine_distance(part.embedding)
@@ -290,10 +289,10 @@ def decide(
     ids = list(dict.fromkeys(entries))
     there = visible(s, user, space)
     if len(ids) < 2 or any(i not in there for i in ids) or (one is not None and one not in ids):
-        raise ServiceError(404, "One of these cases is not available any more.")
+        raise ServiceError(404, "One of these cases is no longer available.")
     pairs = combinations(ids, 2) if same else ((one, i) for i in ids if i != one)
     if not same and one is None:
-        raise ServiceError(400, "Say which case is about something else.")
+        raise ServiceError(400, "Specify which case describes a different problem.")
     for pair in pairs:
         a, b = sorted(pair)
         x = s.get(HubPair, (a, b), with_for_update=True)

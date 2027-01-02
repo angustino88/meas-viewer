@@ -17,39 +17,39 @@ export function KnowledgeNumbers({ space }: { space: string }) {
   if (!data) return <Spinner label="Counting" />
   const x = data.all
   const rows: [string, string][] = [
-    ['Problems that the assistant was asked about', formatCount(x.problems)],
-    ['People have said whether the cause was right', shareOf(x.known, x.problems)],
-    ['The first cause was the right one', shareOf(x.first, x.known)],
-    ['One of the first three causes was the right one', shareOf(x.among_first, x.known)],
+    ['Problems submitted to the assistant', formatCount(x.problems)],
+    ['Problems with feedback on the cause', shareOf(x.known, x.problems)],
+    ['First cause was correct', shareOf(x.first, x.known)],
+    ['One of the first three causes was correct', shareOf(x.among_first, x.known)],
     ['Time from the first question to the confirmed cause', tookOf(x.hours, x.timed)],
-    ['Nothing in the knowledge has helped', shareOf(x.gaps, x.problems)],
+    ['No relevant entry in the knowledge', shareOf(x.gaps, x.problems)],
     ['Entries in the knowledge', formatCount(x.entries)],
     ['Proved by a recording', shareOf(x.proved, x.entries)],
     ['Cases that were confirmed in several recordings', shareOf(x.reproduced, x.cases)],
-    ['Marked as useful, or tried by another team', shareOf(x.used, x.entries)],
-    ['Fixes that have also helped another team', shareOf(x.solved, x.solved + x.unsolved)],
-    ['Written by an AI, and not read by a person yet', shareOf(x.unread, x.entries)],
-    ['Not changed for two years', shareOf(x.old, x.entries)],
-    ['Contradictions that nobody has settled', formatCount(data.contradictions)],
+    ['Marked as useful or applied by another team', shareOf(x.used, x.entries)],
+    ['Fixes that were also effective for another team', shareOf(x.solved, x.solved + x.unsolved)],
+    ['Written by the AI and not reviewed yet', shareOf(x.unread, x.entries)],
+    ['Unchanged for two years', shareOf(x.old, x.entries)],
+    ['Unresolved contradictions', formatCount(data.contradictions)],
   ]
   return <>
     {data.admin && <div className="hub-row" role="group" aria-label="Numbers of">
       <button type="button" aria-pressed={!whole} onClick={() => setWhole(false)}>This workspace</button>
       <button type="button" aria-pressed={whole} onClick={() => setWhole(true)}>All teams</button>
     </div>}
-    <p className="muted small">These numbers count problems, and never people. A conversation is one problem. There is no percentage for fewer than five, because it would say nothing.</p>
+    <p className="muted small">These figures refer to problems, never to people. Each conversation counts as one problem. Percentages are shown only for five or more problems.</p>
     <table className="file-table hub-numbers"><tbody>{rows.map(([name, value]) => <tr key={name}><th scope="row">{name}</th><td className="right">{value}</td></tr>)}</tbody></table>
     {data.domains.length > 0 && <>
       <h4>By domain</h4>
       <div className="usage-table"><table className="file-table hub-numbers">
-        <thead><tr><th>Domain</th><th className="right">Problems</th><th className="right">Right cause in the first three</th><th className="right">Time</th><th className="right">Nothing has helped</th><th className="right">Entries</th><th className="right">Proved</th></tr></thead>
+        <thead><tr><th>Domain</th><th className="right">Problems</th><th className="right">Correct cause in the first three</th><th className="right">Time</th><th className="right">No relevant entry</th><th className="right">Entries</th><th className="right">Proved</th></tr></thead>
         <tbody>{data.domains.map((y) => <tr key={y.name}><th scope="row">{y.name}</th><td className="right">{formatCount(y.problems)}</td><td className="right">{shareOf(y.among_first, y.known)}</td><td className="right">{tookOf(y.hours, y.timed)}</td><td className="right">{shareOf(y.gaps, y.problems)}</td><td className="right">{formatCount(y.entries)}</td><td className="right">{shareOf(y.proved, y.entries)}</td></tr>)}</tbody>
       </table></div>
     </>}
     {data.languages.length > 1 && <>
       <h4>By language of the question</h4>
       <div className="usage-table"><table className="file-table hub-numbers">
-        <thead><tr><th>Language</th><th className="right">Problems</th><th className="right">Right cause in the first three</th><th className="right">Nothing has helped</th></tr></thead>
+        <thead><tr><th>Language</th><th className="right">Problems</th><th className="right">Correct cause in the first three</th><th className="right">No relevant entry</th></tr></thead>
         <tbody>{data.languages.map((y) => <tr key={y.name}><th scope="row">{y.name}</th><td className="right">{formatCount(y.problems)}</td><td className="right">{shareOf(y.among_first, y.known)}</td><td className="right">{shareOf(y.gaps, y.problems)}</td></tr>)}</tbody>
       </table></div>
     </>}

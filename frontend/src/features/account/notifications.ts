@@ -12,13 +12,13 @@ export const useRefreshBell = () => {
 
 /** What the pages have to read again when somebody opens a notification about it. */
 export const ABOUT: Record<Topic, string[]> = {
-  membership: ['membership', 'membership-requests'],
+  teams: ['my-team', 'team', 'new-teams', 'workspaces'],
   workspaces: ['workspaces', 'access-requests', 'measurements'],
   feedback: ['feedback'],
   server: ['server-state'],
 }
 
-export const TOPICS: Record<Topic, string> = { membership: 'Membership', workspaces: 'Workspaces and sharing', feedback: 'Feedback', server: 'Problems of the server' }
+export const TOPICS: Record<Topic, string> = { teams: 'Teams', workspaces: 'Workspaces and sharing', feedback: 'Feedback', server: 'Problems of the server' }
 
 /** The first letters of the first and the last word: “Example, Ann (ABC/XY)” is AE. */
 export function initials(name: string): string {

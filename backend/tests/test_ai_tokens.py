@@ -1,5 +1,5 @@
-"""Own tokens of people for the AIs, whose token is used, and the limit of a day for that of the
-server"""
+"""Personal tokens for the AIs, whose token is used, and the limit of a day for that of the server.
+Those of teams are in test_costs.py."""
 
 import logging
 from datetime import timedelta
@@ -14,7 +14,7 @@ from test_workspaces import me, person
 
 from app.core.config import AiProvider, Settings, get_settings
 from app.core.db import session_scope
-from app.domain.models import AiToken, AiUsageDay, Base, User, UserSession, utcnow
+from app.domain.models import AiToken, AiUsageDay, AiWay, Base, Team, User, UserSession, utcnow
 from app.llm import ai, ai_tokens, ai_usage
 from app.services import auth, maintenance, usage
 from app.services.errors import ServiceError
@@ -76,9 +76,10 @@ def key_of(endpoint):
 def test_own_and_common_token_side_by_side(ann, endpoint):
     bob, _ = person("Bob")
     now = state(ann)
-    assert now["available"] and now["own"] is None and now["server"]["model"] == "own-model"
+    assert now["available"] and now["own"] is None and now["shared"]["model"] == "own-model"
     assert now["providers"][0]["takes_own"] and now["hours"] == 12 and now["day"] is None
-    assert now["server"]["host"].startswith("127.0.0.1:") and "secret" not in str(now)
+    assert now["shared"]["kind"] == "server" and "secret" not in str(now)
+    assert now["shared"]["host"].startswith("127.0.0.1:")
 
     endpoint.says("OK")
     now = save(ann, token=f" Bearer {TOKEN}\n", model=" better  model ")
@@ -102,9 +103,11 @@ def test_own_and_common_token_side_by_side(ann, endpoint):
     assert key_of(endpoint) == (f"Bearer {TOKEN}", "better model")
     with session_scope() as s:
         rows = s.execute(
-            select(AiUsageDay.model, AiUsageDay.questions).where(AiUsageDay.user_id == me(ann))
+            select(AiUsageDay.model, AiUsageDay.token, AiUsageDay.questions).where(
+                AiUsageDay.user_id == me(ann)
+            )
         ).all()
-    assert dict(map(tuple, rows)) == {"better model (own token)": 2, "own-model": 1}
+    assert set(map(tuple, rows)) == {("better model", "own", 2), ("own-model", "server", 1)}
 
     # Another model without entering the token again
     endpoint.says("OK")
@@ -112,7 +115,7 @@ def test_own_and_common_token_side_by_side(ann, endpoint):
     assert key_of(endpoint) == (f"Bearer {TOKEN}", "own-model")
     assert ann.delete(URL).status_code == 204
     now = state(ann)
-    assert now["own"] is None and now["uses"] == "own", "not that of the server by itself"
+    assert now["own"] is None and now["uses"] == "own", "not that of Meadas by itself"
     use(ann, True, status=404)
     assert save(ann, 400, token="")["detail"] == "Enter your token."
 
@@ -137,12 +140,12 @@ def test_people_see_what_their_own_token_has_used(ann, endpoint):
     ask(ann)  # these two with that of the server
     ask(bob)
     one = {"failed": 0, "uncounted": 0, "prompt_tokens": 1000, "answer_tokens": 50, "seconds": 2.5}
-    own = f"other{ai_usage.OWN}"
+    one |= {"token": "own", "team_id": "", "cost": 0}
     with session_scope() as s:
         for ago in (3, 60):
             day = today - timedelta(days=ago)
             for who in (me(ann), me(bob)):
-                row = {"day": day, "user_id": who, "kind": "assistant", "model": own}
+                row = {"day": day, "user_id": who, "kind": "assistant", "model": "other"}
                 s.add(AiUsageDay(**row, questions=4, **one))
     mine = used(ann)
     assert mine["since"] == str(today - timedelta(days=60))
@@ -165,7 +168,7 @@ def test_a_worker_knows_who_uses_an_own_token(ann, endpoint):
     bob, _ = person("Bob")
 
     def paid():
-        return [ai_tokens.server_pays(who(x)) for x in (ann, bob)]
+        return [ai_tokens.token_of(who(x)) == AiWay.SERVER for x in (ann, bob)]
 
     assert paid() == [True, True]
     endpoint.says("OK")
@@ -177,22 +180,25 @@ def test_a_worker_knows_who_uses_an_own_token(ann, endpoint):
 
 def test_nobody_uses_the_token_of_the_server_by_itself(ann, endpoint, samples):
     bob, _ = person("Bob")
-    with session_scope() as s:  # as for everybody who has not chosen it, see fake_ai.py
-        s.execute(update(User).values(ai_server=User.__table__.c.ai_server.default.arg))
+    with session_scope() as s:  # as for every team that has not chosen it, see fake_ai.py
+        s.execute(update(Team).values(ai_way=None))
     for x in (ann, bob):
         assert state(x)["uses"] == "own"
-        assert not ai_tokens.server_pays(who(x))
-        with pytest.raises(ServiceError, match="Enter your own token .* or choose the token"):
+        assert ai_tokens.token_of(who(x)) == AiWay.OWN and state(x)["shared"] is None
+        with pytest.raises(ServiceError, match="Enter your personal token"):
             ask(x)
+        use(x, False, status=404)
     # The question is not kept, because it could not go on.
     mid = upload_ready(ann, samples / "sample.asc")["id"]
     url = f"{API}/measurements/{mid}/ai/analyses"
     r = ann.post(url, json={"question": "Why?"})
-    assert r.status_code == 409 and "Enter your own token" in r.json()["detail"]
+    assert r.status_code == 409 and "Enter your personal token" in r.json()["detail"]
     assert ann.get(url).json() == [] and endpoint.asked == []
 
     endpoint.says({"x": 1}, "OK", {"x": 2})
-    assert use(ann, False)["uses"] == "server"
+    with session_scope() as s:
+        s.execute(update(Team).values(ai_way=AiWay.SERVER))
+    assert state(ann)["uses"] == "server"
     ask(ann)
     assert key_of(endpoint) == ("Bearer secret", "own-model")
     # An own token is used at once. After the sign-out, it is not replaced by that of the server.
@@ -200,14 +206,14 @@ def test_nobody_uses_the_token_of_the_server_by_itself(ann, endpoint, samples):
     ask(ann)
     assert key_of(endpoint)[0] == f"Bearer {TOKEN}"
     assert ann.delete(URL).status_code == 204
-    with pytest.raises(ServiceError, match="Enter your own token"):
+    with pytest.raises(ServiceError, match="Enter your personal token .* or select the Meadas"):
         ask(ann)
 
 
 def test_people_choose_one_of_several_ais(ann, endpoint, more):
     now = state(ann)
     assert [(x["name"], x["model"]) for x in now["providers"]] == [
-        (now["server"]["host"], "own-model"), ("Other AI", "other-model"),
+        (now["shared"]["host"], "own-model"), ("Other AI", "other-model"),
     ]  # fmt: skip
     endpoint.says("OK", {"x": 1}, {"x": 2}, "OK")
     own = save(ann, provider="Other AI")["own"]
@@ -227,7 +233,7 @@ def test_people_choose_one_of_several_ais(ann, endpoint, more):
     first = now["providers"][0]["name"]
     assert f"Enter your token for {first}" in save(ann, 400, token="", provider=first)["detail"]
     for unknown in ("Third", more.url):
-        assert "does not know this AI" in save(ann, 404, provider=unknown)["detail"]
+        assert "not available on this server" in save(ann, 404, provider=unknown)["detail"]
     assert len(endpoint.asked) == 4
 
 
@@ -236,7 +242,7 @@ def test_an_ai_that_is_taken_away(ann, endpoint, more, monkeypatch):
     save(ann, provider="Other AI")
     monkeypatch.setattr(get_settings(), "ai_providers", [])
     assert state(ann)["own"]["outdated"]
-    with pytest.raises(ServiceError, match="not in the settings of this server any more"):
+    with pytest.raises(ServiceError, match="no longer offers the AI"):
         ask(ann)
     assert len(endpoint.asked) == 1
 
@@ -247,14 +253,14 @@ def test_a_server_without_a_token(ann, endpoint, more, monkeypatch):
     monkeypatch.setattr(get_settings(), "ai_model", "")
     monkeypatch.setattr(get_settings(), "ai_day_tokens", 1000)
     now = state(ann)
-    assert now["available"] and now["server"] is None and now["day"] is None
-    assert now["uses"] == "own", "also of somebody who has chosen the server before"
+    assert now["available"] and now["shared"] is None and now["day"] is None
+    assert now["uses"] == "own", "also in a team that has chosen the token of Meadas before"
     assert [x["name"] for x in now["providers"]] == ["Other AI"]
     use(ann, False, status=404)
-    with pytest.raises(ServiceError, match="Enter your own token") as e:
+    with pytest.raises(ServiceError, match="Enter your personal token") as e:
         ask(ann)
-    assert "token of the server" not in e.value.message
-    with pytest.raises(ServiceError, match="no token for the AI"):
+    assert "Meadas token" not in e.value.message
+    with pytest.raises(ServiceError, match="Meadas token is not available"):
         ai.ask("", "", Said, None)
     endpoint.says("OK", {"x": 1})
     save(ann)
@@ -314,7 +320,7 @@ def test_the_token_is_never_told(ann, endpoint, caplog):
     caplog.set_level(logging.DEBUG)
     endpoint.says("OK", (401, f"wrong key {TOKEN}"))
     assert TOKEN not in str(save(ann))
-    with pytest.raises(ServiceError, match="refused your own token"):
+    with pytest.raises(ServiceError, match="refused your personal token"):
         ask(ann)
     assert len(endpoint.asked) == 2, "the key of the server is not used instead"
     assert TOKEN not in caplog.text
@@ -336,7 +342,7 @@ def test_the_server_alone_cannot_open_it(ann, endpoint):
     # The hash of another sign-in does not help
     with session_scope() as s:
         s.get(AiToken, auth.hash_of(cookie)).token = "gAAAAAB" + "x" * 93
-    with pytest.raises(ServiceError, match="cannot be read any more"):
+    with pytest.raises(ServiceError, match="can no longer be read"):
         ask(ann)
 
 
@@ -362,8 +368,8 @@ def test_it_is_gone_after_the_sign_out(root, endpoint):  # noqa: F811
 def test_a_token_that_does_not_work_is_not_kept(ann, endpoint):
     endpoint.says(400, 401, 402, 404, 429)
     for words in (
-        "Perhaps your own token", "refused your own token", "no credit", "does not know this model",
-        "limit of",
+        "our personal token", "refused your personal token", "no credit",
+        "does not recognize this model", "limit of",
     ):  # fmt: skip
         assert words in save(ann, 502)["detail"]
     for wrong in ("two words", "line\r\nX-Other: 1", "schlüssel", "x" * 5000):
@@ -381,7 +387,7 @@ def test_a_token_only_goes_to_the_address_it_was_entered_for(ann, endpoint, monk
     s = get_settings()
     monkeypatch.setattr(s, "ai_base_url", s.ai_base_url.replace("/v1", "/v2"))
     assert state(ann)["own"]["outdated"]
-    with pytest.raises(ServiceError, match="not sent there"):
+    with pytest.raises(ServiceError, match="was not sent"):
         ask(ann)
     assert "Enter your token for" in save(ann, 400, token="")["detail"]
     assert len(endpoint.asked) == 1
@@ -409,8 +415,8 @@ def test_who_may_have_one(ann, endpoint, monkeypatch):
     visitor, _ = person("Vic", role=None)
     assert visitor.put(URL, json={"token": TOKEN}).status_code == 403
     assert state(visitor) == {
-        "available": False, "uses": "own", "server": None, "providers": [], "hours": 0,
-        "own": None, "day": None, "source_code": "off",
+        "available": False, "uses": "own", "shared": None, "month": None, "providers": [],
+        "hours": 0, "own": None, "day": None, "source_code": "off",
     }  # fmt: skip
     # The server has no key itself
     monkeypatch.setattr(get_settings(), "ai_api_key", SecretStr(""))
@@ -428,7 +434,7 @@ def test_the_limit_of_a_day(ann, endpoint, monkeypatch):
     ask(ann)
     assert state(ann)["day"]["used"] == 1234 + 56
     ask(ann)  # a question that has begun is not cut off
-    with pytest.raises(ServiceError, match="your 2,000 tokens .* enter your own token") as e:
+    with pytest.raises(ServiceError, match="limit of 2,000 tokens .* enter a personal token") as e:
         ask(ann)
     assert e.value.status == 429 and len(endpoint.asked) == 2
     ask(bob)
@@ -445,5 +451,5 @@ def test_the_limit_without_own_tokens(ann, endpoint, monkeypatch):
     endpoint.says({"x": 1})
     ask(ann)
     monkeypatch.setattr(get_settings(), "ai_base_url", "http://ai.example.com/v1")
-    with pytest.raises(ServiceError, match="To go on, wait until tomorrow"):
+    with pytest.raises(ServiceError, match="To continue, wait until tomorrow"):
         ask(ann)

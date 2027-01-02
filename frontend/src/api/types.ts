@@ -162,15 +162,10 @@ export interface AuthConfig { authority: string; client_id: string; authors: str
 export type UserRole = 'admin' | 'member' | 'visitor'
 /** What not everybody can use, see services/roles.py. The browser asks for these and never for the role. */
 export type Feature = 'workspaces' | 'share' | 'keep' | 'ai' | 'keys'
-export interface User { id: string; name: string; username: string; role: UserRole; features: Feature[]; signals: number | null } // null: as many signals at once as the graph can show
-/** Of a visitor who wants to be a member. `answer` can be empty. */
-export interface MembershipRequest { state: 'waiting' | 'approved' | 'declined'; reason: string; answer: string; unseen: boolean; created_at: string; decided_at: string | null }
-export interface Membership { role: UserRole; visitor_bytes: number; member_bytes: number; admin_bytes: number; visitor_signals: number; request: MembershipRequest | null }
-/** For administrators. `before` is the last answer that this person got. */
-export interface MembershipRow { id: string; user_id: string; name: string; username: string; reason: string; created_at: string; before: { state: 'approved' | 'declined'; answer: string; at: string; by: string } | null }
+export interface User { id: string; name: string; username: string; role: UserRole; features: Feature[]; signals: number | null; team: { id: string; name: string } | null } // null: as many signals at once as the graph can show
 /** Behind the bell. `link` is an address in the tool, such as #/admin. */
 export interface Notification { id: string; topic: Topic; title: string; text: string; link: string; at: string; read: boolean }
-export type Topic = 'membership' | 'workspaces' | 'feedback' | 'server'
+export type Topic = 'teams' | 'workspaces' | 'feedback' | 'server'
 /** `address` is null when this person gets no e-mails from this server. */
 export interface Notifications { unread: number; items: Notification[]; mail: { address: string | null; topics: Partial<Record<Topic, boolean>> } }
 /** For administrators. Without a sender, the server is not set up for e-mails. */
@@ -180,21 +175,75 @@ export type PartState = 'good' | 'warning' | 'bad' | 'off'
 export interface ServerPart { part: string; state: PartState; text: string; at: string | null; since: string | null }
 export interface FailedJob { id: string; kind: string; error: string; at: string; measurement_id: string; filename: string }
 export interface ServerReport { parts: ServerPart[]; failed: FailedJob[] }
-export interface RoleChange { at: string; name: string; username: string; before: string; after: string; by: string }
+export interface RoleChange { at: string; name: string; username: string; admin: boolean; by: string }
+
+/** What everybody in a team can do in one of its workspaces. */
+export type TeamAccess = 'none' | 'view' | 'edit'
+export type TeamRole = 'manager' | 'member'
+/** What everybody can see of a team, to choose the right one. */
+export interface TeamListed { id: string; name: string; about: string; managers: string[]; people: number }
+/** To join a team, or to create a `new` one. `answer` can be empty. */
+export interface TeamRequest { team: string; new: boolean; cost_center: string; reason: string; state: 'waiting' | 'approved' | 'declined'; answer: string; unseen: boolean; created_at: string; decided_at: string | null; decided_by: string | null }
+/** `waiting`: requests that I can answer. */
+export interface MyTeam { role: UserRole; team: { id: string; name: string; role: TeamRole; waiting: number } | null; person_bytes: number; team_bytes: number; visitor_signals: number; request: TeamRequest | null }
+export interface TeamInput { name: string; about: string; cost_center: string }
+/** Answers requests for a manager. Days are those of UTC. Without a last day, until a manager ends it. */
+export interface TeamProxy { user_id: string; name: string; first_day: string; last_day: string | null }
+export interface TeamPerson { user_id: string; name: string; username: string; role: TeamRole; since: string; last_login_at: string | null; proxy: TeamProxy | null }
+/** Somebody who wants to join a team, to create the `team` that is in it, or an `amount` more for the AI in this month. */
+export interface TeamWaiting { id: string; name: string; username: string; from_team: string | null; reason: string; team: TeamInput | null; amount: number | null; created_at: string }
+export interface TeamAnswered { id: string; name: string; amount: number | null; state: 'approved' | 'declined'; answer: string; at: string; by: string; for_: string | null }
+/** Limits are amounts, or empty without one. */
+export interface TeamChange { what: 'name' | 'cost_center' | 'ai_way' | 'most' | 'most_ai'; before: string; after: string; at: string; by: string }
+/** With whose token a team asks the AI: each person with an own one, one of the team, or that of Meadas. */
+export type AiWay = 'own' | 'team' | 'server'
+export interface AiChoice { name: string; model: string }
+/** `way` is null when nobody has chosen yet, and `used` is what counts. `own`: personal tokens are possible. */
+export interface TeamAi { way: AiWay | null; used: AiWay; provider: string; model: string; ending: string; refused_at: string | null; choices: AiChoice[]; can_keep: boolean; own: boolean; server: AiChoice | null }
+/** All amounts of money are whole millionths of the currency, see shared/money.ts. */
+export type CostPart = 'people' | 'ai' | 'storage' | 'service' | 'correction'
+export interface CostLine { part: CostPart; text: string; amount: number }
+/** Of this month until now. `people`: what each person has spent for the AI, null when the server does not show it */
+export interface TeamCosts { month: string; lines: CostLine[]; total: number; forecast: number; ai_days: { day: string; cost: number }[]; people: Record<string, { used: number; limit: number | null }> | null }
+/** Work of the development team for one team. A negative amount is a credit. */
+export interface TeamService { id: string; text: string; amount: number; feedback: number | null; state: 'waiting' | 'approved' | 'declined'; answer: string; created_at: string; decided_at: string | null; decided_by: string | null; decided_for: string | null }
+export interface Objection { text: string; by: string; at: string; answer: string; answered_by: string | null; answered_at: string | null }
+export interface Bill {
+  id: string; month: string; name: string; cost_center: string; lines: CostLine[]; total: number; state: 'open' | 'charged'
+  object_until: string; can_object: boolean; can_charge: boolean; created_at: string; charged_at: string | null; charged_by: string | null; objections: Objection[]
+}
+export interface PriceList { person: number; person_bytes: number; storage: number }
+/** For 1 million tokens */
+export interface ModelPrice { model: string; sent: number; received: number }
+/** `active`: false as long as nothing has a price. `unpriced`: the model of Meadas, which cannot be used before it has one */
+export interface Prices { currency: string; active: boolean; now: (PriceList & { month: string }) | null; next: (PriceList & { month: string }) | null; next_month: string; models: ModelPrice[]; unpriced: string | null }
+export interface TeamCostRow { id: string; name: string; cost_center: string; used: AiWay; people: number; costs: Record<'people' | 'ai' | 'storage' | 'service', number>; total: number; most: number | null }
+export interface ServiceWaiting { id: string; team_id: string; team: string; text: string; amount: number; created_at: string }
+/** `billed`: the months with bills, the last one first */
+export interface AllCosts { currency: string; month: string; teams: TeamCostRow[]; billed: string[]; services: ServiceWaiting[] }
+/** `waiting`, `services` and `answered` are only there for who `answers`, and the cost center, the costs and the changes for who `manages`. */
+export interface Team {
+  id: string; name: string; about: string; manages: boolean; answers: boolean; proxy_for: string[]
+  used_bytes: number; quota_bytes: number; recordings: number; workspaces: number; people: TeamPerson[]
+  waiting: TeamWaiting[]; answered: TeamAnswered[]; cost_center: string | null; changes: TeamChange[]
+  currency: string; services: TeamService[]; ai: TeamAi | null; costs: TeamCosts | null; most: number | null; most_ai: number | null; bills: Bill[]
+}
+export interface TeamRow { id: string; name: string; about: string; cost_center: string; managers: string[]; people: number; workspaces: number; used_bytes: number; quota_bytes: number; created_at: string }
 
 /** A place for recordings with their DBC files, displays and names of counters. */
 export interface Workspace {
   id: string
   name: string
   role: 'view' | 'edit' | 'owner' // what I can do. An administrator is like an owner everywhere
-  mine: boolean // I am the owner
-  owner: string
-  first: boolean // cannot be deleted
+  mine: boolean // My workspace, which cannot be shared or deleted
+  owner: string // the name of the team, or of the person whose My workspace it is
+  team_id: string | null // null: it is My workspace of somebody
+  team_access: TeamAccess
   examples: boolean // the sample recordings. Everyone can view them, and nobody can change them
   recordings: number
   size_bytes: number
   databases: number // DBC, ARXML, KCD and SYM files in its library
-  members: number // besides the owner
+  members: number // the people who are chosen
   as_admin: boolean // not shared with me: I only see it as an administrator
   is_new: boolean // shared with me, and I have not opened it yet
   link_key: string | null // only for owners. null: there is no link
@@ -212,15 +261,14 @@ export type FolderColor = 'grey' | 'red' | 'orange' | 'yellow' | 'green' | 'blue
 export interface Folder { id: string; name: string; color: FolderColor; tags: string[] }
 /** Of the report for administrators. Days are those of UTC. */
 export interface WorkspaceRow extends Workspace {
-  owner_id: string
-  owner_username: string
+  owner_username: string // empty for a team
   uploads: number // in the chosen time
   created_at: string
   last_used_at: string
   trashed_at: string | null
   gone_at: string | null
 }
-export interface PersonRow { id: string; name: string; username: string; role: User['role']; fixed: boolean; active: boolean; workspaces: number; used_bytes: number; quota_bytes: number; last_login_at: string }
+export interface PersonRow { id: string; name: string; username: string; role: User['role']; fixed: boolean; active: boolean; team_id: string | null; team: string | null; manager: boolean; used_bytes: number; quota_bytes: number; last_login_at: string }
 export interface ReportDay { day: string; uploads: number; recordings: number | null; size_bytes: number | null }
 /** The most people who were active in the same ten minutes, which began `at`. */
 export interface PeopleDay { day: string; people: number; at: string | null }
@@ -228,7 +276,7 @@ export interface PeopleReport { since: string | null; history: PeopleDay[] }
 /** `failed` of the questions had no useful answer. For `uncounted` ones the endpoint has not said the tokens. */
 export interface AiNumbers { questions: number; failed: number; uncounted: number; prompt_tokens: number; answer_tokens: number; seconds: number }
 export interface AiDay extends AiNumbers { day: string }
-export interface AiUse extends AiNumbers { kind: 'search' | 'vehicle' | 'find' | 'assistant'; model: string }
+export interface AiUse extends AiNumbers { kind: 'search' | 'vehicle' | 'find' | 'assistant'; model: string; token: AiWay }
 /** `people` by the ID of the user */
 export interface AiReport { since: string | null; history: AiDay[]; uses: AiUse[]; people: Record<string, AiNumbers>; suggestions: Record<By, { kept: number; changed: number }> }
 /** What the person who is signed in has used with own tokens. `since` is null when there was no question yet. */
@@ -261,6 +309,7 @@ export interface Report {
   nobody_recordings: number
   nobody_bytes: number
   workspaces: WorkspaceRow[]
+  teams: TeamRow[]
   people: PersonRow[]
 }
 export type FeedbackKind = 'bug' | 'feature' | 'improvement' | 'support'
@@ -316,6 +365,7 @@ export interface StorageUsage {
   max_upload_bytes: number
   own_bytes: number
   quota_bytes: number
+  team: { id: string; name: string; used: number; quota: number } | null
 }
 
 export interface SignalInfo {
@@ -621,8 +671,9 @@ export interface MatchedSignal {
 export interface AiState {
   available: boolean
   source_code: 'off' | 'server' | 'all'
-  uses: 'own' | 'server' // 'own' without an own token: the person has to enter one, or to choose that of the server
-  server: { host: string; model: string } | null // null: it has no token, so there are only own ones
+  uses: AiWay // 'own' without an own token: the person has to enter one, or to choose the shared one
+  shared: { kind: 'team' | 'server'; host: string; model: string } | null // of the team, or that of Meadas. null: only a personal one is possible
+  month: { currency: string; used: number; limit: number | null; left: number | null; request: { amount: number; state: 'waiting' | 'approved' | 'declined'; answer: string } | null } | null // what the token of Meadas has cost this person in this month. null: nothing
   providers: AiProvider[]
   hours: number
   day: { used: number; limit: number } | null

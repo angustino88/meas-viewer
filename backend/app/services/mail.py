@@ -14,7 +14,7 @@ from app.core.config import get_settings
 from app.core.tls import tls_context
 
 TIMEOUT = 10  # seconds
-WHY = "You get this e-mail from Meadas. In Meadas, click your name to choose which e-mails you get."
+WHY = "You received this e-mail from Meadas. To change the e-mail settings, click your name there."
 SUBJECT = "[MEADAS]"  # each subject starts with it
 AUTOMATIC = "This is an automated message, please do not reply."
 
@@ -83,9 +83,9 @@ def send(mail: Mail) -> None:
         what = "EMAIL_HOST_USER or EMAIL_HOST_PASSWORD"
         raise MailFailed(f"The mail server refused {what}.") from e
     except smtplib.SMTPNotSupportedError as e:
-        raise MailFailed(f"The mail server cannot do this: {e}") from e
+        raise MailFailed(f"The mail server does not support this: {e}") from e
     except smtplib.SMTPResponseException as e:
-        raise MailFailed(f"The mail server said: {e.smtp_code} {_text(e.smtp_error)}") from e
+        raise MailFailed(f"Response of the mail server: {e.smtp_code} {_text(e.smtp_error)}") from e
     except OSError as e:  # also a certificate that is not valid, and all others of smtplib
         raise MailFailed(f"The mail server cannot be reached: {e}") from e
     except ValueError as e:

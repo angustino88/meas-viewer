@@ -31,6 +31,6 @@ describe('the learned signals', () => {
     expect(filterLearned(rows, 'other ROAD lx').map((x) => x.name)).toEqual(['Z{n}_lx'])
     expect(filterLearned(rows, ' ')).toHaveLength(4)
     expect(meaningOf(rows[1]!)).toBe('Other road users: Distance ahead')
-    expect(saidBy(rows[3]!)).toBe('right: 1 person, wrong: 1 person')
+    expect(saidBy(rows[3]!)).toBe('correct: 1 person, incorrect: 1 person')
   })
 })

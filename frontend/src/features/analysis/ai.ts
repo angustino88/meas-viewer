@@ -10,7 +10,11 @@ import { KIND_NAMES, type KindName, KINDS, SIDES, valuesOf } from './vehicleInpu
 
 /** Suggestions of an AI, which only some servers have. All of them are drafts that the user has to check. */
 /** `now`: asked again, for how much is used today and because the own token goes with the sign-in */
-export const useAiState = (now = false) => useQuery({ queryKey: ['ai'], queryFn: api.ai, staleTime: Infinity, refetchOnMount: now ? 'always' : true }).data
+/** With a limit for this month it is read again, because each question comes closer to it, and a manager can add something. */
+export const useAiState = (now = false) => useQuery({
+  queryKey: ['ai'], queryFn: api.ai, staleTime: Infinity, refetchOnMount: now ? 'always' : true,
+  refetchInterval: (q) => (q.state.data?.month && (q.state.data.month.limit !== null || q.state.data.month.left !== null) ? 60_000 : false),
+}).data
 export const useAi = () => !!useAiState()?.available
 
 /** The messages and channels that the AI may see, such as "ESP*, CAN 1, -Diag*". Kept, so that a confidential one stays out. */
@@ -96,4 +100,4 @@ export const signalOf = ({ name, count }: AiInput) => (count > 1 ? `${name}, ${c
 
 /** Of a recording with very many signals, the AI is only shown those that fit best. */
 export const missedOf = ({ listed, of }: { listed: number; of: number }) =>
-  (!of ? 'The AI was not asked, because there is no signal that it may see. Check “Look only in”.' : listed < of ? `Meadas has compared all ${of.toLocaleString('en')} signals with what is looked for, and has shown the AI the ${listed.toLocaleString('en')} that fit best. If one is missing, write its message into “Look only in” and ask again.` : null)
+  (!of ? 'The AI was not asked, because there is no signal that it may see. Check “Look only in”.' : listed < of ? `Meadas compared all ${of.toLocaleString('en')} signals with the requested ones and sent the best ${listed.toLocaleString('en')} matches to the AI. If one is missing, enter its message in “Look only in” and try again.` : null)

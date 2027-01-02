@@ -64,7 +64,7 @@ export function Overview({ measurementId, left, width }: { measurementId: string
         <b>{signal && <Letter recording={signal.recording} />}{signal?.name ?? 'Overview'}</b>
         <span className="muted">{formatSeconds(full.end - full.start, 1)} s in total</span>
       </span>
-      <div className="overview-strip" ref={strip} style={{ left, width }} onPointerDown={jump} onDoubleClick={fit} title="Click to jump, drag the window to move, double-click to show everything">
+      <div className="overview-strip" ref={strip} style={{ left, width }} onPointerDown={jump} onDoubleClick={fit} title="Click to jump, drag the window to move, double-click to show the whole recording">
         <svg viewBox={`0 0 1000 ${HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
           <path d={path} style={{ stroke: signal && colorOf(signal) }} />
         </svg>

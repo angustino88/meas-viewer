@@ -23,7 +23,7 @@ import { useSorted } from './sorting'
 export function SearchDialog({ measurementId, groups }: { measurementId: string; groups: Group[] }) {
   const open = useSearch((s) => s.open)
   const view = useSearch((s) => s.view)
-  const title = { setup: 'Search in other recordings', questions: 'Which signals are the same?', results: 'Results' }[view]
+  const title = { setup: 'Search in other recordings', questions: 'Match signals', results: 'Results' }[view]
   return (
     <Dialog title={title} open={open} onClose={() => useSearch.setState({ open: false })} className="search-dialog">
       {view === 'setup' ? <Setup measurementId={measurementId} groups={groups} /> : view === 'questions' ? <Questions /> : <Results />}
@@ -141,7 +141,7 @@ function Saved() {
           <ul>{links.data.map((x) => (
             <li key={x.id}>
               <span><b>{x.name}</b> <span className="muted">{x.group}</span> is <b>{x.other_name}</b> <span className="muted">{x.other_group}</span>{Object.entries(x.states).map(([a, b]) => `, “${a}” is “${b}”`).join('')}</span>
-              <IconButton icon="trash" label={`Forget that ${x.name} is ${x.other_name}`} onClick={() => forget.mutate(x.id)} />
+              <IconButton icon="trash" label={`Remove the match of ${x.name} and ${x.other_name}`} onClick={() => forget.mutate(x.id)} />
             </li>
           ))}</ul>
         </details>
@@ -190,7 +190,7 @@ function Questions() {
         <div className="ask-ai">
           <button type="button" title="The names, messages, units, comments and states of the signals are sent to the AI, but no samples" disabled={ai.isPending} onClick={() => ai.mutate()}>Ask the AI</button>
           <AiWhere disabled={ai.isPending} />
-          {ai.isPending ? <AiWaiting>The AI looks for these signals. This can take a minute</AiWaiting> : ai.error ? <span className="error-text" role="alert">{ai.error.message}</span> : <span className="muted small">It can also find names that have nothing in common, and it can be wrong.</span>}
+          {ai.isPending ? <AiWaiting>The AI is searching for these signals. This can take a minute</AiWaiting> : ai.error ? <span className="error-text" role="alert">{ai.error.message}</span> : <span className="muted small">It can also match names that have nothing in common. Verify its suggestions.</span>}
         </div>
       )}
       <div className="question-list">
@@ -203,7 +203,7 @@ function Questions() {
       <footer>
         <button type="button" onClick={() => useSearch.setState({ view: 'results' })}>Results so far</button>
         <span className="muted small" role="status">{open ? `${plural(open, 'question')} open` : ''}</span>
-        <button type="button" className="primary" disabled={!!open || use.isPending} onClick={() => use.mutate()}>Use and go on</button>
+        <button type="button" className="primary" disabled={!!open || use.isPending} onClick={() => use.mutate()}>Use and continue</button>
       </footer>
     </div>
   )
@@ -254,9 +254,9 @@ function OneQuestion({ ask, wanted, said, choice, texts, choose }: { ask: Ask; w
           </select>
         </div>
       ))}
-      {people && <p className="muted small">{people === 1 ? 'Somebody' : `${people} people`} in the workspace of this recording confirmed <b>{ask.suggestions[at]!.name}</b> before.</p>}
+      {people && <p className="muted small">{people === 1 ? 'Another user' : `${people} people`} in the workspace of this recording confirmed <b>{ask.suggestions[at]!.name}</b> before.</p>}
       {fromAi && !people && <p className="muted small">The AI suggests <b>{fromAi.name}</b>{fromAi.why && `: ${fromAi.why}`}</p>}
-      {said && !said.found.length && said.of > 0 && <p className="muted small">The AI has found nothing that fits.</p>}
+      {said && !said.found.length && said.of > 0 && <p className="muted small">The AI found no matching signals.</p>}
       {said && missedOf(said) && <p className="muted small">{missedOf(said)}</p>}
       {!picking && at >= 0 && <Conversion wanted={wanted} x={ask.suggestions[at]!} />}
     </fieldset>
@@ -317,7 +317,7 @@ function Results() {
           const ready = r.state === 'done'
           return [r.filename, ready ? formatCount(r.total) : '–', ready && r.total ? formatLength(r.total_ns) : '', ready && r.total ? formatLength(r.longest_ns) : '',
             ...(named ? [<span key="named" title={r.failing?.join('\n')}>{r.failing?.join(', ')}</span>] : []),
-            <span key="note" title={notesOf(r)} className={r.state === 'problem' ? '' : 'muted'}>{r.state === 'waiting' ? 'Waiting' : r.state === 'reading' ? 'Reading' : r.state === 'asking' ? 'Which signals are the same?' : notesOf(r)}</span>,
+            <span key="note" title={notesOf(r)} className={r.state === 'problem' ? '' : 'muted'}>{r.state === 'waiting' ? 'Waiting' : r.state === 'reading' ? 'Reading' : r.state === 'asking' ? 'Match signals' : notesOf(r)}</span>,
             ...numbers.map((k) => range(r.values[k]))]
         }} />
       <Hits q={q!} row={row} gone={!!row && !!there && !there.has(row.id)} />

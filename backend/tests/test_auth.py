@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import jwt
 import pytest
-from conftest import API, upload, wait_for
+from conftest import API, give_team, upload, wait_for
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
@@ -50,14 +50,18 @@ def browser():
 
 
 def sign_in(name="Ann", secret=None, role=SystemRole.MEMBER, **claims):
-    """A member, unless a test is about visitors. With None, the role stays as it is."""
+    """The managers of an own team, unless a test is about visitors or other teams. With None, this
+    stays as it is."""
     b, secret = browser(), secret or uuid.uuid4().hex * 2
     token = id_token(secret, name=name, **claims)
     r = b.post(f"{API}/auth/login", json={"id_token": token, "nonce_secret": secret})
     assert r.status_code == 200, r.text
     if role:
         with session_scope() as s:
-            s.get(User, r.json()["user"]["id"]).role = role
+            user = s.get(User, r.json()["user"]["id"])
+            user.admin = role == SystemRole.ADMIN
+            if role != SystemRole.VISITOR and user.in_team is None:
+                give_team(s, user)
     return b
 
 
@@ -139,7 +143,7 @@ def test_a_token_works_once(entra):
     body = {"id_token": id_token("o" * 43), "nonce_secret": "o" * 43}
     assert browser().post(f"{API}/auth/login", json=body).status_code == 200
     r = browser().post(f"{API}/auth/login", json=body)
-    assert r.status_code == 401 and "already used" in r.json()["detail"]
+    assert r.status_code == 401 and "already been used" in r.json()["detail"]
 
 
 def test_same_person_keeps_the_account_after_a_rename(entra):
@@ -169,22 +173,22 @@ def test_domain_list_disabled_user_and_expired_session(entra, monkeypatch):
 
 
 def test_files_are_private_until_shared(entra, samples):
+    def listed(b):
+        return [m["id"] for m in b.get(f"{API}/measurements").json()]
+
     ann, bob = sign_in("Ann"), sign_in("Bob")
+    before, of_bob = listed(ann), listed(bob)
     mid, r = upload(ann, samples / "sample.asc")
     assert r.status_code == 202
     url = f"{API}/measurements/{mid}"
     wait_for(lambda: ann.get(url).json()["status"] == "READY")
-
-    def listed(b):
-        return [m["id"] for m in b.get(f"{API}/measurements").json()]
-
-    assert listed(ann) == [mid] and listed(bob) == []
+    assert set(listed(ann)) == {mid, *before} and listed(bob) == of_bob
     for path in ("", "/channels", "/frames", "/frames/count", "/frames/0/signals", "/databases"):
         assert bob.get(url + path).status_code == 404, path
     assert bob.patch(url, json={"shared": True}).status_code == 404
 
     assert ann.patch(url, json={"shared": True}).json()["shared"]
-    assert listed(bob) == [mid]
+    assert set(listed(bob)) == {mid, *of_bob}
     m = bob.get(url).json()
     assert m["owner"] == "Ann" and not m["mine"]
     assert len(bob.get(f"{url}/frames").json()) == 200
@@ -233,7 +237,7 @@ def test_nobody_gets_the_dbc_files_of_others_by_itself(entra, samples):
 def test_quota(entra, monkeypatch, samples):
     ann = sign_in()
     size = (samples / "sample.asc").stat().st_size
-    monkeypatch.setattr(entra, "member_quota_bytes", int(size * 1.5))
+    monkeypatch.setattr(entra, "person_quota_bytes", int(size * 1.5))
     upload(ann, samples / "sample.asc")
     body = {"filename": "b.asc", "size_bytes": size}
     r = ann.post(f"{API}/measurements/uploads", json=body)

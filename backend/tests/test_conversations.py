@@ -94,7 +94,7 @@ def test_one_question_at_a_time(client, blf, first, endpoint):
     b = ask(client, m, after=first["id"])
     client.post(url(m, b["id"], "stop"))
     r = client.post(url(m, a["id"], "continue"))
-    assert r.status_code == 409 and "gone on" in r.json()["detail"]
+    assert r.status_code == 409 and "has continued" in r.json()["detail"]
     assert client.post(url(m, b["id"], "continue")).json()["state"] == "running"
     asked = len(endpoint.asked)
     endpoint.says(FINISH, report())

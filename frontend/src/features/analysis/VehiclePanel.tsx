@@ -111,7 +111,7 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
   const rows = useMemo(() => (inParts && current ? partRows(current, groups, there) : NO_ROWS), [inParts, current, groups, there])
 
   if (setup.error) return <Notice tone="error">{setup.error.message}</Notice>
-  if (!setup.data || !current) return <div className="empty"><Spinner label="Looking for the signals of the car" /></div>
+  if (!setup.data || !current) return <div className="empty"><Spinner label="Searching for the signals of the car" /></div>
   const open = editing || !setup.data.known || !canMove(signals)
   return (
     <div className="vehicle">
@@ -159,7 +159,7 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
             )}
             {!inParts && data && wanted && !query.error && (
               <p className="vehicle-trust small muted">
-                {[trustOf(data), ...data.notes, data.gaps > 0 && `The signals are missing in ${data.gaps === 1 ? 'one place' : `${data.gaps} places`}. After it, the path goes on where it stopped.`].filter(Boolean).join(' ')}
+                {[trustOf(data), ...data.notes, data.gaps > 0 && `The signals are missing in ${data.gaps === 1 ? 'one place' : `${data.gaps} places`}. After each gap, the path continues from its last position.`].filter(Boolean).join(' ')}
               </p>
             )}
           </Transport>
@@ -318,7 +318,7 @@ function Scene({ data, pose, scene, sensors, mode, sourcesFor }: { data: Vehicle
       <span className="vehicle-scale" style={{ width: bar * camera.scale }}>{lengthText(bar)}</span>
       {(data.method === 'gps' || data.method === 'all') && <span className="vehicle-north" title="North"><i style={{ transform: `rotate(${camera.angle ?? 0}rad)` }}><Icon name="up" /></i>N</span>}
       {!!scene?.objects.length && !outside && !trueSize(camera) && <span className="vehicle-hint">Zoom in to see the others on the road.</span>}
-      {(outside || !pose) && <span className="vehicle-hint">{pose ? 'The car is outside of this picture.' : 'The position at P1 is not known.'}</span>}
+      {(outside || !pose) && <span className="vehicle-hint">{pose ? 'The car is outside of this picture.' : 'The position at P1 is unknown.'}</span>}
       {scene && <FunctionChips functions={scene.functions} />}
       {mouse && objects.length > 0 && <ObjectTip seen={objects} at={mouse} sensors={sensors} sourcesFor={sourcesFor} />}
       {point && (

@@ -14,9 +14,9 @@ export function MailState({ late }: { late: boolean }) {
     <section className="card mail-state" aria-label="E-mails">
       <Icon name={sender && !problems && !test.error ? 'mail' : 'warning'} size={18} />
       <span>
-        {!sender ? <><b>This server sends no e-mails.</b> People only see what is new behind the bell. README.md says how to set it up.</>
+        {!sender ? <><b>This server sends no e-mails.</b> Notifications are shown only in Meadas. See README.md for the setup.</>
           : <><b>E-mails come from {sender}.</b>{problems > 0 && ` ${problems} ${problems === 1 ? 'has' : 'have'} not arrived in the last 7 days. Send a test to see why.`}</>}
-        {test.isSuccess && <span className="good" role="status"> The mail server took the test. Look into your mailbox.</span>}
+        {test.isSuccess && <span className="good" role="status"> The mail server accepted the test e-mail. Check your mailbox.</span>}
         {test.error && <span className="error-text" role="alert"> {test.error.message}</span>}
       </span>
       <span className="spacer" />

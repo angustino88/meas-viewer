@@ -4,9 +4,9 @@ import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 
 /** The assistant asks the user back. (That Meadas asks “What was it?” later is in asking.ts.) */
 export const MODES: { id: AskBackMode; label: string; about: string }[] = [
-  { id: 'needed', label: 'When needed', about: 'Up to 3 questions at once, only when your question is not clear or when something is missing that only you know' },
-  { id: 'first', label: 'Ask me first', about: 'One question after the other, up to 6, until the problem is clear. Only then does it look for the cause' },
-  { id: 'never', label: 'Do not ask', about: 'It works without you, and says in the answer what it has assumed' },
+  { id: 'needed', label: 'When needed', about: 'Up to 3 questions at a time, only if your question is unclear or required information is missing' },
+  { id: 'first', label: 'Always ask first', about: 'One question after the other, up to 6, until the problem is clear. It then searches for the cause' },
+  { id: 'never', label: 'Never ask', about: 'Works without clarification and states its assumptions in the answer' },
 ]
 const saved = (): { mode: AskBackMode } => ({ mode: MODES.find((x) => x.id === readSetting('assistant-asks'))?.id ?? 'needed' })
 export const useAskBackMode = create(saved)
@@ -38,7 +38,7 @@ export function pointsAnswered(points: { point: string; answer: string }[]): str
   const said = points.filter((x) => x.answer.trim())
   const room = Math.floor((MOST - 60) / Math.max(said.length, 1)) - 12
   const short = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1)}…` : text)
-  return ['Go on with this:', ...said.map(({ point, answer }) => {
+  return ['Continue with this:', ...said.map(({ point, answer }) => {
     const mine = short(answer.trim(), Math.max(room - 60, 40))
     return `- “${short(point, Math.max(room - mine.length, 40))}” ${mine}`
   })].join('\n')

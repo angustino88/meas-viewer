@@ -56,7 +56,7 @@ export function TablePanel({ measurementId, groups }: { measurementId: string; g
             {ids.map((id) => <option key={id} value={id}>{signals[id]!.name}</option>)}
           </select>
         </label>
-        <label className="check" title="Goes to the row at the active probe"><input type="checkbox" checked={follow} onChange={(e) => useTable.setState({ follow: e.target.checked })} />Link to probe</label>
+        <label className="check" title="Moves to the row at the active probe"><input type="checkbox" checked={follow} onChange={(e) => useTable.setState({ follow: e.target.checked })} />Link to probe</label>
         <span className="muted small">Gray: no sample at this time, so the last value{all.length + locked.size < panes.flatMap((p) => p.signals).length && '. Signals of compared recordings are not in the table'}{all.length > ids.length && `. Only the first ${MOST_COLUMNS} signals are shown`}</span>
         <div className="tools-end"><MenuButton menu={menu} /></div>
       </div>

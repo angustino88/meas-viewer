@@ -30,7 +30,7 @@ tags: []
 #   Search other recordings, What goes with it, Usual values, Frequencies, Check a sensor,
 #   Compare the files, Bus health, Trouble codes
 # Only for source code: Search the code, Read the code, Check the logic, Where it is set,
-#   Who has set it, Check a rule, Compare the versions
+#   Origin of the value, Check a rule, Compare the versions
 #
 # All parts below can have up to 6,000 letters together. 1,000 to 2,000 work better.
 ---

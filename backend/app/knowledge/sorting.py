@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import (
+    AiWay,
     Knowledge,
     KnowledgeKind,
     KnowledgePart,
@@ -156,12 +157,16 @@ def sort_read(ids: Collection[str]) -> None:
         here = {x.id: x for x in rows}
         of: dict[tuple[str, str], list[str]] = {}
         for x in [here[i] for i in ids if i in here]:
-            # A worker cannot open an own token, and must not take that of the server instead.
-            if roles.may(x.added_by, roles.Feature.AI) and ai_tokens.server_pays(x.added_by):
+            # A worker cannot open a personal token, and must not take another one instead.
+            if roles.may(x.added_by, roles.Feature.AI) and _without_own(x.added_by):
                 of.setdefault((x.workspace_id, x.added_by_id), []).append(x.id)
     for (_, user_id), ids in of.items():
         for n in range(0, len(ids), AT_ONCE):
             _send(ids[n : n + AT_ONCE], user_id)
+
+
+def _without_own(user: User) -> bool:
+    return ai_tokens.token_of(user) != AiWay.OWN
 
 
 def _send(ids: list[str], user_id: str) -> None:

@@ -57,6 +57,7 @@ from app.core.config import get_settings
 from app.core.db import get_engine, session_scope
 from app.domain.models import (
     AiUsageDay,
+    AiWay,
     Analysis,
     AnalysisState,
     Base,
@@ -65,15 +66,16 @@ from app.domain.models import (
     JobState,
     Measurement,
     Status,
-    SystemRole,
+    Team,
+    TeamAccess,
+    TeamMember,
     User,
     Workspace,
-    WorkspaceMember,
     new_id,
 )
 from app.knowledge import skills
 from app.llm import ai_tokens
-from app.services import examples, jobs, source_code
+from app.services import ai_payer, examples, jobs, source_code  # noqa: F401, ai_payer: who pays
 from app.services.errors import ServiceError
 from app.storage.local import get_storage
 
@@ -340,14 +342,15 @@ class Tried:
     back: int = 0  # how often it has asked the person back
 
 
-def _add_user() -> str:
+def _add_user(in_team: bool = True) -> str:
     """One for each question, because the tokens are counted by person"""
     with session_scope() as s:
         about = {"tenant_id": "", "object_id": new_id(), "username": "benchmark"}
-        user = User(id=new_id(), display_name="Benchmark", role=SystemRole.MEMBER, **about)
+        user = User(id=new_id(), display_name="Benchmark", **about)
         s.add(user)
         s.flush()
-        s.add(WorkspaceMember(workspace_id=WORKSPACE, user_id=user.id, can_edit=True))
+        if in_team:
+            s.add(TeamMember(team_id=WORKSPACE, user_id=user.id))
         return user.id
 
 
@@ -444,13 +447,13 @@ def _broken_sensor(files: Path) -> None:
 
 
 def _own_workspace(software: Path, with_skills: bool) -> None:
-    """As people have it: an own one, with the recordings and the source code"""
+    """As people have it: one of their team, with the recordings and the source code"""
+    user_id = _add_user(in_team=False)
     with session_scope() as s:
-        user = User(id=WORKSPACE, display_name="Benchmark", tenant_id="", object_id=WORKSPACE,
-                    username="benchmark")  # fmt: skip
-        s.add(user)
+        about = {"id": WORKSPACE, "tenant_id": "", "name": "Benchmark"}
+        s.add(Team(**about, cost_center="0", quota_bytes=2**40, ai_way=AiWay.SERVER))
         s.flush()
-        w = Workspace(id=WORKSPACE, owner_id=user.id, name="Benchmark")
+        w = Workspace(**about, team_id=WORKSPACE, team_access=TeamAccess.EDIT)
         if not with_skills:
             w.skills_off = sorted(skills.built_in())
         s.add(w)
@@ -459,7 +462,9 @@ def _own_workspace(software: Path, with_skills: bool) -> None:
         # The older one first, as people import them
         for folder, version in ((software.with_name(f"{SOFTWARE}-{OLDER}"), OLDER),
                                 (software, examples.SOFTWARE_VERSION)):  # fmt: skip
-            source_code.add_folder(s, get_storage(), w, user, folder, "Assist", version)
+            source_code.add_folder(
+                s, get_storage(), w, s.get_one(User, user_id), folder, "Assist", version
+            )
 
 
 def stop_jobs() -> None:

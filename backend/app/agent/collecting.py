@@ -50,13 +50,13 @@ def case_of(s: Session, x: Answer, cause: int | None, said: str) -> dict:
     """The case for this answer, as the API takes it. `cause`: which one of the answer it was.
     None: something else, which a person has `said`."""
     if x.outcome == Outcome.CONFIRMED:
-        raise ServiceError(409, "Somebody has already said what it was. Open the answer again.")
+        raise ServiceError(409, "The cause has already been confirmed. Open the answer again.")
     causes, said = x.result["causes"], said.strip()
     if cause is not None and cause >= len(causes):
         raise ServiceError(404, "This cause does not exist.")
     right = None if cause is None else causes[cause]
     if right is None and not said:
-        raise ServiceError(400, "Say what it was.")
+        raise ServiceError(400, "Enter the actual cause.")
     library = Library(s, None, _workspace(s, x))
     given = {"analysis_id": x.id, "cause_number": cause, "tags": x.context.get("tags", []),
              "domain": contract.known(x.result.get("domain"), library.domains()),
@@ -215,7 +215,7 @@ def lesson(s: Session, x: Answer, number: int) -> dict:
     if number >= len(given):
         raise ServiceError(404, "This proposal does not exist.")
     if given[number]["answer"] == "kept":
-        raise ServiceError(409, "Somebody has already kept it.")
+        raise ServiceError(409, "It has already been saved.")
     return given[number]
 
 

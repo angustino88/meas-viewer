@@ -105,19 +105,19 @@ export function FileTree({ root, name, start, ticked, tick, rules, exclude }: Pr
                 <span className="name"><Marked name={row.name} text={text} /></span>
                 {module && <span className="tag" title={`A repository of its own${module.address && `: ${module.address}`}\nCommit ${module.commit}`}>submodule @ {module.commit.slice(0, 8)}</span>}
                 <span className="row-actions" onClick={(e) => e.stopPropagation()}>
-                  {folder && path && total > 0 && <button type="button" tabIndex={-1} title="Tick this folder, and nothing else" onClick={() => tick(new Set(filesIn(folder)))}>Only this</button>}
+                  {folder && path && total > 0 && <button type="button" tabIndex={-1} title="Select only this folder" onClick={() => tick(new Set(filesIn(folder)))}>Only this</button>}
                   {path && !empty && (rules.exclude.includes(own) ? <button type="button" tabIndex={-1} title="Take it out of the list “Exclude”" onClick={() => exclude(own, false)}>Include</button>
                     : !rule && <button type="button" tabIndex={-1} title="Leave it out (Delete key)" onClick={() => exclude(own, true)}>Exclude</button>)}
                 </span>
-                {empty ? module && <span className={`tag${module.why ? ' unread' : ''}`} title={module.why || 'There is nothing in it that can be imported'}>{module.why ? 'Cannot be read' : 'No source files'}</span>
+                {empty ? module && <span className={`tag${module.why ? ' unread' : ''}`} title={module.why || 'It contains no files that can be imported'}>{module.why ? 'Cannot be read' : 'No source files'}</span>
                   : rule ? <span className="tag" title={`The rule ${rule} leaves it out`}>Excluded{rule !== own && <> by {rule}</>}</span>
-                  : !total ? <span className="tag" title={folder ? 'The rules leave out all files in it' : 'It does not fit to “Include only”'}>{folder ? 'Nothing left' : 'Not included'}</span>
+                  : !total ? <span className="tag" title={folder ? 'The rules leave out all files in it' : 'It does not fit to “Include only”'}>{folder ? 'No files left' : 'Not included'}</span>
                     : folder && <span className={`amount${some ? ' some' : ''}`}>{partly ? `${formatCount(some)} of ${count(total, 'file')}` : count(total, 'file')}</span>}
               </div>
             )
           })}
         </div>
-        {!rows.length && <p className="muted small">{only && !now.get('') ? 'Nothing is ticked yet.' : 'No file or folder has this in its name.'}</p>}
+        {!rows.length && <p className="muted small">{only && !now.get('') ? 'No files selected.' : 'No file or folder has this in its name.'}</p>}
       </div>
     </div>
   )

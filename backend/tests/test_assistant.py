@@ -9,7 +9,7 @@ import pytest
 from conftest import API, signals_by_name, upload_ready, wait_for
 from pydantic import TypeAdapter
 from sqlalchemy import select
-from test_admin import ADMIN, root  # noqa: F401
+from test_admin import root, team_of, to_team  # noqa: F401
 from test_auth import entra, sign_in  # noqa: F401
 from test_workspaces import add, create, me, person, share
 
@@ -67,7 +67,7 @@ def brake(value="Released", **more):
 
 @pytest.fixture
 def one_step(client, blf, endpoint):
-    """What the AI gets for one action, after it has found the signals with these words"""
+    """What the AI says for one action, after it has found the signals with these words"""
 
     def do(words, *actions):
         endpoint.says(*([action("find_signals", text=words)] if words else []), *actions)
@@ -484,7 +484,7 @@ def test_answers_that_cannot_be_read(client, blf, endpoint):
     assert run(client, blf["id"], ask(client, blf["id"]))["state"] == "done"
     endpoint.says("What?", "I do not know")
     a = run(client, blf["id"], ask(client, blf["id"]))
-    assert a["state"] == "failed" and "cannot be read" in a["error"]
+    assert a["state"] == "failed" and "invalid response" in a["error"]
     endpoint.says(500, 500)
     assert client.post(url(blf["id"], a["id"], "continue")).json()["state"] == "running"
     assert "error (500)" in run(client, blf["id"], a)["error"]
@@ -694,20 +694,19 @@ def test_who_can_see_and_change_it(samples, endpoint):
 
 
 @pytest.mark.usefixtures("entra")
-def test_visitors_can_read_but_not_ask(samples, endpoint):
+def test_people_without_a_team_can_read_but_not_ask(samples, endpoint):
     visitor = sign_in("Vic", role=None)
     mid = add(visitor, samples).rsplit("/", 1)[-1]
-    assert "Only members" in ask(visitor, mid, 403)["detail"]
+    assert "Join a team first" in ask(visitor, mid, 403)["detail"]
     assert visitor.get(url(mid)).json() == []
 
 
 def test_the_knowledge_goes_with_its_workspace(root):  # noqa: F811
-    (ann, _), (bob, bobs) = person("Ann"), person("Bob")
+    (ann, _), (bob, _) = person("Ann"), person("Bob")
     rule = {"kind": "rule", "title": "Rule", "text": "Brake"}
     x = ann.post(f"{API}/knowledge", json=rule).json()
     first = me(ann)
-    share(ann, first, bobs)
-    space = root.put(f"{ADMIN}/workspaces/{first}/owner", json={"username": bobs}).json()["id"]
+    space = to_team(root, first, team_of(bob)).json()["id"]
     assert ann.get(f"{API}/knowledge").json() == []
     (moved,) = bob.get(f"{API}/knowledge", params={"workspace": space}).json()
     assert moved["id"] == x["id"]

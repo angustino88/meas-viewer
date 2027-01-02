@@ -10,7 +10,7 @@ import { JOBS, PARTS, sortParts, STATES, summary } from './server'
 export function ServerState() {
   const [all, setAll] = useState(false)
   const { data, error } = useQuery({ queryKey: ['server-state'], queryFn: api.serverState, refetchInterval: 60_000, staleTime: 0 })
-  if (error) return <Notice tone="error">The state of the server is not known. {error.message}</Notice>
+  if (error) return <Notice tone="error">The server status is unknown. {error.message}</Notice>
   if (!data) return null
   const { tone, text } = summary(data.parts)
   const parts = sortParts(data.parts).filter((x) => all || x.state === 'bad' || x.state === 'warning')
@@ -31,7 +31,7 @@ export function ServerState() {
 
 const Parts = ({ parts }: { parts: ServerPart[] }) => (
   <table className="report-table">
-    <thead><tr><th>Part</th><th>State</th><th>What is known</th><th className="right">Last sign</th></tr></thead>
+    <thead><tr><th>Part</th><th>State</th><th>Details</th><th className="right">Last sign</th></tr></thead>
     <tbody>
       {parts.map((x) => (
         <tr key={x.part}>

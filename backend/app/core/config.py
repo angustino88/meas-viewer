@@ -65,13 +65,13 @@ class Settings(BaseSettings):
     admins: list[str] = []
     session_hours: int = 12
     cookie_secure: bool = True
-    # Originals and converted data in all workspaces of one person, by the role, see
-    # services/roles.py.
-    visitor_quota_bytes: int = Field(default=5 * GB, ge=0)
-    member_quota_bytes: int = Field(default=50 * GB, ge=0)
-    admin_quota_bytes: int = Field(default=100 * GB, ge=0)
+    # Originals and converted data in My workspace of each person, and in all workspaces of a new
+    # team together. Administrators can give each team another limit.
+    person_quota_bytes: int = Field(default=5 * GB, ge=0)
+    team_quota_bytes: int = Field(default=200 * GB, ge=0)
 
-    # Signals that a visitor can show at once in the graph, and read or export in one request.
+    # Signals that somebody without a team can show at once in the graph, and read or export in
+    # one request.
     visitor_signals: int = Field(default=10, ge=1)
 
     # E-mails go through the mail server, see “Notifications and e-mail” in
@@ -158,6 +158,11 @@ class Settings(BaseSettings):
     # That one person can use in a day with the key of the server. 0: no limit
     ai_day_tokens: int = Field(default=0, ge=0)
 
+    # In which all prices, limits and bills of the teams are, as its three letters
+    currency: str = Field(default="EUR", pattern="^[A-Z]{3}$")
+    # Whether the managers of a team see what each person has spent with the key of the server
+    cost_of_people: bool = True
+
     # Whether the server looks at the moment of the question, the trouble codes and the bus health
     # before the first step of the AI
     ai_first_look: bool = True
@@ -174,7 +179,7 @@ class Settings(BaseSettings):
     ai_background: int = Field(default=4, ge=0, le=8)
 
     # Whether the assistant may read source code and send parts of it to the AI: "off", "server"
-    # only with the key of the server, or "all" also with the own token of a person.
+    # only with the key of the server, or "all" also with personal and team tokens.
     ai_source_code: Literal["off", "server", "all"] = "off"
 
     # Servers whose repositories people can import as source code. All others are refused, so that
@@ -192,9 +197,10 @@ class Settings(BaseSettings):
     jira_url: str = ""
 
     # A secret of at least 32 characters. With it, people can keep their tokens for Jira, GitHub
-    # and Bitbucket for all of their browsers. It encrypts them, and is never in the database. With
-    # another one, they have to enter the tokens again. Empty: until the sign-out. Those for Jira
-    # Data Center can always write, so somebody who controls this server could change tickets.
+    # and Bitbucket for all of their browsers, and a team can have a token for the AI. It encrypts
+    # them, and is never in the database. With another one, they have to enter the tokens again.
+    # Empty: until the sign-out, and without tokens of teams. Those for Jira Data Center can always
+    # write, so somebody who controls this server could change tickets.
     token_key: SecretStr = SecretStr("")
 
     # For a monitoring system: with this secret of at least 32 characters, it can read the numbers

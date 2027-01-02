@@ -68,7 +68,7 @@ def save(
 
     existing = _computed(s, m.id)
     if any(x.name == name and x.id != signal_id for x in existing):
-        raise ServiceError(409, f"There is already a computed signal {name}.")
+        raise ServiceError(409, f"A computed signal {name} already exists.")
     ids = set(inputs.values())
     sources = {
         x.id: x

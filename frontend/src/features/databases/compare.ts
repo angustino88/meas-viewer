@@ -10,8 +10,8 @@ export const nameOf = (what: string, signal: boolean) => (what === 'length' ? `L
 
 export const LEVELS = ['breaks', 'check', 'harmless'] as const satisfies Importance[]
 export const LEVEL: Record<Importance, { name: string; hint: string }> = {
-  breaks: { name: 'Breaks decoding', hint: 'With the other file, values are wrong or missing: another ID, place, type, factor or offset, or a signal that is gone' },
-  check: { name: 'Check it', hint: 'The values are right, but a name, unit, text, length or cycle time is not the same, or something is new' },
+  breaks: { name: 'Breaks decoding', hint: 'With the other file, values are incorrect or missing: another ID, place, type, factor or offset, or a removed signal' },
+  check: { name: 'Check it', hint: 'The values are correct, but a name, unit, text, length or cycle time differs, or an element was added' },
   harmless: { name: 'Harmless', hint: 'Comments, nodes and limits. They change neither the values nor when they are sent' },
 }
 
@@ -32,7 +32,7 @@ export function messageId(bus: number, m: Pick<DatabaseMessageHead, 'id' | 'exte
 }
 
 /** What a level does, in a few words. */
-export const EFFECT: Record<Importance, string> = { breaks: 'Values are wrong or missing', check: 'Names, units, texts or times', harmless: 'Comments, nodes and limits' }
+export const EFFECT: Record<Importance, string> = { breaks: 'Values are incorrect or missing', check: 'Names, units, texts or times', harmless: 'Comments, nodes and limits' }
 
 export type Status = MessageDifference['status']
 export const STATUS: Record<Status, string> = { changed: 'Changed', added: 'Added', removed: 'Removed' }
@@ -200,7 +200,7 @@ export const differencesTable = (differences: MessageDifference[], bus: number, 
 export function verdict({ fits, before, after }: Pick<DatabaseFit, 'fits' | 'before' | 'after'>, names: [string, string]): string {
   if (fits) return `${names[fits === 'before' ? 0 : 1]} fits better.`
   if (before.signs || after.signs) return 'It is not clear: some messages fit to one file, and some to the other.'
-  return 'Both files fit equally well. IDs, lengths and cycle times are the same for everything in this recording.'
+  return 'Both files match equally well. IDs, lengths and cycle times are identical for all messages in this recording.'
 }
 
 export const sameBus = (a: DatabaseBus | null, b: DatabaseBus | null) => a?.id === b?.id && a?.cluster === b?.cluster

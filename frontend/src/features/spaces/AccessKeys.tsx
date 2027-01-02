@@ -5,8 +5,8 @@ import type { AccessKey, NewAccessKey, Workspace } from '../../api/types'
 import { copyText } from '../../shared/clipboard'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { ago } from '../account/notifications'
-import { MembersOnly } from '../membership/Membership'
-import { useMay } from '../membership/state'
+import { useMay } from '../teams/state'
+import { TeamsOnly } from '../teams/TeamWindow'
 import { commandsFor, date, LASTS, PROGRAM, stateOf, type System, SYSTEMS, systemOf } from './accessKeys'
 
 const TONES = { bad: 'error-text', soon: 'warned', good: '' }
@@ -16,7 +16,7 @@ export function AccessKeysDialog({ space, open, onClose }: { space: Workspace; o
   const [made, setMade] = useState<NewAccessKey | null>(null)
   const [copied, setCopied] = useState(false)
   // It can never be shown again, so it must not get lost by a click beside the window.
-  const mayLeave = () => !made || copied || confirm('Go on without copying the key? It cannot be shown again.')
+  const mayLeave = () => !made || copied || confirm('Continue without copying the key? It cannot be shown again.')
   const show = (x: NewAccessKey | null) => { setMade(x); setCopied(false) }
   return (
     <Dialog title={made ? `Access key for “${made.name}”` : `Access keys of “${space.name}”`} open={open} onClose={() => { show(null); onClose() }} mayClose={mayLeave} className="keys-dialog">
@@ -38,20 +38,20 @@ function Keys({ space, onMade }: { space: Workspace; onMade: (x: NewAccessKey) =
   const remove = useMutation({ mutationFn: (x: AccessKey) => api.removeAccessKey(space.id, x.id), onSettled })
   const error = keys.error ?? make.error ?? remove.error
   const submit = (e: FormEvent) => { e.preventDefault(); if (name.trim()) make.mutate() }
-  const ask = (x: AccessKey) => { if (!x.works || confirm(`Delete the access key “${x.name}”? Programs that use it stop at once.`)) remove.mutate(x) }
+  const ask = (x: AccessKey) => { if (!x.works || confirm(`Delete the access key “${x.name}”? Programs that use it immediately lose access.`)) remove.mutate(x) }
 
   return (
     <div className="space-settings">
-      <p className="muted small">With a key, a test bench uploads to this workspace by itself. It can do nothing else here. The recordings show the name of the person who made the key.</p>
+      <p className="muted small">An access key allows a test bench to upload to this workspace automatically. It grants no other permissions. Recordings show the name of the person who created the key.</p>
       {may ? (
         <form onSubmit={submit}>
           <input aria-label="Name of the key" placeholder="Where it is used, such as Brake bench 3" maxLength={80} value={name} onChange={(e) => { setName(e.target.value); make.reset() }} />
           <select aria-label="How long the key works" value={days} onChange={(e) => setDays(Number(e.target.value))}>
             {Object.entries(LASTS).map(([n, text]) => <option key={n} value={n}>{text}</option>)}
           </select>
-          <button type="submit" className="primary" disabled={!name.trim() || make.isPending}>Make key</button>
+          <button type="submit" className="primary" disabled={!name.trim() || make.isPending}>Create key</button>
         </form>
-      ) : <MembersOnly about="keys">Only members can make access keys.</MembersOnly>}
+      ) : <TeamsOnly about="keys">Access keys require a team.</TeamsOnly>}
       {error && <Notice tone="error">{error.message}</Notice>}
       {!keys.data && !keys.error && <Spinner label="Loading" />}
       {keys.data?.length === 0 && <p className="empty">There are no keys yet.</p>}
@@ -63,7 +63,7 @@ function Keys({ space, onMade }: { space: Workspace; onMade: (x: NewAccessKey) =
               <li key={x.id}>
                 <span className="name">
                   <b>{x.name}</b> <span className="muted small">…{x.ending}</span>
-                  <span className="muted small block"><span className={TONES[tone]}>{text}</span> · {x.used_at ? `Last used: ${ago(x.used_at)}` : 'Never used'}{!x.mine && ` · Made by ${x.by}`}</span>
+                  <span className="muted small block"><span className={TONES[tone]}>{text}</span> · {x.used_at ? `Last used: ${ago(x.used_at)}` : 'Never used'}{!x.mine && ` · Created by ${x.by}`}</span>
                 </span>
                 <IconButton icon="trash" label={`Delete the key ${x.name}`} disabled={remove.isPending} onClick={() => ask(x)} />
               </li>
@@ -89,7 +89,7 @@ function NewKey({ made, copied, onCopied, onDone }: { made: NewAccessKey; copied
           <input readOnly aria-label="The key" value={made.key} onFocus={(e) => e.target.select()} onCopy={onCopied} />
           <button type="button" className={copied ? '' : 'primary'} onClick={() => void copyText(made.key).then((ok) => { if (ok) onCopied() })}><Icon name={copied ? 'check' : 'copy'} /> {copied ? 'Key copied' : 'Copy key'}</button>
         </div>
-        <span className="muted small">Who has it can upload here in your name, so treat it like a password. It works until {date(made.expires_at)}.</span>
+        <span className="muted small">Anyone with this key can upload in your name. Treat it like a password. It is valid until {date(made.expires_at)}.</span>
       </section>
       <SetUp />
       <footer className="key-done"><button type="button" className={copied ? 'primary' : ''} onClick={onDone}>Done</button></footer>
@@ -110,7 +110,7 @@ function SetUp() {
         </div>
       </header>
       <ol>
-        <Step title="Get the program" hint="It needs Python 3.9 or newer, and nothing else.">
+        <Step title="Download the program" hint="It requires only Python 3.9 or newer.">
           <a className="button" href={`/${PROGRAM}`} download><Icon name="download" /> Download {PROGRAM}</a>
         </Step>
         <Step title="Enter the key" hint={`${system === 'windows' ? 'In PowerShell. ' : ''}Put your key between the quotation marks.`}><Command text={commands.key} what="the line for the key" /></Step>

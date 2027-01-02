@@ -25,5 +25,5 @@ def import_learned(body: LearnedImport, s: Db, w: EditWorkspace, user: CurrentUs
 def forget(key: str, s: Db, w: EditWorkspace, user: CurrentUser, mine: bool = False) -> None:
     """For everybody, or only what the user has said."""
     if not learned.forget(s, w.id, key, user.id if mine else None):
-        raise HTTPException(404, "This was deleted already.")
+        raise HTTPException(404, "This has already been deleted.")
     s.commit()

@@ -101,7 +101,7 @@ function Search({ sources, close }: { sources: Source[]; close: () => void }) {
             <span className="keys">{e.keys.map((k) => <kbd key={k}>{k}</kbd>)}</span>
           </div>
         ))}
-        {!found.length && !busy && <p className={`empty ${search.error ? 'error-text' : ''}`}>{search.error ?? `Nothing matches “${text}”.`}</p>}
+        {!found.length && !busy && <p className={`empty ${search.error ? 'error-text' : ''}`}>{search.error ?? `No results for “${text}”.`}</p>}
       </div>
     </div>
   )

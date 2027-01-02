@@ -220,7 +220,7 @@ def test_what_a_skill_must_have(client):
         ({"title": " "}, "title"),
         ({"when": ""}, "when to use it"),
         ({"steps": ""}, "how to do it"),
-        ({"when": "x" * 401}, "400 letters"),
+        ({"when": "x" * 401}, "400 characters"),
         ({"decide": "x" * 6000}, "6,000 letters"),
     ):
         assert why in write(client, 400, **wrong)["detail"]
@@ -274,7 +274,7 @@ def test_what_cannot_be_chosen(client, blf, endpoint):
     switch(client, USUAL, False)
     for skill in (x["id"], USUAL, "nothing"):
         r = client.post(url(blf["id"]), json={"question": "Why?", "skill": skill})
-        assert r.status_code == 409 and "not used in this workspace" in r.json()["detail"]
+        assert r.status_code == 409 and "no longer used in this workspace" in r.json()["detail"]
     one(client, blf["id"], endpoint, FINISH, report())
     assert "Soft pedal" not in endpoint.question() and TITLE not in endpoint.question()
 

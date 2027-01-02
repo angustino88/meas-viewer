@@ -7,7 +7,7 @@ import pytest
 from conftest import API, signals_by_name, wait_for
 from fake_ai import endpoint  # noqa: F401
 from sqlalchemy import func, select
-from test_admin import root  # noqa: F401
+from test_admin import root, team_of  # noqa: F401
 from test_assistant import FINISH, action
 from test_auth import entra  # noqa: F401
 from test_workspaces import WS, add, me, person
@@ -136,7 +136,7 @@ def test_nobody_can_change_or_delete_them(ann, root, samples):  # noqa: F811
         assert r.status_code == 403
         for x in b.get(f"{API}/databases", params={"workspace": EXAMPLES}).json():
             assert b.delete(f"{API}/databases/{x['id']}").status_code == 403
-    r = root.put(f"{API}/admin/workspaces/{EXAMPLES}/owner", json={"username": name})
+    r = root.put(f"{API}/admin/workspaces/{EXAMPLES}/team", json={"team_id": team_of(ann)})
     assert r.status_code == 403
     assert root.patch(mine, json={"workspace_id": EXAMPLES}).status_code == 403
     assert set(listed(ann)) == RECORDINGS
@@ -214,7 +214,7 @@ def test_everyone_can_ask_about_the_source_code(ann, endpoint, monkeypatch):  # 
     (x, _), m = software(ann), listed(ann)["vehicle.blf"]["id"]
     all_of_them, body = f"{API}/measurements/{m}/ai/analyses", {"question": "Why?", "code": x["id"]}
     r = ann.post(all_of_them, json=body)
-    assert r.status_code == 403 and "Ask an administrator" in r.json()["detail"]
+    assert r.status_code == 403 and "Contact an administrator" in r.json()["detail"]
     monkeypatch.setattr(get_settings(), "ai_source_code", "server")
     endpoint.says(action("read_code", text="Fcw_HasFault"), FINISH, {"summary": "So"})
     a = ann.post(all_of_them, json=body).json()

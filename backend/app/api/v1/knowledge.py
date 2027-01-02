@@ -465,7 +465,7 @@ def how_it_fits(
     if not workspaces.Access(s, user).memory(m):
         raise HTTPException(404, "This recording is in no workspace that you can open.")
     if not (x := Library(s, user, m.workspace_id).case(entry_id)):
-        raise HTTPException(404, "This case does not exist, or not any more.")
+        raise HTTPException(404, "This case does not exist or was deleted.")
     return [FitReason(about=y.about, says=y.says, text=y.text)
             for y in fit.reasons(s, x, m, storage)]  # fmt: skip
 

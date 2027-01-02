@@ -46,7 +46,7 @@ export function roadsideAt(data: SurroundingsData, t: number, options: VehicleOp
     })),
     lights: near(things(data.lights).flatMap(({ key, told }): Light[] => {
       const [name, x] = [told.text('color'), told.number('distance_x', 5)]
-      return name || x !== null ? [{ ...stands(key, told, factsOfLight(told)), lamps: LAMPS.filter((x) => told.means('color').split(' ').includes(x)), name: capital(name) || 'Color not known', flashing: told.flag('flashing') ?? false }] : []
+      return name || x !== null ? [{ ...stands(key, told, factsOfLight(told)), lamps: LAMPS.filter((x) => told.means('color').split(' ').includes(x)), name: capital(name) || 'Color unknown', flashing: told.flag('flashing') ?? false }] : []
     })),
     spaces: seen(data.spaces).flatMap(([sensor, { points }]) => {
       const { place } = mounted(sensor)

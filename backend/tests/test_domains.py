@@ -8,11 +8,11 @@ from test_auth import entra  # noqa: F401
 from test_collecting import confirm, lesson
 from test_evidence import CAUSE, DRAFT, KNOWLEDGE, brake, read, talk  # noqa: F401
 from test_knowledge import add, send
-from test_workspaces import create, person, share
+from test_workspaces import create, me, person, share
 
 from app.agent import collecting
 from app.core.db import session_scope
-from app.domain.models import Knowledge, User, Workspace
+from app.domain.models import AiWay, Knowledge, User, Workspace
 from app.knowledge import domains, entries, reading, sorting
 from app.knowledge.contract import GENERAL
 from app.llm import ai, ai_tokens
@@ -245,8 +245,8 @@ def test_documents_of_somebody_with_an_own_token_wait(client, endpoint, monkeypa
     x = send(client, "Cells.txt", b"Cells")
     reading.read_waiting()
     assert asked == [[x["id"]]]
-    # A worker cannot open the token, and must not use the key of the server without saying so.
-    monkeypatch.setattr(ai_tokens, "server_pays", lambda _user: False)
+    # A worker cannot open the token, and must not use another one without saying so.
+    monkeypatch.setattr(ai_tokens, "token_of", lambda _user: AiWay.OWN)
     send(client, "Rack.txt", b"Rack")
     reading.read_waiting()
     assert len(asked) == 1 and now(client)[1] == {None: 2}
@@ -336,15 +336,15 @@ def test_the_assistant_says_where_it_looks(client, blf, endpoint):  # noqa: F811
     assert "“Brake fault”:" in first["text"]  # nothing is said about General
 
 
-def test_a_new_owner_gets_the_list_too(client, entra):  # noqa: F811
+def test_another_team_gets_the_list_too(client, entra):  # noqa: F811
     ann, ann_name = person("Ann")
-    _, ben_name = person("Ben")
+    ben, _ = person("Ben")
     change(ann, ("Brakes", BRAKES))
     x = write(ann, title="A", domain="Brakes")
     with session_scope() as s:
         w = s.get_one(Workspace, s.get_one(Knowledge, x["id"]).workspace_id)
         user = s.scalar(select(User).where(User.username == ann_name))
-        new = workspaces.hand_over(s, w, ben_name, user).id
+        new = workspaces.give_to(s, w, s.get_one(User, me(ben)).in_team.team, user).id
         s.commit()
     assert now(ann, new) == (["Brakes", GENERAL], {"Brakes": 1})
     assert now(ann)[0] == USUAL

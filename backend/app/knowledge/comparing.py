@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import session_scope
 from app.domain.models import (
+    AiWay,
     Conflict,
     Extraction,
     Knowledge,
@@ -159,8 +160,10 @@ def waiting(s: Session, workspace_id: str) -> int:
 
 
 def _may_ask(user: User) -> bool:
-    """A worker cannot open the own token of a person, and must not take that of the server."""
-    return user.active and roles.may(user, roles.Feature.AI) and ai_tokens.server_pays(user)
+    """A worker cannot open the personal token of a person, and must not take another one."""
+    return (
+        user.active and roles.may(user, roles.Feature.AI) and ai_tokens.token_of(user) != AiWay.OWN
+    )
 
 
 # ---------------------------------------------------------------- one entry

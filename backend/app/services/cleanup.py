@@ -31,6 +31,7 @@ from app.domain.models import (
     StandardQuestion,
     StandardTest,
     Status,
+    Team,
     User,
     Workspace,
     utcnow,
@@ -51,21 +52,27 @@ def expires_at(m: Measurement) -> datetime | None:
     return m.last_opened_at + timedelta(days=get_settings().expire_days)
 
 
-def used_by(s: Session, user: User) -> int:
-    """Bytes that count toward the quota of a user: everything in the own workspaces, but not
-    what is in the trash. That is only there as long as the disk has room for it."""
+def quota_of(holder: Team | User) -> int:
+    """Bytes in all workspaces of a team together, or in My workspace of a person"""
+    return holder.quota_bytes if isinstance(holder, Team) else get_settings().person_quota_bytes
+
+
+def used_by(s: Session, holder: Team | User) -> int:
+    """Bytes that count toward its quota: everything in its workspaces, but not what is in the
+    trash. That is only there as long as the disk has room for it."""
+    mine = Workspace.team_id if isinstance(holder, Team) else Workspace.owner_id
     total = func.sum(Measurement.size_bytes + Measurement.processed_bytes)
     code = s.scalar(
         select(func.coalesce(func.sum(CodeVersion.size_bytes), 0))
         .join(Workspace, CodeVersion.workspace_id == Workspace.id)
-        .where(Workspace.owner_id == user.id, Workspace.trashed_at.is_(None))
+        .where(mine == holder.id, Workspace.trashed_at.is_(None))
     )
     return int(code) + int(
         s.scalar(
             select(func.coalesce(total, 0))
             .join(Workspace, Measurement.workspace_id == Workspace.id)
             .where(
-                Workspace.owner_id == user.id,
+                mine == holder.id,
                 Workspace.trashed_at.is_(None),
                 Measurement.status != Status.TRASHED,
             )

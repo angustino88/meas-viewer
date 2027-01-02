@@ -74,7 +74,9 @@ def fill(given: dict) -> dict[str, str]:
     with session_scope() as s:
         s.add(User(id="u", tenant_id="t", object_id="u", username="u", display_name="U"))
         s.flush()
-        s.add_all(Workspace(id=w, owner_id="u", name=w) for w in ("manual", "entries"))
+        s.add_all(
+            Workspace(id=w, tenant_id="t", owner_id="u", name=w) for w in ("manual", "entries")
+        )
         s.flush()
 
         def add(workspace: str, kind: str, title: str, pieces: list[Piece]) -> str:

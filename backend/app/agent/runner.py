@@ -29,7 +29,7 @@ from app.agent import asking, loop, runs
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.core.tls import tls_context
-from app.domain.models import Analysis, AnalysisState, Measurement, Status, User, utcnow
+from app.domain.models import AiWay, Analysis, AnalysisState, Measurement, Status, User, utcnow
 from app.llm import ai_tokens
 from app.services import roles, server_state
 from app.services.errors import ServiceError
@@ -57,7 +57,7 @@ ALIVE = Path("/tmp/assistant-alive")  # changed at each look, for the health che
 
 def possible(user: User) -> bool:
     """Whether the server can work on what this person asks now"""
-    return get_settings().ai_background > 0 and ai_tokens.server_pays(user)
+    return get_settings().ai_background > 0 and ai_tokens.token_of(user) != AiWay.OWN
 
 
 def here() -> bool:
@@ -128,12 +128,12 @@ def _allowed(s: Session, a: Analysis) -> tuple[User, Measurement]:
     """Checked again with each step, as for a request: it can have changed since the question."""
     user, m = s.get_one(User, a.user_id), s.get_one(Measurement, a.measurement_id)
     if not user.active:
-        raise ServiceError(403, "The person who asked cannot sign in any more.")
+        raise ServiceError(403, "The person who asked can no longer sign in.")
     roles.need(user, roles.Feature.AI)
     if m.status != Status.READY:
         raise ServiceError(409, "The recording was deleted, or is being read again.")
     if not Access(s, user).can_open(m):
-        raise ServiceError(403, "The person who asked cannot open this recording any more.")
+        raise ServiceError(403, "The person who asked no longer has access to this recording.")
     return user, m
 
 

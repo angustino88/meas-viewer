@@ -11,7 +11,7 @@ export const date = (text: string) => new Date(text).toLocaleDateString('en-GB',
 export function stateOf({ expires_at, works }: Pick<AccessKey, 'expires_at' | 'works'>, now = Date.now()): { text: string; tone: 'bad' | 'soon' | 'good' } {
   const end = new Date(expires_at).getTime()
   if (end <= now) return { text: `Expired on ${date(expires_at)}`, tone: 'bad' }
-  if (!works) return { text: 'Does not work: who made it cannot edit this workspace, or is not a member any more', tone: 'bad' }
+  if (!works) return { text: 'Inactive: its creator can no longer edit this workspace or is no longer in a team', tone: 'bad' }
   return { text: `Until ${date(expires_at)}`, tone: end - now < SOON ? 'soon' : 'good' }
 }
 

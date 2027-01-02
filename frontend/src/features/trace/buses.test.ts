@@ -106,5 +106,5 @@ it('shows a new version once for all channels of the old one', () => {
 it('says why another version is suggested', () => {
   expect(reasonFor({ more: 1, corrected: 0 })).toBe('fits better: it knows 1 more ID.')
   expect(reasonFor({ more: 3, corrected: 2 })).toBe('fits better: it knows 3 more IDs, and has the right length or cycle time for 2 more messages.')
-  expect(reasonFor({ more: 0, corrected: 0 })).toContain('is newer and fits just as well.')
+  expect(reasonFor({ more: 0, corrected: 0 })).toContain('is newer and matches equally well.')
 })

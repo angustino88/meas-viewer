@@ -22,6 +22,7 @@ def _user(user: User) -> dict:
         "role": roles.role_of(user),
         "features": sorted(roles.features_of(user)),
         "signals": roles.signals_of(user),
+        "team": user.in_team and {"id": user.in_team.team_id, "name": user.in_team.team.name},
     }
 
 
