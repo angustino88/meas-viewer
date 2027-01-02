@@ -202,6 +202,7 @@ a group are in one or a few Parquet files, each with the column `t_ns` for the t
 **Read and write samples only with `backend/app/storage/series_file.py`**, not with PyArrow or DuckDB directly. Most signals were recorded as whole numbers with a factor, such as 2215 for 22.15 °C, and the file
 has these whole numbers, because they are much smaller. Who reads it directly gets numbers without their factor, so `tests/test_borders.py` has a list of those that open Parquet files themselves. The module gives the values
 back exactly, and writes a column as it is when one of its samples would not come back to the last bit. For DuckDB, `series_file.sql` gives the expression of a column.
+The [design](../design/measurement-files.md) says how the samples are packed, what was measured, and why Meadas has no file format of its own.
 
 The data folder (`DATA_DIR`). `backend/app/storage/local.py` makes all of these paths:
 
@@ -586,6 +587,7 @@ Some values are only in `backend/app/core/config.py`, because nearly nobody has 
 | [Parts that can be separated](../design/agent-platform.md) | The borders between the assistant, the knowledge and the rest |
 | [Knowledge](../design/knowledge-hub.md) | How knowledge is shared between teams |
 | [Source code](../design/source-code.md) | How the assistant reads the code of a control unit |
+| [How recordings are stored](../design/measurement-files.md) | The original, the Parquet copy, and how samples get small |
 | [Several PCs](../design/load-balancer.md) | Servers, storage and load balancer for more people |
 | [The manual](../manual/README.md) | How its text and pictures are made |
 | [The part in Rust](../../backend/native/README.md) | What it reads and writes, and how fast |
