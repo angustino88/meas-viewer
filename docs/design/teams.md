@@ -247,11 +247,10 @@ There is no old data to keep yet, so the tables go into the first migration.
 
 ## To decide
 
-Decided: one company, free or in a team, one team for each person, a cost center for each team, three ways for the token, and a monthly bill.
+Decided: one company, free or in a team, one team for each person, a cost center for each team, three ways for the token, and a monthly bill. The development team **confirms each new team** with one click: else everybody could enter any cost center, and use the AI on it.
 
 | Question | Proposal |
 |---|---|
-| Does the development team **confirm a new team**? | Yes, with one click. Else everybody could enter any cost center, and use the AI on it |
 | **How high are the prices?** | The development team decides. Step 2 shows for some months what each team would pay |
 | May managers see what **each person** has used? | Yes, as numbers and never as questions. In some countries the works council has to agree, so a setting can hide the names |
 | Do administrators need a **reason** to open a workspace? | Yes |
